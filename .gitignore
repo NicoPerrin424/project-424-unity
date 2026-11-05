@@ -50,3 +50,7 @@ BuildLog.htm
 /Telemetry/
 /.vsconfig
 mono_crash.*.json
+
+# Defence in depth; the Onshape tool stores actual keys outside the repository.
+onshape-credentials*.json
+/Tools/Onshape/__pycache__/

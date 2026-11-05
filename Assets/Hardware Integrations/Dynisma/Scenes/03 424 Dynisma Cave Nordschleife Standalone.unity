@@ -38,7 +38,6 @@ RenderSettings:
   m_ReflectionIntensity: 0.3
   m_CustomReflection: {fileID: 0}
   m_Sun: {fileID: 0}
-  m_IndirectSpecularColor: {r: 0.044780876, g: 0.05738007, b: 0.070604235, a: 0.3}
   m_UseRadianceAmbientProbe: 0
 --- !u!157 &4
 LightmapSettings:
@@ -181,23 +180,29 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7fcb8472a18a0a147b932fd79700e222, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  firstPersonCameraTarget: {fileID: 295459827}
   increaseHeight: 56
   decreaseHeight: 55
-  firstPersonCameraTarget: {fileID: 295459827}
   heightStep: 0.005
   heightMax: 0.1
+  heightMin: -0.1
+  increaseRotation: 0
+  decreaseRotation: 0
+  rotationStep: 0.2
+  rotationMin: 0
+  rotationMax: 25
+  firstPersonCamera: {fileID: 1857842939}
   increaseFOV: 61
   decreaseFOV: 45
-  firstPersonCamera: {fileID: 1857842939}
   fovStep: 1
   fovMin: 25
   fovMax: 45
-  toggleViewDamping: 110
   headMotion: {fileID: 773184388}
+  toggleViewDamping: 110
+  miniDashboard: {fileID: 1091319386}
   increaseMiniDashboardPosition: 53
   decreaseMiniDashboardPosition: 52
   miniDashboardHeightStep: 0.0025
-  miniDashboard: {fileID: 1091319386}
 --- !u!114 &180212505
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -226,6 +231,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   driverCameraSettingsController: {fileID: 180212504}
   steeringWheelVisibilityController: {fileID: 180212505}
+  height: 1
+  rotation: 1
+  fov: 1
+  viewDamping: 1
+  steeringWheelVisibility: 1
+  miniDashboardPosition: 1
 --- !u!1001 &190246643
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -8243,6 +8254,11 @@ PrefabInstance:
       propertyPath: m_SizeDelta.y
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4251215812023337575, guid: 8368094040e50bc48a2a58a0a8db460a,
+        type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 4251215812570826031, guid: 8368094040e50bc48a2a58a0a8db460a,
         type: 3}
       propertyPath: m_Name
@@ -9789,11 +9805,7 @@ MonoBehaviour:
     enableWSADDpad: 0
     enableArrowsDpad: 0
     enableAnalogAxes: 0
-    analogAxes:
-    - Horizontal
-    - Vertical
-    - Mouse X
-    - Mouse Y
+    analogAxes: 00000000000000000000000000000000
   directInputDeviceSettings:
     maxFFForceFreq: 100
     maxFFDamperFreq: 50
@@ -9810,7 +9822,7 @@ MonoBehaviour:
     font: {fileID: 12800000, guid: 68e91a955efe04085922337eb01d7626, type: 3}
     fontSize: 12
     fontColor: {r: 1, g: 1, b: 1, a: 1}
-    scrollLines: 0
+    maxLines: 0
   defaultConsoleFont: {fileID: 12800000, guid: 68e91a955efe04085922337eb01d7626, type: 3}
 --- !u!4 &531594963
 Transform:
@@ -9826,7 +9838,7 @@ Transform:
   m_Children:
   - {fileID: 749507979}
   m_Father: {fileID: 0}
-  m_RootOrder: 10
+  m_RootOrder: 9
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &531594964
 MonoBehaviour:
@@ -9998,6 +10010,11 @@ PrefabInstance:
   m_Modification:
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 1128203076265938850, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
+        type: 3}
+      propertyPath: m_SizeDelta.x
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 1360312357267985368, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: lapTimer
@@ -10016,7 +10033,7 @@ PrefabInstance:
     - target: {fileID: 2476090975396258038, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: m_RootOrder
-      value: 12
+      value: 11
       objectReference: {fileID: 0}
     - target: {fileID: 2476090975396258038, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
@@ -10099,6 +10116,11 @@ PrefabInstance:
       propertyPath: m_Enabled
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 4274936806768481583, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
+        type: 3}
+      propertyPath: m_RootOrder
+      value: 17
+      objectReference: {fileID: 0}
     - target: {fileID: 4791252036806894801, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: timer
@@ -10107,7 +10129,7 @@ PrefabInstance:
     - target: {fileID: 4791252036806894813, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: m_RootOrder
-      value: 18
+      value: 19
       objectReference: {fileID: 0}
     - target: {fileID: 5316897267511221357, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
@@ -10308,7 +10330,7 @@ PrefabInstance:
     - target: {fileID: 6601004656287342661, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: m_RootOrder
-      value: 17
+      value: 18
       objectReference: {fileID: 0}
     - target: {fileID: 6975231246497589389, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
@@ -10494,7 +10516,7 @@ Transform:
   - {fileID: 1088376468}
   - {fileID: 361772925}
   m_Father: {fileID: 0}
-  m_RootOrder: 11
+  m_RootOrder: 10
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1308062751
 MonoBehaviour:
@@ -10556,14 +10578,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e8183510bae16cc49b4b895e5b4fb03a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  m_SendPointerHoverToParent: 1
-  m_HorizontalAxis: Horizontal
-  m_VerticalAxis: Vertical
-  m_SubmitButton: Submit
-  m_CancelButton: Cancel
-  m_InputActionsPerSecond: 10
-  m_RepeatDelay: 0.5
-  m_ForceModuleActive: 0
 --- !u!114 &1320894004
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -10592,7 +10606,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 9
+  m_RootOrder: 8
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1366895199 stripped
 MonoBehaviour:
@@ -12335,80 +12349,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
---- !u!1001 &1904324584
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 1942462506702754386, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_IsActive
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_RootOrder
-      value: 8
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 285.431
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 124.894
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 2262.537
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 0.92245865
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalRotation.x
-      value: -0.03263906
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0.38416347
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0.020572832
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: -4.36
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 45.191
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0.74
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304596, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_Name
-      value: PERRINN 424 V1 Mockup
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: f0453f1dec8d8bd4e9e59a5e91197036, type: 3}
 --- !u!1001 &1920204440
 PrefabInstance:
   m_ObjectHideFlags: 0

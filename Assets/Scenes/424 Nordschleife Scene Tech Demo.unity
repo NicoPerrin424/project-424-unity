@@ -11184,7 +11184,7 @@ Transform:
   m_Children:
   - {fileID: 749507979}
   m_Father: {fileID: 0}
-  m_RootOrder: 9
+  m_RootOrder: 8
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &531594964
 MonoBehaviour:
@@ -11492,7 +11492,7 @@ PrefabInstance:
     - target: {fileID: 2476090975396258038, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: m_RootOrder
-      value: 11
+      value: 10
       objectReference: {fileID: 0}
     - target: {fileID: 2476090975396258038, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
@@ -12214,7 +12214,7 @@ Transform:
   - {fileID: 1088376468}
   - {fileID: 361772925}
   m_Father: {fileID: 0}
-  m_RootOrder: 10
+  m_RootOrder: 9
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1308062751
 MonoBehaviour:
@@ -12310,7 +12310,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_RootOrder: 8
+  m_RootOrder: 7
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1327101962 stripped
 GameObject:
@@ -12695,80 +12695,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
---- !u!1001 &1904324584
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 1942462506702754386, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_IsActive
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_RootOrder
-      value: 7
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 285.431
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 124.894
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 2262.537
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 0.92245865
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalRotation.x
-      value: -0.03263906
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0.38416347
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0.020572832
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: -4.36
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 45.191
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304595, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0.74
-      objectReference: {fileID: 0}
-    - target: {fileID: 5537530565814304596, guid: f0453f1dec8d8bd4e9e59a5e91197036,
-        type: 3}
-      propertyPath: m_Name
-      value: PERRINN 424 V1 Mockup
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: f0453f1dec8d8bd4e9e59a5e91197036, type: 3}
 --- !u!1001 &1920204440
 PrefabInstance:
   m_ObjectHideFlags: 0
