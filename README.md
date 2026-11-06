@@ -37,6 +37,12 @@ NOTE: Don't copy the repository folder to an existing Unity project. The simulat
 
 All other features work normally: telemetry (T), cameras (C), time scale... (see left-bottom section of the UI for the feature list)
 
+## Silverstone
+
+Open `Assets/Scenes/424 Silverstone Scene.unity` and press Play. Use **Q** for autopilot or the normal driving inputs. The circuit uses the current shared 424 car, a Silverstone reference lap, three-sector timing and its own minimap. Nordschleife remains the default build scene; Silverstone is included as a disabled Build Settings entry.
+
+[Silverstone integration and validation](docs/silverstone.md)
+
 ## How to drive the 424
 
 1. Open one of the scenes in the Scenes folder and Play it.

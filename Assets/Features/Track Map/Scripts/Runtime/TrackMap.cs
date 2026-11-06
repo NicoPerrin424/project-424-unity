@@ -7,6 +7,7 @@ namespace Perrinn424.TrackMapSystem
         public float scale;
         public float rotation;
         public float position;
+        public Vector2 positionOffset;
 
         public Matrix4x4 TransformationMatrix { get; private set; }
 
@@ -43,7 +44,8 @@ namespace Perrinn424.TrackMapSystem
             RotationTransformationMatrix = Quaternion.AngleAxis(rotation, Vector3.forward) * Quaternion.AngleAxis(-90f, Vector3.right);
 
             // Translation in local coordinates. Position is [0-1]. Pivot translation is applied also
-            TranslationTransformationMatrix = new Vector3((position - pivot.x) * rect.width, (position - pivot.y) * rect.height);
+            Vector2 offset = positionOffset != Vector2.zero ? positionOffset : new Vector2(position, position);
+            TranslationTransformationMatrix = new Vector3((offset.x - pivot.x) * rect.width, (offset.y - pivot.y) * rect.height);
 
             TransformationMatrix = Matrix4x4.TRS(TranslationTransformationMatrix, RotationTransformationMatrix, ScaleTransformationMatrix);
         }

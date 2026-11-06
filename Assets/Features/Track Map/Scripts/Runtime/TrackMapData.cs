@@ -10,10 +10,11 @@ namespace Perrinn424.TrackMapSystem
         public float rotation;
         [Range(0, 1f)]
         public float position;
+        public Vector2 positionOffset;
 
         public TrackMap CreateTrackMap()
         {
-            return new TrackMap(scale, rotation, position);
+            return new TrackMap(scale, rotation, position) { positionOffset = positionOffset };
         }
     }
 }

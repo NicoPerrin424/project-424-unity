@@ -63,10 +63,11 @@ namespace Perrinn424.TrackMapSystem
 
         public void Update()
         {
-            trackMap.CalculateTRS((RectTransform)transform);
             trackMap.position = trackMapData.position;
+            trackMap.positionOffset = trackMapData.positionOffset;
             trackMap.rotation = trackMapData.rotation;
             trackMap.scale = trackMapData.scale;
+            trackMap.CalculateTRS((RectTransform)transform);
 
             Vector3 pos = iterator.Current;
             Vector3 localPos = trackMap.FromWorldPositionToLocalRectTransformPosition(pos);
