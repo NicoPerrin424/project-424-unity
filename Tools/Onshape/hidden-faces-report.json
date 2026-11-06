@@ -1,0 +1,238 @@
+{
+  "method": "Whole-triangle enclosure in consistently outward-wound closed opaque shells; conservative separating-axis boundary certificate",
+  "marginM": 5e-05,
+  "topologyWeldM": 1e-06,
+  "cockpitProtectedMinM": [
+    -0.35,
+    0.35,
+    -1.9
+  ],
+  "cockpitProtectedMaxM": [
+    0.35,
+    1.15,
+    -0.25
+  ],
+  "excludedOccludersAndTargets": [
+    "Glass",
+    "Headrest",
+    "Hatch",
+    "FrontFlap",
+    "RearFlap"
+  ],
+  "lods": [
+    {
+      "level": 0,
+      "before": 124985,
+      "meshes": [
+        {
+          "name": "Carbon_LOD0",
+          "path": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Carbon exterior LOD0.asset",
+          "guid": "56c07929c2be64cd7a618010ac55c815",
+          "localId": 4300000,
+          "before": 66493,
+          "removed": 3227,
+          "after": 63266,
+          "sourceSha256": "ef8754f376a733e74334407357983bd78bc16d8cfe7bc316b975318b57d4e8b3",
+          "verticesBefore": 53713,
+          "verticesAfter": 49840,
+          "installedPath": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Carbon exterior LOD0.asset",
+          "installedSha256": "1d5fcc14491221414a26af9d0933e7ccc60a32cec6630c582399e2c91c3aa47c"
+        },
+        {
+          "name": "Mechanical_LOD0",
+          "path": "Assets/424 3D Model/Car Onshape 2026/424_Onshape_LOD0.fbx",
+          "guid": "a97c11cbd449244daa89726a0c5c4396",
+          "localId": 4051397432650077516,
+          "before": 6480,
+          "removed": 119,
+          "after": 6361,
+          "sourceSha256": "b9a6d22139f3f60e6b70dd0430378787345011011c999dcd9e4ea049ed7d3d94",
+          "verticesBefore": 6039,
+          "verticesAfter": 5906,
+          "installedPath": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Mechanical LOD0 optimized.asset",
+          "installedSha256": "acb31aab1da83373020ab7357f8902002d5d0ac35379bb161fa9128d4abd9e52"
+        },
+        {
+          "name": "Silver_LOD0",
+          "path": "Assets/424 3D Model/Car Onshape 2026/424_Onshape_LOD0.fbx",
+          "guid": "a97c11cbd449244daa89726a0c5c4396",
+          "localId": -8331174497849436265,
+          "before": 790,
+          "removed": 0,
+          "after": 790,
+          "sourceSha256": "d75a67750122f1118e92b53d8d5aacf0d2d7c6ff8bc2b364076197275d3cc557",
+          "verticesBefore": 550,
+          "verticesAfter": 550
+        },
+        {
+          "name": "White_LOD0",
+          "path": "Assets/424 3D Model/Car Onshape 2026/Body Panels/White exterior LOD0.asset",
+          "guid": "fcda07ea9cda349dc8eec275c10c9509",
+          "localId": 4300000,
+          "before": 20967,
+          "removed": 7,
+          "after": 20960,
+          "sourceSha256": "c547c8c3e14983dbd292f3bce2dea2803637febc13b2406aa244c6fe1dd7b7c5",
+          "verticesBefore": 20544,
+          "verticesAfter": 20540,
+          "installedPath": "Assets/424 3D Model/Car Onshape 2026/Body Panels/White exterior LOD0.asset",
+          "installedSha256": "558e9737d40521d74802ebd2059639fbc49c0dc9dc7362f9fe4cfa897c15f8bc"
+        },
+        {
+          "name": "Interior Carbon LOD0",
+          "path": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Carbon interior LOD0.asset",
+          "guid": "278eec91dbc554650b54577fe70ab97f",
+          "localId": 4300000,
+          "before": 22769,
+          "removed": 11,
+          "after": 22758,
+          "sourceSha256": "0989c753c431814bb63c52b4680393c1d6013965e8477fe648170f3c8832c7a6",
+          "verticesBefore": 19868,
+          "verticesAfter": 19853,
+          "installedPath": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Carbon interior LOD0.asset",
+          "installedSha256": "4b99a258d24a57349020bc5e5b5f2cbf2bf3a3e6d388e2d8a74b78e6bc796b7d"
+        }
+      ],
+      "removed": 3364,
+      "after": 121621,
+      "savedPercent": 2.6915
+    },
+    {
+      "level": 1,
+      "before": 40003,
+      "meshes": [
+        {
+          "name": "Carbon_LOD1",
+          "path": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Carbon exterior LOD1.asset",
+          "guid": "da72006200c8d4e66ac190bc10232b23",
+          "localId": 4300000,
+          "before": 22346,
+          "removed": 811,
+          "after": 21535,
+          "sourceSha256": "baabae9c67f86ccee1299e90c7b58087d42ec273b4c3e3fa56e1a1e67a464185",
+          "verticesBefore": 24072,
+          "verticesAfter": 22542,
+          "installedPath": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Carbon exterior LOD1.asset",
+          "installedSha256": "af707e8282ae01cf5a5459439bd34b25644b9f49d9e70f0a56214948135d6012"
+        },
+        {
+          "name": "Mechanical_LOD1",
+          "path": "Assets/424 3D Model/Car Onshape 2026/424_Onshape_LOD1.fbx",
+          "guid": "ecd324384f2584a439fc642c5ddef0dd",
+          "localId": 7490628432567372857,
+          "before": 2074,
+          "removed": 39,
+          "after": 2035,
+          "sourceSha256": "f0600fc8a31a2deb1f6fd3027cc3b6d8d1033cd4de11e6ed34dea9483aaca04f",
+          "verticesBefore": 2935,
+          "verticesAfter": 2881,
+          "installedPath": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Mechanical LOD1 optimized.asset",
+          "installedSha256": "e0a3e499b247ea26e52a529a9c31fafdfb4be00bb487f4d04ff9df8d3258a4b2"
+        },
+        {
+          "name": "Silver_LOD1",
+          "path": "Assets/424 3D Model/Car Onshape 2026/424_Onshape_LOD1.fbx",
+          "guid": "ecd324384f2584a439fc642c5ddef0dd",
+          "localId": 4869903681718270758,
+          "before": 252,
+          "removed": 0,
+          "after": 252,
+          "sourceSha256": "b0d5144a4a99b907ed36172f08f07bc06c42ce78dbbc50bc8461c73506cde68e",
+          "verticesBefore": 205,
+          "verticesAfter": 205
+        },
+        {
+          "name": "White_LOD1",
+          "path": "Assets/424 3D Model/Car Onshape 2026/Body Panels/White exterior LOD1.asset",
+          "guid": "972797d7d4bba42dc93c17f141723576",
+          "localId": 4300000,
+          "before": 6663,
+          "removed": 19,
+          "after": 6644,
+          "sourceSha256": "ef2118a3a5d072cf2c63bfb5dd6b2c4edce99691b15719c2292dd3c4a266a4e7",
+          "verticesBefore": 8864,
+          "verticesAfter": 8854,
+          "installedPath": "Assets/424 3D Model/Car Onshape 2026/Body Panels/White exterior LOD1.asset",
+          "installedSha256": "eb554ccd017e637610c739771f343d1f6c633ef159b0777cd01cf528f588e6f4"
+        },
+        {
+          "name": "Interior Carbon LOD1",
+          "path": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Carbon interior LOD1.asset",
+          "guid": "cdfc073728f2e41fe8ef85af18a97709",
+          "localId": 4300000,
+          "before": 6260,
+          "removed": 2,
+          "after": 6258,
+          "sourceSha256": "a167031a07de7c1fdf50bbfaeac1f63f9a1729b81f98d260a3ed478996930822",
+          "verticesBefore": 7850,
+          "verticesAfter": 7844,
+          "installedPath": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Carbon interior LOD1.asset",
+          "installedSha256": "d032ef6cd2f63479a1df804482c5fd3aa9a387a4ad2f003b61332e1c6ebbf0c2"
+        }
+      ],
+      "removed": 871,
+      "after": 39132,
+      "savedPercent": 2.1773
+    }
+  ],
+  "date": "2026-11-06",
+  "validation": {
+    "retainedTrianglesExactlyEqual": true,
+    "checks": [
+      {
+        "lod": 0,
+        "state": "fitted",
+        "rays": 721124,
+        "maxHitDifferenceM": 0.0
+      },
+      {
+        "lod": 0,
+        "state": "hatch_removed",
+        "rays": 721124,
+        "maxHitDifferenceM": 0.0
+      },
+      {
+        "lod": 0,
+        "state": "hatch_headrest_removed",
+        "rays": 721124,
+        "maxHitDifferenceM": 0.0
+      },
+      {
+        "lod": 0,
+        "state": "flaps_removed",
+        "rays": 721124,
+        "maxHitDifferenceM": 0.0
+      },
+      {
+        "lod": 1,
+        "state": "fitted",
+        "rays": 721124,
+        "maxHitDifferenceM": 1.643731927053879e-06
+      },
+      {
+        "lod": 1,
+        "state": "hatch_removed",
+        "rays": 721124,
+        "maxHitDifferenceM": 1.643731927053879e-06
+      },
+      {
+        "lod": 1,
+        "state": "hatch_headrest_removed",
+        "rays": 721124,
+        "maxHitDifferenceM": 1.643731927053879e-06
+      },
+      {
+        "lod": 1,
+        "state": "flaps_removed",
+        "rays": 721124,
+        "maxHitDifferenceM": 3.916865069375263e-07
+      }
+    ],
+    "totalRayComparisons": 5768992,
+    "unityVersion": "2021.3.45f2",
+    "retainedVertexAttributesVerified": true
+  },
+  "scope": "Production CAD body, including glass, hatch, headrest and flaps; shared wheels, seat, helmet, steering and branding excluded from counts and edits.",
+  "limitation": "Conservative certified enclosure pass. Open-shell, touching and ambiguous faces retained.",
+  "sourceRevision": "c944c11531f93374e91efd106c2234e1f650ea8b"
+}

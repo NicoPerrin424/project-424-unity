@@ -147,6 +147,73 @@ The prior daylight rendering measurements are preserved there as a reference;
 they do not measure Nordschleife driving or VR performance. Other development
 players, galleries, CAD exports and tool downloads have been removed.
 
+## Permanently hidden face removal
+
+The production body received a conservative enclosure pass on 6 November 2026:
+
+| Body LOD | Before | After | Removed |
+| --- | ---: | ---: | ---: |
+| LOD0 | 124,985 | 121,621 | 3,364 (2.69%) |
+| LOD1 | 40,003 | 39,132 | 871 (2.18%) |
+
+These counts include the CAD body's glass, hatch, headrest and flaps. Shared
+wheels, steering, seat, helmet and runtime branding are outside this count and
+were not modified. LODs are alternatives; their savings do not add together
+for a single rendered car. Unused vertices were also removed from changed meshes.
+The original FBXs remain as sources; production mechanical renderers now use
+the optimized mesh subsets in `Body Panels`.
+
+`remove_hidden_faces.py` only deletes a triangle when its complete surface is
+strictly enclosed by a closed, consistently outward-wound opaque shell. It
+checks all potentially intersecting shell triangles with separating axes and a
+50 micrometre clearance. Vertex-only containment is insufficient for a triangle
+bridging a concavity. UV/material seams are welded for topology discovery, but
+the actual enclosure boundary uses the original vertex positions. Open shells,
+contacting triangles, inward-wound shells and uncertain cases remain intact.
+This is a conservative pass, not a claim that every hidden face has been found.
+
+Glass, the removable hatch/headrest and both moving flaps are excluded as both
+occluders and deletion targets. Any shell overlapping the protected cockpit
+volume is excluded as an occluder. Therefore the pass does not depend on the
+hatch/headrest being fitted, flap angles, opaque windows or a single fixed eye
+position. Retained triangle positions, normals, tangents, UVs, material bindings
+and mesh bounds are preserved.
+
+The checked-in `hidden-faces-report.json` records per-mesh counts, source geometry
+hashes, installed asset hashes and validation results. Validation compared the
+exact retained triangles, then 5,768,992 first-hit ray pairs across both LODs,
+including exterior/underside views and 27 cockpit positions. States cover fitted,
+hatch removed, hatch and headrest removed, and both flaps absent as an additional
+exposure check. Hit coverage matched, with a maximum hit-coordinate difference
+below 0.002 mm. Ray comparisons supplement the enclosure certificate; finite
+camera samples are never used as evidence for deleting a face.
+
+For another model revision, use an isolated Unity project so the analysis does
+not disturb an open production Editor. Copy the body directory with its `.meta`
+files, the production base prefab, and `HiddenFaces.cs` into that project's
+`Assets` (`HiddenFaces.cs` belongs in `Assets/Editor`). Unity can read the native
+mesh references without the vehicle's runtime scripts. Do not resave that
+prefab through the Inspector with missing scripts.
+
+1. Run Unity's `-executeMethod HiddenFaces.Export -hiddenWork <absolute-work-dir>
+   -hiddenPrefab <asset-path-to-copied-prefab>` to export both body LODs.
+2. Install `requirements-hidden-faces.txt` in a temporary Python virtual
+   environment. Run `python remove_hidden_faces.py <absolute-work-dir>`.
+3. Run Unity's `-executeMethod HiddenFaces.Apply` with the same arguments. It
+   verifies source hashes, saves compacted mesh subsets and changes only exact
+   mesh reference strings in the isolated prefab. Original `.asset` GUIDs stay
+   intact; optimized FBX subsets receive their own `.asset` GUIDs.
+4. Run `python validate_hidden_faces.py <absolute-work-dir>`. It compares the
+   original export against `after/`. Review `mesh-replacements.json` and copy
+   only its changed mesh assets into production, including `.meta` files for
+   newly created assets. Apply only the listed mesh-reference replacements to
+   the current production prefab, then run production validation in Unity.
+
+The utility requires unskinned, single-submesh body parts and refuses stale
+source geometry. Use a fresh isolated copy for a new pass. Full geometry tests
+run when the optional analysis dependencies are installed; the standard-library
+importer tests remain runnable without them.
+
 ## Verification
 
 ```sh
