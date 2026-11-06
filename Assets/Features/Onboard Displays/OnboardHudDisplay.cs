@@ -32,7 +32,7 @@ namespace Perrinn424
         public override void OnEnableVehicle()
         {
             throttleId = brakeId = temperatureId = -1;
-            timer = vehicle.GetComponentInChildren<LapTimer>();
+            timer = FindTimingSource();
             reference = vehicle.GetComponentInChildren<BaseAutopilot>();
             fpsCounter = new FPSCounter();
             nextRefresh = 0;
@@ -58,7 +58,39 @@ namespace Perrinn424
             {
                 nextReferenceRefresh = Time.unscaledTime + .25f;
                 RefreshReference();
+                if (timer == null || !timer.isActiveAndEnabled) timer = FindTimingSource();
+                Set(idealLap, timer != null ? FormatIdealLap(timer.idealLapTime, timer.sectorCount) : "--:--.---");
             }
+        }
+
+        public LapTimer FindTimingSource()
+        {
+            // Timing gates and their LapTimer belong to the track, outside the car.
+            var owner = vehicle != null ? vehicle : GetComponentInParent<VehicleBase>();
+            if (owner == null) return null;
+            var local = owner.GetComponentInChildren<LapTimer>();
+            if (local != null && local.isActiveAndEnabled) return local;
+
+            LapTimer sameScene = null;
+            int sameSceneCount = 0;
+            var timers = FindObjectsOfType<LapTimer>();
+            foreach (var candidate in timers)
+            {
+                if (!candidate.isActiveAndEnabled || candidate.gameObject.scene != owner.gameObject.scene) continue;
+                sameScene = candidate;
+                ++sameSceneCount;
+            }
+            if (sameSceneCount == 1) return sameScene;
+            // A separately loaded track scene may own the only active timer.
+            LapTimer onlyActive = null;
+            int activeCount = 0;
+            foreach (var candidate in timers)
+            {
+                if (!candidate.isActiveAndEnabled) continue;
+                onlyActive = candidate;
+                ++activeCount;
+            }
+            return sameSceneCount == 0 && activeCount == 1 ? onlyActive : null;
         }
 
         void RefreshReference()
@@ -84,7 +116,6 @@ namespace Perrinn424
             Set(throttle, FormatReading(Read(values, throttleId), true));
             Set(brake, FormatReading(Read(values, brakeId), true));
             Set(batteryTemperature, FormatReading(Read(values, temperatureId), false));
-            Set(idealLap, timer != null ? FormatIdealLap(timer.idealLapTime, timer.sectorCount) : "--:--.---");
         }
 
         static float Read(float[] values, int index)

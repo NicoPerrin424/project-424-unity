@@ -133,19 +133,19 @@ namespace Perrinn424.EditorTools
         static void ConfigureReferenceColumn(OnboardHudDisplay hud)
         {
             var display = hud.transform;
-            foreach (string name in new[] { "FPS Label", "FPS Value", "Reference Lap Label", "Reference Lap Value", "Recorded Date Label", "Recorded Date Value", "Ideal Lap Label", "Ideal Lap Value" })
+            foreach (string name in new[] { "FPS Label", "FPS Value", "Reference Lap Label", "Reference Lap Value", "Recorded Date Label", "Recorded Date Value", "Ideal Lap Label", "Ideal Lap Value", "Current Label", "Current Value" })
             {
                 var old = display.Find(name);
                 if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
             }
-            Text(display, "FPS Label", "FPS", 1226, 8, 150, 32, 22, TextAnchor.MiddleLeft, LabelColour);
-            hud.framesPerSecond = Text(display, "FPS Value", "--", 1380, 8, 132, 32, 24, TextAnchor.MiddleRight, Color.white);
-            Text(display, "Reference Lap Label", "REFERENCE LAP", 1226, 42, 286, 28, 22, TextAnchor.MiddleRight, LabelColour);
-            hud.referenceLap = Text(display, "Reference Lap Value", "--:--.---", 1226, 70, 286, 40, 34, TextAnchor.MiddleRight, Color.white);
-            Text(display, "Recorded Date Label", "RECORDED", 1226, 110, 286, 28, 22, TextAnchor.MiddleRight, LabelColour);
-            hud.recordedDate = Text(display, "Recorded Date Value", "--", 1226, 138, 286, 36, 28, TextAnchor.MiddleRight, Color.white);
-            Text(display, "Ideal Lap Label", "IDEAL LAP", 1226, 176, 286, 28, 22, TextAnchor.MiddleRight, LabelColour);
-            hud.idealLap = Text(display, "Ideal Lap Value", "--:--.---", 1226, 204, 286, 48, 40, TextAnchor.MiddleRight, Color.white);
+            Text(display, "FPS Label", "FPS", 1226, 20, 112, 48, 22, TextAnchor.MiddleLeft, LabelColour);
+            hud.framesPerSecond = Text(display, "FPS Value", "--", 1346, 20, 166, 48, 28, TextAnchor.MiddleRight, Color.white);
+            Text(display, "Reference Lap Label", "Reference", 1226, 76, 112, 48, 22, TextAnchor.MiddleLeft, LabelColour);
+            hud.referenceLap = Text(display, "Reference Lap Value", "--:--.---", 1346, 76, 166, 48, 28, TextAnchor.MiddleRight, Color.white);
+            Text(display, "Recorded Date Label", "Recorded", 1226, 132, 112, 48, 22, TextAnchor.MiddleLeft, LabelColour);
+            hud.recordedDate = Text(display, "Recorded Date Value", "--", 1346, 132, 166, 48, 26, TextAnchor.MiddleRight, Color.white);
+            Text(display, "Current Label", "Current", 1226, 188, 112, 48, 22, TextAnchor.MiddleLeft, LabelColour);
+            hud.idealLap = Text(display, "Current Value", "--:--.---", 1346, 188, 166, 48, 28, TextAnchor.MiddleRight, Color.white);
         }
 
         static Text Text(Transform parent, string name, string value, float x, float y, float width, float height, int size, TextAnchor alignment, Color colour)
@@ -271,6 +271,7 @@ namespace Perrinn424.EditorTools
                     var cars = scene.GetRootGameObjects().Where(g => g.transform.Find("Onboard VR Dashboard") != null).ToArray();
                     if (cars.Length != 1) throw new Exception("Expected one production HUD: " + path);
                     Check(cars[0]);
+                    if (cars[0].GetComponentInChildren<OnboardHudDisplay>(true).FindTimingSource() == null) throw new Exception("HUD cannot resolve the track's lap timer: " + path);
                     report.Add("PASS " + path);
                 }
                 finally
@@ -299,6 +300,9 @@ namespace Perrinn424.EditorTools
             for (int i = 0; i < details.Length; ++i)
             {
                 var rect = details[i].rectTransform;
+                var label = details[i].transform.parent.Find(details[i].name.Replace(" Value", " Label")).GetComponent<Text>();
+                string[] captions = { "FPS", "Reference", "Recorded", "Current" };
+                if (label.text != captions[i] || label.alignment != TextAnchor.MiddleLeft || label.rectTransform.anchoredPosition.y != rect.anchoredPosition.y || label.rectTransform.anchoredPosition.x + label.rectTransform.sizeDelta.x >= rect.anchoredPosition.x || rect.sizeDelta.y < 48) throw new Exception("HUD details must use aligned single-line label/value rows.");
                 if (details[i].alignment != TextAnchor.MiddleRight || Mathf.Abs(rect.anchoredPosition.x + rect.sizeDelta.x - 1512) > .01f || i > 0 && details[i - 1].rectTransform.anchoredPosition.y <= rect.anchoredPosition.y) throw new Exception("HUD reference column order or numeric alignment is incorrect.");
             }
             var values = new[] { hud.throttle, hud.brake, hud.batteryTemperature };
