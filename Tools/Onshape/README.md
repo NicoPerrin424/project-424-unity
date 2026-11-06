@@ -216,6 +216,36 @@ importer tests remain runnable without them.
 
 ## Verification
 
+### HUD display
+
+The **VR display** Part Studio (`ca6052839b99dcb562cd443e`, reviewed at
+microversion `f2e07ba5cf70636496158e6d` on 6 November 2026) defines a 300 × 50 × 5 mm
+panel with 5 mm corner radii. Its driver-facing surface centre in car-local Unity
+coordinates is `(0, 0.849720463, -0.871691676)` metres, with X rotation
+`-18.765837334°`. These are face-centre coordinates, not the old FBX origin.
+The CAD reference decal is still 400 mm wide and is not the panel size.
+
+`PERRINN 424 Nordschleife.prefab` uses the saved `Onshape HUD.prefab` and meshes.
+The inherited Nordschleife, Tech Demo and Le Mans cars receive the update.
+Its existing UI prefab/render target GUIDs are retained at 1536 × 256 pixels.
+Throttle, brake and T Batt use fixed label/value/unit columns, with numeric values
+only; the central camera keeps its existing 3:1 feed; the right column shows the
+ideal lap. Delta and DRS remain on the mini dash.
+
+`OnboardHudDisplay` reads the existing telemetry channels and the same car's
+`LapTimer` best-sector data. An ideal time appears only after every sector has a
+time. Missing values display dashes. No sample values are saved into the HUD.
+
+In Unity 6000.6.7f1, **PERRINN → Validate HUD** checks mesh dimensions, face
+placement, numeric alignment, data/camera/material bindings, inherited scenes
+and complete/partial ideal lap formatting. The isolated 90-frame Nordschleife
+Play Mode check matched all three numeric readouts to live telemetry and
+rendered the rear camera. Its report and live HUD image are kept locally in
+`Private/Onshape/HUD-review`. **Update HUD from approved layout** regenerates
+the saved assets from the reviewed dimensions and layout; it replaces custom
+edits within that HUD UI. It does not change the mini dash or physics.
+
+
 ```sh
 python3 -B -m unittest discover -s Tools/Onshape -p 'test_*.py'
 ```

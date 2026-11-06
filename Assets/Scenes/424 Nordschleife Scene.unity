@@ -12156,11 +12156,6 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 11400000, guid: e55a49ca494abc34591769cb50d323be,
         type: 2}
-    - target: {fileID: 3704221451761153660, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
-        type: 3}
-      propertyPath: m_RootOrder
-      value: 0
-      objectReference: {fileID: 0}
     - target: {fileID: 3723603088505555609, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: m_Enabled

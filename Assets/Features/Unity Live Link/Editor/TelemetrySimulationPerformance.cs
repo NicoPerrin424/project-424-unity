@@ -21,7 +21,7 @@ namespace Perrinn424.LiveLink
             "VehiclePhysics.VPAudio", "VehiclePhysics.VPAudioExtras", "VehiclePhysics.VPTireAudio",
             "VehiclePhysics.UI.ValueMonitor", "VehiclePhysics.UI.TimerDisplay",
             "Perrinn424.MGUAudioUpdater", "Perrinn424.Perrinn424UnderfloorAudio", "Perrinn424.CockpitCameraAudioFilter",
-            "Perrinn424.DashboardDisplay", "Perrinn424.VisualPedalRotation",
+            "Perrinn424.DashboardDisplay", "Perrinn424.OnboardHudDisplay", "Perrinn424.VisualPedalRotation",
             "Perrinn424.UI.TelemetryUIIntegration", "Perrinn424.UI.UserInterfaceController", "Perrinn424.UI.LapTimerListener",
             "Perrinn424.UI.Dashboard", "Perrinn424.UI.OnBoardDashboard", "Perrinn424.UI.FPSCounter", "Perrinn424.UI.TimeScaleUI",
             "Perrinn424.UI.ReferenceInformation", "Perrinn424.UI.DriverCameraAdjustmentsUI", "Perrinn424.UI.LapTimeTable",

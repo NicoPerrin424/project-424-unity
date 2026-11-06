@@ -50,6 +50,7 @@ namespace Perrinn424.EditorTools
 
         static void Check(GameObject car)
         {
+            if (car.transform.Find("Onboard VR Dashboard") != null) Perrinn424HudSetup.Check(car);
             var body = car.transform.Find("424 Onshape Body");
             int layer = LayerMask.NameToLayer("Vehicles");
             if (body == null || car.layer != layer || body.GetComponentsInChildren<Transform>(true).Any(t => t.gameObject.layer != layer))
