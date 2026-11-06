@@ -85,14 +85,15 @@ namespace Perrinn424.EditorTools
                 Text[] readouts = new Text[3];
                 for (int row = 0; row < 3; ++row)
                 {
-                    float y = 38 + row * 60;
-                    Text(display, labels[row] + " Label", labels[row], 24, y, 206, 56, 30, TextAnchor.MiddleLeft, LabelColour);
-                    readouts[row] = Text(display, labels[row] + " Value", "--", 230, y, 130, 56, 34, TextAnchor.MiddleRight, Color.white);
-                    Text(display, labels[row] + " Unit", row == 2 ? "°C" : "%", 372, y, 44, 56, 28, TextAnchor.MiddleLeft, LabelColour);
+                    float y = 76 + row * 56;
+                    Text(display, labels[row] + " Label", labels[row], 24, y, 206, 48, 30, TextAnchor.MiddleLeft, LabelColour);
+                    readouts[row] = Text(display, labels[row] + " Value", "--", 230, y, 130, 48, 34, TextAnchor.MiddleRight, Color.white);
+                    Text(display, labels[row] + " Unit", row == 2 ? "°C" : "%", 372, y, 44, 48, 28, TextAnchor.MiddleLeft, LabelColour);
                 }
                 hud.throttle = readouts[0];
                 hud.brake = readouts[1];
                 hud.batteryTemperature = readouts[2];
+                ConfigureHeadsetLevel(hud);
                 var cameraView = new GameObject("Rear Camera", typeof(RectTransform), typeof(RawImage));
                 cameraView.layer = 9;
                 cameraView.transform.SetParent(display, false);
@@ -113,6 +114,41 @@ namespace Perrinn424.EditorTools
                 PrefabUtility.SaveAsPrefabAsset(root, DisplayPath);
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+
+        [MenuItem("PERRINN/Update HUD headset level")]
+        public static void UpdateHeadsetLevel()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Exit Play Mode before updating saved HUD assets.");
+            var root = PrefabUtility.LoadPrefabContents(DisplayPath);
+            try
+            {
+                ConfigureHeadsetLevel(root.GetComponentInChildren<OnboardHudDisplay>(true));
+                PrefabUtility.SaveAsPrefabAsset(root, DisplayPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+            AssetDatabase.SaveAssets();
+            Validate();
+        }
+
+        static void ConfigureHeadsetLevel(OnboardHudDisplay hud)
+        {
+            var display = hud.transform;
+            foreach (string name in new[] { "HEAD LEVEL Label", "HEAD LEVEL Value", "HEAD LEVEL Unit" })
+            {
+                var old = display.Find(name);
+                if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+            }
+            Text(display, "HEAD LEVEL Label", "HEAD LEVEL", 24, 20, 206, 48, 30, TextAnchor.MiddleLeft, LabelColour);
+            hud.headsetLevel = Text(display, "HEAD LEVEL Value", "--", 230, 20, 130, 48, 34, TextAnchor.MiddleRight, LabelColour);
+            hud.headsetLevelUnit = Text(display, "HEAD LEVEL Unit", "°", 372, 20, 44, 48, 28, TextAnchor.MiddleLeft, LabelColour);
+            string[] rows = { "THROTTLE", "BRAKE", "T BATT" };
+            for (int row = 0; row < rows.Length; ++row)
+                foreach (string suffix in new[] { " Label", " Value", " Unit" })
+                {
+                    var rect = (RectTransform)display.Find(rows[row] + suffix);
+                    Place(rect, rect.anchoredPosition.x, 76 + row * 56, rect.sizeDelta.x, 48);
+                }
         }
 
         [MenuItem("PERRINN/Update HUD reference column")]
@@ -260,6 +296,8 @@ namespace Perrinn424.EditorTools
             if (OnboardHudDisplay.FormatReferenceLap(299.640f) != "4:59.640" || OnboardHudDisplay.FormatReferenceLap(float.NaN) != "--:--.---" || OnboardHudDisplay.FormatReferenceLap(0) != "--:--.---") throw new Exception("Reference lap formatting failed.");
             if (OnboardHudDisplay.FormatRecordedDate(1793836800) != "2026-11-05" || OnboardHudDisplay.FormatRecordedDate(0) != "--" || OnboardHudDisplay.FormatRecordedDate(long.MaxValue) != "--") throw new Exception("Reference recording date formatting failed.");
             report.Add("PASS reference time/date formatting and missing metadata");
+            ValidateHeadsetLevel();
+            report.Add("PASS gravity-aligned headset tilt, yaw independence and whole-degree formatting");
             foreach (string path in new[] { "Assets/Scenes/424 Nordschleife Scene.unity", "Assets/Scenes/424 Nordschleife Scene Tech Demo.unity", "Assets/Scenes/424 Le Mans Scene.unity" })
             {
                 if (!File.Exists(path)) { report.Add("SKIP absent scene " + path); continue; }
@@ -284,6 +322,18 @@ namespace Perrinn424.EditorTools
             Debug.Log("424_HUD_VALIDATION_PASS");
         }
 
+        static void ValidateHeadsetLevel()
+        {
+            Quaternion[] poses = { Quaternion.identity, Quaternion.Euler(0, 137, 0), Quaternion.Euler(12, 0, 0), Quaternion.Euler(0, 0, -8), Quaternion.Euler(180, 0, 0) };
+            float[] expected = { 0, 0, 12, 8, 180 };
+            for (int i = 0; i < poses.Length; ++i)
+                if (Mathf.Abs(OnboardHudDisplay.CalculateHeadsetTilt(poses[i]) - expected[i]) > .01f) throw new Exception("Headset tilt must measure pitch and roll against tracking-space up.");
+            var combined = Quaternion.Euler(7, 0, -9);
+            float tilt = OnboardHudDisplay.CalculateHeadsetTilt(combined);
+            if (tilt <= 9 || Mathf.Abs(OnboardHudDisplay.CalculateHeadsetTilt(Quaternion.Euler(0, 123, 0) * combined) - tilt) > .01f) throw new Exception("Combined headset tilt must be independent of heading and recenter yaw.");
+            if (OnboardHudDisplay.FormatHeadsetTilt(0) != "0" || OnboardHudDisplay.FormatHeadsetTilt(4.2f) != "4" || OnboardHudDisplay.FormatHeadsetTilt(4.8f) != "5" || OnboardHudDisplay.FormatHeadsetTilt(float.NaN) != "--" || OnboardHudDisplay.FormatHeadsetTilt(float.PositiveInfinity) != "--") throw new Exception("Headset tilt must use whole degrees or dashes when unavailable.");
+        }
+
         public static void Check(GameObject car)
         {
             var group = car.transform.Find("Onboard VR Dashboard");
@@ -295,7 +345,7 @@ namespace Perrinn424.EditorTools
             foreach (var mesh in meshes) bounds.Encapsulate(mesh.sharedMesh.bounds);
             if (Vector3.Distance(bounds.size, new Vector3(.300f, .050f, .005f)) > .000001f) throw new Exception("HUD dimensions differ from Onshape.");
             var hud = group.GetComponentInChildren<OnboardHudDisplay>(true);
-            if (hud == null || hud.throttle == null || hud.brake == null || hud.batteryTemperature == null || hud.framesPerSecond == null || hud.referenceLap == null || hud.recordedDate == null || hud.idealLap == null || hud.rearView == null || hud.rearView.texture == null) throw new Exception("HUD data or camera binding is missing.");
+            if (hud == null || hud.headsetLevel == null || hud.headsetLevelUnit == null || hud.throttle == null || hud.brake == null || hud.batteryTemperature == null || hud.framesPerSecond == null || hud.referenceLap == null || hud.recordedDate == null || hud.idealLap == null || hud.rearView == null || hud.rearView.texture == null) throw new Exception("HUD data or camera binding is missing.");
             var details = new[] { hud.framesPerSecond, hud.referenceLap, hud.recordedDate, hud.idealLap };
             for (int i = 0; i < details.Length; ++i)
             {
@@ -305,8 +355,11 @@ namespace Perrinn424.EditorTools
                 if (label.text != captions[i] || label.alignment != TextAnchor.MiddleLeft || label.rectTransform.anchoredPosition.y != rect.anchoredPosition.y || label.rectTransform.anchoredPosition.x + label.rectTransform.sizeDelta.x >= rect.anchoredPosition.x || rect.sizeDelta.y < 48) throw new Exception("HUD details must use aligned single-line label/value rows.");
                 if (details[i].alignment != TextAnchor.MiddleRight || Mathf.Abs(rect.anchoredPosition.x + rect.sizeDelta.x - 1512) > .01f || i > 0 && details[i - 1].rectTransform.anchoredPosition.y <= rect.anchoredPosition.y) throw new Exception("HUD reference column order or numeric alignment is incorrect.");
             }
-            var values = new[] { hud.throttle, hud.brake, hud.batteryTemperature };
-            if (values.Select(t => t.rectTransform.anchoredPosition.x).Distinct().Count() != 1 || !(values[0].rectTransform.anchoredPosition.y > values[1].rectTransform.anchoredPosition.y && values[1].rectTransform.anchoredPosition.y > values[2].rectTransform.anchoredPosition.y) || values.Any(t => t.alignment != TextAnchor.MiddleRight)) throw new Exception("HUD numeric grid is misaligned.");
+            var values = new[] { hud.headsetLevel, hud.throttle, hud.brake, hud.batteryTemperature };
+            if (values.Select(t => t.rectTransform.anchoredPosition.x).Distinct().Count() != 1 || values.Any(t => t.alignment != TextAnchor.MiddleRight)) throw new Exception("HUD numeric grid is misaligned.");
+            for (int row = 0; row < values.Length; ++row)
+                if (values[row].rectTransform.anchoredPosition.y != -(20 + row * 56) || values[row].rectTransform.sizeDelta.y != 48) throw new Exception("HUD must show head level, throttle, brake and battery temperature from top to bottom.");
+            if (hud.headsetLevelUnit.text != "°" || hud.transform.Find("HEAD LEVEL Label").GetComponent<Text>().text != "HEAD LEVEL") throw new Exception("Headset level caption or degree unit is missing.");
             var display = hud.transform;
             foreach (var value in values)
             {

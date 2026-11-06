@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using Perrinn424.AutopilotSystem;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.XR;
 using VehiclePhysics;
 using VehiclePhysics.Timing;
 
@@ -11,6 +13,8 @@ namespace Perrinn424
     /// <summary>Numeric HUD readouts. The mini dash retains speed, delta and DRS.</summary>
     public class OnboardHudDisplay : VehicleBehaviour
     {
+        public Text headsetLevel;
+        public Text headsetLevelUnit;
         public Text throttle;
         public Text brake;
         public Text batteryTemperature;
@@ -28,6 +32,10 @@ namespace Perrinn424
         LapTimer timer;
         BaseAutopilot reference;
         FPSCounter fpsCounter;
+        readonly List<XRNodeState> trackingNodes = new List<XRNodeState>();
+        static readonly Color LevelColour = new Color32(105, 230, 161, 255);
+        static readonly Color TiltedColour = new Color32(255, 194, 107, 255);
+        static readonly Color UnavailableColour = new Color32(167, 176, 184, 255);
 
         public override void OnEnableVehicle()
         {
@@ -37,6 +45,7 @@ namespace Perrinn424
             fpsCounter = new FPSCounter();
             nextRefresh = 0;
             nextReferenceRefresh = 0;
+            SetHeadsetLevel(float.NaN);
             Set(throttle, "--");
             Set(brake, "--");
             Set(batteryTemperature, "--");
@@ -47,6 +56,8 @@ namespace Perrinn424
 
         void Update()
         {
+            // Tracking remains live while the vehicle or simulation is paused.
+            RefreshHeadsetLevel();
             // Count rendered updates using unscaled time, as the original FPS display did.
             if (fpsCounter == null) return;
             fpsCounter.Update();
@@ -61,6 +72,46 @@ namespace Perrinn424
                 if (timer == null || !timer.isActiveAndEnabled) timer = FindTimingSource();
                 Set(idealLap, timer != null ? FormatIdealLap(timer.idealLapTime, timer.sectorCount) : "--:--.---");
             }
+        }
+
+        void RefreshHeadsetLevel()
+        {
+            if (headsetLevel == null) return;
+            float degrees = float.NaN;
+            if (XRSettings.enabled && XRSettings.isDeviceActive)
+            {
+                InputTracking.GetNodeStates(trackingNodes);
+                foreach (var node in trackingNodes)
+                {
+                    if (node.nodeType != XRNode.CenterEye || !node.tracked) continue;
+                    if (node.TryGetRotation(out Quaternion rotation)) degrees = CalculateHeadsetTilt(rotation);
+                    break;
+                }
+            }
+            SetHeadsetLevel(degrees);
+        }
+
+        void SetHeadsetLevel(float degrees)
+        {
+            bool available = !float.IsNaN(degrees) && !float.IsInfinity(degrees);
+            Color colour = !available ? UnavailableColour : degrees <= 1f ? LevelColour : TiltedColour;
+            Set(headsetLevel, FormatHeadsetTilt(degrees));
+            if (headsetLevel != null) headsetLevel.color = colour;
+            if (headsetLevelUnit != null) headsetLevelUnit.color = colour;
+        }
+
+        public static float CalculateHeadsetTilt(Quaternion trackingRotation)
+        {
+            // Raw tracking space is gravity-aligned. Camera/car rotations and the H-key
+            // recenter offset must not become the reference for a physical level reading.
+            // Head-up tilt combines pitch and roll, while ignoring heading (yaw).
+            return Vector3.Angle(trackingRotation * Vector3.up, Vector3.up);
+        }
+
+        public static string FormatHeadsetTilt(float degrees)
+        {
+            return float.IsNaN(degrees) || float.IsInfinity(degrees)
+                ? "--" : degrees.ToString("0", CultureInfo.InvariantCulture);
         }
 
         public LapTimer FindTimingSource()
