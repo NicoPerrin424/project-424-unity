@@ -130,9 +130,10 @@ and 3.51 mm down. Local transform matrices preserve those positions at large
 track world coordinates. The rear hinge closes at +24.1 degrees and opens at
 0 degrees relative to the exported flap. The front flap retains its independent
 angle and aerodynamic controller. K cycles through roof hatch off, then headrest
-off with the hatch still off, then both back on. K works only at zero rigidbody
-velocity. Any motion (including reverse or sideways motion) automatically restores
-both parts and blocks removal through K or the public setters. Disabling the
+off with the hatch still off, then both back on. K works below 5 km/h using rigidbody
+velocity, allowing small residual physics motion at a stop. At 5 km/h or above
+(including reverse or sideways motion), both parts automatically restore and
+removal through K or the public setters is blocked. Disabling the
 controller also restores both parts. It is listed in the main shortcut
 UI; H remains VR recenter.
 

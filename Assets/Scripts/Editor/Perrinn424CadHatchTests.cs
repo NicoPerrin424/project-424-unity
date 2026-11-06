@@ -8,7 +8,7 @@ using VersionCompatibility;
 public class Perrinn424CadHatchTests
 {
     [UnityTest]
-    public IEnumerator RemovalIsStationaryOnlyAndMotionRestoresBothParts()
+    public IEnumerator RemovalAllowsSpeedNoiseAndLocksAtFiveKph()
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         yield return new EnterPlayMode();
@@ -32,14 +32,27 @@ public class Perrinn424CadHatchTests
             control.Toggle();
             AssertFitted(control, hatch0, hatch1, head0, head1);
 
-            // Even tiny movement must lock removal; no rounded speed deadband.
-            foreach (var velocity in new[] { Vector3.forward, Vector3.back, Vector3.right,
-                Vector3.up, new Vector3(0, 0, .000001f) })
+            float limit = Perrinn424CadHatch.RemovalSpeedLimitKph / 3.6f;
+            foreach (var velocity in new[] { new Vector3(0, 0, .000001f), Vector3.back * .1f,
+                Vector3.right * (4.99f / 3.6f), Vector3.forward * (4.99f / 3.6f) })
             {
-                body.velocity = Vector3.zero;
+                SetVelocity(body, velocity);
+                control.SetFitted(false);
+                control.SetHeadrestFitted(false);
+                yield return null;
+                Assert.That(control.Fitted, Is.False, "Residual motion below 5 km/h must allow removal.");
+                Assert.That(hatch0.activeSelf, Is.False);
+                Assert.That(head0.activeSelf, Is.False);
+                control.Toggle();
+                AssertFitted(control, hatch0, hatch1, head0, head1);
+            }
+            foreach (var velocity in new[] { Vector3.forward * limit, Vector3.back * limit,
+                Vector3.right * limit, Vector3.up * limit, Vector3.forward * (5.01f / 3.6f) })
+            {
+                SetVelocity(body, Vector3.zero);
                 control.Toggle();
                 control.Toggle();
-                body.velocity = velocity;
+                SetVelocity(body, velocity);
                 yield return null; // Runtime Update must restore without another key press.
                 AssertFitted(control, hatch0, hatch1, head0, head1);
                 control.Toggle();
@@ -47,22 +60,22 @@ public class Perrinn424CadHatchTests
                 control.SetHeadrestFitted(false);
                 AssertFitted(control, hatch0, hatch1, head0, head1);
             }
-            body.velocity = Vector3.zero;
+            SetVelocity(body, Vector3.zero);
             control.Toggle();
             control.Toggle();
             Time.timeScale = 0;
-            body.velocity = Vector3.forward;
+            SetVelocity(body, Vector3.forward * limit);
             yield return null; // Restoration also runs while physics is paused.
             AssertFitted(control, hatch0, hatch1, head0, head1);
             Time.timeScale = originalTimeScale;
-            body.velocity = Vector3.zero;
+            SetVelocity(body, Vector3.zero);
             control.Toggle();
             control.Toggle();
             control.enabled = false;
             AssertFitted(control, hatch0, hatch1, head0, head1);
             control.enabled = true;
             control.Toggle();
-            Assert.That(control.Fitted, Is.False, "K becomes available again at zero velocity.");
+            Assert.That(control.Fitted, Is.False, "K becomes available again below 5 km/h.");
             Object.DestroyImmediate(body);
             control.Toggle();
             AssertFitted(control, hatch0, hatch1, head0, head1);
@@ -73,6 +86,15 @@ public class Perrinn424CadHatchTests
             Object.DestroyImmediate(car);
         }
         yield return new ExitPlayMode();
+    }
+
+    static void SetVelocity(Rigidbody body, Vector3 velocity)
+    {
+#if UNITY_6000_0_OR_NEWER
+        body.linearVelocity = velocity;
+#else
+        body.velocity = velocity;
+#endif
     }
 
     static GameObject Part(GameObject car, string name)

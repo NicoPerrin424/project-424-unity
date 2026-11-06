@@ -8,7 +8,9 @@ using VersionCompatibility;
 public class Perrinn424CadHatch : MonoBehaviour
 {
     public const UnityKey ToggleKey = UnityKey.K;
-    public const string ShortcutLabel = "K - Roof hatch / headrest (stationary only)";
+    public const float RemovalSpeedLimitKph = 5f;
+    const float RemovalSpeedLimit = RemovalSpeedLimitKph / 3.6f;
+    public const string ShortcutLabel = "K - Roof hatch / headrest (below 5 km/h)";
     [SerializeField] GameObject[] parts;
     [SerializeField] bool fitted = true;
     [SerializeField] GameObject[] headrestParts;
@@ -39,13 +41,13 @@ public class Perrinn424CadHatch : MonoBehaviour
 
     void OnDisable() { RestoreBoth(); }
 
-    // Use actual motion, including reverse and sideways movement, rather than
+    // Allow low-speed physics noise, including reverse and sideways movement, using
     // the rounded dashboard speed. A missing body locks removal during Play.
     bool RestoreWhileMoving()
     {
         if (!Application.isPlaying) return false;
         if (carBody == null) carBody = GetComponentInParent<Rigidbody>();
-        if (carBody != null && carBody.velocity.sqrMagnitude == 0f) return false;
+        if (carBody != null && carBody.velocity.sqrMagnitude < RemovalSpeedLimit * RemovalSpeedLimit) return false;
         if (!fitted || !headrestFitted) RestoreBoth();
         return true;
     }
