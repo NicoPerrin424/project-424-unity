@@ -3261,6 +3261,10 @@ MonoBehaviour:
   - {fileID: 5456746596616551440}
   - {fileID: 5072412722272156416}
   fitted: 1
+  headrestParts:
+  - {fileID: 5162746144309114355}
+  - {fileID: 6702036250589214625}
+  headrestFitted: 1
 --- !u!1 &3981921464303152527
 GameObject:
   m_ObjectHideFlags: 0
