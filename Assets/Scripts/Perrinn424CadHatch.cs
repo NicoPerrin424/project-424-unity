@@ -8,11 +8,12 @@ using VersionCompatibility;
 public class Perrinn424CadHatch : MonoBehaviour
 {
     public const UnityKey ToggleKey = UnityKey.K;
-    public const string ShortcutLabel = "K - Roof hatch / headrest";
+    public const string ShortcutLabel = "K - Roof hatch / headrest (stationary only)";
     [SerializeField] GameObject[] parts;
     [SerializeField] bool fitted = true;
     [SerializeField] GameObject[] headrestParts;
     [SerializeField] bool headrestFitted = true;
+    Rigidbody carBody;
     public bool Fitted { get { return fitted; } }
     public bool HeadrestFitted { get { return headrestFitted; } }
 
@@ -29,22 +30,58 @@ public class Perrinn424CadHatch : MonoBehaviour
     }
 
     public void Configure(GameObject[] visuals) { parts = visuals; SetFitted(fitted); }
-    void OnEnable() { SetFitted(fitted); SetHeadrestFitted(headrestFitted); }
+    void OnEnable()
+    {
+        carBody = GetComponentInParent<Rigidbody>();
+        SetFitted(fitted);
+        SetHeadrestFitted(headrestFitted);
+    }
+
+    void OnDisable() { RestoreBoth(); }
+
+    // Use actual motion, including reverse and sideways movement, rather than
+    // the rounded dashboard speed. A missing body locks removal during Play.
+    bool RestoreWhileMoving()
+    {
+        if (!Application.isPlaying) return false;
+        if (carBody == null) carBody = GetComponentInParent<Rigidbody>();
+        if (carBody != null && carBody.velocity.sqrMagnitude == 0f) return false;
+        if (!fitted || !headrestFitted) RestoreBoth();
+        return true;
+    }
+
+    void RestoreBoth()
+    {
+        fitted = true;
+        headrestFitted = true;
+        ApplyParts();
+    }
+
+    void ApplyParts()
+    {
+        if (parts != null) foreach (var part in parts) if (part != null) part.SetActive(fitted);
+        if (headrestParts != null) foreach (var part in headrestParts) if (part != null) part.SetActive(headrestFitted);
+    }
+
+    void FixedUpdate() { RestoreWhileMoving(); }
 
     public void SetFitted(bool value)
     {
+        if (RestoreWhileMoving()) return;
         fitted = value;
-        if (parts != null) foreach (var part in parts) if (part != null) part.SetActive(fitted);
+        ApplyParts();
     }
 
     public void SetHeadrestFitted(bool value)
     {
+        if (RestoreWhileMoving()) return;
         headrestFitted = value;
-        if (headrestParts != null) foreach (var part in headrestParts) if (part != null) part.SetActive(headrestFitted);
+        ApplyParts();
     }
 
     public void Toggle()
     {
+        if (RestoreWhileMoving()) return;
         if (fitted) SetFitted(false);
         else if (headrestFitted) SetHeadrestFitted(false);
         else { SetFitted(true); SetHeadrestFitted(true); }
@@ -52,6 +89,7 @@ public class Perrinn424CadHatch : MonoBehaviour
 
     void Update()
     {
+        if (RestoreWhileMoving()) return;
         if (!UnityInput.GetKeyDown(ToggleKey)) return;
         var selected = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
         if (selected != null && selected.GetComponent<InputField>() != null) return;

@@ -130,7 +130,10 @@ and 3.51 mm down. Local transform matrices preserve those positions at large
 track world coordinates. The rear hinge closes at +24.1 degrees and opens at
 0 degrees relative to the exported flap. The front flap retains its independent
 angle and aerodynamic controller. K cycles through roof hatch off, then headrest
-off with the hatch still off, then both back on. It is listed in the main shortcut
+off with the hatch still off, then both back on. K works only at zero rigidbody
+velocity. Any motion (including reverse or sideways motion) automatically restores
+both parts and blocks removal through K or the public setters. Disabling the
+controller also restores both parts. It is listed in the main shortcut
 UI; H remains VR recenter.
 
 Run **PERRINN → Validate production car** in Unity 2021.3.45f2 after a model update.
