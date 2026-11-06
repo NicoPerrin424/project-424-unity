@@ -67,6 +67,17 @@ namespace Perrinn424.EditorTools
             var levels = body.GetComponent<LODGroup>().GetLODs();
             if (levels.Length != 2 || levels.Any(l => l.renderers.Any(r => r == null || r.GetComponent<MeshFilter>().sharedMesh == null || r.sharedMaterials.Any(m => m == null))))
                 throw new InvalidOperationException("Production LOD geometry/material is missing.");
+            var glass = AssetDatabase.LoadAssetAtPath<Material>("Assets/424 3D Model/Car Onshape 2026/Materials/CAD Glass.mat");
+            var panes = body.GetComponentsInChildren<MeshRenderer>(true)
+                .Where(r => r.name.StartsWith("Glass_LOD", StringComparison.Ordinal)).ToArray();
+            if (glass == null || glass.shader.name != "PERRINN/CAD Race Glass" || ShaderUtil.ShaderHasError(glass.shader)
+                || panes.Length != 2 || panes.Any(r => r.sharedMaterials.Length != 1 || r.sharedMaterial != glass))
+                throw new InvalidOperationException("Both glass LODs must use the approved race-used glass shader and material.");
+            const string wearPath = "Assets/424 3D Model/Car Onshape 2026/Materials/GlassRaceWear.png";
+            var wearImporter = AssetImporter.GetAtPath(wearPath) as TextureImporter;
+            if (AssetDatabase.GetAssetPath(glass.GetTexture("_WearTex")) != wearPath || wearImporter == null
+                || wearImporter.sRGBTexture || !wearImporter.mipmapEnabled || wearImporter.wrapMode != TextureWrapMode.Clamp)
+                throw new InvalidOperationException("Glass wear requires the approved linear, mipmapped, clamped mask.");
             var carbon = AssetDatabase.LoadAssetAtPath<Material>("Assets/424 3D Model/Car Onshape 2026/Materials/CAD Carbon.mat");
             var carbonSlots = body.GetComponentsInChildren<MeshRenderer>(true)
                 .SelectMany(r => r.sharedMaterials)

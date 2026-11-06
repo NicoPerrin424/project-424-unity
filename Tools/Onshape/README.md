@@ -231,6 +231,31 @@ compatibility. The original maps remain as source references.
 Local approved samples and final installed-asset renders are in
 `Private/Onshape/Carbon-options`. The mini dash retains its display assets.
 
+## Approved race-used glass
+
+Option C was selected on 6 November 2026. The existing `CAD Glass.mat` GUID is
+retained, so the windscreen and both side windows share the treatment at both
+LODs, including inherited track/demo cars. `CAD Race Glass.shader` uses the
+built-in pipeline's Standard Specular lighting with premultiplied transparency,
+dielectric reflections, neutral tint and faint additional surface opacity near
+the perimeter. The inner and outer CAD skins already form closed panes; keep
+backface culling enabled to render one skin from either side.
+
+`GlassRaceWear.png` stores sparse dust, broken cleaning arcs and fine hairlines
+in RGB. The shader projects these in FBX-local metres instead of the CAD's
+disconnected face UVs, and attenuates them through the central sightline. The
+512px linear mask uses clamping, mipmaps and trilinear filtering. No refraction,
+normal distortion, realtime reflection cameras or runtime scripts are added.
+Reflections use the scene's existing environment/probes.
+
+Regenerate the mask deterministically with
+`python3 Tools/Onshape/generate_glass_wear.py`. CAD reimports must retain the
+local-metre axes and pane coordinates or update the shader's projection bounds.
+Production validation checks both glass LOD bindings and the wear-mask import
+settings. Local GPU review captures and reports are in
+`Private/Onshape/Glass-review`; the controlled scene checks both side windows,
+the windscreen, both LODs, exterior appearance and dusk transmission.
+
 ## Carbon dashboard shading repair
 
 The driver-facing dashboard was reprocessed on 6 November 2026. The long diagonal
