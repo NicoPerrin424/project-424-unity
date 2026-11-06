@@ -5,6 +5,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using VehiclePhysics.Timing;
 
@@ -226,7 +227,9 @@ namespace Perrinn424.EditorTools
             report.Add("PASS live value formatting and complete/partial ideal laps");
             foreach (string path in new[] { "Assets/Scenes/424 Nordschleife Scene.unity", "Assets/Scenes/424 Nordschleife Scene Tech Demo.unity", "Assets/Scenes/424 Le Mans Scene.unity" })
             {
-                var scene = EditorSceneManager.OpenPreviewScene(path);
+                var scene = SceneManager.GetSceneByPath(path);
+                bool alreadyLoaded = scene.isLoaded;
+                if (!alreadyLoaded) scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
                 try
                 {
                     var cars = scene.GetRootGameObjects().Where(g => g.transform.Find("Onboard VR Dashboard") != null).ToArray();
@@ -234,7 +237,10 @@ namespace Perrinn424.EditorTools
                     Check(cars[0]);
                     report.Add("PASS " + path);
                 }
-                finally { EditorSceneManager.ClosePreviewScene(scene); }
+                finally
+                {
+                    if (!alreadyLoaded) EditorSceneManager.CloseScene(scene, true);
+                }
             }
             Directory.CreateDirectory("Private/Onshape/HUD-review");
             File.WriteAllLines("Private/Onshape/HUD-review/unity-validation.txt", report);
