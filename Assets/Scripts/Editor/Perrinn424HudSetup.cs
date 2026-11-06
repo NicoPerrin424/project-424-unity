@@ -101,8 +101,7 @@ namespace Perrinn424.EditorTools
                 hud.rearView = cameraView.GetComponent<RawImage>();
                 hud.rearView.texture = AssetDatabase.LoadAssetAtPath<RenderTexture>("Assets/Features/Utilities/Runtime/Camera/Content/Onboard Camera.renderTexture");
                 hud.rearView.raycastTarget = false;
-                Text(display, "Ideal Lap Label", "IDEAL LAP", 1226, 64, 286, 44, 30, TextAnchor.MiddleLeft, LabelColour);
-                hud.idealLap = Text(display, "Ideal Lap Value", "--:--.---", 1226, 112, 286, 72, 48, TextAnchor.MiddleLeft, Color.white);
+                ConfigureReferenceColumn(hud);
                 var camera = root.GetComponentInChildren<Camera>(true);
                 camera.targetTexture = target;
                 camera.stereoTargetEye = StereoTargetEyeMask.None;
@@ -114,6 +113,39 @@ namespace Perrinn424.EditorTools
                 PrefabUtility.SaveAsPrefabAsset(root, DisplayPath);
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+
+        [MenuItem("PERRINN/Update HUD reference column")]
+        public static void UpdateReferenceColumn()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Exit Play Mode before updating saved HUD assets.");
+            var root = PrefabUtility.LoadPrefabContents(DisplayPath);
+            try
+            {
+                ConfigureReferenceColumn(root.GetComponentInChildren<OnboardHudDisplay>(true));
+                PrefabUtility.SaveAsPrefabAsset(root, DisplayPath);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+            AssetDatabase.SaveAssets();
+            Validate();
+        }
+
+        static void ConfigureReferenceColumn(OnboardHudDisplay hud)
+        {
+            var display = hud.transform;
+            foreach (string name in new[] { "FPS Label", "FPS Value", "Reference Lap Label", "Reference Lap Value", "Recorded Date Label", "Recorded Date Value", "Ideal Lap Label", "Ideal Lap Value" })
+            {
+                var old = display.Find(name);
+                if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
+            }
+            Text(display, "FPS Label", "FPS", 1226, 8, 150, 32, 22, TextAnchor.MiddleLeft, LabelColour);
+            hud.framesPerSecond = Text(display, "FPS Value", "--", 1380, 8, 132, 32, 24, TextAnchor.MiddleRight, Color.white);
+            Text(display, "Reference Lap Label", "REFERENCE LAP", 1226, 42, 286, 28, 22, TextAnchor.MiddleRight, LabelColour);
+            hud.referenceLap = Text(display, "Reference Lap Value", "--:--.---", 1226, 70, 286, 40, 34, TextAnchor.MiddleRight, Color.white);
+            Text(display, "Recorded Date Label", "RECORDED", 1226, 110, 286, 28, 22, TextAnchor.MiddleRight, LabelColour);
+            hud.recordedDate = Text(display, "Recorded Date Value", "--", 1226, 138, 286, 36, 28, TextAnchor.MiddleRight, Color.white);
+            Text(display, "Ideal Lap Label", "IDEAL LAP", 1226, 176, 286, 28, 22, TextAnchor.MiddleRight, LabelColour);
+            hud.idealLap = Text(display, "Ideal Lap Value", "--:--.---", 1226, 204, 286, 48, 40, TextAnchor.MiddleRight, Color.white);
         }
 
         static Text Text(Transform parent, string name, string value, float x, float y, float width, float height, int size, TextAnchor alignment, Color colour)
@@ -225,8 +257,12 @@ namespace Perrinn424.EditorTools
             lap.SetSector(1, 0);
             if (OnboardHudDisplay.FormatIdealLap(lap, 3) != "--:--.---") throw new Exception("Incomplete ideal lap should be unavailable.");
             report.Add("PASS live value formatting and complete/partial ideal laps");
+            if (OnboardHudDisplay.FormatReferenceLap(299.640f) != "4:59.640" || OnboardHudDisplay.FormatReferenceLap(float.NaN) != "--:--.---" || OnboardHudDisplay.FormatReferenceLap(0) != "--:--.---") throw new Exception("Reference lap formatting failed.");
+            if (OnboardHudDisplay.FormatRecordedDate(1793836800) != "2026-11-05" || OnboardHudDisplay.FormatRecordedDate(0) != "--" || OnboardHudDisplay.FormatRecordedDate(long.MaxValue) != "--") throw new Exception("Reference recording date formatting failed.");
+            report.Add("PASS reference time/date formatting and missing metadata");
             foreach (string path in new[] { "Assets/Scenes/424 Nordschleife Scene.unity", "Assets/Scenes/424 Nordschleife Scene Tech Demo.unity", "Assets/Scenes/424 Le Mans Scene.unity" })
             {
+                if (!File.Exists(path)) { report.Add("SKIP absent scene " + path); continue; }
                 var scene = SceneManager.GetSceneByPath(path);
                 bool alreadyLoaded = scene.isLoaded;
                 if (!alreadyLoaded) scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
@@ -258,7 +294,13 @@ namespace Perrinn424.EditorTools
             foreach (var mesh in meshes) bounds.Encapsulate(mesh.sharedMesh.bounds);
             if (Vector3.Distance(bounds.size, new Vector3(.300f, .050f, .005f)) > .000001f) throw new Exception("HUD dimensions differ from Onshape.");
             var hud = group.GetComponentInChildren<OnboardHudDisplay>(true);
-            if (hud == null || hud.throttle == null || hud.brake == null || hud.batteryTemperature == null || hud.idealLap == null || hud.rearView == null || hud.rearView.texture == null) throw new Exception("HUD data or camera binding is missing.");
+            if (hud == null || hud.throttle == null || hud.brake == null || hud.batteryTemperature == null || hud.framesPerSecond == null || hud.referenceLap == null || hud.recordedDate == null || hud.idealLap == null || hud.rearView == null || hud.rearView.texture == null) throw new Exception("HUD data or camera binding is missing.");
+            var details = new[] { hud.framesPerSecond, hud.referenceLap, hud.recordedDate, hud.idealLap };
+            for (int i = 0; i < details.Length; ++i)
+            {
+                var rect = details[i].rectTransform;
+                if (details[i].alignment != TextAnchor.MiddleRight || Mathf.Abs(rect.anchoredPosition.x + rect.sizeDelta.x - 1512) > .01f || i > 0 && details[i - 1].rectTransform.anchoredPosition.y <= rect.anchoredPosition.y) throw new Exception("HUD reference column order or numeric alignment is incorrect.");
+            }
             var values = new[] { hud.throttle, hud.brake, hud.batteryTemperature };
             if (values.Select(t => t.rectTransform.anchoredPosition.x).Distinct().Count() != 1 || !(values[0].rectTransform.anchoredPosition.y > values[1].rectTransform.anchoredPosition.y && values[1].rectTransform.anchoredPosition.y > values[2].rectTransform.anchoredPosition.y) || values.Any(t => t.alignment != TextAnchor.MiddleRight)) throw new Exception("HUD numeric grid is misaligned.");
             var display = hud.transform;

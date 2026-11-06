@@ -270,18 +270,25 @@ The CAD reference decal is still 400 mm wide and is not the panel size.
 The inherited Nordschleife, Tech Demo and Le Mans cars receive the update.
 Its existing UI prefab/render target GUIDs are retained at 1536 × 256 pixels.
 Throttle, brake and T Batt use fixed label/value/unit columns, with numeric values
-only; the central camera keeps its existing 3:1 feed; the right column shows the
-ideal lap. Delta and DRS remain on the mini dash.
+only; the central camera keeps its existing 3:1 feed. The right column shows FPS,
+reference lap time, recording date and ideal lap in that order, with aligned
+numeric values. Delta and DRS remain on the mini dash.
 
 `OnboardHudDisplay` reads the existing telemetry channels and the same car's
 `LapTimer` best-sector data. An ideal time appears only after every sector has a
-time. Missing values display dashes. No sample values are saved into the HUD.
+time. Reference time and date come from the same car's Autopilot recording and
+refresh when that recording changes. The date is shown in UTC as `yyyy-MM-dd`.
+FPS uses the existing unscaled-time frame counter. Missing values display dashes.
+No sample values are saved into the HUD.
 
-In Unity 6000.6.7f1, **PERRINN → Validate HUD** checks mesh dimensions, face
+In Unity 2021.3.45f2 and 6000.6.7f1, **PERRINN → Validate HUD** checks mesh dimensions, face
 placement, numeric alignment, data/camera/material bindings, inherited scenes
-and complete/partial ideal lap formatting. The isolated 90-frame Nordschleife
-Play Mode check matched all three numeric readouts to live telemetry and
-rendered the rear camera. Its report and live HUD image are kept locally in
+and complete/partial ideal lap formatting, plus reference-column order, alignment
+and valid/missing metadata formatting. **Update HUD reference column** updates
+only that column in the saved UI prefab. Isolated Nordschleife Play Mode checks
+matched the three input/temperature readouts to live telemetry, checked live FPS,
+changed and restored the reference recording, and verified every text field renders.
+The reports and live HUD image are kept locally in
 `Private/Onshape/HUD-review`. **Update HUD from approved layout** regenerates
 the saved assets from the reviewed dimensions and layout; it replaces custom
 edits within that HUD UI. It does not change the mini dash or physics.

@@ -1,4 +1,6 @@
+using System;
 using System.Globalization;
+using Perrinn424.AutopilotSystem;
 using UnityEngine;
 using UnityEngine.UI;
 using VehiclePhysics;
@@ -12,6 +14,9 @@ namespace Perrinn424
         public Text throttle;
         public Text brake;
         public Text batteryTemperature;
+        public Text framesPerSecond;
+        public Text referenceLap;
+        public Text recordedDate;
         public Text idealLap;
         public RawImage rearView;
 
@@ -19,17 +24,53 @@ namespace Perrinn424
         int brakeId = -1;
         int temperatureId = -1;
         float nextRefresh;
+        float nextReferenceRefresh;
         LapTimer timer;
+        BaseAutopilot reference;
+        FPSCounter fpsCounter;
 
         public override void OnEnableVehicle()
         {
             throttleId = brakeId = temperatureId = -1;
             timer = vehicle.GetComponentInChildren<LapTimer>();
+            reference = vehicle.GetComponentInChildren<BaseAutopilot>();
+            fpsCounter = new FPSCounter();
             nextRefresh = 0;
+            nextReferenceRefresh = 0;
             Set(throttle, "--");
             Set(brake, "--");
             Set(batteryTemperature, "--");
             Set(idealLap, "--:--.---");
+            Set(framesPerSecond, "--");
+            RefreshReference();
+        }
+
+        void Update()
+        {
+            // Count rendered updates using unscaled time, as the original FPS display did.
+            if (fpsCounter == null) return;
+            fpsCounter.Update();
+            Set(framesPerSecond, fpsCounter.Current > 0 ? fpsCounter.Current.ToString("0", CultureInfo.InvariantCulture) : "--");
+            // Both branches expose the selected recording's metadata, but only the
+            // Le Mans Autopilot has a reference-change event. Poll it on unscaled
+            // time so the display also stays current while physics is paused.
+            if (Time.unscaledTime >= nextReferenceRefresh)
+            {
+                nextReferenceRefresh = Time.unscaledTime + .25f;
+                RefreshReference();
+            }
+        }
+
+        void RefreshReference()
+        {
+            if (reference == null || reference is Autopilot autopilot && autopilot.recordedLap == null)
+            {
+                Set(referenceLap, "--:--.---");
+                Set(recordedDate, "--");
+                return;
+            }
+            Set(referenceLap, FormatReferenceLap(reference.Duration));
+            Set(recordedDate, FormatRecordedDate(reference.Timestamp));
         }
 
         public override void UpdateAfterFixedUpdate()
@@ -68,6 +109,25 @@ namespace Perrinn424
                 if (milliseconds <= 0) return "--:--.---";
                 total += milliseconds;
             }
+            return FormatMilliseconds(total);
+        }
+
+        public static string FormatReferenceLap(float seconds)
+        {
+            double milliseconds = Math.Round((double)seconds * 1000);
+            if (double.IsNaN(milliseconds) || double.IsInfinity(milliseconds) || milliseconds <= 0 || milliseconds >= long.MaxValue) return "--:--.---";
+            return FormatMilliseconds((long)milliseconds);
+        }
+
+        public static string FormatRecordedDate(long timestamp)
+        {
+            if (timestamp <= 0) return "--";
+            try { return DateTimeOffset.FromUnixTimeSeconds(timestamp).UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
+            catch (ArgumentOutOfRangeException) { return "--"; }
+        }
+
+        static string FormatMilliseconds(long total)
+        {
             return string.Format(CultureInfo.InvariantCulture, "{0}:{1:00}.{2:000}",
                 total / 60000, total / 1000 % 60, total % 1000);
         }
