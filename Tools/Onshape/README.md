@@ -214,6 +214,43 @@ source geometry. Use a fresh isolated copy for a new pass. Full geometry tests
 run when the optional analysis dependencies are installed; the standard-library
 importer tests remain runnable without them.
 
+## Approved fine-twill carbon
+
+Option A was selected on 6 November 2026. `Materials/CAD Carbon.mat` now uses the
+1024px `CarbonFineTwill` albedo, normal and smoothness maps: fine 2x2 diagonal
+twill with a satin finish. All ten CAD carbon renderer slots across both body
+LODs (interior/dashboard, exterior, hatch and both flaps) reference this single
+material. UV scale, tint, normal strength and smoothness are therefore identical
+inside and outside. The retained `CAD Interior.mat` has the same settings for
+compatibility. The original maps remain as source references.
+
+Local approved samples and final installed-asset renders are in
+`Private/Onshape/Carbon-options`. The mini dash retains its display assets.
+
+## Carbon dashboard shading repair
+
+The driver-facing dashboard was reprocessed on 6 November 2026. The long diagonal
+highlight came from incompatible corner normals on adjoining fascia triangles:
+shared corner normals differed by up to 67 degrees across an otherwise flat face.
+Adding more triangles alone would retain that lighting discontinuity.
+
+Both `Carbon interior` LOD assets now use angle-weighted dashboard normals with a
+35-degree crease threshold, blending across coincident UV seams while retaining
+hard edges. Dashboard tangents were regenerated against the repaired normals.
+Every triangle position and UV remains exact; all attributes outside the dashboard
+component are unchanged. LOD0/LOD1 retain 22,758/6,258 interior triangles, with
+27/25 extra vertices for the corrected normal splits. Asset GUIDs and bounds stay
+unchanged. The interior carbon material has twice the weave repetition, normal
+strength 0.10 and smoothness 0.32 for a finer satin finish. Exterior carbon and the
+mini dash retain their existing assets.
+
+The local `Private/Onshape/Dashboard-review` directory contains the original
+assets, repair/review scripts, validation data and matching driver-eye Unity
+renders. These are body-only material studies with fixed lighting, without the
+track or instrument assemblies. Unity 2021.3 rendered the comparison; Unity
+6000.6.7f1 passed the production-car validator for both prefabs and five scenes.
+Regenerated CAD imports must preserve or reapply the dashboard normal repair.
+
 ## Verification
 
 ### HUD display

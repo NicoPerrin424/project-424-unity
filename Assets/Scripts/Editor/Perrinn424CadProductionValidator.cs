@@ -67,6 +67,18 @@ namespace Perrinn424.EditorTools
             var levels = body.GetComponent<LODGroup>().GetLODs();
             if (levels.Length != 2 || levels.Any(l => l.renderers.Any(r => r == null || r.GetComponent<MeshFilter>().sharedMesh == null || r.sharedMaterials.Any(m => m == null))))
                 throw new InvalidOperationException("Production LOD geometry/material is missing.");
+            var carbon = AssetDatabase.LoadAssetAtPath<Material>("Assets/424 3D Model/Car Onshape 2026/Materials/CAD Carbon.mat");
+            var carbonSlots = body.GetComponentsInChildren<MeshRenderer>(true)
+                .SelectMany(r => r.sharedMaterials)
+                .Where(m => m != null && (m.name == "CAD Carbon" || m.name == "CAD Interior")).ToArray();
+            if (carbon == null || carbonSlots.Length != 10 || carbonSlots.Any(m => m != carbon))
+                throw new InvalidOperationException("Both body LODs must share one carbon material inside and outside.");
+            foreach (var map in new[] { new[] { "_MainTex", "Albedo" }, new[] { "_BumpMap", "Normal" }, new[] { "_MetallicGlossMap", "Smoothness" } })
+            {
+                string expected = "Assets/424 3D Model/Car Onshape 2026/Materials/CarbonFineTwill_" + map[1] + ".png";
+                if (AssetDatabase.GetAssetPath(carbon.GetTexture(map[0])) != expected || carbon.GetTextureScale(map[0]) != Vector2.one)
+                    throw new InvalidOperationException("Approved fine-twill carbon map or scale differs: " + map[0]);
+            }
             var eye = car.GetComponentsInChildren<Transform>(true).Single(t => t.name == "First Person View");
             if (Vector3.Distance(Perrinn424CadDriverPose.CarPosition(car.transform, eye), Perrinn424CadDriverPose.NewEye) > .00001f)
                 throw new InvalidOperationException("Driver eye coordinates are incorrect.");
