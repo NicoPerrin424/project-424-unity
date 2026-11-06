@@ -38,7 +38,7 @@ Shader "PERRINN/CAD Race Glass"
             float3 p = v.vertex.xyz;
             float side = step(0.30, abs(p.x)) * step(0.84, p.z);
             float2 windscreen = float2(p.x / 0.71 + 0.5, (p.z - 0.177) / 0.71);
-            float2 window = float2((p.z - 0.84) / 0.48, (p.y - 0.647) / 0.20);
+            float2 window = float2((p.z - 0.857694) / 0.420809, (p.y - 0.679911) / 0.157089);
             o.paneUV = lerp(windscreen, window, side);
         }
 

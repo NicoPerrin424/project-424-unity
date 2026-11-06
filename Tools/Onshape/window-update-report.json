@@ -1,0 +1,98 @@
+{
+  "sourceMicroversion": "a14a666e9ecb2b082cb5666f",
+  "previousMicroversion": "f2e07ba5cf70636496158e6d",
+  "windowLowerEdgeRiseMm": 30,
+  "hudDimensionsMm": [
+    300,
+    37.5,
+    5
+  ],
+  "bodyLods": [
+    {
+      "lod": 0,
+      "before": 121621,
+      "after": 122779
+    },
+    {
+      "lod": 1,
+      "before": 39132,
+      "after": 39181
+    }
+  ],
+  "meshes": [
+    {
+      "name": "Interior Carbon LOD0",
+      "trianglesBefore": 22758,
+      "trianglesAfter": 23484,
+      "replacedTriangles": 656,
+      "replacementTriangles": 1140,
+      "additionalBodyTriangles": 242,
+      "sourceVerticesMoved": 2403,
+      "maxVertexMovementMm": 37.72795142360769
+    },
+    {
+      "name": "Glass_LOD0",
+      "trianglesBefore": 2936,
+      "trianglesAfter": 3146,
+      "replacedTriangles": 300,
+      "replacementTriangles": 510,
+      "additionalBodyTriangles": 0,
+      "sourceVerticesMoved": 0,
+      "maxVertexMovementMm": 0
+    },
+    {
+      "name": "White_LOD0",
+      "trianglesBefore": 20960,
+      "trianglesAfter": 21182,
+      "replacedTriangles": 0,
+      "replacementTriangles": 0,
+      "additionalBodyTriangles": 222,
+      "sourceVerticesMoved": 858,
+      "maxVertexMovementMm": 37.603056827572836
+    },
+    {
+      "name": "Interior Carbon LOD1",
+      "trianglesBefore": 6258,
+      "trianglesAfter": 6278,
+      "replacedTriangles": 304,
+      "replacementTriangles": 304,
+      "additionalBodyTriangles": 20,
+      "sourceVerticesMoved": 1132,
+      "maxVertexMovementMm": 37.832569090031065
+    },
+    {
+      "name": "Glass_LOD1",
+      "trianglesBefore": 938,
+      "trianglesAfter": 967,
+      "replacedTriangles": 111,
+      "replacementTriangles": 140,
+      "additionalBodyTriangles": 0,
+      "sourceVerticesMoved": 0,
+      "maxVertexMovementMm": 0
+    },
+    {
+      "name": "White_LOD1",
+      "trianglesBefore": 6644,
+      "trianglesAfter": 6644,
+      "replacedTriangles": 0,
+      "replacementTriangles": 0,
+      "additionalBodyTriangles": 0,
+      "sourceVerticesMoved": 390,
+      "maxVertexMovementMm": 37.535664234284084
+    }
+  ],
+  "validation": {
+    "newFoldedTriangles": 0,
+    "newDegenerateTriangles": 0,
+    "hudAndProductionCar": [
+      "Unity 2021.3.45f2",
+      "Unity 6000.6.7f1"
+    ]
+  },
+  "sideGlassProjectionMetres": {
+    "longitudinalMin": 0.857694,
+    "longitudinalSize": 0.420809,
+    "heightMin": 0.679911,
+    "heightSize": 0.157089
+  }
+}

@@ -19,8 +19,8 @@ namespace Perrinn424.EditorTools
         const string TargetPath = "Assets/Features/Onboard Displays/Onboard VR Display RenderTarget.renderTexture";
         const string MeshDirectory = "Assets/424 3D Model/Onboard Dashboards/VR Dashboard";
         const string ScreenPath = MeshDirectory + "/Onshape HUD.prefab";
-        public static readonly Vector3 FaceCentre = new Vector3(0, .849720463f, -.871691676f);
-        public static readonly Quaternion FaceRotation = Quaternion.Euler(-18.765837334f, 0, 0);
+        public static readonly Vector3 FaceCentre = new Vector3(0, .855662151f, -.873384420f);
+        public static readonly Quaternion FaceRotation = Quaternion.Euler(-19.707100515f, 0, 0);
         static readonly Color LabelColour = new Color32(167, 176, 184, 255);
 
         [MenuItem("PERRINN/Update HUD from approved layout")]
@@ -63,7 +63,7 @@ namespace Perrinn424.EditorTools
         {
             var target = AssetDatabase.LoadAssetAtPath<RenderTexture>(TargetPath);
             target.Release();
-            target.width = 1536;
+            target.width = 2048;
             target.height = 256;
             EditorUtility.SetDirty(target);
             var root = PrefabUtility.LoadPrefabContents(DisplayPath);
@@ -73,11 +73,11 @@ namespace Perrinn424.EditorTools
                 var display = canvas.transform.Find("Display") as RectTransform;
                 foreach (var component in display.GetComponents<MonoBehaviour>()) UnityEngine.Object.DestroyImmediate(component);
                 for (int i = display.childCount - 1; i >= 0; --i) UnityEngine.Object.DestroyImmediate(display.GetChild(i).gameObject);
-                Place(display, 0, 0, 1536, 256);
+                Place(display, 0, 0, 2048, 256);
                 var background = new GameObject("Background", typeof(RectTransform), typeof(Image));
                 background.layer = 9;
                 background.transform.SetParent(display, false);
-                Place((RectTransform)background.transform, 0, 0, 1536, 256);
+                Place((RectTransform)background.transform, 0, 0, 2048, 256);
                 background.GetComponent<Image>().color = new Color32(8, 11, 13, 255);
                 background.GetComponent<Image>().raycastTarget = false;
                 var hud = display.gameObject.AddComponent<OnboardHudDisplay>();
@@ -97,7 +97,7 @@ namespace Perrinn424.EditorTools
                 cameraView.layer = 9;
                 cameraView.transform.SetParent(display, false);
                 // Both this image and its existing source render target have a 3:1 aspect.
-                Place((RectTransform)cameraView.transform, 430.08f, 0, 768, 256);
+                Place((RectTransform)cameraView.transform, 640, 0, 768, 256);
                 hud.rearView = cameraView.GetComponent<RawImage>();
                 hud.rearView.texture = AssetDatabase.LoadAssetAtPath<RenderTexture>("Assets/Features/Utilities/Runtime/Camera/Content/Onboard Camera.renderTexture");
                 hud.rearView.raycastTarget = false;
@@ -138,14 +138,14 @@ namespace Perrinn424.EditorTools
                 var old = display.Find(name);
                 if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
             }
-            Text(display, "FPS Label", "FPS", 1226, 20, 112, 48, 22, TextAnchor.MiddleLeft, LabelColour);
-            hud.framesPerSecond = Text(display, "FPS Value", "--", 1346, 20, 166, 48, 28, TextAnchor.MiddleRight, Color.white);
-            Text(display, "Reference Lap Label", "Reference", 1226, 76, 112, 48, 22, TextAnchor.MiddleLeft, LabelColour);
-            hud.referenceLap = Text(display, "Reference Lap Value", "--:--.---", 1346, 76, 166, 48, 28, TextAnchor.MiddleRight, Color.white);
-            Text(display, "Recorded Date Label", "Recorded", 1226, 132, 112, 48, 22, TextAnchor.MiddleLeft, LabelColour);
-            hud.recordedDate = Text(display, "Recorded Date Value", "--", 1346, 132, 166, 48, 26, TextAnchor.MiddleRight, Color.white);
-            Text(display, "Current Label", "Current", 1226, 188, 112, 48, 22, TextAnchor.MiddleLeft, LabelColour);
-            hud.idealLap = Text(display, "Current Value", "--:--.---", 1346, 188, 166, 48, 28, TextAnchor.MiddleRight, Color.white);
+            Text(display, "FPS Label", "FPS", 1670, 20, 176, 48, 28, TextAnchor.MiddleLeft, LabelColour);
+            hud.framesPerSecond = Text(display, "FPS Value", "--", 1858, 20, 166, 48, 28, TextAnchor.MiddleRight, Color.white);
+            Text(display, "Reference Lap Label", "Reference", 1670, 76, 176, 48, 28, TextAnchor.MiddleLeft, LabelColour);
+            hud.referenceLap = Text(display, "Reference Lap Value", "--:--.---", 1858, 76, 166, 48, 28, TextAnchor.MiddleRight, Color.white);
+            Text(display, "Recorded Date Label", "Recorded", 1670, 132, 176, 48, 28, TextAnchor.MiddleLeft, LabelColour);
+            hud.recordedDate = Text(display, "Recorded Date Value", "--", 1858, 132, 166, 48, 26, TextAnchor.MiddleRight, Color.white);
+            Text(display, "Current Label", "Current", 1670, 188, 176, 48, 28, TextAnchor.MiddleLeft, LabelColour);
+            hud.idealLap = Text(display, "Current Value", "--:--.---", 1858, 188, 166, 48, 28, TextAnchor.MiddleRight, Color.white);
         }
 
         static Text Text(Transform parent, string name, string value, float x, float y, float width, float height, int size, TextAnchor alignment, Color colour)
@@ -177,18 +177,18 @@ namespace Perrinn424.EditorTools
 
         static void BuildScreen()
         {
-            // CAD face: 300 x 50 mm, four 5 mm radii, 5 mm extrusion.
+            // CAD face: 300 x 37.5 mm, four 5 mm radii, 5 mm extrusion.
             var contour = new List<Vector3>();
-            Vector2[] centres = { new Vector2(.145f, .020f), new Vector2(-.145f, .020f), new Vector2(-.145f, -.020f), new Vector2(.145f, -.020f) };
+            Vector2[] centres = { new Vector2(.145f, .01375f), new Vector2(-.145f, .01375f), new Vector2(-.145f, -.01375f), new Vector2(.145f, -.01375f) };
             for (int corner = 0; corner < 4; ++corner)
                 for (int step = 0; step <= 12; ++step)
                 {
                     float a = (corner * 90 + step * 7.5f) * Mathf.Deg2Rad;
                     contour.Add(new Vector3(centres[corner].x + .005f * Mathf.Cos(a), centres[corner].y + .005f * Mathf.Sin(a), 0));
                 }
-            var front = new Mesh { name = "Onshape HUD face 300x50mm R5" };
+            var front = new Mesh { name = "Onshape HUD face 300x37.5mm R5" };
             front.vertices = new[] { Vector3.zero }.Concat(contour).ToArray();
-            front.uv = front.vertices.Select(v => new Vector2(v.x / .300f + .5f, v.y / .050f + .5f)).ToArray();
+            front.uv = front.vertices.Select(v => new Vector2(v.x / .300f + .5f, v.y / .0375f + .5f)).ToArray();
             var triangles = new List<int>();
             for (int i = 0; i < contour.Count; ++i) triangles.AddRange(new[] { 0, (i + 1) % contour.Count + 1, i + 1 });
             front.triangles = triangles.ToArray();
@@ -293,7 +293,7 @@ namespace Perrinn424.EditorTools
             var meshes = screen.GetComponentsInChildren<MeshFilter>();
             var bounds = new Bounds();
             foreach (var mesh in meshes) bounds.Encapsulate(mesh.sharedMesh.bounds);
-            if (Vector3.Distance(bounds.size, new Vector3(.300f, .050f, .005f)) > .000001f) throw new Exception("HUD dimensions differ from Onshape.");
+            if (Vector3.Distance(bounds.size, new Vector3(.300f, .0375f, .005f)) > .000001f) throw new Exception("HUD dimensions differ from Onshape.");
             var hud = group.GetComponentInChildren<OnboardHudDisplay>(true);
             if (hud == null || hud.throttle == null || hud.brake == null || hud.batteryTemperature == null || hud.framesPerSecond == null || hud.referenceLap == null || hud.recordedDate == null || hud.idealLap == null || hud.rearView == null || hud.rearView.texture == null) throw new Exception("HUD data or camera binding is missing.");
             var details = new[] { hud.framesPerSecond, hud.referenceLap, hud.recordedDate, hud.idealLap };
@@ -303,7 +303,7 @@ namespace Perrinn424.EditorTools
                 var label = details[i].transform.parent.Find(details[i].name.Replace(" Value", " Label")).GetComponent<Text>();
                 string[] captions = { "FPS", "Reference", "Recorded", "Current" };
                 if (label.text != captions[i] || label.alignment != TextAnchor.MiddleLeft || label.rectTransform.anchoredPosition.y != rect.anchoredPosition.y || label.rectTransform.anchoredPosition.x + label.rectTransform.sizeDelta.x >= rect.anchoredPosition.x || rect.sizeDelta.y < 48) throw new Exception("HUD details must use aligned single-line label/value rows.");
-                if (details[i].alignment != TextAnchor.MiddleRight || Mathf.Abs(rect.anchoredPosition.x + rect.sizeDelta.x - 1512) > .01f || i > 0 && details[i - 1].rectTransform.anchoredPosition.y <= rect.anchoredPosition.y) throw new Exception("HUD reference column order or numeric alignment is incorrect.");
+                if (details[i].alignment != TextAnchor.MiddleRight || Mathf.Abs(rect.anchoredPosition.x + rect.sizeDelta.x - 2024) > .01f || i > 0 && details[i - 1].rectTransform.anchoredPosition.y <= rect.anchoredPosition.y) throw new Exception("HUD reference column order or numeric alignment is incorrect.");
             }
             var values = new[] { hud.throttle, hud.brake, hud.batteryTemperature };
             if (values.Select(t => t.rectTransform.anchoredPosition.x).Distinct().Count() != 1 || !(values[0].rectTransform.anchoredPosition.y > values[1].rectTransform.anchoredPosition.y && values[1].rectTransform.anchoredPosition.y > values[2].rectTransform.anchoredPosition.y) || values.Any(t => t.alignment != TextAnchor.MiddleRight)) throw new Exception("HUD numeric grid is misaligned.");
@@ -317,7 +317,7 @@ namespace Perrinn424.EditorTools
             }
             if (hud.GetComponentsInChildren<Image>(true).Any(i => i.type == Image.Type.Filled)) throw new Exception("HUD contains a bar graph.");
             var target = group.GetComponentInChildren<Camera>(true).targetTexture;
-            if (target.width != 1536 || target.height != 256) throw new Exception("HUD render target must be 6:1.");
+            if (target.width != 2048 || target.height != 256) throw new Exception("HUD render target must be 8:1.");
             if (screen.Find("LCD Screen").GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_EmissionMap") != target) throw new Exception("HUD screen material is not connected to its render target.");
             var miniDash = car.GetComponentInChildren<DashboardDisplay>(true);
             if (miniDash == null || miniDash.timeDifference == null || miniDash.drsImage == null) throw new Exception("Mini dash delta or DRS was lost.");

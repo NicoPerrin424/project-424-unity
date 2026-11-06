@@ -280,20 +280,44 @@ track or instrument assemblies. Unity 2021.3 rendered the comparison; Unity
 6000.6.7f1 passed the production-car validator for both prefabs and five scenes.
 Regenerated CAD imports must preserve or reapply the dashboard normal repair.
 
+## Smaller side windows and raised HUD lower edge
+
+The 6 November 2026 visual update follows Onshape microversion
+`a14a666e9ecb2b082cb5666f`. Side glazing and black trim use the updated CAD
+surfaces; the glazing lower edge is 30 mm higher. Existing painted and carbon
+window surrounds use a smooth local vertex deformation, with transformed normals
+and tangents and adaptive rim subdivisions where needed. The source FBXs,
+windscreen, wheels, materials, vehicle physics and driver-eye position retain
+their existing assets/settings. Original UV values are retained at existing
+vertices; new subdivision vertices interpolate their source triangle attributes.
+
+Body LOD0 increases from 121,621 to 122,779 triangles; LOD1 increases from
+39,132 to 39,181. `window-update-report.json` records per-mesh changes and
+geometry checks. The existing base prefab gains only the two updated glass mesh
+references. The HUD is 37.5 mm high with its lower edge approximately 12 mm
+higher; its 8:1 render target retains the rear camera's 3:1 image proportions.
+The saved UI retains its existing object IDs and telemetry bindings.
+The race-glass shader retains its approved appearance; its side-pane projection
+bounds follow the smaller glazing in the same FBX-local metre coordinates.
+
+The reviewed local comparison and detailed geometry evidence remain under
+`Private/Onshape/Window-HUD-review`. HUD and production-car validators pass in
+Unity 2021.3.45f2 and 6000.6.7f1. Run both validators after future model updates.
+
 ## Verification
 
 ### HUD display
 
 The **VR display** Part Studio (`ca6052839b99dcb562cd443e`, reviewed at
-microversion `f2e07ba5cf70636496158e6d` on 6 November 2026) defines a 300 × 50 × 5 mm
+microversion `a14a666e9ecb2b082cb5666f` on 6 November 2026) defines a 300 × 37.5 × 5 mm
 panel with 5 mm corner radii. Its driver-facing surface centre in car-local Unity
-coordinates is `(0, 0.849720463, -0.871691676)` metres, with X rotation
-`-18.765837334°`. These are face-centre coordinates, not the old FBX origin.
+coordinates is `(0, 0.855662151, -0.873384420)` metres, with X rotation
+`-19.707100515°`. These are face-centre coordinates, not the old FBX origin.
 The CAD reference decal is still 400 mm wide and is not the panel size.
 
 `PERRINN 424 Nordschleife.prefab` uses the saved `Onshape HUD.prefab` and meshes.
 The inherited Nordschleife, Tech Demo and Le Mans cars receive the update.
-Its existing UI prefab/render target GUIDs are retained at 1536 × 256 pixels.
+Its existing UI prefab/render target GUIDs are retained at 2048 × 256 pixels.
 Throttle, brake and T Batt use fixed label/value/unit columns, with numeric values
 only; the central camera keeps its existing 3:1 feed. The right column shows FPS,
 Reference, Recorded and Current in that order. Each label shares one row with its
