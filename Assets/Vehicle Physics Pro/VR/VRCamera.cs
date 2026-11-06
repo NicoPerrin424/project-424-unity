@@ -37,6 +37,9 @@ public class VRCamera : MonoBehaviour
 
 	bool m_doAutoInitializeVr = false;
 	bool m_vrInitialized = false;
+	bool m_recenterHeld = false;
+	VRRecenterGuide m_recenterGuide;
+	readonly List<XRNodeState> m_trackingNodes = new List<XRNodeState>();
 
 	Vector3 m_originalPosition;
 	Quaternion m_originalRotation;
@@ -67,6 +70,7 @@ public class VRCamera : MonoBehaviour
 
 	void OnDestroy ()
 		{
+		m_recenterGuide?.Dispose();
 		if (m_vrInitialized && IsVRInitialized())
 			{
 			if (debugLog)
@@ -105,10 +109,72 @@ public class VRCamera : MonoBehaviour
 			m_doAutoInitializeVr = false;
 			}
 
-		// Monitor recenter key
+		// Show a view-attached level guide while held; capture the pose on release.
 
-		if (UnityInput.GetKeyDown(recenterKey))
+		if (UpdateRecenterInput(UnityInput.GetKeyDown(recenterKey), UnityInput.GetKeyUp(recenterKey), UnityInput.GetKey(recenterKey)))
 			Recenter();
+		}
+
+
+	bool UpdateRecenterInput (bool pressed, bool released, bool held)
+		{
+		if (pressed)
+			m_recenterHeld = true;
+		if (!m_recenterHeld)
+			return false;
+
+		if (released)
+			{
+			CancelRecenterGuide();
+			return true;
+			}
+
+		// Missing a release after a focus change must not cause a delayed reset.
+		if (!held)
+			{
+			CancelRecenterGuide();
+			return false;
+			}
+
+		if (m_recenterGuide == null)
+			{
+			var camera = GetComponent<Camera>();
+			if (camera != null)
+				m_recenterGuide = new VRRecenterGuide(camera, recenterKey.ToString());
+			}
+
+		float tilt = float.NaN;
+		if (IsVRInitialized() && IsVRActive())
+			{
+			InputTracking.GetNodeStates(m_trackingNodes);
+			foreach (var node in m_trackingNodes)
+				{
+				if (node.nodeType != XRNode.CenterEye || !node.tracked) continue;
+				if (node.TryGetRotation(out Quaternion rotation)) tilt = CalculateHeadsetTilt(rotation);
+				break;
+				}
+			}
+		m_recenterGuide?.Show(tilt);
+		return false;
+		}
+
+
+	void CancelRecenterGuide ()
+		{
+		m_recenterHeld = false;
+		m_recenterGuide?.Hide();
+		}
+
+
+	void OnApplicationFocus (bool focused)
+		{
+		if (!focused) CancelRecenterGuide();
+		}
+
+
+	void OnApplicationPause (bool paused)
+		{
+		if (paused) CancelRecenterGuide();
 		}
 
 
@@ -141,6 +207,7 @@ public class VRCamera : MonoBehaviour
 
 	void OnDisable ()
 		{
+		CancelRecenterGuide();
 		Application.onBeforeRender -= OnBeforeRender;
 
 		transform.localPosition = m_originalPosition;
@@ -321,6 +388,12 @@ public class VRCamera : MonoBehaviour
 	//------------------------------------------------------------------------------------------------------
 	// Public static API
 	//------------------------------------------------------------------------------------------------------
+
+	public static float CalculateHeadsetTilt (Quaternion trackingRotation)
+		{
+		// Tracking-space up follows physical level, independently of the car or recenter yaw.
+		return Vector3.Angle(trackingRotation * Vector3.up, Vector3.up);
+		}
 
 
 	public static bool IsVRInitialized ()

@@ -18,8 +18,14 @@ public class ResetVR : MonoBehaviour
 
 	void Update ()
 		{
-		if (UnityInput.GetKeyDown(recenterKey))
-			VrUtility.Recenter();
+		if (!UnityInput.GetKeyUp(recenterKey)) return;
+		#if UNITY_2020_3_OR_NEWER
+		// The modern camera owns the hold guide and captures its offset on release.
+		// A second subsystem reset would invalidate that freshly captured offset.
+		foreach (var camera in FindObjectsOfType<VRCamera>())
+			if (camera.isActiveAndEnabled && camera.recenterKey == recenterKey) return;
+		#endif
+		VrUtility.Recenter();
 		}
 	}
 

@@ -3,6 +3,7 @@
     "rootNamespace": "",
     "references": [
         "Unity.XR.Management",
+        "UnityEngine.UI",
         "VersionCompatibility"
     ],
     "includePlatforms": [],
