@@ -21,11 +21,11 @@ ShowInstDetails nevershow
 !define MUI_FINISHPAGE_RUN_FUNCTION OpenDrive424
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_LANGUAGE "English"
-VIProductVersion "1.1.2.0"
+VIProductVersion "1.1.3.0"
 VIAddVersionKey /LANG=1033 "ProductName" "Drive 424"
 VIAddVersionKey /LANG=1033 "CompanyName" "PERRINN"
 VIAddVersionKey /LANG=1033 "FileDescription" "Drive 424 Setup"
-VIAddVersionKey /LANG=1033 "FileVersion" "1.1.2.0"
+VIAddVersionKey /LANG=1033 "FileVersion" "1.1.3.0"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "PERRINN"
 Section "Install"
   InitPluginsDir

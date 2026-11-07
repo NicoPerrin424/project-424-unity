@@ -45,6 +45,17 @@ request.token = None
 
 
 def listening():
+    if sys.platform == 'win32':
+        # A closed Windows loopback port can take longer than our TCP deadline to
+        # refuse a connection. Prove availability directly; any bind failure is
+        # conservatively treated as occupied, never permission to replace files.
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            try:
+                probe.bind(('127.0.0.1', 42485))
+                return False
+            except OSError:
+                return True
     try:
         with socket.create_connection(('127.0.0.1', 42485), timeout=1):
             return True

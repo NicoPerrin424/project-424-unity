@@ -20,6 +20,23 @@ from serve import Connection
 
 
 class LauncherUpdateTests(unittest.TestCase):
+    def test_windows_free_port_does_not_depend_on_delayed_tcp_refusal(self):
+        with patch('installer_update.sys.platform', 'win32'), \
+                patch('installer_update.socket.SO_EXCLUSIVEADDRUSE', 1, create=True), \
+                patch('installer_update.socket.socket') as socket, \
+                patch('installer_update.socket.create_connection', side_effect=TimeoutError('timed out')) as connect:
+            self.assertFalse(installer_update.listening())
+            socket.return_value.__enter__.return_value.bind.assert_called_once_with(('127.0.0.1', 42485))
+            connect.assert_not_called()
+
+    def test_windows_occupied_or_inaccessible_port_cannot_be_treated_as_free(self):
+        with patch('installer_update.sys.platform', 'win32'), \
+                patch('installer_update.socket.SO_EXCLUSIVEADDRUSE', 1, create=True), \
+                patch('installer_update.socket.socket') as socket:
+            for error in (OSError('in use'), PermissionError('denied')):
+                socket.return_value.__enter__.return_value.bind.side_effect = error
+                self.assertTrue(installer_update.listening())
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='drive424-updater-test-')
         self.root = Path(self.temp.name)
