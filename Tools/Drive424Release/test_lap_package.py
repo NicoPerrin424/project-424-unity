@@ -69,6 +69,52 @@ class LapPackageTests(unittest.TestCase):
         self.data['count']=4;self.meta.write_text(json.dumps(self.data))
         with self.assertRaises((ValueError,StopIteration)):self.export()
 
+    def boundary_fixture(self, *, jump=1, start=.00922, times=None):
+        times = times or [48.08, start, start+.02, start+.04]
+        lines = self.csv.read_text().splitlines()[:2]
+        for index, seconds in enumerate(times):
+            distance = 657.3719 if index == 0 else .63+(index-1)*1.4
+            lines.append(','.join(map(str, [seconds, distance, 36, index*jump, 0, 0, 0, 0, 0, 1, 0, 50, 0, 0, 0])))
+        self.csv.write_text('\n'.join(lines)+'\n')
+        self.data.update(count=len(times), frequency=50, lapTime=.06, sectorsTime=[.06],
+            csvSha256=hashlib.sha256(self.csv.read_bytes()).hexdigest(), csvBytes=self.csv.stat().st_size)
+        self.meta.write_text(json.dumps(self.data))
+
+    def test_one_continuous_stale_opening_row_is_omitted_without_changing_source_or_timing(self):
+        self.boundary_fixture()
+        original = self.csv.read_bytes(), self.meta.read_bytes()
+        selected, _ = recording(self.store, 'driver', self.id, 'a'*64, self.competitions)
+        self.assertEqual(selected['count'], 3)
+        value = self.export();offset = 12+struct.unpack_from('<I', value, 8)[0]
+        header = json.loads(value[12:offset])['recording']
+        self.assertEqual(header, selected)
+        self.assertEqual(header['lapTime'], .06)
+        self.assertEqual(header['csvSha256'], self.data['csvSha256'])
+        self.assertEqual(len(value)-offset, 3*15*4)
+        self.assertEqual(struct.unpack_from('<2f', value, offset), (0, 0))
+        self.assertAlmostEqual(struct.unpack_from('<f', value, offset+2*60)[0], .04)
+        self.assertEqual((self.csv.read_bytes(), self.meta.read_bytes()), original)
+        import os
+        if os.environ.get('DRIVE424_BOUNDARY_PROOF'):
+            Path(os.environ['DRIVE424_BOUNDARY_PROOF']).write_bytes(value)
+
+    def test_boundary_recovery_requires_a_fresh_nearby_start_and_cannot_hide_later_resets(self):
+        for options in [dict(jump=100), dict(start=1), dict(times=[0, .02, 0, .04])]:
+            with self.subTest(options=options):
+                self.boundary_fixture(**options)
+                selected, _ = recording(self.store, 'driver', self.id, 'a'*64, self.competitions)
+                self.assertEqual(selected['count'], 4)
+                value = self.export();offset = 12+struct.unpack_from('<I', value, 8)[0]
+                self.assertEqual(len(value)-offset, 4*15*4)
+
+    def test_boundary_recovery_still_checks_the_original_hash_and_full_row_count(self):
+        self.boundary_fixture()
+        self.csv.write_bytes(self.csv.read_bytes().replace(b'36', b'37'))
+        with self.assertRaisesRegex(ValueError, 'verification failed'):self.export()
+        self.boundary_fixture()
+        self.data['count'] += 1;self.meta.write_text(json.dumps(self.data))
+        with self.assertRaises((ValueError, StopIteration)):self.export()
+
     def test_account_paths_cancellation_deadline_and_links_are_checked(self):
         with self.assertRaises(ValueError):recording(self.store,'other',self.id,'a'*64,self.competitions)
         with self.assertRaises(ValueError):recording(self.store,'driver','../private','a'*64,self.competitions)

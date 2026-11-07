@@ -44,8 +44,15 @@ def recording(store, owner, lap_id, competition, competitions):
         raise ValueError('This lap is no longer available for posting.')
     if data['csvBytes'] > MAX_INPUT:raise ValueError('Lap CSV exceeds 128 MiB.')
     selected = {field: data[field] for field in FIELDS}
+    if type(selected['frequency']) is not int or not 1 <= selected['frequency'] <= 1000:
+        raise ValueError('Invalid recording frequency.')
+    path = directory/(lap_id+'.csv')
+    with open_regular(path) as source:
+        _, opening = opening_samples(source)
+    if stale_opening_sample(opening, selected):selected['count'] -= 1
+    if selected['count'] < 2:raise ValueError('Lap start samples are missing.')
     if len(json.dumps(selected).encode()) > 12000:raise ValueError('Lap metadata exceeds its limit.')
-    return selected, directory/(lap_id+'.csv')
+    return selected, path
 
 
 def multiplier(name, unit):
@@ -60,6 +67,44 @@ def multiplier(name, unit):
     if name in ('Throttle', 'Brake', 'AeroDrsPosition'):
         return .01 if unit == '%' else 1 if unit in ('', 'ratio', '0-1') else None
     return 1 if unit in ('', 'n/a', 'bool', '-') else None
+
+
+def opening_samples(source, read_line=None):
+    def bounded_line(source):
+        raw = source.readline(4097)
+        if len(raw) > 4096:raise ValueError('Lap CSV line exceeds its limit.')
+        return raw.decode('utf-8-sig')
+    read_line = read_line or bounded_line
+    names = next(csv.reader([read_line(source)]));units = next(csv.reader([read_line(source)]))
+    if len(names) > 128 or len(set(names)) != len(names) or len(names) != len(units):raise ValueError('Invalid CSV columns.')
+    indexes = [names.index(name) for name in COLUMNS]
+    scales = [multiplier(name, units[index]) for name, index in zip(COLUMNS, indexes)]
+    if any(scale is None for scale in scales):raise ValueError('Unsupported CSV units.')
+    def sample():
+        row = next(csv.reader([read_line(source)]))
+        if len(row) != len(names):raise ValueError('Incomplete CSV row.')
+        values = [float(row[index])*scale for index, scale in zip(indexes, scales)]
+        if not all(math.isfinite(value) for value in values):raise ValueError('Missing reference telemetry.')
+        return values
+    return sample, [sample(), sample()]
+
+
+def stale_opening_sample(rows, metadata):
+    first, second = rows
+    tolerance = min(.1, 3 / metadata['frequency'])
+    # A cached previous-lap row must be adjacent in space to a genuine fresh start.
+    # Never repair later resets, gaps, missing starts or a discontinuous position.
+    for row in rows:
+        _, distance, speed, x, y, z, rx, ry, rz, gear, steering, throttle, brake, drs, lift = row
+        if not (0 <= distance <= 100000 and 0 <= speed <= 200
+                and max(abs(x), abs(y), abs(z)) <= 1000000
+                and max(abs(rx), abs(ry), abs(rz)) <= 360.01
+                and gear.is_integer() and -1 <= gear <= 20 and abs(steering) <= 2000
+                and all(-.001 <= value <= 1.001 for value in (throttle, brake, drs)) and lift in (0, 1)):
+            return False
+    return (tolerance < first[0] <= 1800
+            and 0 <= second[0] <= tolerance and first[1] > second[1] and second[1] <= 200*tolerance
+            and math.dist(first[3:6], second[3:6]) <= 250/metadata['frequency'] + 5)
 
 
 def package(store, owner, lap_id, competition, competitions, *, cancelled=lambda: False, clock=time.monotonic):
@@ -78,17 +123,11 @@ def package(store, owner, lap_id, competition, competitions, *, cancelled=lambda
         return raw.decode('utf-8-sig')
     with open_regular(path) as source:
         if os.fstat(source.fileno()).st_size != metadata['csvBytes']:raise ValueError('Lap CSV changed.')
-        names = next(csv.reader([line(source)]));units = next(csv.reader([line(source)]))
-        if len(names) > 128 or len(set(names)) != len(names) or len(names) != len(units):raise ValueError('Invalid CSV columns.')
-        indexes = [names.index(name) for name in COLUMNS]
-        scales = [multiplier(name, units[index]) for name, index in zip(COLUMNS, indexes)]
-        if any(scale is None for scale in scales):raise ValueError('Unsupported CSV units.')
+        sample, opening = opening_samples(source, line)
+        if stale_opening_sample(opening, metadata):opening = opening[1:]
         first_time = first_distance = None
-        for _ in range(metadata['count']):
-            row = next(csv.reader([line(source)]))
-            if len(row) != len(names):raise ValueError('Incomplete CSV row.')
-            values = [float(row[index])*scale for index, scale in zip(indexes, scales)]
-            if not all(math.isfinite(value) for value in values):raise ValueError('Missing reference telemetry.')
+        for index in range(metadata['count']):
+            values = opening[index] if index < len(opening) else sample()
             if first_time is None:first_time, first_distance = values[:2]
             values[0] -= first_time;values[1] -= first_distance
             result.extend(struct.pack('<15f', *values))

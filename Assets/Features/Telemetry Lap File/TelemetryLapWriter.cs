@@ -33,6 +33,7 @@ namespace Perrinn424.TelemetryLapSystem
         private Drive424OfficialSetup officialSetup;
         private Drive424LapSession session;
         private bool recordingInitialized;
+        private int lapBoundaryFrame;
 
         private bool OfficialSetupMatches()
         {
@@ -115,6 +116,8 @@ namespace Perrinn424.TelemetryLapSystem
 
         private void LapBeginEventHandler()
         {
+            lapBoundaryFrame = vehicle.telemetry.latest.frame;
+            frequency.Reset();
             eligibility.Begin(autopilot == null || autopilot.IsOn, OfficialSetupMatches());
             file.StartRecording();
             Log($"Recording at {file.TempFullPath}");
@@ -137,6 +140,9 @@ namespace Perrinn424.TelemetryLapSystem
         {
             if (!recordingInitialized || !file.IsRecordingReady) return;
             ObserveEligibility();
+            // ResetTime/ResetDistance update the next telemetry frame; latest can still
+            // contain the previous lap when onBeginLap starts the new CSV.
+            if (file.LineCount == 0 && vehicle.telemetry.latest.frame == lapBoundaryFrame) return;
             if (frequency.Update(Time.deltaTime))
             {
                 channels.RefreshIfNeeded();
