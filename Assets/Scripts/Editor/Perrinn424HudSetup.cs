@@ -21,6 +21,8 @@ namespace Perrinn424.EditorTools
         const string ScreenPath = MeshDirectory + "/Onshape HUD.prefab";
         public static readonly Vector3 FaceCentre = new Vector3(0, .855662151f, -.873384420f);
         public static readonly Quaternion FaceRotation = Quaternion.Euler(-19.707100515f, 0, 0);
+        const int ValueFontSize = 48;
+        const int LabelFontSize = 32;
         static readonly Color LabelColour = new Color32(167, 176, 184, 255);
 
         [MenuItem("PERRINN/Update HUD from approved layout")]
@@ -86,9 +88,9 @@ namespace Perrinn424.EditorTools
                 for (int row = 0; row < 3; ++row)
                 {
                     float y = 38 + row * 60;
-                    Text(display, labels[row] + " Label", labels[row], 24, y, 206, 56, 30, TextAnchor.MiddleLeft, LabelColour);
-                    readouts[row] = Text(display, labels[row] + " Value", "--", 230, y, 130, 56, 34, TextAnchor.MiddleRight, Color.white);
-                    Text(display, labels[row] + " Unit", row == 2 ? "°C" : "%", 372, y, 44, 56, 28, TextAnchor.MiddleLeft, LabelColour);
+                    Text(display, labels[row] + " Label", labels[row], 24, y, 206, 60, LabelFontSize, TextAnchor.MiddleLeft, LabelColour);
+                    readouts[row] = Text(display, labels[row] + " Value", "--", 270, y, 220, 60, ValueFontSize, TextAnchor.MiddleRight, Color.white);
+                    Text(display, labels[row] + " Unit", row == 2 ? "°C" : "%", 506, y, 70, 60, LabelFontSize, TextAnchor.MiddleLeft, LabelColour);
                 }
                 hud.throttle = readouts[0];
                 hud.brake = readouts[1];
@@ -138,14 +140,14 @@ namespace Perrinn424.EditorTools
                 var old = display.Find(name);
                 if (old != null) UnityEngine.Object.DestroyImmediate(old.gameObject);
             }
-            Text(display, "FPS Label", "FPS", 1670, 20, 176, 48, 28, TextAnchor.MiddleLeft, LabelColour);
-            hud.framesPerSecond = Text(display, "FPS Value", "--", 1858, 20, 166, 48, 28, TextAnchor.MiddleRight, Color.white);
-            Text(display, "Reference Lap Label", "Reference", 1670, 76, 176, 48, 28, TextAnchor.MiddleLeft, LabelColour);
-            hud.referenceLap = Text(display, "Reference Lap Value", "--:--.---", 1858, 76, 166, 48, 28, TextAnchor.MiddleRight, Color.white);
-            Text(display, "Recorded Date Label", "Recorded", 1670, 132, 176, 48, 28, TextAnchor.MiddleLeft, LabelColour);
-            hud.recordedDate = Text(display, "Recorded Date Value", "--", 1858, 132, 166, 48, 26, TextAnchor.MiddleRight, Color.white);
-            Text(display, "Current Label", "Current", 1670, 188, 176, 48, 28, TextAnchor.MiddleLeft, LabelColour);
-            hud.idealLap = Text(display, "Current Value", "--:--.---", 1858, 188, 166, 48, 28, TextAnchor.MiddleRight, Color.white);
+            Text(display, "FPS Label", "FPS", 1432, 8, 190, 60, LabelFontSize, TextAnchor.MiddleLeft, LabelColour);
+            hud.framesPerSecond = Text(display, "FPS Value", "--", 1630, 8, 394, 60, ValueFontSize, TextAnchor.MiddleRight, Color.white);
+            Text(display, "Reference Lap Label", "Reference", 1432, 68, 190, 60, LabelFontSize, TextAnchor.MiddleLeft, LabelColour);
+            hud.referenceLap = Text(display, "Reference Lap Value", "--:--.---", 1630, 68, 394, 60, ValueFontSize, TextAnchor.MiddleRight, Color.white);
+            Text(display, "Recorded Date Label", "Recorded", 1432, 128, 190, 60, LabelFontSize, TextAnchor.MiddleLeft, LabelColour);
+            hud.recordedDate = Text(display, "Recorded Date Value", "--", 1630, 128, 394, 60, ValueFontSize, TextAnchor.MiddleRight, Color.white);
+            Text(display, "Current Label", "Current", 1432, 188, 190, 60, LabelFontSize, TextAnchor.MiddleLeft, LabelColour);
+            hud.idealLap = Text(display, "Current Value", "--:--.---", 1630, 188, 394, 60, ValueFontSize, TextAnchor.MiddleRight, Color.white);
         }
 
         static Text Text(Transform parent, string name, string value, float x, float y, float width, float height, int size, TextAnchor alignment, Color colour)
@@ -307,13 +309,16 @@ namespace Perrinn424.EditorTools
             }
             var values = new[] { hud.throttle, hud.brake, hud.batteryTemperature };
             if (values.Select(t => t.rectTransform.anchoredPosition.x).Distinct().Count() != 1 || !(values[0].rectTransform.anchoredPosition.y > values[1].rectTransform.anchoredPosition.y && values[1].rectTransform.anchoredPosition.y > values[2].rectTransform.anchoredPosition.y) || values.Any(t => t.alignment != TextAnchor.MiddleRight)) throw new Exception("HUD numeric grid is misaligned.");
+            if (values.Concat(details).Any(t => t.fontSize != ValueFontSize)) throw new Exception("HUD values must use the same font size on both sides.");
+            foreach (var text in hud.GetComponentsInChildren<Text>(true))
+                if ((text.name.EndsWith(" Label") || text.name.EndsWith(" Unit")) && text.fontSize != LabelFontSize) throw new Exception("HUD labels and units must use the same font size on both sides.");
             var display = hud.transform;
             foreach (var value in values)
             {
                 string name = value.name.Replace(" Value", "");
                 var label = (RectTransform)display.Find(name + " Label");
                 var unit = (RectTransform)display.Find(name + " Unit");
-                if (label.anchoredPosition.y != value.rectTransform.anchoredPosition.y || unit.anchoredPosition.y != value.rectTransform.anchoredPosition.y || label.anchoredPosition.x != 24 || unit.anchoredPosition.x != 372) throw new Exception("HUD label or unit grid is misaligned.");
+                if (label.anchoredPosition.y != value.rectTransform.anchoredPosition.y || unit.anchoredPosition.y != value.rectTransform.anchoredPosition.y || label.anchoredPosition.x != 24 || unit.anchoredPosition.x != 506) throw new Exception("HUD label or unit grid is misaligned.");
             }
             if (hud.GetComponentsInChildren<Image>(true).Any(i => i.type == Image.Type.Filled)) throw new Exception("HUD contains a bar graph.");
             var target = group.GetComponentInChildren<Camera>(true).targetTexture;
