@@ -85,22 +85,42 @@ public class Perrinn424VrDrivingMenuTests
             Click(vr, camera, Find(anchor, "Menu"));
             body.velocity = Vector3.zero;
             Invoke(vr, "UpdatePresentation");
-            Click(vr, camera, Find(home, "Open hatch"));
+            Click(vr, camera, Find(home, "Hatch & headrest off"));
             Assert.That(hatch.Fitted, Is.False);
-            Assert.That(Find(home, "Open hatch").GetComponentInChildren<Text>().text, Is.EqualTo("Close hatch"));
+            Assert.That(hatch.HeadrestFitted, Is.False);
+            Click(vr, camera, Find(home, "Hatch & headrest off"));
+            Assert.That(hatch.Fitted, Is.True);
+            Assert.That(hatch.HeadrestFitted, Is.True);
+            // Recover both keyboard-created partial states with one VR click.
+            hatch.SetFitted(false);
+            Invoke(vr, "UpdatePresentation");
+            Click(vr, camera, Find(home, "Hatch & headrest off"));
+            Assert.That(hatch.Fitted, Is.True);
+            Assert.That(hatch.HeadrestFitted, Is.True);
+            hatch.SetHeadrestFitted(false);
+            Invoke(vr, "UpdatePresentation");
+            Click(vr, camera, Find(home, "Hatch & headrest off"));
+            Assert.That(hatch.Fitted, Is.True);
+            Assert.That(hatch.HeadrestFitted, Is.True);
+            Click(vr, camera, Find(home, "Hatch & headrest off"));
+            Assert.That(hatch.Fitted, Is.False);
+            Assert.That(hatch.HeadrestFitted, Is.False);
+            Assert.That(Find(home, "Hatch & headrest off").GetComponentInChildren<Text>().text, Is.EqualTo("Hatch & headrest on"));
             Click(vr, camera, Find(home, "Back to driving"));
             Assert.That(Time.timeScale, Is.EqualTo(oldTime), "An open hatch must not block returning to driving.");
             Assert.That(hatch.Fitted, Is.False);
+            Assert.That(hatch.HeadrestFitted, Is.False);
             body.velocity = car.transform.forward * (5.1f / 3.6f);
             yield return null;
             Assert.That(hatch.Fitted, Is.True, "The existing hatch controller must close automatically at 5 km/h.");
+            Assert.That(hatch.HeadrestFitted, Is.True, "The headrest must also restore automatically at 5 km/h.");
             Click(vr, camera, Find(anchor, "Menu"));
             body.velocity = car.transform.forward * (5.1f / 3.6f);
             Invoke(vr, "UpdatePresentation");
-            Assert.That(Find(home, "Open hatch").IsInteractable(), Is.False);
+            Assert.That(Find(home, "Hatch & headrest off").IsInteractable(), Is.False);
             body.velocity = Vector3.zero;
             Invoke(vr, "UpdatePresentation");
-            Assert.That(Find(home, "Open hatch").IsInteractable(), Is.True);
+            Assert.That(Find(home, "Hatch & headrest off").IsInteractable(), Is.True);
 
             // A misaligned car must report a refused engagement rather than showing On.
             Quaternion rotation = car.transform.rotation;

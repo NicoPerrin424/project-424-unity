@@ -74,7 +74,7 @@ namespace VehiclePhysics.UI
             autopilot = Button(home.transform, "Autopilot: Off", 48, 176, 724, 70, toggleAutopilot);
             resetHeadset = Button(home.transform, "Recenter view", 48, 266, 724, 64, null);
             Label(home.transform, "Hold, level your head, then release", 48, 334, 724, 32, 21);
-            hatch = Button(home.transform, "Open hatch", 48, 390, 350, 64, toggleHatch);
+            hatch = Button(home.transform, "Hatch & headrest off", 48, 390, 350, 64, toggleHatch);
             resetCar = Button(home.transform, "Reset car", 422, 390, 350, 64, reset);
             Button(home.transform, "Settings", 48, 478, 724, 64, controls);
             Button(home.transform, "Exit driving", 48, 590, 724, 58, () => ShowExitConfirmation(true));
@@ -196,8 +196,8 @@ namespace VehiclePhysics.UI
         public void RefreshActions(VRDrivingActions actions)
         {
             SetButton(autopilot, actions.AutopilotOn ? "Autopilot: On" : "Autopilot: Off", actions.AutopilotAvailable);
-            SetButton(hatch, actions.HatchOpen ? "Close hatch" : actions.HatchAvailable && !actions.CanOpenHatch
-                ? "Open hatch\nBelow 5 km/h" : "Open hatch", actions.HatchAvailable && (actions.HatchOpen || actions.CanOpenHatch));
+            SetButton(hatch, actions.HatchOpen ? "Hatch & headrest on" : actions.HatchAvailable && !actions.CanOpenHatch
+                ? "Hatch & headrest off\nBelow 5 km/h" : "Hatch & headrest off", actions.HatchAvailable && (actions.HatchOpen || actions.CanOpenHatch));
             resetCar.interactable = actions.CarAvailable;
         }
 

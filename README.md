@@ -54,11 +54,12 @@ Drive 424 packages Nordschleife and Silverstone as downloadable content for a sh
 5. Drive!
 
 In VR, **Menu** opens the paused driving menu: Back to driving, Autopilot on/off,
-Recenter view, Open/Close hatch, Reset car, Settings and Exit driving. Recenter
+Recenter view, Hatch & headrest off/on, Reset car, Settings and Exit driving. Recenter
 uses the existing hold, level and release control. Settings saves wheel/pedal
 assignments and returns to the menu; the I shortcut still opens input settings
-directly. Exit driving asks for confirmation. Hatch opening is available below
-5 km/h; driving remains available and the hatch closes automatically at 5 km/h.
+directly. Exit driving asks for confirmation. One click removes both the hatch
+and headrest; the next restores both. Removal is available below 5 km/h; driving
+remains available and both parts refit automatically at 5 km/h.
 Reset car uses the vehicle recovery control and switches autopilot off.
 
 ## Triples or multi-monitor settings

@@ -35,7 +35,7 @@ namespace VehiclePhysics.UI
         public bool AutopilotAvailable => CarAvailable && autopilot != null && autopilot.isActiveAndEnabled && autopilot.HasReference;
         public bool AutopilotOn => AutopilotAvailable && autopilot.IsOn;
         public bool HatchAvailable => CarAvailable && hatch != null && hatch.isActiveAndEnabled;
-        public bool HatchOpen => HatchAvailable && !hatch.Fitted;
+        public bool HatchOpen => HatchAvailable && (!hatch.Fitted || !hatch.HeadrestFitted);
         public bool CanOpenHatch => HatchAvailable && body != null
             && body.velocity.sqrMagnitude < Mathf.Pow(Perrinn424CadHatch.RemovalSpeedLimitKph / 3.6f, 2);
 
@@ -50,8 +50,10 @@ namespace VehiclePhysics.UI
         public void ToggleHatch()
         {
             if (!HatchAvailable) return;
-            if (HatchOpen) hatch.SetFitted(true);
-            else if (CanOpenHatch) hatch.SetFitted(false);
+            bool fitBoth = HatchOpen;
+            if (!fitBoth && !CanOpenHatch) return;
+            hatch.SetFitted(fitBoth);
+            hatch.SetHeadrestFitted(fitBoth);
         }
 
         public void ResetCar()
