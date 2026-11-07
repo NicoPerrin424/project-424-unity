@@ -20,6 +20,8 @@ namespace Perrinn.Drive424.EditorTools
             var session = new Drive424LapSession { trackId = "nordschleife", competition = new Drive424Competition { id = new string('a',64), setupFingerprint = new string('b',64) } };
             var result = Drive424ReferenceLap.Read(path, hash, session);
             Assert.AreEqual(3, result.Count); Assert.AreEqual(10f, result[0].speed); Assert.AreEqual(50f,result[0].throttle);
+            Assert.AreEqual(37.5f,result[1].drsPosition); Assert.AreEqual(100f,result[2].drsPosition);
+            Assert.AreEqual(18.75f,Sample.Lerp(result[0],result[1],.5f).drsPosition);
             Assert.AreEqual(2f,result.lapTime); Assert.AreEqual(.5f,result.TimeAt(0,1,.5f));
             Assert.Throws<InvalidDataException>(() => Drive424ReferenceLap.Read(path, new string('0',64), session));
             byte[] bytes=File.ReadAllBytes(path);int offset=12+BitConverter.ToInt32(bytes,8);
@@ -37,6 +39,30 @@ namespace Perrinn.Drive424.EditorTools
             session.competition.id = new string('f',64);
             Assert.Throws<InvalidDataException>(() => Drive424ReferenceLap.Read(path, hash, session));
             UnityEngine.Object.DestroyImmediate(result);
+        }
+        [Serializable] class ReferenceHeader { public TelemetryLapMetadata recording; }
+        [Test] public void RecordedPackageRetainsEveryContinuousDrsPosition()
+        {
+            string path = Environment.GetEnvironmentVariable("DRIVE424_RECORDED_PACKAGE_PROOF");
+            if (string.IsNullOrEmpty(path)) Assert.Ignore("Set DRIVE424_RECORDED_PACKAGE_PROOF for the private recorded-lap proof.");
+            byte[] bytes = File.ReadAllBytes(path);
+            int size = BitConverter.ToInt32(bytes, 8);
+            var metadata = JsonUtility.FromJson<ReferenceHeader>(System.Text.Encoding.UTF8.GetString(bytes, 12, size)).recording;
+            string hash;
+            using (var sha = System.Security.Cryptography.SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+            var session = new Drive424LapSession { trackId = metadata.trackId,
+                competition = new Drive424Competition { id = metadata.competitionId, setupFingerprint = metadata.setupFingerprint } };
+            var result = Drive424ReferenceLap.Read(path, hash, session);
+            try {
+                int partial = 0;
+                Assert.AreEqual(metadata.count, result.Count);
+                for (int i = 0; i < result.Count; i++) {
+                    float expected = BitConverter.ToSingle(bytes, 12 + size + (i * 15 + 13) * 4) * 100f;
+                    Assert.AreEqual(expected, result[i].drsPosition, .00001f, "DRS position at sample " + i);
+                    if (expected > 0 && expected < 100) partial++;
+                }
+                Assert.Greater(partial, 0, "The proof must include intermediate DRS positions.");
+            } finally { UnityEngine.Object.DestroyImmediate(result); }
         }
         [Test] public void NonuniformTimingAndLegacyAssetsUseTheirRespectiveClocks()
         {

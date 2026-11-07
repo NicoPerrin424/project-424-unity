@@ -19,7 +19,7 @@ class LapPackageTests(unittest.TestCase):
         self.csv = directory/(self.id+'.csv');self.meta = directory/(self.id+'.csv.metadata')
         units = ['s','m','km/h','m','m','m','deg','deg','deg','n/a','deg','%','%','%','n/a']
         lines = [','.join(COLUMNS), ','.join(units)]
-        for n in range(3):lines.append(','.join(map(str,[100+n,1000+n*10,36,n*10,0,0,0,0,0,1,0,50,0,0,0])))
+        for n in range(3):lines.append(','.join(map(str,[100+n,1000+n*10,36,n*10,0,0,0,0,0,1,0,50,0,[0,37.5,100][n],0])))
         self.csv.write_text('\n'.join(lines)+'\n')
         self.data = dict(fileFormatVersion=2,accountUid='driver',trackId='nordschleife',lapId=self.id,sessionId='b'*32,
             competitionId='a'*64,releaseId='c'*20,setupFingerprint='b'*64,csvSha256=hashlib.sha256(self.csv.read_bytes()).hexdigest(),
@@ -43,6 +43,24 @@ class LapPackageTests(unittest.TestCase):
         import os
         proof=os.environ.get('DRIVE424_PACKAGE_PROOF')
         if proof:Path(proof).write_bytes(value)
+
+    def test_drs_positions_preserve_blank_percent_and_explicit_ratio_units(self):
+        for unit, positions in [('', [0, 37.5, 100]), ('%', [0, 37.5, 100]),
+                                ('ratio', [0, .375, 1]), ('0-1', [0, .375, 1]),
+                                ('', [0, .4, .8])]:
+            with self.subTest(unit=unit, positions=positions):
+                lines = self.csv.read_text().splitlines()
+                units = lines[1].split(',');units[13] = unit;lines[1] = ','.join(units)
+                for index, position in enumerate(positions):
+                    row = lines[index+2].split(',');row[13] = str(position);lines[index+2] = ','.join(row)
+                self.csv.write_text('\n'.join(lines)+'\n')
+                self.data['csvSha256'] = hashlib.sha256(self.csv.read_bytes()).hexdigest()
+                self.data['csvBytes'] = self.csv.stat().st_size
+                self.meta.write_text(json.dumps(self.data))
+                value = self.export();offset = 12+struct.unpack_from('<I', value, 8)[0]
+                expected = [position*(.01 if unit in ('', '%') else 1) for position in positions]
+                for index, position in enumerate(expected):
+                    self.assertAlmostEqual(struct.unpack_from('<f', value, offset+(index*15+13)*4)[0], position)
 
     def test_tampered_incomplete_or_unsupported_files_cannot_export(self):
         self.csv.write_bytes(self.csv.read_bytes().replace(b'36',b'37'))

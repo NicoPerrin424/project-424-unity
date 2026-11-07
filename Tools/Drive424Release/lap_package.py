@@ -55,6 +55,8 @@ def multiplier(name, unit):
     if name == 'Speed':return 1/3.6 if unit == 'km/h' else 1 if unit == 'm/s' else None
     if name in ('RotationX', 'RotationY', 'RotationZ', 'SteeringAngle'):
         return 1 if unit in ('deg', '°') else 180/math.pi if unit == 'rad' else None
+    # Unity's ratio display multiplier writes DRS as percent, with a blank unit in existing CSVs.
+    if name == 'AeroDrsPosition' and unit == '':return .01
     if name in ('Throttle', 'Brake', 'AeroDrsPosition'):
         return .01 if unit == '%' else 1 if unit in ('', 'ratio', '0-1') else None
     return 1 if unit in ('', 'n/a', 'bool', '-') else None
