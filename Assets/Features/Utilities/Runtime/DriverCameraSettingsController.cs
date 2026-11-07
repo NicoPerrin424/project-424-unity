@@ -34,8 +34,8 @@ namespace Perrinn424.Utilities
         public float fovMax = 45f;
 
         [Header("View Damping")]
+        [Tooltip("Read-only status source. Configure head motion on the shared car prefab.")]
         public VPHeadMotion headMotion;
-        public UnityKey toggleViewDamping = UnityKey.N;
 
         [Header("Minidashboard Adjustment")]
         public Transform miniDashboard;
@@ -82,11 +82,6 @@ namespace Perrinn424.Utilities
             if (UnityInput.GetKeyDown(decreaseFOV))
             {
                 SetCameraFovDelta(-fovStep);
-            }
-
-            if (UnityInput.GetKeyDown(toggleViewDamping))
-            {
-                ToggleViewDamping();
             }
 
             if (UnityInput.GetKeyDown(increaseMiniDashboardPosition))
@@ -159,23 +154,6 @@ namespace Perrinn424.Utilities
                 onSettingsChanged?.Invoke();
             }
         }
-
-        private void ToggleViewDamping()
-        {
-            SetViewDamping(!Damping);
-        }
-
-        public void SetViewDamping(bool viewDamping)
-        {
-            if (headMotion != null)
-            {
-                headMotion.longitudinal.mode = viewDamping ? VPHeadMotion.HorizontalMotion.Mode.Tilt
-                    : VPHeadMotion.HorizontalMotion.Mode.Disabled;
-
-                onSettingsChanged?.Invoke();
-            }
-        }
-
 
         private void SetMiniDashboardPositionDelta(float delta)
         {

@@ -15,7 +15,6 @@ namespace Perrinn424.Utilities
         public bool height = true;
         public bool rotation = true;
         public bool fov = true;
-        public bool viewDamping = true;
         public bool steeringWheelVisibility = true;
         public bool miniDashboardPosition = true;
 
@@ -51,7 +50,6 @@ namespace Perrinn424.Utilities
                 height = driverCameraSettingsController.Height,
                 rotation = driverCameraSettingsController.Rotation,
                 fov = driverCameraSettingsController.FOV,
-                damping = driverCameraSettingsController.Damping,
                 steeringWheelVisibility = steeringWheelVisibilityController.VisibilityOption,
                 miniDashboardPosition = driverCameraSettingsController.MiniDashboardPosition
             };
@@ -72,7 +70,6 @@ namespace Perrinn424.Utilities
                 if (height) driverCameraSettingsController.SetCameraHeight(settings.height);
                 if (rotation) driverCameraSettingsController.SetCameraRotation(settings.rotation);
                 if (fov) driverCameraSettingsController.SetCameraFov(settings.fov);
-                if (viewDamping) driverCameraSettingsController.SetViewDamping(settings.damping);
                 if (steeringWheelVisibility) steeringWheelVisibilityController.SetVisbilityOption(settings.steeringWheelVisibility);
                 if (miniDashboardPosition) driverCameraSettingsController.SetMiniDashboardPosition(settings.miniDashboardPosition);
             }

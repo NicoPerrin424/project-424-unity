@@ -2093,7 +2093,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   updateMode: 1
   longitudinal:
-    mode: 1
+    mode: 0
     springRate: 5
     damperRate: 3
   lateral:

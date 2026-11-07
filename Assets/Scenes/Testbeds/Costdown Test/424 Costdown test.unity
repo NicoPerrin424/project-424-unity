@@ -1187,7 +1187,6 @@ MonoBehaviour:
   fovMin: 25
   fovMax: 45
   headMotion: {fileID: 2483877715364263438}
-  toggleViewDamping: 110
   miniDashboard: {fileID: 2483877715364263436}
   increaseMiniDashboardPosition: 53
   decreaseMiniDashboardPosition: 52
