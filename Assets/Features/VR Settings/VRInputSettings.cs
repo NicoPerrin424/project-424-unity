@@ -11,6 +11,10 @@ namespace VehiclePhysics.UI
         Camera vrCamera;
         VRSettingsView view;
         readonly VRSettingsPointer pointer = new VRSettingsPointer();
+        readonly VRSettingsControllers controllers = new VRSettingsControllers();
+        VPInputManager inputDriver;
+        VPInputManager.UpdateMethod previousInputUpdate;
+        int pointerSource;
         Vector2 mousePosition = Vector2.one * .5f;
         float lastMouseTime = float.NegativeInfinity;
         float previousTimeScale;
@@ -80,10 +84,18 @@ namespace VehiclePhysics.UI
                 mousePosition.y = Mathf.Clamp(mousePosition.y, .02f, .98f);
             }
             bool mouse = Time.unscaledTime - lastMouseTime < 2.5f;
+            bool controller = controllers.Poll(vrCamera, out Ray controllerRay, out bool controllerDown, out bool controllerUp);
+            int source = mouse ? 1 : controller ? 2 : 0;
+            if (source != pointerSource || (source == 2 && controllers.Changed)) pointer.Reset();
+            pointerSource = source;
             var ray = mouse
                 ? MouseRay(vrCamera, mousePosition)
-                : new Ray(vrCamera.transform.position, vrCamera.transform.forward);
-            ProcessPointer(ray, down, up, !mouse, Time.unscaledDeltaTime);
+                : controller ? controllerRay : new Ray(vrCamera.transform.position, vrCamera.transform.forward);
+            ProcessPointer(ray, mouse ? down : controllerDown, mouse ? up : controllerUp,
+                !mouse && !controller, Time.unscaledDeltaTime);
+            controllers.ShowRay(!mouse && controller, ray, view.cursor.transform.position);
+            view.cursor.mouse = mouse;
+            view.cursor.SetVerticesDirty();
             if (!mouse) mousePosition = Vector2.one * .5f;
         }
 
@@ -145,7 +157,7 @@ namespace VehiclePhysics.UI
             settingsOpen = true;
             view.Place(vrCamera);
             PauseDriving();
-            view.status.text = handler.saveError ?? "Mouse: click  |  Gaze: hold until the ring fills";
+            view.status.text = handler.saveError ?? "Controller: point & trigger  |  Mouse: click  |  Gaze: hold";
             view.Show(true, false, false);
         }
 
@@ -172,6 +184,14 @@ namespace VehiclePhysics.UI
             paused = true;
             previousTimeScale = Time.timeScale;
             previousDisableFFB = InputManager.instance.runtime.disableForceFeedback;
+            // Physics is paused, but assignment still needs fresh keyboard and
+            // DirectInput samples. Let the existing driver poll once per frame.
+            inputDriver = FindObjectOfType<VPInputManager>();
+            if (inputDriver != null)
+            {
+                previousInputUpdate = inputDriver.updateDevicesAt;
+                inputDriver.updateDevicesAt = VPInputManager.UpdateMethod.Update;
+            }
             InputManager.instance.runtime.disableForceFeedback = true;
             foreach (var input in FindObjectsOfType<Perrinn424.Perrinn424Input>())
                 input.GetForceFeedback()?.StopAllEffects();
@@ -183,6 +203,8 @@ namespace VehiclePhysics.UI
             if (!paused) return;
             Time.timeScale = previousTimeScale;
             InputManager.instance.runtime.disableForceFeedback = previousDisableFFB;
+            if (inputDriver != null) inputDriver.updateDevicesAt = previousInputUpdate;
+            inputDriver = null;
             paused = false;
         }
 
@@ -219,6 +241,8 @@ namespace VehiclePhysics.UI
             vrCamera = null;
             settingsOpen = false;
             pointer.Reset();
+            controllers.Dispose();
+            pointerSource = 0;
             ResumeDriving();
             ReleaseCursor();
             lastMouseTime = float.NegativeInfinity;
@@ -230,6 +254,8 @@ namespace VehiclePhysics.UI
         void OnApplicationFocus(bool focused)
         {
             pointer.Reset();
+            controllers.Reset();
+            pointerSource = 0;
             lastMouseTime = float.NegativeInfinity;
             if (view != null)
             {

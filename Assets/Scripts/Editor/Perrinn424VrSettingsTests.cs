@@ -20,6 +20,180 @@ public class Perrinn424VrSettingsTests
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Test]
+    public void ControllerTriggerRequiresReleaseAfterTrackingRecoveryAndSupportsEitherHand()
+    {
+        var type = typeof(VRInputSettings).Assembly.GetType("VehiclePhysics.UI.VRSettingsControllers");
+        var controllers = Activator.CreateInstance(type, true);
+        var left = type.GetField("left", Private).GetValue(controllers);
+        var right = type.GetField("right", Private).GetValue(controllers);
+        var step = left.GetType().GetMethod("Step");
+        var select = type.GetMethod("Select", Private);
+        var ray = new Ray(Vector3.zero, Vector3.forward);
+        Action<object, bool, bool> sample = (hand, tracked, held) => step.Invoke(hand, new object[] { tracked, held, ray });
+        Func<object[]> poll = () =>
+        {
+            var result = new object[] { default(Ray), false, false };
+            select.Invoke(controllers, result);
+            return result;
+        };
+        sample(right, true, true);
+        Assert.That(poll()[1], Is.False, "A trigger already held on discovery must not click.");
+        sample(right, true, false);
+        poll();
+        sample(right, true, true);
+        Assert.That(poll()[1], Is.True);
+        sample(right, true, false);
+        Assert.That(poll()[2], Is.True, "Right trigger releases the pointer click.");
+        sample(left, true, false);
+        sample(right, true, false);
+        poll();
+        sample(left, true, true);
+        Assert.That(poll()[1], Is.True, "The left trigger takes over the pointer.");
+        Assert.That(type.GetProperty("Changed").GetValue(controllers), Is.True);
+        sample(left, false, false);
+        Assert.That(poll()[2], Is.False, "Tracking loss must cancel, never click.");
+        sample(left, true, true);
+        Assert.That(poll()[1], Is.False);
+        type.GetMethod("Reset").Invoke(controllers, null);
+        sample(right, true, true);
+        Assert.That(poll()[1], Is.False, "Focus recovery must also discard held triggers.");
+    }
+
+    [Test]
+    public void ControllerRayUsesTheRecenteredHeadPoseInAMovingRig()
+    {
+        var owner = new GameObject("Recentered camera", typeof(Camera));
+        try
+        {
+            var camera = owner.GetComponent<Camera>();
+            camera.transform.SetPositionAndRotation(new Vector3(40, 2, 100), Quaternion.Euler(0, 120, 0));
+            Vector3 head = new Vector3(.2f, 1.6f, .3f);
+            Quaternion headRotation = Quaternion.Euler(0, 30, 0);
+            Vector3 hand = head + Vector3.right * .4f;
+            var type = typeof(VRInputSettings).Assembly.GetType("VehiclePhysics.UI.VRSettingsControllers");
+            var ray = (Ray)type.GetMethod("TrackingRay", BindingFlags.Static | BindingFlags.NonPublic)
+                .Invoke(null, new object[] { camera, head, headRotation, hand, headRotation });
+            Assert.That(Vector3.Distance(ray.origin, camera.transform.position + Quaternion.Euler(0, 90, 0) * Vector3.right * .4f), Is.LessThan(.0001f));
+            Assert.That(Vector3.Angle(ray.direction, camera.transform.forward), Is.LessThan(.01f));
+        }
+        finally { Object.DestroyImmediate(owner); }
+    }
+
+    [UnityTest]
+    public IEnumerator PausedSettingsPollFreshHardwareAndKeyboardSamplesAndRestorePolling()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        EnsureCompatibilityInputLoop();
+        var manager = InputManager.instance;
+        var oldMapping = manager.customizableMapping;
+        var oldSettings = manager.settings;
+        var oldFixedMappings = manager.fixedMappings;
+        float oldTime = Time.timeScale;
+        bool oldFFB = manager.runtime.disableForceFeedback;
+        string path = Path.Combine(Path.GetTempPath(), "drive424-vr-poll-" + Guid.NewGuid().ToString("N") + ".json");
+        GameObject driverObject = null, source = null, owner = null, cameraObject = null;
+        VRInputSettings vr = null;
+#if ENABLE_INPUT_SYSTEM
+        var oldBackground = UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior;
+        var oldEditorInput = UnityEngine.InputSystem.InputSystem.settings.editorInputBehaviorInPlayMode;
+        bool oldRunInBackground = Application.runInBackground;
+        // Route synthetic events to the player loop even without a focused Game
+        // view. Otherwise the batch Editor consumes them in its own input state.
+        Application.runInBackground = true;
+        UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+        UnityEngine.InputSystem.InputSystem.settings.editorInputBehaviorInPlayMode =
+            UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        var keyboard = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>();
+        UnityEngine.InputSystem.InputSystem.EnableDevice(keyboard);
+#endif
+        try
+        {
+            driverObject = new GameObject("Input driver");
+            driverObject.SetActive(false);
+            var driver = driverObject.AddComponent<VehiclePhysics.VPInputManager>();
+            driver.updateDevicesAt = VehiclePhysics.VPInputManager.UpdateMethod.FixedUpdate;
+            driver.unityStandardInput = true;
+            driver.directInput = false;
+            driverObject.SetActive(true);
+            manager.customizableMapping = new InputMapping();
+            manager.RegisterDeviceProvider<VrTestProvider>();
+            var hardware = manager.GetDeviceProvider<VrTestProvider>().device;
+            hardware.sampleOnUpdate = true;
+            source = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Prefab));
+            owner = new GameObject("Input setup handler");
+            owner.SetActive(false);
+            var handler = owner.AddComponent<InputSetupHandler>();
+            handler.inputSetupDialog = source.GetComponentInChildren<InputSetupDialog>(true);
+            handler.fileName = path;
+            owner.SetActive(true);
+            vr = owner.AddComponent<VRInputSettings>();
+            vr.enabled = false;
+            cameraObject = new GameObject("Driver camera", typeof(Camera));
+            var camera = cameraObject.GetComponent<Camera>();
+            Invoke(vr, "Activate", camera);
+            Invoke(vr, "OpenSettings");
+            Invoke(vr, "OpenControls");
+            var dialog = handler.activeDialog;
+            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(driver.updateDevicesAt, Is.EqualTo(VehiclePhysics.VPInputManager.UpdateMethod.Update));
+            Click(vr, camera, dialog.throttleSetup.button);
+            hardware.nextAnalog = 20000;
+            for (int frame = 0; frame < 3; ++frame) yield return null;
+            Assert.That(dialog.pedalDetectDialog.deviceText.text, Is.EqualTo("Vr test wheel"), "Detection must receive samples through the driver's real Update loop while paused.");
+            hardware.nextAnalog = 32767;
+            for (int frame = 0; frame < 3; ++frame) yield return null;
+            Assert.That(dialog.pedalDetectDialog.okButton.IsInteractable(), Is.True);
+            Click(vr, camera, dialog.pedalDetectDialog.okButton);
+            for (int frame = 0; frame < 3; ++frame) yield return null;
+            Assert.That(dialog.throttleSetup.label.text, Does.Contain("Axis"));
+#if ENABLE_INPUT_SYSTEM
+            Click(vr, camera, dialog.brakeSetup.button);
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
+                new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.Space));
+            for (int frame = 0; frame < 3; ++frame) yield return null;
+            Assert.That(dialog.pedalDetectDialog.deviceText.text, Is.EqualTo("Keyboard"),
+                "raw=" + keyboard.spaceKey.isPressed + "; current=" + UnityEngine.InputSystem.Keyboard.current.spaceKey.isPressed
+                + "; any=" + VersionCompatibility.UnityInput.anyKey + "; mode=" + UnityEngine.InputSystem.InputSystem.settings.updateMode
+                + "; hooks=" + HasCompatibilityInputLoop(UnityEngine.LowLevel.PlayerLoop.GetCurrentPlayerLoop()));
+            Assert.That(dialog.pedalDetectDialog.okButton.IsInteractable(), Is.True);
+            Click(vr, camera, dialog.pedalDetectDialog.okButton);
+            for (int frame = 0; frame < 3; ++frame) yield return null;
+            Assert.That(dialog.brakeSetup.label.text, Does.Contain("Space"));
+#endif
+            Invoke(vr, "CloseSettings");
+            Assert.That(driver.updateDevicesAt, Is.EqualTo(VehiclePhysics.VPInputManager.UpdateMethod.FixedUpdate));
+            Assert.That(Time.timeScale, Is.EqualTo(oldTime));
+            Invoke(vr, "OpenSettings");
+            Assert.That(driver.updateDevicesAt, Is.EqualTo(VehiclePhysics.VPInputManager.UpdateMethod.Update));
+            Invoke(vr, "Deactivate");
+            Assert.That(driver.updateDevicesAt, Is.EqualTo(VehiclePhysics.VPInputManager.UpdateMethod.FixedUpdate), "Leaving VR also restores polling.");
+        }
+        finally
+        {
+            if (vr != null) Invoke(vr, "Deactivate");
+            if (owner != null) Object.DestroyImmediate(owner);
+            if (source != null) Object.DestroyImmediate(source);
+            if (cameraObject != null) Object.DestroyImmediate(cameraObject);
+            if (driverObject != null) Object.DestroyImmediate(driverObject);
+            manager.UnregisterDeviceProvider<VrTestProvider>();
+            manager.customizableMapping = oldMapping;
+            manager.settings = oldSettings;
+            manager.fixedMappings = oldFixedMappings;
+            manager.runtime.disableForceFeedback = oldFFB;
+            Time.timeScale = oldTime;
+#if ENABLE_INPUT_SYSTEM
+            UnityEngine.InputSystem.InputSystem.RemoveDevice(keyboard);
+            UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior = oldBackground;
+            UnityEngine.InputSystem.InputSystem.settings.editorInputBehaviorInPlayMode = oldEditorInput;
+            Application.runInBackground = oldRunInBackground;
+#endif
+            if (File.Exists(path)) File.Delete(path);
+        }
+        yield return new ExitPlayMode();
+    }
+
+    [Test]
     public void MouseRequiresPressAndReleaseOnTheSameButton()
     {
         var a = new GameObject("A", typeof(RectTransform), typeof(Image), typeof(Button));
@@ -335,6 +509,25 @@ public class Perrinn424VrSettingsTests
         yield return new ExitPlayMode();
     }
 
+    static void EnsureCompatibilityInputLoop()
+    {
+        // EnterPlayMode can reset a custom player loop without re-running a
+        // static constructor previously used by another Editor test.
+        var type = typeof(VersionCompatibility.UnityInput);
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(type.TypeHandle);
+        if (!HasCompatibilityInputLoop(UnityEngine.LowLevel.PlayerLoop.GetCurrentPlayerLoop()))
+            type.GetMethod("InjectPlayerLoopSystems", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
+    }
+
+    static bool HasCompatibilityInputLoop(UnityEngine.LowLevel.PlayerLoopSystem loop)
+    {
+        if (loop.type == typeof(VersionCompatibility.UnityInput)) return true;
+        if (loop.subSystemList != null)
+            foreach (var child in loop.subSystemList)
+                if (HasCompatibilityInputLoop(child)) return true;
+        return false;
+    }
+
     static void Click(VRInputSettings vr, Camera camera, Button button)
     {
         Ray ray = RayTo(camera, button);
@@ -406,9 +599,11 @@ public class Perrinn424VrSettingsTests
     // Exercises the actual VPP binding/calibration code without a Windows wheel.
     public sealed class VrTestDevice : InputDevice
     {
+        public bool sampleOnUpdate;
+        public int nextAnalog;
         public override void Open() { }
         public override void Close() { }
-        public override void Update() { }
+        public override void Update() { if (sampleOnUpdate) state.analog[0] = nextAnalog; }
         public override void SetCustomControlName(ref ControlDefinition control)
         {
             control.name = (control.type == ControlType.Analog ? "Axis " : "Button ") + control.id0;
@@ -420,7 +615,7 @@ public class Perrinn424VrSettingsTests
         public readonly VrTestDevice device = new VrTestDevice { definition = new DeviceDefinition { name = "Vr test wheel", product = "VR test", instance = "VR test" } };
         public override bool Initialize() { return true; }
         public override void Release() { }
-        public override void Update() { }
+        public override void Update() { device.Update(); }
         public override DeviceDefinition[] GetDeviceList() { return new[] { device.definition }; }
         public override InputDevice GetDevice(DeviceDefinition definition, DeviceSearchMode mode = DeviceSearchMode.Default) { return definition.Match(device.definition) ? device : null; }
         public override InputDevice GetDeviceByIndex(int index) { return index == 0 ? device : null; }

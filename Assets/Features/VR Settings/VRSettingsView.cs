@@ -62,7 +62,7 @@ namespace VehiclePhysics.UI
             Button(launcher.transform, "Settings", 0, 0, 240, 64, open);
             firstUse = Rect(launcher.transform, "First use", -190, 82, 430, 128).gameObject;
             Panel(firstUse.transform, 430, 128);
-            Label(firstUse.transform, "Set up your wheel & pedals\nClick Settings or hold your gaze", 14, 12, 402, 64, 20);
+            Label(firstUse.transform, "Set up your wheel & pedals\nPoint at Settings & press the trigger", 14, 12, 402, 64, 20);
             Button(firstUse.transform, "Dismiss", 140, 82, 150, 34, () => firstUse.SetActive(false));
 
             home = Rect(ui.transform, "Settings home", 0, 260, 820, 330).gameObject;
@@ -198,7 +198,7 @@ namespace VehiclePhysics.UI
             dialog.steeringRangeSetup = Adjustment("Wheel range", 530, dialog.steeringRangeSetup);
             dialog.ffbForceGainSetup = Adjustment("Force feedback", 590, dialog.ffbForceGainSetup);
             dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 650, dialog.ffbDamperGainSetup);
-            Label(dialog.transform, "Click Assign, then move your wheel, pedal or button.\nMouse: click  |  Gaze: hold until the ring fills", 32, 724, 756, 46, 19);
+            Label(dialog.transform, "Select Assign, then move your wheel, pedal or button.\nController: point & trigger  |  Mouse: click  |  Gaze: hold", 32, 724, 756, 46, 19);
             dialog.closeButton = Button(dialog.transform, "Save & back to driving", 180, 788, 460, 46, null);
         }
 
