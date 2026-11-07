@@ -19,6 +19,7 @@ from release_store import ReleaseStore,CHUNK
 from native_consent import ORIGINS, command as consent_command
 from native_window import foreground
 from launcher_version import launcher_id
+from launcher_update import LauncherUpdate
 
 
 class Connection(ThreadingHTTPServer):
@@ -34,6 +35,7 @@ class Connection(ThreadingHTTPServer):
         if silver.is_file():self.stores['silverstone']=ReleaseStore(silver,data or default_data)
         for track,store in self.stores.items():
             if store.config['platform']!=self.platform or store.config['track']!=track:raise ValueError('Release does not match this computer or circuit.')
+        self.updater=LauncherUpdate(self.root)
         self.active_track=None
         self.active_store=self.store
         self.player=self.root.parent/'Base/Drive424.exe' if self.platform=='windows' else self.root.parent.parent/'Builds/Drive424/Nordschleife/Player/Drive424.app/Contents/MacOS/Drive424'
@@ -57,7 +59,7 @@ class Connection(ThreadingHTTPServer):
         super().server_bind()
 
     def native_confirm(self,handler,origin):
-        args=consent_command(origin,simulation='drive424' if 'silverstone' in self.stores else 'nordschleife')
+        args=consent_command(origin,simulation='drive424' if 'silverstone' in self.stores else 'nordschleife',launcher_update=self.updater.available)
         process=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         self.pending=process
         try:
@@ -174,10 +176,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Access-Control-Allow-Private-Network','true')
             if server.launcher_id:
                 self.send_header('X-Drive424-Version',server.launcher_id)
-                self.send_header('Access-Control-Expose-Headers','X-Drive424-Version')
+                self.send_header('Access-Control-Expose-Headers','X-Drive424-Version, X-Drive424-Updater')
+            if server.updater.available:self.send_header('X-Drive424-Updater','1')
             self.send_header('Cache-Control','no-store');self.end_headers();return
         url=urlsplit(self.path)
-        if url.path not in ('/api/approve','/api/status','/api/action','/api/content'):return self.respond(404,{'error':'Unknown operation.'},origin)
+        if url.path not in ('/api/approve','/api/status','/api/action','/api/content','/api/launcher','/api/launcher-content'):return self.respond(404,{'error':'Unknown operation.'},origin)
         if not server.lock.acquire(blocking=False):return self.respond(409,{'error':'Wait for the current operation to finish.'},origin)
         try:
             if server.closing.is_set():return self.respond(409,{'error':'The launcher is updating.'},origin)
@@ -186,8 +189,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not server.token or server.origin!=origin or time.monotonic()>=server.expires or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+server.token):
                     return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
             length=int(self.headers.get('Content-Length','0'))
-            if self.headers.get('Transfer-Encoding') or not 0<length<=(CHUNK if url.path=='/api/content' else 512):raise ValueError('Invalid request size.')
-            if url.path=='/api/content':
+            if self.headers.get('Transfer-Encoding') or not 0<length<=(CHUNK if url.path in ('/api/content','/api/launcher-content') else 2048 if url.path=='/api/launcher' else 512):raise ValueError('Invalid request size.')
+            if url.path=='/api/launcher-content':
+                if server.running():raise ValueError('Close the simulation before updating.')
+                if self.headers.get('Content-Type')!='application/octet-stream':raise ValueError('Binary setup required.')
+                args=parse_qs(url.query,strict_parsing=True)
+                if set(args)!={'offset'} or len(args['offset'])!=1:raise ValueError('Invalid setup chunk.')
+                data=self.rfile.read(length)
+                if len(data)!=length:raise ValueError('Incomplete setup chunk.')
+                result=server.updater.receive(int(args['offset'][0]),data)
+            elif url.path=='/api/content':
                 if server.running():raise ValueError('Close the simulation before changing its files.')
                 if self.headers.get('Content-Type')!='application/octet-stream':raise ValueError('Binary circuit content required.')
                 args=parse_qs(url.query,strict_parsing=True)
@@ -206,9 +217,21 @@ class Handler(BaseHTTPRequestHandler):
                     if len(server.approvals)>=3:return self.respond(429,{'error':'Wait a minute before connecting again.'},origin)
                     server.approvals.append(now)
                     if not server.confirm(self,origin):return self.respond(403,{'error':'Connection was not approved.'},origin)
+                    server.updater.cancel()
                     server.token=secrets.token_urlsafe(32);server.origin=origin;server.expires=now+1200
                     result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'launcherProtocol':2,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
+                elif url.path=='/api/launcher':
+                    if server.platform!='windows' or server.running():raise ValueError('Close the simulation before updating.')
+                    if body.get('action')=='begin':result=server.updater.begin(body)
+                    elif body=={'action':'cancel'}:server.updater.cancel();result={'cancelled':True}
+                    elif body=={'action':'install'}:
+                        result=server.updater.install()
+                        server.closing.set();server.token=None
+                        self.respond(200,result,origin)
+                        threading.Thread(target=server.shutdown,daemon=True).start()
+                        return
+                    else:raise ValueError('Unknown launcher operation.')
                 elif url.path=='/api/status':
                     if set(body)-{'track'}:raise ValueError('Invalid status request.')
                     result=server.status(body.get('track','nordschleife'))
@@ -225,13 +248,14 @@ class Handler(BaseHTTPRequestHandler):
                     if body['action']=='stop':result=server.stop_simulation(track)
                     else:
                         if server.running():raise ValueError('Close the simulation before changing it.')
+                        if server.updater.expected is not None:raise ValueError('Finish or cancel the launcher update first.')
                         if body['action']=='install' and not server.base_compatible(track):raise ValueError('A compatible base application is required.')
                         if body['action']=='install':
                             store.install();result=server.status(track)
                         else:result=server.launch(self,track)
             self.respond(200,result,origin)
-        except (ValueError,IndexError,KeyError):self.respond(400,{'error':'Invalid or incomplete circuit content. Try downloading again.'},origin)
-        except (OSError,TimeoutError,subprocess.SubprocessError):self.respond(502,{'error':'The local operation failed. Check disk space and try again.'},origin)
+        except (ValueError,IndexError,KeyError):self.respond(400,{'error':'Invalid or incomplete launcher update. Try downloading again.' if url.path.startswith('/api/launcher') else 'Invalid or incomplete circuit content. Try downloading again.'},origin)
+        except (OSError,TimeoutError,subprocess.SubprocessError):self.respond(502,{'error':'Could not verify or install the launcher update. Try again.' if url.path.startswith('/api/launcher') else 'The local operation failed. Check disk space and try again.'},origin)
         finally:server.lock.release()
 
     do_OPTIONS=do_POST

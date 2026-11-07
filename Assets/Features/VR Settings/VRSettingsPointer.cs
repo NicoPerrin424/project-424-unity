@@ -3,18 +3,13 @@ using UnityEngine.UI;
 
 namespace VehiclePhysics.UI
 {
-    // Mouse press/release and gaze share the same targets. Dwell must leave the
-    // controls after firing, so a newly opened modal cannot accept itself.
+    // Mouse and controller presses share the same explicit click targets.
     public sealed class VRSettingsPointer
     {
-        public const float DwellSeconds = 1.25f;
         public Button Hovered { get; private set; }
-        public float Progress { get; private set; }
         Button pressed;
-        float elapsed;
-        bool latched;
 
-        public void Step(Button target, bool down, bool up, bool gaze, float seconds)
+        public void Step(Button target, bool down, bool up)
         {
             if (target != null && (!target.IsActive() || !target.IsInteractable())) target = null;
             if (target != Hovered)
@@ -22,34 +17,14 @@ namespace VehiclePhysics.UI
                 Highlight(Hovered, false);
                 Hovered = target;
                 Highlight(Hovered, true);
-                elapsed = 0;
             }
-            if (target == null) latched = false;
-            if (down) { pressed = target; elapsed = 0; }
+            if (down) pressed = target;
             if (up)
             {
                 var click = pressed;
                 pressed = null;
-                if (click != null && click == target) Activate(click);
+                if (click != null && click == target) click.onClick.Invoke();
             }
-
-            Progress = 0;
-            if (!gaze || target == null || latched || down || up || pressed != null)
-            {
-                elapsed = 0;
-                return;
-            }
-            elapsed += Mathf.Max(0, seconds);
-            Progress = Mathf.Clamp01(elapsed / DwellSeconds);
-            if (elapsed >= DwellSeconds) Activate(target);
-        }
-
-        void Activate(Button button)
-        {
-            latched = true;
-            elapsed = 0;
-            Progress = 0;
-            button.onClick.Invoke();
         }
 
         public void Reset()
@@ -57,8 +32,6 @@ namespace VehiclePhysics.UI
             Highlight(Hovered, false);
             Hovered = null;
             pressed = null;
-            elapsed = Progress = 0;
-            latched = false;
         }
 
         static void Highlight(Button button, bool hover)
@@ -94,7 +67,6 @@ namespace VehiclePhysics.UI
     public sealed class VRSettingsCursor : MaskableGraphic
     {
         public bool mouse;
-        public float progress;
 
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
@@ -109,7 +81,7 @@ namespace VehiclePhysics.UI
             {
                 float a = i * Mathf.PI * 2 / 48;
                 float b = (i + 1) * Mathf.PI * 2 / 48;
-                Color c = i / 48f < progress ? (Color)new Color32(0, 235, 235, 255) : new Color(1, 1, 1, .6f);
+                Color c = new Color(1, 1, 1, .6f);
                 Vector2 p = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
                 Vector2 q = new Vector2(Mathf.Sin(b), Mathf.Cos(b));
                 AddTriangle(mesh, p * 10, q * 10, p * 7, c);

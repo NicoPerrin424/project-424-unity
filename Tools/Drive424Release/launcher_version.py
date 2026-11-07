@@ -5,7 +5,8 @@ import re
 from pathlib import Path
 
 SOURCES = ('serve.py', 'start_connection.py', 'release_store.py', 'native_consent.py',
-           'native_window.py', 'launcher_version.py', 'installer_update.py', 'mac_launcher.py')
+           'native_window.py', 'launcher_version.py', 'installer_update.py', 'mac_launcher.py',
+           'launcher_update.py', 'update_signature.py')
 
 
 def launcher_id(root, platform, marker):

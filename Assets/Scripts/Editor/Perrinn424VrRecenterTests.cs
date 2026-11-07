@@ -101,6 +101,55 @@ public class Perrinn424VrRecenterTests
         yield return new ExitPlayMode();
     }
 
+    [UnityTest]
+    public IEnumerator SettingsHoldUsesTheKeyboardGuideAndCancelsWithoutRecenter()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        var go = new GameObject("Settings recenter camera");
+        go.SetActive(false);
+        go.AddComponent<Camera>();
+        var controller = go.AddComponent<VRCamera>();
+        controller.autoInitializeVR = false;
+        controller.forceDeviceTrackingMode = false;
+        go.SetActive(true);
+        try
+        {
+            Assert.That(controller.UpdateSettingsRecenter(false, true, false, "trigger"), Is.False);
+            Assert.That(controller.UpdateSettingsRecenter(true, false, true, "trigger"), Is.False);
+            var guide = go.transform.Find("VR Recenter Guide");
+            Assert.That(guide.gameObject.activeSelf, Is.True);
+            Assert.That(guide.Find("Instruction").GetComponent<Text>().text, Does.Contain("Release trigger"));
+            Invoke(controller, "Update");
+            Assert.That(guide.gameObject.activeSelf, Is.True, "An idle H key cannot cancel the controller hold.");
+            Assert.That(controller.UpdateSettingsRecenter(false, true, false, "trigger"), Is.True);
+            Assert.That(guide.gameObject.activeSelf, Is.False);
+            Assert.That(controller.UpdateSettingsRecenter(false, true, false, "trigger"), Is.False,
+                "A controller release requests exactly one recenter.");
+
+            controller.UpdateSettingsRecenter(true, false, true, "mouse button");
+            Assert.That(guide.Find("Instruction").GetComponent<Text>().text, Does.Contain("Release mouse button"));
+            controller.CancelSettingsRecenter();
+            Assert.That(guide.gameObject.activeSelf, Is.False);
+            Assert.That(controller.UpdateSettingsRecenter(false, true, false, "mouse button"), Is.False,
+                "Tracking loss or switching pointer source must cancel without recentering.");
+
+            controller.UpdateSettingsRecenter(true, false, true, "trigger");
+            Invoke(controller, "OnApplicationFocus", false);
+            Assert.That(controller.UpdateSettingsRecenter(false, true, false, "trigger"), Is.False);
+            Assert.That(guide.gameObject.activeSelf, Is.False);
+            controller.UpdateSettingsRecenter(true, false, true, "trigger");
+            controller.enabled = false;
+            Assert.That(controller.UpdateSettingsRecenter(false, true, false, "trigger"), Is.False);
+            Assert.That(guide.gameObject.activeSelf, Is.False);
+            Input(controller, true, false, true);
+            Assert.That(guide.Find("Instruction").GetComponent<Text>().text, Does.Contain("Release H"),
+                "Keyboard recenter must restore its own release instruction.");
+        }
+        finally { Object.DestroyImmediate(go); }
+        yield return new ExitPlayMode();
+    }
+
     static bool Input(VRCamera controller, bool pressed, bool released, bool held)
     {
         return (bool)Invoke(controller, "UpdateRecenterInput", pressed, released, held);

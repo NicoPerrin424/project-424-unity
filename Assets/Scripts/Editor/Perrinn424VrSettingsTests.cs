@@ -205,56 +205,43 @@ public class Perrinn424VrSettingsTests
             var second = b.GetComponent<Button>();
             first.onClick.AddListener(() => ++clicks);
             var pointer = new VRSettingsPointer();
-            pointer.Step(first, false, true, false, .1f);
+            pointer.Step(first, false, true);
             Assert.That(clicks, Is.Zero, "A focus-restoring mouse-up must not click.");
-            pointer.Step(first, true, false, false, .1f);
-            pointer.Step(second, false, true, false, .1f);
+            pointer.Step(first, true, false);
+            pointer.Step(second, false, true);
             Assert.That(clicks, Is.Zero, "Dragging off a button cancels the click.");
-            pointer.Step(first, true, false, false, .1f);
-            pointer.Step(first, false, true, false, .1f);
+            pointer.Step(first, true, false);
+            pointer.Step(first, false, true);
             Assert.That(clicks, Is.EqualTo(1));
             first.interactable = false;
-            pointer.Step(first, true, true, false, .1f);
+            pointer.Step(first, true, true);
             Assert.That(clicks, Is.EqualTo(1));
         }
         finally { Object.DestroyImmediate(a); Object.DestroyImmediate(b); }
     }
 
     [Test]
-    public void DwellResetsOnExitAndCannotRepeatOrConfirmANewModal()
+    public void HoverNeverActivatesAndResetCancelsAPress()
     {
-        var a = new GameObject("A", typeof(RectTransform), typeof(Image), typeof(Button));
-        var b = new GameObject("B", typeof(RectTransform), typeof(Image), typeof(Button));
+        var owner = new GameObject("Button", typeof(RectTransform), typeof(Image), typeof(Button));
         try
         {
             int clicks = 0;
-            var first = a.GetComponent<Button>();
-            var second = b.GetComponent<Button>();
-            first.onClick.AddListener(() => ++clicks);
-            second.onClick.AddListener(() => ++clicks);
+            var button = owner.GetComponent<Button>();
+            button.onClick.AddListener(() => ++clicks);
             var pointer = new VRSettingsPointer();
-            pointer.Step(first, false, false, true, .7f);
-            Assert.That(pointer.Progress, Is.InRange(.5f, .6f));
-            pointer.Step(null, false, false, true, .1f);
-            pointer.Step(first, false, false, true, .7f);
-            Assert.That(clicks, Is.Zero);
-            pointer.Step(first, false, false, true, .7f);
-            Assert.That(clicks, Is.EqualTo(1));
-            pointer.Step(first, false, false, true, 10);
-            pointer.Step(second, false, false, true, 10);
-            Assert.That(clicks, Is.EqualTo(1), "A modal appearing under the gaze cannot accept itself.");
-            pointer.Step(null, false, false, true, .1f);
-            pointer.Step(second, false, false, true, 1.3f);
-            Assert.That(clicks, Is.EqualTo(2));
+            for (int i = 0; i < 600; ++i) pointer.Step(button, false, false);
+            Assert.That(clicks, Is.Zero, "Looking or pointing cannot activate settings.");
+            pointer.Step(button, true, false);
             pointer.Reset();
-            pointer.Step(first, false, false, true, .7f);
-            Assert.That(clicks, Is.EqualTo(2), "Focus loss discards partially completed dwell.");
+            pointer.Step(button, false, true);
+            Assert.That(clicks, Is.Zero, "Focus or tracking loss cancels a press.");
         }
-        finally { Object.DestroyImmediate(a); Object.DestroyImmediate(b); }
+        finally { Object.DestroyImmediate(owner); }
     }
 
     [UnityTest]
-    public IEnumerator MouseAndGazeConfigureRealBindingsSaveReloadAndRestoreDesktop()
+    public IEnumerator ExplicitClicksConfigureRealBindingsSaveReloadAndRestoreDesktop()
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         yield return new EnterPlayMode();
@@ -286,6 +273,11 @@ public class Perrinn424VrSettingsTests
             vr.enabled = false; // Tests supply rays and device samples instead of headset input.
             cameraObject = new GameObject("Driver camera", typeof(Camera));
             var camera = cameraObject.GetComponent<Camera>();
+            cameraObject.SetActive(false);
+            var recenter = cameraObject.AddComponent<VehiclePhysics.VRCamera>();
+            recenter.autoInitializeVR = false;
+            recenter.forceDeviceTrackingMode = false;
+            cameraObject.SetActive(true);
             camera.fieldOfView = 60;
             camera.backgroundColor = new Color32(63, 76, 87, 255);
             camera.clearFlags = CameraClearFlags.SolidColor;
@@ -304,7 +296,7 @@ public class Perrinn424VrSettingsTests
             var launch = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings");
             Vector3 originalLauncher = launch.transform.position;
             camera.transform.rotation = Quaternion.Euler(0, 25, 0);
-            Assert.That(launch.transform.position, Is.EqualTo(originalLauncher), "Head turns must not move the gaze target.");
+            Assert.That(launch.transform.position, Is.EqualTo(originalLauncher), "Head turns must not move the controller target.");
             camera.transform.rotation = Quaternion.identity;
             yield return null;
             Capture(camera, "launcher");
@@ -313,8 +305,34 @@ public class Perrinn424VrSettingsTests
             Click(vr, camera, launch);
             Assert.That(Time.timeScale, Is.Zero);
             Assert.That(manager.runtime.disableForceFeedback, Is.True);
+            var reset = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Reset headset position");
+            var home = reset.transform.parent.gameObject;
+            Capture(camera, "settings-home");
+            var away = new Ray(camera.transform.position, -camera.transform.forward);
+            Invoke(vr, "ProcessPointer", away, false, false);
+            Assert.That(anchor.GetComponentInChildren<VRSettingsCursor>(true).gameObject.activeSelf, Is.False,
+                "There must be no persistent gaze marker while driving or pointing away.");
+            Invoke(vr, "ProcessPointer", RayTo(camera, reset), true, false);
+            var guide = camera.transform.Find("VR Recenter Guide");
+            Assert.That(home.activeSelf, Is.False);
+            Assert.That(guide.gameObject.activeSelf, Is.True);
+            Assert.That(guide.Find("Instruction").GetComponent<Text>().text, Does.Contain("Release trigger"));
+            Invoke(vr, "UpdatePresentation");
+            Assert.That(home.activeSelf, Is.False, "The menu must stay hidden throughout the hold.");
+            Invoke(vr, "ProcessPointer", away, false, false);
+            Assert.That(guide.gameObject.activeSelf, Is.True);
+            Invoke(vr, "ProcessPointer", away, false, true);
+            Assert.That(guide.gameObject.activeSelf, Is.False);
+            Assert.That(home.activeSelf, Is.True, "Release away from the button must return to settings.");
+            Assert.That(Time.timeScale, Is.Zero, "Recenter must keep settings paused.");
+            Invoke(vr, "ProcessPointer", RayTo(camera, reset), true, false);
+            Invoke(vr, "OnApplicationFocus", false);
+            Assert.That(guide.gameObject.activeSelf, Is.False);
+            Assert.That(home.activeSelf, Is.True);
+            Invoke(vr, "ProcessPointer", away, false, true);
+            Assert.That(guide.gameObject.activeSelf, Is.False, "A stale release cannot restart recentering.");
             var controls = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Controls & Inputs");
-            Dwell(vr, camera, controls);
+            Click(vr, camera, controls);
             Assert.That(handler.activeDialog, Is.SameAs(dialog));
             Assert.That(handler.OpenInputSetup(), Is.False, "Repeated open must not register another user.");
             Assert.That(manager.users.Count, Is.EqualTo(1));
@@ -337,13 +355,13 @@ public class Perrinn424VrSettingsTests
             Assert.That(wheel.okButton.IsInteractable(), Is.True);
             yield return null;
             Capture(camera, "steering");
-            Dwell(vr, camera, wheel.okButton);
+            Click(vr, camera, wheel.okButton);
             yield return null;
             Assert.That(wheel.gameObject.activeSelf, Is.False);
             Invoke(dialog, "Update");
             Assert.That(dialog.steeringSetup.label.text, Does.Contain("Axis"));
 
-            Dwell(vr, camera, dialog.throttleSetup.button);
+            Click(vr, camera, dialog.throttleSetup.button);
             var pedal = dialog.pedalDetectDialog;
             hardware.state.analog[1] = 0;
             Invoke(pedal, "Update");
@@ -358,9 +376,9 @@ public class Perrinn424VrSettingsTests
             Assert.That(dialog.throttleSetup.label.text, Does.Contain("Axis"));
 
             Click(vr, camera, dialog.brakeSetup.button);
-            Dwell(vr, camera, pedal.restartButton);
+            Click(vr, camera, pedal.restartButton);
             Assert.That(pedal.okButton.IsInteractable(), Is.False);
-            Dwell(vr, camera, pedal.cancelButton);
+            Click(vr, camera, pedal.cancelButton);
             yield return null;
             Assert.That(dialog.brakeSetup.label.text, Is.EqualTo("None"), "Cancel preserves the previous binding.");
 
@@ -376,11 +394,11 @@ public class Perrinn424VrSettingsTests
 
             float range = dialog.steeringRangeSetup.GetValue();
             var minus = dialog.steeringRangeSetup.GetComponentsInChildren<Button>().Single(b => b.name == "−");
-            Dwell(vr, camera, minus);
+            Click(vr, camera, minus);
             Assert.That(dialog.steeringRangeSetup.GetValue(), Is.LessThan(range));
             Invoke(dialog, "Update");
             float configuredRange = manager.settings.physicalWheelRange;
-            Dwell(vr, camera, dialog.closeButton);
+            Click(vr, camera, dialog.closeButton);
             yield return null;
             Invoke(vr, "UpdatePresentation");
             Assert.That(handler.isSetupOpen, Is.False);
@@ -420,9 +438,9 @@ public class Perrinn424VrSettingsTests
             var retry = handler.presentationOverride.transform.parent.parent.GetComponentsInChildren<Button>()
                 .Single(b => b.name == "Controls & Inputs");
             handler.fileName = path;
-            Dwell(vr, camera, retry);
+            Click(vr, camera, retry);
             Assert.That(handler.saveError, Is.Null);
-            Dwell(vr, camera, handler.activeDialog.brakeSetup.button);
+            Click(vr, camera, handler.activeDialog.brakeSetup.button);
             Assert.That(handler.activeDialog.pedalDetectDialog.gameObject.activeSelf, Is.True);
             Invoke(vr, "OnApplicationFocus", false);
             Invoke(vr, "Deactivate");
@@ -483,7 +501,7 @@ public class Perrinn424VrSettingsTests
             Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings"));
             yield return null;
             Capture(camera, "driver-settings");
-            Dwell(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Controls & Inputs"));
+            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Controls & Inputs"));
             yield return null;
             var corners = new Vector3[4];
             ((RectTransform)handler.activeDialog.transform).GetWorldCorners(corners);
@@ -531,15 +549,8 @@ public class Perrinn424VrSettingsTests
     static void Click(VRInputSettings vr, Camera camera, Button button)
     {
         Ray ray = RayTo(camera, button);
-        Invoke(vr, "ProcessPointer", ray, true, false, false, .016f);
-        Invoke(vr, "ProcessPointer", ray, false, true, false, .016f);
-    }
-
-    static void Dwell(VRInputSettings vr, Camera camera, Button button)
-    {
-        Invoke(vr, "ProcessPointer", new Ray(camera.transform.position, -camera.transform.forward), false, false, true, .1f);
-        Ray ray = RayTo(camera, button);
-        for (int i = 0; i < 3; ++i) Invoke(vr, "ProcessPointer", ray, false, false, true, .5f);
+        Invoke(vr, "ProcessPointer", ray, true, false);
+        Invoke(vr, "ProcessPointer", ray, false, true);
     }
 
     static Ray RayTo(Camera camera, Button button)
@@ -560,14 +571,16 @@ public class Perrinn424VrSettingsTests
         if (vr != null)
         {
             Invoke(vr, "UpdatePresentation");
-            Invoke(vr, "ProcessPointer", new Ray(camera.transform.position, camera.transform.forward), false, false, true, 0f);
+            var target = Object.FindObjectsOfType<Button>().First(b => b.IsActive() && b.IsInteractable()
+                && b.GetComponentInParent<Canvas>().renderMode == RenderMode.WorldSpace);
+            Invoke(vr, "ProcessPointer", RayTo(camera, target), false, false);
         }
         Canvas.ForceUpdateCanvases();
         var cursor = Object.FindObjectOfType<VRSettingsCursor>();
         Assert.That(cursor.GetComponent<CanvasRenderer>(), Is.Not.Null, "The custom cursor needs a CanvasRenderer.");
         var cursorPosition = camera.WorldToViewportPoint(cursor.transform.position);
-        Assert.That(cursorPosition.x, Is.EqualTo(.5f).Within(.001f), "The gaze cursor must align with the head ray.");
-        Assert.That(cursorPosition.y, Is.EqualTo(.5f).Within(.001f), "The gaze cursor must align with the head ray.");
+        Assert.That(cursorPosition.x, Is.InRange(0f, 1f));
+        Assert.That(cursorPosition.y, Is.InRange(0f, 1f));
         Assert.That(cursor.transform.lossyScale.x, Is.InRange(.0001f, .002f), "The cursor must retain its world-space scale.");
         var texture = new RenderTexture(1600, 1000, 24);
         var previous = camera.targetTexture;
@@ -585,7 +598,7 @@ public class Perrinn424VrSettingsTests
             File.WriteAllBytes(Path.Combine(output, name + ".png"), pixels.EncodeToPNG());
             var cursorSample = camera.WorldToViewportPoint(cursor.transform.TransformPoint(new Vector3(8.5f, 0, 0)));
             var ring = pixels.GetPixel(Mathf.RoundToInt(cursorSample.x * 1600), Mathf.RoundToInt(cursorSample.y * 1000));
-            Assert.That(Mathf.Min(ring.r, ring.g, ring.b), Is.GreaterThan(.5f), "The gaze ring must be visible in the rendered headset view.");
+            Assert.That(Mathf.Min(ring.r, ring.g, ring.b), Is.GreaterThan(.5f), "The controller marker must be visible over a target.");
         }
         finally
         {

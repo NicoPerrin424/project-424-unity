@@ -38,6 +38,7 @@ public class VRCamera : MonoBehaviour
 	bool m_doAutoInitializeVr = false;
 	bool m_vrInitialized = false;
 	bool m_recenterHeld = false;
+	bool m_settingsRecenter;
 	VRRecenterGuide m_recenterGuide;
 	readonly List<XRNodeState> m_trackingNodes = new List<XRNodeState>();
 
@@ -111,10 +112,31 @@ public class VRCamera : MonoBehaviour
 
 		// Show a view-attached level guide while held; capture the pose on release.
 
-		if (UpdateRecenterInput(UnityInput.GetKeyDown(recenterKey), UnityInput.GetKeyUp(recenterKey), UnityInput.GetKey(recenterKey)))
+		if (!m_settingsRecenter && UpdateRecenterInput(UnityInput.GetKeyDown(recenterKey), UnityInput.GetKeyUp(recenterKey), UnityInput.GetKey(recenterKey)))
 			Recenter();
 		}
 
+
+	// Settings owns a hold independently of the keyboard. Both use the same guide and saved pose.
+	public bool UpdateSettingsRecenter (bool pressed, bool released, bool held, string control)
+		{
+		if (pressed) m_settingsRecenter = true;
+		if (!m_settingsRecenter) return false;
+		bool completed = UpdateRecenterInput(pressed, released, held);
+		if (m_recenterHeld) m_recenterGuide?.SetReleaseControl(control);
+		if (completed)
+			{
+			Recenter();
+			// Apply the captured pose before Settings places its panel in front of the driver.
+			OnBeforeRender();
+			}
+		return completed;
+		}
+
+	public void CancelSettingsRecenter ()
+		{
+		if (m_settingsRecenter) CancelRecenterGuide();
+		}
 
 	bool UpdateRecenterInput (bool pressed, bool released, bool held)
 		{
@@ -154,6 +176,7 @@ public class VRCamera : MonoBehaviour
 				break;
 				}
 			}
+		if (!m_settingsRecenter) m_recenterGuide?.SetReleaseControl(recenterKey.ToString());
 		m_recenterGuide?.Show(tilt);
 		return false;
 		}
@@ -162,6 +185,7 @@ public class VRCamera : MonoBehaviour
 	void CancelRecenterGuide ()
 		{
 		m_recenterHeld = false;
+		m_settingsRecenter = false;
 		m_recenterGuide?.Hide();
 		}
 

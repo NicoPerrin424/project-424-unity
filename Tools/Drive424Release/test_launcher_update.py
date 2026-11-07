@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import http.client
 import json
@@ -305,8 +306,8 @@ class LauncherUpdateTests(unittest.TestCase):
 
 
     def test_windows_update_commits_only_after_startup_and_restores_previous_files_on_failure(self):
-        for fail in (False, True):
-            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as folder:
+        for fail, automated in ((False,False),(True,False),(False,True),(True,True)):
+            with self.subTest(fail=fail,automated=automated), tempfile.TemporaryDirectory() as folder:
                 home=Path(folder);source=home/'Source';source.mkdir()
                 files={}
                 for name,content in {'Base/new':'new base','Runtime/pythonw.exe':'new runtime',
@@ -317,20 +318,26 @@ class LauncherUpdateTests(unittest.TestCase):
                 local=home/'Local';root=local/'PERRINN/Drive424'
                 for name in ('Base','Runtime','Connection'):
                     (root/name).mkdir(parents=True);(root/name/'old').write_text('old '+name)
+                (root/'Runtime/pythonw.exe').write_text('old runtime')
+                (root/'Connection/start_connection.py').write_text('old startup')
                 (root/'installed.json').write_text('existing circuit receipt')
                 process=types.SimpleNamespace(poll=lambda:None,terminate=lambda:None,wait=lambda **_:None)
                 with patch('install_windows.__file__',str(source/'Install.py')), patch('install_windows.sys.platform','win32'), \
                         patch.dict('install_windows.os.environ',{'LOCALAPPDATA':str(local),'SystemRoot':str(home)}), \
                         patch('install_windows.socket.SO_EXCLUSIVEADDRUSE',1,create=True),patch('install_windows.socket.socket'), \
                         patch('install_windows.prepare_update') as prepare,patch('install_windows.register_start_link'), \
-                        patch('install_windows.subprocess.run'),patch('install_windows.subprocess.Popen',return_value=process), \
+                        patch('install_windows.subprocess.run'),patch('install_windows.subprocess.Popen',return_value=process) as launch, \
+                        patch('install_windows.listening',return_value=False), \
                         patch('install_windows.subprocess.DETACHED_PROCESS',8,create=True), \
                         patch('install_windows.subprocess.CREATE_NEW_PROCESS_GROUP',512,create=True), \
                         patch('install_windows.wait_ready',side_effect=RuntimeError('startup failed') if fail else None):
                     if fail:
-                        with self.assertRaisesRegex(RuntimeError,'startup failed'):install_windows.install(show_completion=False)
-                    else:install_windows.install(show_completion=False)
-                prepare.assert_called_once_with(root)
+                        with self.assertRaisesRegex(RuntimeError,'startup failed'):install_windows.install(show_completion=False,automated=automated)
+                    else:install_windows.install(show_completion=False,automated=automated)
+                if automated:prepare.assert_not_called()
+                else:prepare.assert_called_once_with(root)
+                self.assertEqual(launch.call_count,2 if fail else 1)
+                self.assertEqual(launch.call_args.args[0][:2],[str(root/'Runtime/pythonw.exe'),'-B'])
                 self.assertEqual((root/'installed.json').read_text(),'existing circuit receipt')
                 if fail:
                     for name in ('Base','Runtime','Connection'):self.assertEqual((root/name/'old').read_text(),'old '+name)
@@ -349,6 +356,140 @@ class LauncherUpdateTests(unittest.TestCase):
             self.assertEqual(opener.open.call_count,11)
             with self.assertRaisesRegex(RuntimeError,'Invalid installed'):installer_update.wait_ready('bad')
             self.assertEqual(opener.open.call_count,11)
+
+
+class SignedTransferTests(unittest.TestCase):
+    def setUp(self):
+        from launcher_update import LauncherUpdate
+        self.temp = tempfile.TemporaryDirectory(prefix='drive424-signed-update-')
+        self.root = Path(self.temp.name)
+        self.connection = self.root/'Connection'; self.connection.mkdir()
+        self.updater = LauncherUpdate(self.connection)
+        self.key = {'modulus':base64.b64encode(bytes([128])+bytes(383)).decode(),'exponent':'AQAB'}
+        self.updater.key = self.key
+        self.updater.sequence = 1
+        self.data = b'MZ-signed-fixture'
+        self.body = {'action':'begin','size':len(self.data),'sha256':hashlib.sha256(self.data).hexdigest(),
+                     'launcherId':'c'*64,'sequence':2,'signature':'A'*512}
+
+    def tearDown(self):self.temp.cleanup()
+
+    def test_signature_verifier_uses_fixed_command_and_pinned_key_and_fails_closed(self):
+        import update_signature
+        payload=update_signature.message(len(self.data),self.body['sha256'],'c'*64,2)
+        with patch('update_signature.sys.platform','win32'), \
+                patch.dict('update_signature.os.environ',{'SystemRoot':str(self.root)}), \
+                patch('update_signature.subprocess.run') as run:
+            update_signature.verify(self.key,payload,self.body['signature'])
+            self.assertIn(self.key['modulus'],run.call_args.kwargs['env']['DRIVE424_UPDATE_KEY'])
+            self.assertNotIn(self.key['modulus'],run.call_args.args[0][-1])
+            self.assertEqual(run.call_args.kwargs['env']['DRIVE424_UPDATE_HASH'],base64.b64encode(hashlib.sha256(payload).digest()).decode())
+            self.assertTrue(run.call_args.kwargs['check']);self.assertEqual(run.call_args.kwargs['timeout'],15)
+            run.side_effect=subprocess.CalledProcessError(1,'powershell')
+            with self.assertRaises(subprocess.CalledProcessError):update_signature.verify(self.key,payload,self.body['signature'])
+        with patch('update_signature.sys.platform','darwin'), patch('update_signature.subprocess.run') as run:
+            with self.assertRaises(ValueError):update_signature.verify(self.key,payload,self.body['signature'])
+            run.assert_not_called()
+
+    def test_old_sequences_malformed_signatures_and_browser_supplied_keys_are_rejected(self):
+        from update_signature import public_key
+        for body in ({**self.body,'sequence':1},{**self.body,'sequence':0},{**self.body,'sequence':True},
+                     {**self.body,'launcherId':'bad'},{**self.body,'signature':'A'*511},
+                     {**self.body,'key':self.key}):
+            with self.assertRaises(ValueError):self.updater.begin(body)
+        for key in ({}, {**self.key,'exponent':'Aw=='},{**self.key,'modulus':'bad'},{**self.key,'private':'no'}):
+            with self.assertRaises(ValueError):public_key(key)
+
+    def test_bootstrap_without_a_pinned_key_cannot_offer_native_updates(self):
+        from launcher_update import LauncherUpdate
+        updater = LauncherUpdate(self.connection)
+        self.assertFalse(updater.available)
+        with self.assertRaises(ValueError):updater.begin(self.body)
+
+    def test_transfer_is_sequential_bounded_and_expires_without_executing(self):
+        from launcher_update import MAX_BYTES, CHUNK
+        for body in ({**self.body,'size':MAX_BYTES+1},{**self.body,'size':True},
+                     {**self.body,'sha256':'bad'},{**self.body,'path':'other.exe'}):
+            with self.assertRaises(ValueError):self.updater.begin(body)
+        self.updater.begin(self.body)
+        with self.assertRaises(ValueError):self.updater.receive(1,self.data)
+        with self.assertRaises(ValueError):self.updater.receive(0,b'x'*(CHUNK+1))
+        self.updater.receive(0,self.data[:2])
+        with self.assertRaises(ValueError):self.updater.receive(0,self.data)
+        with patch('launcher_update.verify') as verify, patch('launcher_update.subprocess.Popen') as execute:
+            with self.assertRaises(ValueError):self.updater.install()
+            self.updater.deadline = 0
+            with self.assertRaises(ValueError):self.updater.receive(2,self.data[2:])
+            verify.assert_not_called();execute.assert_not_called()
+        self.assertFalse(self.updater.path.exists())
+
+    def test_hash_and_release_signature_verification_both_precede_the_fixed_installer_command(self):
+        self.updater.begin(self.body);self.updater.receive(0,self.data)
+        with patch('launcher_update.verify',side_effect=subprocess.CalledProcessError(1,'verify')), \
+                patch('launcher_update.subprocess.Popen') as execute:
+            with self.assertRaises(subprocess.CalledProcessError):self.updater.install()
+            execute.assert_not_called()
+        with patch('launcher_update.verify') as verify, patch('launcher_update.subprocess.Popen') as execute, \
+                patch('launcher_update.subprocess.DETACHED_PROCESS',8,create=True), \
+                patch('launcher_update.subprocess.CREATE_NEW_PROCESS_GROUP',512,create=True):
+            self.assertEqual(self.updater.install(),{'updating':True})
+            from update_signature import message
+            verify.assert_called_once_with(self.key,message(len(self.data),self.body['sha256'],'c'*64,2),self.body['signature'])
+            self.assertEqual(execute.call_args.args[0],[str(self.updater.path),'/S','/AUTOMATED'])
+            self.assertFalse(execute.call_args.kwargs.get('shell',False))
+        self.assertIsNone(self.updater.expected)
+        self.updater.begin(self.body);self.updater.receive(0,b'X'*len(self.data))
+        with patch('launcher_update.verify') as verify,patch('launcher_update.subprocess.Popen') as execute:
+            with self.assertRaises(ValueError):self.updater.install()
+            verify.assert_not_called();execute.assert_not_called()
+
+    def test_cancel_preserves_owned_circuit_content_and_next_attempt_replaces_partial_setup(self):
+        cache=self.root/'Objects';cache.mkdir();(cache/'car').write_bytes(b'keep')
+        self.updater.begin(self.body);self.updater.receive(0,self.data[:2])
+        self.updater.begin(self.body);self.assertEqual(self.updater.path.read_bytes(),b'')
+        self.updater.cancel();self.assertFalse(self.updater.path.exists())
+        self.assertEqual((cache/'car').read_bytes(),b'keep')
+
+    def test_reconnection_is_not_blocked_by_the_completed_installer_still_executing(self):
+        self.updater.begin(self.body);self.updater.receive(0,self.data)
+        with patch('launcher_update.Path.unlink',side_effect=PermissionError('setup is still executing')):
+            self.updater.cancel()
+            self.assertIsNone(self.updater.expected)
+            with self.assertRaises(FileExistsError):self.updater.begin(self.body)
+        self.assertEqual(self.updater.path.read_bytes(),self.data)
+        self.updater.cancel();self.assertFalse(self.updater.path.exists())
+
+    def test_native_route_requires_approval_and_origin_and_refuses_updates_while_driving(self):
+        config={'bucket':'perrinn-d5fc1.appspot.com','prefix':'fixture','id':'a'*20,
+                'track':'nordschleife','platform':'macos','version':1,
+                'files':{'v1/catalog.json':{'size':2,'sha256':hashlib.sha256(b'{}').hexdigest()}}}
+        (self.connection/'release.json').write_text(json.dumps(config))
+        server=Connection(self.connection,data=self.root/'Data',confirm=lambda *_:True,port=0)
+        server.platform='windows';server.updater=self.updater
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        def call(path,body,token=None,origin='https://www.perrinn.com',binary=False):
+            connection=http.client.HTTPConnection('127.0.0.1',server.server_address[1],timeout=3)
+            headers={'Origin':origin,'Content-Type':'application/octet-stream' if binary else 'application/json'}
+            if token:headers['Authorization']='Bearer '+token
+            try:
+                connection.request('POST','/api/'+path,body if binary else json.dumps(body),headers)
+                response=connection.getresponse();raw=response.read()
+                return response.status,json.loads(raw)
+            finally:connection.close()
+        try:
+            self.assertEqual(call('launcher',self.body)[0],401)
+            token=call('approve',{})[1]['token']
+            self.assertEqual(call('launcher',self.body,token,origin='https://attacker.example')[0],403)
+            self.assertEqual(call('launcher',self.body,token,origin='https://perrinn.com')[0],401)
+            server.app=types.SimpleNamespace(poll=lambda:None)
+            self.assertEqual(call('launcher',self.body,token)[0],400)
+            server.app=None
+            self.assertEqual(call('launcher',self.body,token),(200,{'received':0}))
+            self.assertEqual(call('action',{'action':'launch'},token)[0],400)
+            self.assertEqual(call('launcher-content?offset=0',self.data,token,binary=True),(200,{'received':len(self.data)}))
+            self.assertEqual(call('launcher',{'action':'cancel'},token),(200,{'cancelled':True}))
+            self.assertFalse(self.updater.path.exists())
+        finally:server.shutdown();server.server_close();thread.join(timeout=3)
 
 
 if __name__ == '__main__':

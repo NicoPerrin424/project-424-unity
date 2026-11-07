@@ -15,6 +15,7 @@ namespace VehiclePhysics.UI
         public readonly InputSetupDialog dialog;
         public readonly VRSettingsCursor cursor;
         public readonly Text status;
+        public readonly Button resetHeadset;
         public readonly Canvas canvas;
         readonly GameObject dialogRoot;
         readonly Material material;
@@ -65,12 +66,14 @@ namespace VehiclePhysics.UI
             Label(firstUse.transform, "Set up your wheel & pedals\nPoint at Settings & press the trigger", 14, 12, 402, 64, 20);
             Button(firstUse.transform, "Dismiss", 140, 82, 150, 34, () => firstUse.SetActive(false));
 
-            home = Rect(ui.transform, "Settings home", 0, 260, 820, 330).gameObject;
-            Panel(home.transform, 820, 330);
+            home = Rect(ui.transform, "Settings home", 0, 200, 820, 450).gameObject;
+            Panel(home.transform, 820, 450);
             Label(home.transform, "Settings", 32, 22, 650, 48, 34);
-            Button(home.transform, "Controls & Inputs", 48, 106, 724, 70, controls);
-            Button(home.transform, "Back to driving", 48, 210, 724, 58, close);
-            status = Label(home.transform, "", 32, 280, 756, 46, 18);
+            resetHeadset = Button(home.transform, "Reset headset position", 48, 96, 724, 70, null);
+            Label(home.transform, "Hold trigger, level your head, then release to recenter", 48, 174, 724, 42, 21);
+            Button(home.transform, "Controls & Inputs", 48, 234, 724, 70, controls);
+            Button(home.transform, "Back to driving", 48, 338, 724, 58, close);
+            status = Label(home.transform, "", 32, 402, 756, 46, 18);
             home.SetActive(false);
 
             // rootCanvas can report the inactive dialog's own canvas as its root.
@@ -124,6 +127,7 @@ namespace VehiclePhysics.UI
             cursor = pointerGraphic.gameObject.AddComponent<VRSettingsCursor>();
             cursor.material = material;
             cursor.raycastTarget = false;
+            cursor.gameObject.SetActive(false);
         }
 
         public void Place(Camera camera)
@@ -198,7 +202,7 @@ namespace VehiclePhysics.UI
             dialog.steeringRangeSetup = Adjustment("Wheel range", 530, dialog.steeringRangeSetup);
             dialog.ffbForceGainSetup = Adjustment("Force feedback", 590, dialog.ffbForceGainSetup);
             dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 650, dialog.ffbDamperGainSetup);
-            Label(dialog.transform, "Select Assign, then move your wheel, pedal or button.\nController: point & trigger  |  Mouse: click  |  Gaze: hold", 32, 724, 756, 46, 19);
+            Label(dialog.transform, "Select Assign, then move your wheel, pedal or button.\nController: point & trigger  |  Mouse: click", 32, 724, 756, 46, 19);
             dialog.closeButton = Button(dialog.transform, "Save & back to driving", 180, 788, 460, 46, null);
         }
 

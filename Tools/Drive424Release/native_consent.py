@@ -8,12 +8,16 @@ import sys
 ORIGINS = frozenset(("https://perrinn.com", "https://www.perrinn.com", "http://localhost:4200", "http://127.0.0.1:4200"))
 
 
-def command(origin, *, simulation="nordschleife"):
+def command(origin, *, simulation="nordschleife", launcher_update=False):
     if simulation not in ('nordschleife','drive424'):
         raise ValueError('Unknown simulation.')
     circuits = 'Nordschleife and Silverstone' if simulation == 'drive424' else 'Nordschleife'
     message = ('Allow ' + origin + ' to download, update, open and stop Drive 424 ' + circuits + '? '
                'Only this fixed simulation application can be started. This connection lasts twenty minutes.')
+    if launcher_update:
+        message = ('Allow ' + origin + ' to download, update, open and stop Drive 424 ' + circuits +
+                   ', and install verified PERRINN-signed Drive 424 launcher updates? '
+                   'This connection lasts twenty minutes.')
     if sys.platform == 'darwin':
         return ['/usr/bin/osascript', '-e', 'activate', '-e',
                 'set answer to display dialog ' + json.dumps(message) +

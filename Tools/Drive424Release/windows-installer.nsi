@@ -8,6 +8,17 @@ Caption "Install Drive 424"
 SetCompressor /SOLID lzma
 ShowInstDetails nevershow
 !include "MUI2.nsh"
+!include "FileFunc.nsh"
+Var Automated
+Function .onInit
+  StrCpy $Automated ""
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/AUTOMATED" $1
+  IfErrors normal
+  StrCpy $Automated "--automated"
+normal:
+FunctionEnd
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Drive 424"
 !define MUI_WELCOMEPAGE_TEXT "Install Drive 424 on this computer, then download tracks and drive from perrinn.com.$\r$\n$\r$\nThe connection starts now and at Windows sign-in. Click Install to continue."
@@ -32,7 +43,7 @@ Section "Install"
   SetOutPath "$PLUGINSDIR\Drive424"
   File /r "${PAYLOAD}/*"
   ClearErrors
-  ExecWait '"$PLUGINSDIR\Drive424\Runtime\pythonw.exe" "$PLUGINSDIR\Drive424\Install.py" --installer' $0
+  ExecWait '"$PLUGINSDIR\Drive424\Runtime\pythonw.exe" "$PLUGINSDIR\Drive424\Install.py" --installer $Automated' $0
   IfErrors failed
   IntCmp $0 0 done failed failed
 failed:

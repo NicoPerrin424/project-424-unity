@@ -9,7 +9,7 @@ import socket
 import subprocess
 import sys
 import time
-from installer_update import prepare_update, wait_ready
+from installer_update import prepare_update, wait_ready, listening
 
 
 def digest(path):
@@ -54,7 +54,7 @@ def register_start_link(root):
         winreg.SetValueEx(key, '', 0, winreg.REG_SZ, command)
 
 
-def install(*, show_completion=True):
+def install(*, show_completion=True, automated=False):
     if sys.platform != 'win32' or sys.maxsize <= 2 ** 32:
         raise RuntimeError('This setup needs 64-bit Windows 10 or 11.')
     source = Path(__file__).resolve().parent
@@ -68,15 +68,24 @@ def install(*, show_completion=True):
     backups = []
     promoted = []
     process = None
+    previous = (root/'Runtime/pythonw.exe').is_file()
+    retired = False
     try:
         for name in files:
             target = stage / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source / name, target)
-        prepare_update(root)
+        if automated:
+            # The approving connection shuts itself down after spawning the verified setup.
+            for _ in range(10):
+                if not listening():break
+                time.sleep(.5)
+            else:raise RuntimeError('The old connection did not close. Try again.')
+        else:prepare_update(root)
         with socket.socket() as probe:
             probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             probe.bind(('127.0.0.1', 42485))
+        retired = True
         for folder in ('Base', 'Runtime', 'Connection'):
             target = root / folder
             if target.exists():
@@ -86,7 +95,8 @@ def install(*, show_completion=True):
             (stage / folder).rename(target)
             promoted.append(target)
         python = root / 'Runtime/pythonw.exe'
-        server = root / 'Connection/start_connection.py'
+        # Track the actual connection process so failed startup can stop only this child.
+        server = root / 'Connection/serve.py'
         def quote(value):
             return "'" + str(value).replace("'", "''") + "'"
         # Both shortcuts open the same fixed launcher, without administrator rights.
@@ -111,6 +121,14 @@ def install(*, show_completion=True):
             target.rename(stage / target.name)
         for target, backup in reversed(backups):
             backup.rename(target)
+        if retired and previous:
+            # Restore service as well as files when the new connection cannot start.
+            restored = root/'Runtime/pythonw.exe'
+            if restored.is_file():
+                subprocess.Popen([str(restored), '-B', str(root/'Connection/serve.py')],
+                                 cwd=root/'Connection', stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, close_fds=True,
+                                 creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
         raise
     finally:
         shutil.rmtree(stage, ignore_errors=True)
@@ -121,7 +139,7 @@ def install(*, show_completion=True):
 
 if __name__ == '__main__':
     try:
-        install(show_completion='--installer' not in sys.argv[1:])
+        install(show_completion='--installer' not in sys.argv[1:], automated='--automated' in sys.argv[1:])
     except Exception as error:
         if sys.platform == 'win32':
             ctypes.windll.user32.MessageBoxW(None, str(error), 'Drive 424 setup', 16)

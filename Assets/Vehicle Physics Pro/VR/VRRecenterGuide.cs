@@ -11,6 +11,7 @@ namespace VehiclePhysics
     {
         readonly GameObject root;
         readonly Text angle;
+        readonly Text instruction;
         readonly Material material;
 
         public VRRecenterGuide(Camera camera, string key)
@@ -49,8 +50,10 @@ namespace VehiclePhysics
 #endif
             AddText("Label", "HEAD LEVEL", font, 32, 94, 48);
             angle = AddText("Angle", "--°", font, 76, 14, 100);
-            AddText("Instruction", "Aim for 0°\nRelease " + key + " to recenter", font, 24, -94, 70);
+            instruction = AddText("Instruction", "Aim for 0°\nRelease " + key + " to recenter", font, 24, -94, 70);
         }
+
+        public void SetReleaseControl(string control) => instruction.text = "Aim for 0°\nRelease " + control + " to recenter";
 
         public void Show(float degrees)
         {

@@ -15,6 +15,8 @@ namespace VehiclePhysics.UI
         VPInputManager inputDriver;
         VPInputManager.UpdateMethod previousInputUpdate;
         int pointerSource;
+        VRCamera recenterCamera;
+        bool recentering;
         Vector2 mousePosition = Vector2.one * .5f;
         float lastMouseTime = float.NegativeInfinity;
         float previousTimeScale;
@@ -66,6 +68,7 @@ namespace VehiclePhysics.UI
                 }
                 else ResumeDriving();
             }
+            if (recentering) return;
             view.Show(settingsOpen, handler.isSetupOpen, !dismissedPrompt && !handler.hasSavedSetup);
         }
 
@@ -86,14 +89,22 @@ namespace VehiclePhysics.UI
             bool mouse = Time.unscaledTime - lastMouseTime < 2.5f;
             bool controller = controllers.Poll(vrCamera, out Ray controllerRay, out bool controllerDown, out bool controllerUp);
             int source = mouse ? 1 : controller ? 2 : 0;
-            if (source != pointerSource || (source == 2 && controllers.Changed)) pointer.Reset();
+            if (source != pointerSource || (source == 2 && controllers.Changed))
+            {
+                CancelRecenter();
+                pointer.Reset();
+            }
             pointerSource = source;
-            var ray = mouse
-                ? MouseRay(vrCamera, mousePosition)
-                : controller ? controllerRay : new Ray(vrCamera.transform.position, vrCamera.transform.forward);
-            ProcessPointer(ray, mouse ? down : controllerDown, mouse ? up : controllerUp,
-                !mouse && !controller, Time.unscaledDeltaTime);
-            controllers.ShowRay(!mouse && controller, ray, view.cursor.transform.position);
+            if (source == 0)
+            {
+                pointer.Reset();
+                view.cursor.gameObject.SetActive(false);
+                controllers.ShowRay(false, default, default);
+                return;
+            }
+            var ray = mouse ? MouseRay(vrCamera, mousePosition) : controllerRay;
+            ProcessPointer(ray, mouse ? down : controllerDown, mouse ? up : controllerUp);
+            controllers.ShowRay(!mouse && controller && !recentering && view.cursor.gameObject.activeSelf, ray, view.cursor.transform.position);
             view.cursor.mouse = mouse;
             view.cursor.SetVerticesDirty();
             if (!mouse) mousePosition = Vector2.one * .5f;
@@ -115,16 +126,58 @@ namespace VehiclePhysics.UI
         }
 
         // Kept separate from hardware polling for deterministic interaction tests.
-        internal void ProcessPointer(Ray ray, bool down, bool up, bool gaze, float seconds)
+        internal void ProcessPointer(Ray ray, bool down, bool up)
         {
+            if (recentering)
+            {
+                if (recenterCamera == null || !recenterCamera.isActiveAndEnabled) CancelRecenter();
+                else
+                {
+                    recenterCamera.UpdateSettingsRecenter(false, up, !up, pointerSource == 1 ? "mouse button" : "trigger");
+                    if (up) FinishRecenter();
+                }
+                return;
+            }
             view.RefreshButtons(pointer.Hovered);
             var target = VRSettingsPointer.Pick(view.Page, view.Buttons, ray, out Vector3 point);
-            pointer.Step(target, down, up, gaze, seconds);
+            if (down && target == view.resetHeadset)
+            {
+                recenterCamera = vrCamera.GetComponent<VRCamera>();
+                if (recenterCamera != null && recenterCamera.isActiveAndEnabled)
+                {
+                    recentering = true;
+                    pointer.Reset();
+                    view.home.SetActive(false);
+                    view.launcher.SetActive(false);
+                    view.cursor.gameObject.SetActive(false);
+                    recenterCamera.UpdateSettingsRecenter(true, false, true, pointerSource == 1 ? "mouse button" : "trigger");
+                }
+                return;
+            }
+            pointer.Step(target, down, up);
+            view.cursor.gameObject.SetActive(target != null);
             view.cursor.transform.parent.SetPositionAndRotation(point - ray.direction * .005f, view.anchor.rotation);
-            view.cursor.mouse = !gaze;
-            view.cursor.progress = pointer.Progress;
             view.cursor.SetVerticesDirty();
             if (!view.firstUse.activeSelf) dismissedPrompt = true;
+        }
+
+        void FinishRecenter()
+        {
+            recentering = false;
+            recenterCamera = null;
+            pointer.Reset();
+            if (view != null)
+            {
+                view.Place(vrCamera);
+                view.Show(settingsOpen, handler.isSetupOpen, false);
+            }
+        }
+
+        void CancelRecenter()
+        {
+            if (!recentering) return;
+            if (recenterCamera != null) recenterCamera.CancelSettingsRecenter();
+            FinishRecenter();
         }
 
         Camera FindCamera()
@@ -157,7 +210,7 @@ namespace VehiclePhysics.UI
             settingsOpen = true;
             view.Place(vrCamera);
             PauseDriving();
-            view.status.text = handler.saveError ?? "Controller: point & trigger  |  Mouse: click  |  Gaze: hold";
+            view.status.text = handler.saveError ?? "Controller: point & trigger  |  Mouse: click";
             view.Show(true, false, false);
         }
 
@@ -228,6 +281,7 @@ namespace VehiclePhysics.UI
 
         internal void Deactivate()
         {
+            CancelRecenter();
             if (view != null)
             {
                 if (handler != null)
@@ -253,15 +307,15 @@ namespace VehiclePhysics.UI
 
         void OnApplicationFocus(bool focused)
         {
+            CancelRecenter();
             pointer.Reset();
             controllers.Reset();
             pointerSource = 0;
             lastMouseTime = float.NegativeInfinity;
             if (view != null)
             {
-                view.cursor.progress = 0;
                 view.cursor.SetVerticesDirty();
-                view.cursor.gameObject.SetActive(focused);
+                view.cursor.gameObject.SetActive(false);
             }
             if (!focused) ReleaseCursor();
             else if (view != null) CaptureCursor();

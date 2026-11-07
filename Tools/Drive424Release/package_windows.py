@@ -7,6 +7,8 @@ from pathlib import Path
 import shutil
 import subprocess
 import zipfile
+import time
+from update_signature import public_key
 from launcher_version import SOURCES, launcher_id
 
 PYTHON_SHA = '90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159'
@@ -21,6 +23,8 @@ def sha(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--update-public-key', type=Path, help='Pinned release key; defaults to update-public-key.json')
+    parser.add_argument('--update-sequence', type=int, help='Increasing release sequence; defaults to current Unix seconds')
     parser.add_argument('--build-root', type=Path, help='Verified Windows build output; defaults to NordschleifeWindows')
     parser.add_argument('--output', type=Path, help='New isolated candidate output; defaults to the build directory')
     parser.add_argument('--python-zip', type=Path, required=True)
@@ -52,6 +56,12 @@ def main():
         shutil.copy2(tool / name, connection / name)
     silver = tool / 'release-silverstone-windows.json'
     if silver.is_file():shutil.copy2(silver, connection / silver.name)
+    key_path = args.update_public_key or tool/'update-public-key.json'
+    if key_path.stat().st_size > 2048:raise ValueError('Oversized public key.')
+    key = public_key(json.loads(key_path.read_text()))
+    sequence = args.update_sequence if args.update_sequence is not None else int(time.time())
+    if not 0 < sequence <= 9007199254740991:raise ValueError('Invalid update sequence.')
+    (connection/'updater.json').write_text(json.dumps({'key':key,'sequence':sequence})+'\n')
     runtime = stage / 'Runtime'
     runtime.mkdir()
     with zipfile.ZipFile(args.python_zip) as archive:
