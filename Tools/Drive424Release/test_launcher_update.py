@@ -114,19 +114,21 @@ class LauncherUpdateTests(unittest.TestCase):
         with patch('ctypes.WinDLL', side_effect=lambda name, **_: shell if name == 'shell32' else kernel, create=True):
             argument_count = 3
             self.assertEqual(installer_update.windows_arguments('"runtime" -B "server"'), ['runtime', '-B', 'server'])
+            argument_count = 2
+            self.assertEqual(installer_update.windows_arguments('runtime -B'), ['runtime', '-B'])
             argument_count = 4
             with self.assertRaisesRegex(RuntimeError, 'does not match'):
                 installer_update.windows_arguments('runtime -B server extra')
-            self.assertEqual(kernel.LocalFree.call_count, 2)
+            self.assertEqual(kernel.LocalFree.call_count, 3)
             shell.CommandLineToArgvW.return_value = None
             shell.CommandLineToArgvW.side_effect = None
             with self.assertRaisesRegex(RuntimeError, 'Cannot read'):
                 installer_update.windows_arguments('runtime -B server')
-            self.assertEqual(kernel.LocalFree.call_count, 2)
+            self.assertEqual(kernel.LocalFree.call_count, 3)
             for command in (None, '', 'x' * 8193, 'runtime\0 -B server'):
                 with self.assertRaisesRegex(RuntimeError, 'Invalid'):
                     installer_update.windows_arguments(command)
-            self.assertEqual(shell.CommandLineToArgvW.call_count, 3)
+            self.assertEqual(shell.CommandLineToArgvW.call_count, 4)
 
     @unittest.skipUnless(sys.platform == 'win32', 'Windows native parser acceptance')
     def test_windows_native_parser_accepts_equivalent_quotes_and_rejects_extra_arguments(self):
@@ -134,6 +136,8 @@ class LauncherUpdateTests(unittest.TestCase):
         server = r'C:\Users\Drive 424\Connection\serve.py'
         for command in (subprocess.list2cmdline([runtime, '-B', server]), f'"{runtime}" "-B" "{server}"'):
             self.assertEqual(installer_update.windows_arguments(command), [runtime, '-B', server])
+        for command in (subprocess.list2cmdline([runtime, server]), f'"{runtime}" "{server}"'):
+            self.assertEqual(installer_update.windows_arguments(command), [runtime, server])
         with self.assertRaises(RuntimeError):
             installer_update.windows_arguments(f'"{runtime}" -B "{server}" --extra')
 
@@ -145,6 +149,49 @@ class LauncherUpdateTests(unittest.TestCase):
         process = {'ProcessId': 424, 'ExecutablePath': str(runtime),
                    'CommandLine': f'"{runtime}" -B "{server}"'}
         return runtime, server, process
+
+    def test_original_windows_installer_command_retires_only_after_approved_idle_status(self):
+        # The published f8e46cbd installer/desktop shortcut used [pythonw.exe, serve.py].
+        # Startup/manual-link installers later added -B (5169dddf). Both own the same files.
+        runtime, server, process = self.windows_fixture()
+        arguments = [str(runtime), str(server)]
+        process['CommandLine'] = subprocess.list2cmdline(arguments)
+        shell, kernel = MagicMock(), MagicMock()
+        values = (ctypes.c_wchar_p * len(arguments))(*arguments)
+        def parse(_command, count):
+            self.assertEqual(_command, process['CommandLine'])
+            count._obj.value = len(arguments)
+            return values
+        def image(_handle, _flags, buffer, _length):
+            buffer.value = str(runtime)
+            return True
+        shell.CommandLineToArgvW.side_effect = parse
+        kernel.QueryFullProcessImageNameW.side_effect = image
+        kernel.OpenProcess.return_value = 42
+        kernel.WaitForSingleObject.return_value = 0
+        pair = {'platform': 'windows', 'token': 'a' * 32, 'releaseId': 'b' * 20}
+        for status in ('ready', 'running'):
+            shell.reset_mock(); kernel.reset_mock()
+            with self.subTest(status=status), patch('installer_update.sys.platform', 'win32'), \
+                    patch.dict('installer_update.os.environ', {'SystemRoot': str(self.root)}), \
+                    patch('installer_update.listening', side_effect=[True, False]), \
+                    patch('installer_update.request', side_effect=[pair, {'state': status}]) as request, \
+                    patch('installer_update.subprocess.run', return_value=types.SimpleNamespace(stdout=json.dumps(process))), \
+                    patch('ctypes.WinDLL', side_effect=lambda name, **_: shell if name == 'shell32' else kernel, create=True):
+                if status == 'ready':
+                    installer_update.prepare_update(self.root)
+                    kernel.TerminateProcess.assert_called_once_with(42, 0)
+                    kernel.WaitForSingleObject.assert_called_once_with(42, 5000)
+                    kernel.CloseHandle.assert_called_once_with(42)
+                    kernel.LocalFree.assert_called_once()
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'Close the simulation'):
+                        installer_update.prepare_update(self.root)
+                    kernel.OpenProcess.assert_not_called()
+                    kernel.TerminateProcess.assert_not_called()
+                    shell.CommandLineToArgvW.assert_not_called()
+                self.assertEqual([call.args for call in request.call_args_list], [('approve', {}), ('status', {})])
+                self.assertIsNone(request.token)
 
     def test_windows_legacy_identity_compares_canonical_paths_and_arguments_instead_of_raw_text(self):
         runtime, server, process = self.windows_fixture()
@@ -167,10 +214,17 @@ class LauncherUpdateTests(unittest.TestCase):
         arguments = [str(runtime), '-B', str(server)]
         for changes, command in [({'ExecutablePath': str(other)}, arguments),
                                  ({}, [str(other), '-B', str(server)]),
+                                 ({}, [str(other), str(server)]),
                                  ({}, [str(runtime), '-B', str(other_server)]),
+                                 ({}, [str(runtime), str(other_server)]),
                                  ({}, [str(runtime), '-c', str(server)]),
+                                 ({}, [str(runtime), '-c']),
+                                 ({}, [str(runtime), str(server), '--extra']),
+                                 ({}, [str(runtime), '-B', str(server), '--extra']),
                                  ({}, ['Runtime/pythonw.exe', '-B', str(server)]),
+                                 ({}, ['Runtime/pythonw.exe', str(server)]),
                                  ({}, [str(runtime), '-B', 'Connection/serve.py']),
+                                 ({}, [str(runtime), 'Connection/serve.py']),
                                  *[({'ProcessId': pid}, arguments) for pid in (True, 0, -1, '424', 2**32)],
                                  ({'ExecutablePath': None}, arguments)]:
             with self.subTest(changes=changes, arguments=command), patch('installer_update.windows_arguments', return_value=command):

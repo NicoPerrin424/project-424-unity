@@ -100,7 +100,7 @@ def windows_arguments(command):
     if not arguments:
         raise RuntimeError('Cannot read the old connection command.')
     try:
-        if count.value != 3:
+        if count.value not in (2, 3):
             raise RuntimeError('The running connection does not match the installed launcher.')
         return list(arguments[:count.value])
     finally:
@@ -114,12 +114,16 @@ def windows_process_matches(process, root):
             or not isinstance(process.get('ExecutablePath'), str) or not process['ExecutablePath']):
         return False
     arguments = windows_arguments(process.get('CommandLine'))
+    # The original installer started [pythonw.exe, serve.py]. Later startup/link
+    # installers added -B. Accept only those two shipped forms, never other flags.
+    if len(arguments) not in (2, 3) or (len(arguments) == 3 and arguments[1] != '-B'):
+        return False
     runtime = (Path(root) / 'Runtime/pythonw.exe').resolve(strict=True)
     server = (Path(root) / 'Connection/serve.py').resolve(strict=True)
     # Resolve each absolute path: Windows may report short (8.3) names or different casing.
     # Extra interpreter flags/scripts remain forbidden, even for the correct executable.
-    paths = [Path(process['ExecutablePath']), Path(arguments[0]), Path(arguments[2])]
-    return (arguments[1] == '-B' and all(path.is_absolute() for path in paths)
+    paths = [Path(process['ExecutablePath']), Path(arguments[0]), Path(arguments[-1])]
+    return (all(path.is_absolute() for path in paths)
             and [path.resolve(strict=True) for path in paths] == [runtime, runtime, server])
 
 
