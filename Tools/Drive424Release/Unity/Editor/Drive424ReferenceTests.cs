@@ -40,6 +40,30 @@ namespace Perrinn.Drive424.EditorTools
             Assert.Throws<InvalidDataException>(() => Drive424ReferenceLap.Read(path, hash, session));
             UnityEngine.Object.DestroyImmediate(result);
         }
+        [Serializable] class FallbackHeader { public string targetCompetitionId, trackId; public int count; public float lapTime; }
+        [Test] public void ApprovedLegacyReferenceRetainsQuaternionAndControlUnits()
+        {
+            string path = Environment.GetEnvironmentVariable("DRIVE424_LEGACY_REFERENCE_PROOF");
+            if (string.IsNullOrEmpty(path)) Assert.Ignore("Set DRIVE424_LEGACY_REFERENCE_PROOF for the original legacy-reference proof.");
+            byte[] bytes = File.ReadAllBytes(path); int size = BitConverter.ToInt32(bytes,8);
+            var header = JsonUtility.FromJson<FallbackHeader>(System.Text.Encoding.UTF8.GetString(bytes,12,size));
+            string hash;
+            using(var sha=System.Security.Cryptography.SHA256.Create()) hash=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+            var session=new Drive424LapSession { trackId=header.trackId,competition=new Drive424Competition {id=header.targetCompetitionId} };
+            var result=Drive424ReferenceLap.Read(path,hash,session);
+            Assert.AreEqual(header.count,result.Count);Assert.AreEqual(header.lapTime,result.lapTime);
+            int offset=12+size;
+            for(int i=0;i<result.Count;i++) {
+                var sample=result[i];int row=offset+i*64;
+                Assert.AreEqual(BitConverter.ToSingle(bytes,row+12*4),sample.throttle);
+                Assert.AreEqual(BitConverter.ToSingle(bytes,row+13*4),sample.brake);
+                Assert.AreEqual(BitConverter.ToSingle(bytes,row+14*4),sample.drsPosition);
+                Assert.AreEqual(BitConverter.ToSingle(bytes,row+9*4),sample.rotation.w);
+            }
+            session.trackId="silverstone";
+            Assert.Throws<InvalidDataException>(()=>Drive424ReferenceLap.Read(path,hash,session));
+            UnityEngine.Object.DestroyImmediate(result);
+        }
         [Serializable] class ReferenceHeader { public TelemetryLapMetadata recording; }
         [Test] public void RecordedPackageRetainsEveryContinuousDrsPosition()
         {

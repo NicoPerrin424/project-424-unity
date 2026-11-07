@@ -5,9 +5,11 @@ import math
 import struct
 import tempfile
 from lap_package import open_regular, MAX_OUTPUT
+from reference_fallback import MAX_REFERENCE, convert, validate
 
 
 def inspect(data, config):
+    if data[:8] == b'D424REF1':return validate(data, config)
     if not 12 <= len(data) <= MAX_OUTPUT or data[:8] != b'D424LAP1':raise ValueError('Invalid reference package.')
     length=struct.unpack_from('<I',data,8)[0]
     if not 2<=length<=32768 or 12+length>len(data):raise ValueError('Invalid reference header.')
@@ -30,9 +32,10 @@ def inspect(data, config):
 class ReferenceStore:
     def __init__(self,store):
         self.store=store;self.path=store.root/('reference-'+store.config['track']+'.bin');self.selected=False
+        self.description=None;self.digest=None
 
     def clear(self):
-        self.selected=False
+        self.selected=False;self.description=None;self.digest=None
         self.path.unlink(missing_ok=True)
         self.path.with_suffix('.sha256').unlink(missing_ok=True)
 
@@ -43,8 +46,10 @@ class ReferenceStore:
         return True
 
     def save(self,data,expected):
-        inspect(data,self.store.config)
         if hashlib.sha256(data).hexdigest()!=expected:raise ValueError('Reference hash mismatch.')
+        if data[:8] == b'D424SRC1':data=convert(data,self.store.config);expected=hashlib.sha256(data).hexdigest()
+        lap=inspect(data,self.store.config)
+        self.describe(lap,expected,len(data))
         for target,content in [(self.path,data),(self.path.with_suffix('.sha256'),expected.encode())]:
             temporary=None
             try:
@@ -55,14 +60,31 @@ class ReferenceStore:
             finally:
                 if temporary is not None:Path(temporary).unlink(missing_ok=True)
         self.selected=True
+        return expected
 
     def arguments(self):
         if self.path.is_symlink() or self.path.with_suffix('.sha256').is_symlink():raise ValueError('Invalid reference file.')
-        with open_regular(self.path) as source:data=source.read(MAX_OUTPUT+1)
+        with open_regular(self.path) as source:data=source.read(MAX_REFERENCE+1)
         with open_regular(self.path.with_suffix('.sha256')) as source:expected=source.read(65).decode()
         if hashlib.sha256(data).hexdigest()!=expected:raise ValueError('Cached reference hash mismatch.')
-        inspect(data,self.store.config)
+        lap=inspect(data,self.store.config);self.describe(lap,expected,len(data))
         return ['-drive424Reference',str(self.path),'-drive424ReferenceSha256',expected]
+
+    def describe(self,lap,digest,size):
+        self.digest=digest;self.description=None
+        if 'source' in lap:self.description=lap['source'];return
+        keys=('accountUid','competitionId','lapId','csvSha256')
+        if not all(isinstance(lap.get(key),str) for key in keys):return
+        identity=json.dumps([lap[key] for key in keys],separators=(',',':')).encode()
+        asset=hashlib.sha256(identity).hexdigest();competition=lap['competitionId']
+        self.description={'competitionId':competition,'targetCompetitionId':self.store.config['competition']['id'],
+            'trackId':self.store.config['track'],'compatible':True,'format':'telemetry-v1','assetId':asset,
+            'parentUid':lap['accountUid'],'packageSha256':digest,'lapTime':lap['lapTime'],'size':size,
+            'object':f'drive-424/laps/{competition}/{asset}'}
+
+    def selection(self):
+        return {'reference':self.selected,'referenceHash':self.digest if self.selected else None,
+                'referenceLap':self.description if self.selected else None}
 
     def launch_arguments(self):
         return self.arguments() if self.selected else ['-drive424Reference','none']

@@ -154,7 +154,7 @@ public static class Drive424ReleaseBuilder
         string digest;
         using (var sha = SHA256.Create()) using (var input = File.OpenRead(assembly))
             digest = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
-        File.WriteAllText(Path.Combine(output, "Player/content-api.json"), "{\"contentApi\":2,\"referenceApi\":1,\"settingsSchema\":1,\"tracks\":[\"nordschleife\",\"silverstone\"],\"assemblySha256\":\"" + digest + "\"}");
+        File.WriteAllText(Path.Combine(output, "Player/content-api.json"), "{\"contentApi\":2,\"referenceApi\":1,\"referenceFallbackApi\":1,\"settingsSchema\":1,\"tracks\":[\"nordschleife\",\"silverstone\"],\"assemblySha256\":\"" + digest + "\"}");
         Debug.Log("DRIVE424_RELEASE_BUILD_OK contentBytes=" + bytes + " files=" + fileCount + " baseBytes=" + report.summary.totalSize);
     }
 }

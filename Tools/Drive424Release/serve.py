@@ -23,7 +23,7 @@ from launcher_version import launcher_id
 from content_selection import ContentSelection, MAX_SELECTION
 from launcher_update import LauncherUpdate
 from reference_store import ReferenceStore
-MAX_REFERENCE=16*1024*1024
+MAX_REFERENCE=16*1024*1024+8192
 from lap_store import LapStore, account_uid, competition_definition
 from lap_package import recording as lap_recording, package as lap_package
 
@@ -57,8 +57,11 @@ class Connection(ThreadingHTTPServer):
         packaged=self.root.parent/'Base/Drive424.app/Contents/MacOS/Drive424'
         if self.platform=='macos' and packaged.is_file():self.player=packaged
         marker=(self.player.parent if self.platform=='windows' else self.player.parents[3])/'content-api.json'
-        try:self.reference_api=json.loads(marker.read_text()).get('referenceApi')==1
-        except (OSError,ValueError):self.reference_api=False
+        try:
+            base=json.loads(marker.read_text());self.reference_api=base.get('referenceApi')==1
+            self.reference_fallback_api=base.get('referenceFallbackApi')==1
+        except (OSError,ValueError):self.reference_api=False;self.reference_fallback_api=False
+        self.reference_loaded=None
         try:self.launcher_id=launcher_id(self.root,self.platform,marker)
         except (OSError,ValueError):self.launcher_id=None
         self.lock=threading.Lock();self.closing=threading.Event()
@@ -109,6 +112,7 @@ class Connection(ThreadingHTTPServer):
         result['baseCompatible']=self.base_compatible(track)
         result['runningTrack']=self.active_track if self.running() else None
         if self.running() and (self.active_track or 'nordschleife')==track:result['state']='running'
+        if result.get('state')=='running' and self.reference_loaded is not None:result['referenceState']=self.reference_loaded
         if owner is not None:
             competitions={name:competition_definition(store.config['competition'],name)['id'] for name,store in self.stores.items() if 'competition' in store.config}
             result['lapDiscovery']=self.laps.today(owner,competitions,cancelled)
@@ -128,6 +132,7 @@ class Connection(ThreadingHTTPServer):
         self.stop(app)
         self.app=None
         self.active_track=None
+        self.reference_loaded=None
         return self.status(track)
 
     def wait(self,handler,process,seconds,until=None):
@@ -142,6 +147,7 @@ class Connection(ThreadingHTTPServer):
     def launch(self,handler,track='nordschleife',owner=None):
         store=self.selected(track)
         if self.running():raise ValueError('Close the simulation before changing it.')
+        self.reference_loaded=None
         state=self.status(track)
         if state['state']!='ready':return state
         if not self.base_compatible(track):raise ValueError('A compatible base application is required.')
@@ -181,6 +187,8 @@ class Connection(ThreadingHTTPServer):
             if track=='silverstone' and (opened.get('scene')!='424 Silverstone Scene' or opened.get('track')!=track):raise ValueError('The selected circuit did not initialize.')
             if settings is not None and (opened.get('contentApi')!=2 or opened.get('settingsVersion')!=settings['settingsVersion'] or opened.get('version')!=store.config['version'] or abs(opened.get('reverseGearLimiter',-1)-settings['reverseGearLimiter'])>0.000001):
                 raise ValueError('The base did not apply the required car settings.')
+            if self.reference_fallback_api:
+                self.reference_loaded={'loaded':opened.get('referenceLoaded') is True,'sha256':opened.get('referenceHash')}
         except Exception:self.stop(self.app);raise
         finally:self.pending=None
         foreground(self.player,self.app.pid)
@@ -243,8 +251,9 @@ class Handler(BaseHTTPRequestHandler):
                     parts.append(part);remaining-=len(part)
                 data=b''.join(parts)
                 if len(data)!=length or self.cancelled() or server.token!=token or time.monotonic()>=server.expires:raise OSError('Reference transfer cancelled.')
-                reference=server.references.setdefault(track,ReferenceStore(store));reference.save(data,expected)
-                return self.respond(200,{'reference':True},origin)
+                if data[:8]==b'D424SRC1' and not server.reference_fallback_api:raise ValueError('Update the base for older references.')
+                reference=server.references.setdefault(track,ReferenceStore(store));digest=reference.save(data,expected)
+                return self.respond(200,{'reference':True,'referenceHash':digest},origin)
             if url.path=='/api/launcher-content':
                 if server.running():raise ValueError('Close the simulation before updating.')
                 if self.headers.get('Content-Type')!='application/octet-stream':raise ValueError('Binary setup required.')
@@ -276,7 +285,7 @@ class Handler(BaseHTTPRequestHandler):
                     server.laps.cache_key=None
                     for reference in server.references.values():reference.selected=False
                     server.token=secrets.token_urlsafe(32);server.origin=origin;server.expires=now+1200
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'referenceProtocol':1 if server.reference_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/releases':
                     if server.running() or server.updater.expected is not None or set(body)!={'manifests'}:raise ValueError('Close the simulation before selecting content.')
@@ -293,7 +302,7 @@ class Handler(BaseHTTPRequestHandler):
                     reference=server.references.setdefault(track,ReferenceStore(store))
                     if body['action']=='clear':reference.clear()
                     else:reference.select_cache()
-                    result={'reference':reference.selected}
+                    result=reference.selection()
                 elif url.path=='/api/launcher':
                     if not server.updater.available or server.running():raise ValueError('Close the simulation before updating.')
                     if body.get('action')=='begin':result=server.updater.begin(body)

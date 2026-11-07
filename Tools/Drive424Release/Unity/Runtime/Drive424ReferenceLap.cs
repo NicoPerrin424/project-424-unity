@@ -13,7 +13,7 @@ namespace Perrinn.Drive424
         [Serializable] class Header { public int schemaVersion, stride; public TelemetryLapMetadata recording; }
         public static RecordedLap Read(string path, string hash, Drive424LapSession session)
         {
-            if (session == null || !File.Exists(path) || new FileInfo(path).Length > 16 * 1024 * 1024)
+            if (session == null || !File.Exists(path) || new FileInfo(path).Length > 16 * 1024 * 1024 + 8192)
                 throw new InvalidDataException("Reference unavailable.");
             byte[] bytes = File.ReadAllBytes(path);
             using (var sha = System.Security.Cryptography.SHA256.Create())
@@ -21,7 +21,9 @@ namespace Perrinn.Drive424
                     throw new InvalidDataException("Reference verification failed.");
             using (var reader = new BinaryReader(new MemoryStream(bytes)))
             {
-                if (Encoding.ASCII.GetString(reader.ReadBytes(8)) != "D424LAP1") throw new InvalidDataException("Invalid reference format.");
+                string format = Encoding.ASCII.GetString(reader.ReadBytes(8));
+                if (format == "D424REF1") return Drive424ReferenceFallback.Read(reader, bytes.Length, session);
+                if (format != "D424LAP1") throw new InvalidDataException("Invalid reference format.");
                 int size = reader.ReadInt32();
                 if (size < 2 || size > 32768 || 12 + size > bytes.Length) throw new InvalidDataException("Invalid reference header.");
                 var header = JsonUtility.FromJson<Header>(Encoding.UTF8.GetString(reader.ReadBytes(size)));

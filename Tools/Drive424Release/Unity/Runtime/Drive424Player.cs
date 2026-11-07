@@ -28,6 +28,8 @@ namespace Perrinn.Drive424
         Drive424CarSettingsData carSettings;
         int appliedVehicles;
         float observedReverseLimiter;
+        bool referenceLoaded;
+        string referenceHash;
 
         IEnumerator Start()
         {
@@ -132,6 +134,8 @@ namespace Perrinn.Drive424
                 // Bundled assets have no verified compatibility identity yet.
                 foreach (var autopilot in FindObjectsOfType<Perrinn424.AutopilotSystem.Autopilot>()) autopilot.SelectReference(reference);
                 foreach (var display in FindObjectsOfType<Perrinn424.UI.ReferenceInformation>()) display.RefreshReference();
+                referenceLoaded = reference != null;
+                referenceHash = referenceLoaded ? Argument("-drive424ReferenceSha256") : null;
             }
             Time.timeScale = 1;
             loaded = true;
@@ -192,7 +196,7 @@ namespace Perrinn.Drive424
         {
             if (string.IsNullOrEmpty(resultPath)) return;
             string temporary = resultPath + ".tmp";
-            File.WriteAllText(temporary, JsonUtility.ToJson(new Result { track = track, success = success, vehicles = vehicles, scene = scene, version = ReleaseVersion(), contentApi = 2, settingsVersion = carSettings == null ? 0 : carSettings.settingsVersion, reverseGearLimiter = observedReverseLimiter }));
+            File.WriteAllText(temporary, JsonUtility.ToJson(new Result { track = track, success = success, vehicles = vehicles, scene = scene, version = ReleaseVersion(), contentApi = 2, settingsVersion = carSettings == null ? 0 : carSettings.settingsVersion, reverseGearLimiter = observedReverseLimiter, referenceLoaded = referenceLoaded, referenceHash = referenceHash }));
             if (File.Exists(resultPath)) File.Delete(resultPath);
             File.Move(temporary, resultPath);
         }
@@ -251,6 +255,6 @@ namespace Perrinn.Drive424
             int value;
             return int.TryParse(Argument("-drive424ReleaseVersion"), out value) && value > 0 ? value : 1;
         }
-        [Serializable] sealed class Result { public bool success; public int vehicles, version, contentApi, settingsVersion; public float reverseGearLimiter; public string scene, track; }
+        [Serializable] sealed class Result { public bool success, referenceLoaded; public int vehicles, version, contentApi, settingsVersion; public float reverseGearLimiter; public string scene, track, referenceHash; }
     }
 }
