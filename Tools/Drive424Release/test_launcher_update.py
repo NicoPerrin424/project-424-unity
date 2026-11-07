@@ -7,7 +7,10 @@ import tempfile
 import threading
 import types
 import unittest
-from unittest.mock import patch
+import ctypes
+import subprocess
+import sys
+from unittest.mock import MagicMock, patch
 
 import installer_update
 import launcher_version
@@ -100,6 +103,115 @@ class LauncherUpdateTests(unittest.TestCase):
                 patch('installer_update.os.kill') as kill:
             with self.assertRaises(OSError): installer_update.stop_legacy(self.root)
             kill.assert_not_called()
+
+    def test_windows_command_parser_uses_native_quoting_and_always_frees_its_result(self):
+        shell, kernel = MagicMock(), MagicMock()
+        values = (ctypes.c_wchar_p * 4)('runtime', '-B', 'server', 'extra')
+        def parse(_command, count):
+            count._obj.value = argument_count
+            return values
+        shell.CommandLineToArgvW.side_effect = parse
+        with patch('ctypes.WinDLL', side_effect=lambda name, **_: shell if name == 'shell32' else kernel, create=True):
+            argument_count = 3
+            self.assertEqual(installer_update.windows_arguments('"runtime" -B "server"'), ['runtime', '-B', 'server'])
+            argument_count = 4
+            with self.assertRaisesRegex(RuntimeError, 'does not match'):
+                installer_update.windows_arguments('runtime -B server extra')
+            self.assertEqual(kernel.LocalFree.call_count, 2)
+            shell.CommandLineToArgvW.return_value = None
+            shell.CommandLineToArgvW.side_effect = None
+            with self.assertRaisesRegex(RuntimeError, 'Cannot read'):
+                installer_update.windows_arguments('runtime -B server')
+            self.assertEqual(kernel.LocalFree.call_count, 2)
+            for command in (None, '', 'x' * 8193, 'runtime\0 -B server'):
+                with self.assertRaisesRegex(RuntimeError, 'Invalid'):
+                    installer_update.windows_arguments(command)
+            self.assertEqual(shell.CommandLineToArgvW.call_count, 3)
+
+    @unittest.skipUnless(sys.platform == 'win32', 'Windows native parser acceptance')
+    def test_windows_native_parser_accepts_equivalent_quotes_and_rejects_extra_arguments(self):
+        runtime = r'C:\Users\Drive424\Runtime\pythonw.exe'
+        server = r'C:\Users\Drive 424\Connection\serve.py'
+        for command in (subprocess.list2cmdline([runtime, '-B', server]), f'"{runtime}" "-B" "{server}"'):
+            self.assertEqual(installer_update.windows_arguments(command), [runtime, '-B', server])
+        with self.assertRaises(RuntimeError):
+            installer_update.windows_arguments(f'"{runtime}" -B "{server}" --extra')
+
+    def windows_fixture(self):
+        runtime = self.root / 'Runtime/pythonw.exe'
+        server = self.root / 'Connection/serve.py'
+        runtime.parent.mkdir(); server.parent.mkdir()
+        runtime.write_text('fixed runtime'); server.write_text('fixed connection')
+        process = {'ProcessId': 424, 'ExecutablePath': str(runtime),
+                   'CommandLine': f'"{runtime}" -B "{server}"'}
+        return runtime, server, process
+
+    def test_windows_legacy_identity_compares_canonical_paths_and_arguments_instead_of_raw_text(self):
+        runtime, server, process = self.windows_fixture()
+        # A canonical alias models the short Windows paths observed in installer launches.
+        alias = self.root / 'PERRIN~1'
+        try:
+            alias.symlink_to(self.root, target_is_directory=True)
+        except OSError:
+            self.skipTest('Creating a directory alias is unavailable')
+        arguments = [str(alias / 'Runtime/pythonw.exe'), '-B', str(alias / 'Connection/serve.py')]
+        process['CommandLine'] = subprocess.list2cmdline(arguments)
+        self.assertNotEqual(process['CommandLine'], subprocess.list2cmdline([str(runtime.resolve()), '-B', str(server.resolve())]))
+        with patch('installer_update.windows_arguments', return_value=arguments):
+            self.assertTrue(installer_update.windows_process_matches(process, self.root))
+
+    def test_windows_legacy_identity_rejects_other_executables_scripts_flags_relative_paths_and_invalid_pids(self):
+        runtime, server, process = self.windows_fixture()
+        other = self.root / 'other.exe'; other.write_text('unrelated executable')
+        other_server = self.root / 'serve.py'; other_server.write_text('unrelated server')
+        arguments = [str(runtime), '-B', str(server)]
+        for changes, command in [({'ExecutablePath': str(other)}, arguments),
+                                 ({}, [str(other), '-B', str(server)]),
+                                 ({}, [str(runtime), '-B', str(other_server)]),
+                                 ({}, [str(runtime), '-c', str(server)]),
+                                 ({}, ['Runtime/pythonw.exe', '-B', str(server)]),
+                                 ({}, [str(runtime), '-B', 'Connection/serve.py']),
+                                 *[({'ProcessId': pid}, arguments) for pid in (True, 0, -1, '424', 2**32)],
+                                 ({'ExecutablePath': None}, arguments)]:
+            with self.subTest(changes=changes, arguments=command), patch('installer_update.windows_arguments', return_value=command):
+                self.assertFalse(installer_update.windows_process_matches({**process, **changes}, self.root))
+
+    def test_windows_legacy_shutdown_rechecks_the_open_process_image_before_termination(self):
+        runtime, server, process = self.windows_fixture()
+        kernel = MagicMock()
+        kernel.OpenProcess.return_value = 42
+        kernel.WaitForSingleObject.return_value = 0
+        def image(_handle, _flags, buffer, _length):
+            buffer.value = executable
+            return True
+        kernel.QueryFullProcessImageNameW.side_effect = image
+        for executable in (str(runtime), str(self.root / 'unrelated.exe')):
+            kernel.reset_mock()
+            with patch('installer_update.sys.platform', 'win32'), \
+                    patch.dict('installer_update.os.environ', {'SystemRoot': str(self.root)}), \
+                    patch('installer_update.subprocess.run', return_value=types.SimpleNamespace(stdout=json.dumps(process))), \
+                    patch('installer_update.windows_arguments', return_value=[str(runtime), '-B', str(server)]), \
+                    patch('ctypes.WinDLL', return_value=kernel, create=True):
+                if executable == str(runtime):
+                    installer_update.stop_legacy(self.root)
+                    kernel.TerminateProcess.assert_called_once_with(42, 0)
+                    kernel.WaitForSingleObject.assert_called_once_with(42, 5000)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'Cannot stop'):
+                        installer_update.stop_legacy(self.root)
+                    kernel.TerminateProcess.assert_not_called()
+                kernel.CloseHandle.assert_called_once_with(42)
+
+    def test_windows_legacy_mismatch_never_opens_or_terminates_a_process(self):
+        runtime, server, process = self.windows_fixture()
+        with patch('installer_update.sys.platform', 'win32'), \
+                patch.dict('installer_update.os.environ', {'SystemRoot': str(self.root)}), \
+                patch('installer_update.subprocess.run', return_value=types.SimpleNamespace(stdout=json.dumps(process))), \
+                patch('installer_update.windows_arguments', return_value=[str(runtime), '-c', str(server)]), \
+                patch('ctypes.WinDLL', create=True) as library:
+            with self.assertRaisesRegex(RuntimeError, 'does not match'):
+                installer_update.stop_legacy(self.root)
+            library.assert_not_called()
 
     def test_mac_install_preserves_user_data_and_rolls_back_bundle_on_registration_failure(self):
         source = self.root / 'Candidate.app'; (source / 'Contents').mkdir(parents=True)

@@ -67,6 +67,8 @@ For cross-packaging on this Mac, the official NSIS 3.13 source compiler uses the
 
 The Windows packager accepts `--output <new-candidate-directory>` to preserve an earlier build. Its existing fixed Python archive and NSIS compiler checks remain required. It packages `Connection/launcher-id.txt`, an identity of the assembled base/runtime/connection and installer; the running connection reports that package identity. `launcher.json` beside setup records the same identity and its exact circuit pins. The publisher rejects a sidecar whose circuits differ from the website, uploads/verifies the immutable setup, then writes the versioned browser pin. A candidate build alone changes no published pin or installed launcher.
 
+Windows legacy-connection migration parses the command with `CommandLineToArgvW` and resolves each absolute path before comparison, including Windows short names and case differences. It still requires exactly the installed `Runtime/pythonw.exe`, `-B` and `Connection/serve.py`, following native approval and idle checks; different executables, scripts or additional arguments cannot select a process to stop. The opened process image is checked again before termination.
+
 For Mac, use the official universal2 Python 3.14.10 build environment with PyInstaller 6.22.3 (build dependency only; users need neither Python nor Unity):
 
 ```sh

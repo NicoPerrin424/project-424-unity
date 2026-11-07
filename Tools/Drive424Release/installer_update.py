@@ -83,6 +83,46 @@ def legacy_mac_process():
     return pid
 
 
+def windows_arguments(command):
+    """Use Windows quoting rules, with a fixed input/argument budget and no shell execution."""
+    import ctypes
+    from ctypes import wintypes
+    if not isinstance(command, str) or not command or len(command) > 8192 or '\0' in command:
+        raise RuntimeError('Invalid old connection command.')
+    shell = ctypes.WinDLL('shell32', use_last_error=True)
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    shell.CommandLineToArgvW.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_int)]
+    shell.CommandLineToArgvW.restype = ctypes.POINTER(wintypes.LPWSTR)
+    kernel.LocalFree.argtypes = [wintypes.HLOCAL]
+    kernel.LocalFree.restype = wintypes.HLOCAL
+    count = ctypes.c_int()
+    arguments = shell.CommandLineToArgvW(command, ctypes.byref(count))
+    if not arguments:
+        raise RuntimeError('Cannot read the old connection command.')
+    try:
+        if count.value != 3:
+            raise RuntimeError('The running connection does not match the installed launcher.')
+        return list(arguments[:count.value])
+    finally:
+        kernel.LocalFree(arguments)
+
+
+def windows_process_matches(process, root):
+    """Recognise only the installed runtime and server, independent of path spelling/quoting."""
+    if (not isinstance(process, dict) or type(process.get('ProcessId')) is not int
+            or not 0 < process['ProcessId'] <= 0xffffffff
+            or not isinstance(process.get('ExecutablePath'), str) or not process['ExecutablePath']):
+        return False
+    arguments = windows_arguments(process.get('CommandLine'))
+    runtime = (Path(root) / 'Runtime/pythonw.exe').resolve(strict=True)
+    server = (Path(root) / 'Connection/serve.py').resolve(strict=True)
+    # Resolve each absolute path: Windows may report short (8.3) names or different casing.
+    # Extra interpreter flags/scripts remain forbidden, even for the correct executable.
+    paths = [Path(process['ExecutablePath']), Path(arguments[0]), Path(arguments[2])]
+    return (arguments[1] == '-B' and all(path.is_absolute() for path in paths)
+            and [path.resolve(strict=True) for path in paths] == [runtime, runtime, server])
+
+
 def stop_legacy(root):
     """One-time migration from connections predating the authenticated update action."""
     if sys.platform == 'darwin':
@@ -101,10 +141,7 @@ def stop_legacy(root):
             raise RuntimeError('Invalid old connection.')
         process = json.loads(raw)
         runtime = (Path(root) / 'Runtime/pythonw.exe').resolve()
-        server = (Path(root) / 'Connection/serve.py').resolve()
-        expected = subprocess.list2cmdline([str(runtime), '-B', str(server)])
-        if (Path(process['ExecutablePath']).resolve() != runtime
-                or process['CommandLine'] != expected or type(process['ProcessId']) is not int):
+        if not windows_process_matches(process, root):
             raise RuntimeError('The running connection does not match the installed launcher.')
         kernel = ctypes.WinDLL('kernel32', use_last_error=True)
         kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
