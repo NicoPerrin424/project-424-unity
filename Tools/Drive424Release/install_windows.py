@@ -1,0 +1,124 @@
+"""Install the approved Windows test package for the current user only."""
+import ctypes
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+
+def digest(path):
+    sha = hashlib.sha256()
+    with path.open('rb') as source:
+        while data := source.read(1024 * 1024):
+            sha.update(data)
+    return sha.hexdigest()
+
+
+def checked_files(source):
+    manifest = source / 'setup-files.json'
+    if manifest.stat().st_size > 512 * 1024:
+        raise ValueError('Invalid setup manifest.')
+    files = json.loads(manifest.read_text())
+    if not isinstance(files, dict) or not 1 <= len(files) <= 1024:
+        raise ValueError('Invalid setup file count.')
+    total = 0
+    for name, expected in files.items():
+        relative = Path(name)
+        if relative.is_absolute() or '..' in relative.parts or relative.parts[0] not in ('Base', 'Connection', 'Runtime'):
+            raise ValueError('Unexpected setup path.')
+        path = source / relative
+        if path.is_symlink() or not path.is_file() or path.stat().st_size != expected['size']:
+            raise ValueError('Setup is incomplete. Extract the entire ZIP first.')
+        total += expected['size']
+        if total > 1024 ** 3 or digest(path) != expected['sha256']:
+            raise ValueError('Setup verification failed. Download it again from Drive 424.')
+    return files, total
+
+
+def register_start_link(root):
+    import winreg
+    command = subprocess.list2cmdline([str(root / 'Runtime/pythonw.exe'), '-B',
+                                     str(root / 'Connection/start_connection.py'), '%1'])
+    # Quote the URI even when list2cmdline does not need quotes for the placeholder itself.
+    command = command.removesuffix('%1') + '"%1"'
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Classes\perrinn-drive424') as key:
+        winreg.SetValueEx(key, '', 0, winreg.REG_SZ, 'URL:Drive 424 connection')
+        winreg.SetValueEx(key, 'URL Protocol', 0, winreg.REG_SZ, '')
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r'Software\Classes\perrinn-drive424\shell\open\command') as key:
+        winreg.SetValueEx(key, '', 0, winreg.REG_SZ, command)
+
+
+def install(*, show_completion=True):
+    if sys.platform != 'win32' or sys.maxsize <= 2 ** 32:
+        raise RuntimeError('This setup needs 64-bit Windows 10 or 11.')
+    source = Path(__file__).resolve().parent
+    files, total = checked_files(source)
+    # Do not overwrite a live helper/runtime, and never terminate unrelated processes.
+    with socket.socket() as probe:
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            probe.bind(('127.0.0.1', 42485))
+        except OSError:
+            raise RuntimeError('A Drive 424 connection is already running. Use it, or restart Windows before reinstalling setup.')
+    root = Path(os.environ['LOCALAPPDATA']) / 'PERRINN' / 'Drive424'
+    root.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(root).free < total + 128 * 1024 ** 2:
+        raise RuntimeError('Not enough free space to install Drive 424.')
+    stage = root / ('.setup-' + str(time.time_ns()))
+    stage.mkdir()
+    backups = []
+    promoted = []
+    try:
+        for name in files:
+            target = stage / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source / name, target)
+        for folder in ('Base', 'Runtime', 'Connection'):
+            target = root / folder
+            if target.exists():
+                backup = root / (folder + '-before-setup-' + str(time.time_ns()))
+                target.rename(backup)
+                backups.append((target, backup))
+            (stage / folder).rename(target)
+            promoted.append(target)
+    except Exception:
+        for target in reversed(promoted):
+            target.rename(stage / target.name)
+        for target, backup in reversed(backups):
+            backup.rename(target)
+        raise
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+    python = root / 'Runtime/pythonw.exe'
+    server = root / 'Connection/start_connection.py'
+    def quote(value):
+        return "'" + str(value).replace("'", "''") + "'"
+    # Both shortcuts open the same fixed launcher, without administrator rights.
+    script = ("$s=New-Object -ComObject WScript.Shell; "
+              "$drive424Folders=@([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Startup')); "
+              "foreach($drive424Folder in $drive424Folders) { "
+              "$l=$s.CreateShortcut([IO.Path]::Combine($drive424Folder,'Drive 424.lnk')); "
+              "$l.TargetPath=" + quote(python) + "; $l.Arguments=" + quote('-B "' + str(root / 'Connection/start_connection.py') + '"') +
+              "; $l.WorkingDirectory=" + quote(root / 'Connection') + "; $l.Save() }")
+    powershell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+    subprocess.run([str(powershell), '-NoProfile', '-NonInteractive', '-Command', script], check=True, timeout=10)
+    register_start_link(root)
+    with (root / 'connection.log').open('ab') as log:
+        subprocess.Popen([str(python), '-B', str(server)], cwd=root / 'Connection', stdin=subprocess.DEVNULL,
+                         stdout=log, stderr=log, close_fds=True,
+                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+    if show_completion:ctypes.windll.user32.MessageBoxW(None, 'Drive 424 is installed. Return to the Drive 424 page and click Connect.\n\nThe connection starts at Windows sign-in. Use Start connection on the page if needed.', 'Drive 424', 0)
+
+
+if __name__ == '__main__':
+    try:
+        install(show_completion='--installer' not in sys.argv[1:])
+    except Exception as error:
+        if sys.platform == 'win32':
+            ctypes.windll.user32.MessageBoxW(None, str(error), 'Drive 424 setup', 16)
+        raise

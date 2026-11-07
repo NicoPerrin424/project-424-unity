@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: session-424-nordschleife
+  m_EditorClassIdentifier: 
+  m_GroupName: session-424-nordschleife
+  m_Data:
+    m_SerializedData: []
+  m_GUID: 4af5d39b3259b4fc0975574456fdd0bb
+  m_SerializeEntries:
+  - m_GUID: 99ffe3d5ce152f34c9e88c0fcf55cc83
+    m_Address: nordschleife-v1
+    m_ReadOnly: 0
+    m_SerializedLabels: []
+    FlaggedDuringContentUpdateRestriction: 0
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: 65563c7663be74ba490d90920ff99431, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: 01e14e4368e604eff8c1aa553b987271, type: 2}
+    - {fileID: 11400000, guid: fc0a2fcc63d1a46ccaf706717f647cbe, type: 2}

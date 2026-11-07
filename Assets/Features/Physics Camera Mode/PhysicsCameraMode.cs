@@ -28,15 +28,17 @@ public class PhysicsCameraMode : MonoBehaviour
 
 	static void SetGameObjectsActive (GameObject[] disableGameObjects, bool active)
 		{
+		if (disableGameObjects == null) return;
 		for (int i = 0, c = disableGameObjects.Length; i < c; i++)
-			disableGameObjects[i].SetActive(active);
+			if (disableGameObjects[i]) disableGameObjects[i].SetActive(active);
 		}
 
 
 	static void SetGizmosEnabled (VPKinematicWheelCollider[] wheels, bool show)
 		{
+		if (wheels == null) return;
 		for (int i = 0, c = wheels.Length; i < c; i++)
-			wheels[i].alwaysShowGizmos = show;
+			if (wheels[i]) wheels[i].alwaysShowGizmos = show;
 		}
 	}
 

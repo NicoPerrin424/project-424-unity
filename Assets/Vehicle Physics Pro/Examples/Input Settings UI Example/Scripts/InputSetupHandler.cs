@@ -10,7 +10,6 @@
 using UnityEngine;
 using System;
 using System.IO;
-using System.Collections;
 using VehiclePhysics.InputManagement;
 using VersionCompatibility;
 
@@ -39,6 +38,13 @@ public class InputSetupHandler : MonoBehaviour
 	public bool enableHotKey = false;
 	public UnityKey hotKey = UnityKey.I;
 
+	// Both desktop and VR use this lifecycle, including saving on every close path.
+	public InputSetupDialog presentationOverride { get; set; }
+	public InputSetupDialog activeDialog { get; private set; }
+	public bool hasSavedSetup { get; private set; }
+	public string saveError { get; private set; }
+	public bool isSetupOpen => !ReferenceEquals(activeDialog, null);
+
 
 	[Serializable]
 	class InputSetupData
@@ -51,6 +57,9 @@ public class InputSetupHandler : MonoBehaviour
 	void OnEnable ()
 		{
 		UITools.Disable(inputSetupDialog);
+		hasSavedSetup = false;
+		var vr = GetComponent<VRInputSettings>();
+		if (vr != null) vr.enabled = true;
 
 		// Look for existing input file and read the json text
 
@@ -68,14 +77,24 @@ public class InputSetupHandler : MonoBehaviour
 
 		if (!string.IsNullOrEmpty(json))
 			{
-			InputSetupData data = JsonUtility.FromJson<InputSetupData>(json);
+			try
+				{
+				InputSetupData data = JsonUtility.FromJson<InputSetupData>(json);
+				if (data == null || data.mapping == null || data.settings == null)
+					throw new FormatException("Missing input mapping or settings");
 
-			// Copy settings to preserve current reference
-			EdyCommonTools.ObjectUtility.CopyObjectOverwrite<InputSettings>(data.settings, ref InputManager.instance.settings);
+				// Copy settings to preserve current reference
+				EdyCommonTools.ObjectUtility.CopyObjectOverwrite<InputSettings>(data.settings, ref InputManager.instance.settings);
 
-			// Apply mapping
-			InputManager.instance.customizableMapping = data.mapping;
-			InputManager.instance.ResetAllMappings();
+				// Apply mapping
+				InputManager.instance.customizableMapping = data.mapping;
+				InputManager.instance.ResetAllMappings();
+				hasSavedSetup = data.mapping.bindings.Count > 0;
+				}
+			catch (Exception e)
+				{
+				Debug.LogWarning($"Could not load input settings: {e.Message}");
+				}
 			}
 
 		// Apply default mapping if no actual bindings have been set
@@ -91,27 +110,61 @@ public class InputSetupHandler : MonoBehaviour
 		}
 
 
+	void Start ()
+		{
+		// Runtime installation also covers scenes delivered through Drive 424 content.
+		if (GetComponent<VRInputSettings>() == null)
+			gameObject.AddComponent<VRInputSettings>();
+		}
+
+
 	void Update ()
 		{
 		// Monitor hotkey
 
-		if (enableHotKey)
-			{
-			if (UnityInput.GetKey(hotKey) && !UITools.IsEnabled(inputSetupDialog))
-				StartCoroutine(ShowSetupDialog(inputSetupDialog));
-			}
+		if (enableHotKey && UnityInput.GetKeyDown(hotKey))
+			OpenInputSetup();
 		}
 
 
-	IEnumerator ShowSetupDialog (Behaviour dialog)
+	void LateUpdate ()
 		{
-		// Show dialog and wait for closing
+		if (isSetupOpen && !UITools.IsEnabled(activeDialog))
+			FinishSetup();
+		}
 
+
+	public bool OpenInputSetup ()
+		{
+		if (!isActiveAndEnabled || isSetupOpen) return false;
+		var dialog = presentationOverride != null ? presentationOverride : inputSetupDialog;
+		if (dialog == null || (dialog.transform.parent != null && !dialog.transform.parent.gameObject.activeInHierarchy)) return false;
+		saveError = null;
+		activeDialog = dialog;
 		UITools.Enable(dialog);
-		yield return new WaitWhile(() => UITools.IsEnabled(dialog));
+		return true;
+		}
 
-		// Dialog has applied the settings to InputManager.instance.
-		// Save setup file with them.
+
+	public void CloseInputSetup ()
+		{
+		if (!isSetupOpen) return;
+		UITools.Disable(activeDialog);
+		FinishSetup();
+		}
+
+
+	void OnDisable ()
+		{
+		CloseInputSetup();
+		var vr = GetComponent<VRInputSettings>();
+		if (vr != null) vr.enabled = false;
+		}
+
+
+	void FinishSetup ()
+		{
+		activeDialog = null;
 
 		InputSetupData data = new InputSetupData()
 			{
@@ -124,9 +177,11 @@ public class InputSetupHandler : MonoBehaviour
 		try
 			{
 			File.WriteAllText(path, json);
+			hasSavedSetup = true;
 			}
 		catch (Exception e)
 			{
+			saveError = "Couldn't save controls. Check that your settings folder is writable, then try again.";
 			Debug.LogWarning($"Error writing input settings to file: {e.Message}\nPath: [{path}]");
 			}
 		}

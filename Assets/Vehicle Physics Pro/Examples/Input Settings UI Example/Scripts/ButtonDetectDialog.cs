@@ -98,6 +98,7 @@ public class ButtonDetectDialog : InputDetectionDialogBase
 		UITools.SetImageFill(buttonImage, m_testButton.Pressed()? 1.0f : 0.0f);
 
 		// Detect Esc
+		if (okButton != null) okButton.interactable = m_detected;
 
 		if (UnityInput.GetKeyDown(cancelKey))
 			OnCancel();
@@ -120,6 +121,7 @@ public class ButtonDetectDialog : InputDetectionDialogBase
 
 		m_detected = false;
 		assigned = false;
+		if (okButton != null) okButton.interactable = false;
 		}
 
 

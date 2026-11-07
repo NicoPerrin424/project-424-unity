@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+"""Paired local control for the fixed Drive 424 application on Mac and Windows."""
+import argparse
+import hmac
+import hashlib
+from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+import json
+import os
+import sys
+from pathlib import Path
+import secrets
+import select
+import socket
+import subprocess
+import threading
+import time
+from urllib.parse import parse_qs,urlsplit
+from release_store import ReleaseStore,CHUNK
+from native_consent import ORIGINS, command as consent_command
+from native_window import foreground
+
+
+class Connection(ThreadingHTTPServer):
+    daemon_threads=True
+    allow_reuse_address=True
+    def __init__(self,root,*,data=None,confirm=None,port=42485):
+        self.root=Path(root)
+        self.platform='windows' if sys.platform=='win32' else 'macos'
+        default_data=Path(os.environ['LOCALAPPDATA'])/'PERRINN/Drive424' if self.platform=='windows' else Path.home()/'Library/Application Support/PERRINN/Drive424'
+        self.store=ReleaseStore(self.root/('release-windows.json' if self.platform=='windows' else 'release.json'),data or default_data)
+        self.stores={'nordschleife':self.store}
+        silver=self.root/('release-silverstone-windows.json' if self.platform=='windows' else 'release-silverstone.json')
+        if silver.is_file():self.stores['silverstone']=ReleaseStore(silver,data or default_data)
+        for track,store in self.stores.items():
+            if store.config['platform']!=self.platform or store.config['track']!=track:raise ValueError('Release does not match this computer or circuit.')
+        self.active_track=None
+        self.active_store=self.store
+        self.player=self.root.parent/'Base/Drive424.exe' if self.platform=='windows' else self.root.parent.parent/'Builds/Drive424/Nordschleife/Player/Drive424.app/Contents/MacOS/Drive424'
+        shared=self.root.parent.parent/'Builds/Drive424/Base/Player/Drive424.app/Contents/MacOS/Drive424'
+        if self.platform=='macos' and shared.is_file():self.player=shared
+        self.lock=threading.Lock();self.closing=threading.Event()
+        self.token=None;self.origin=None;self.expires=0;self.approvals=[];self.app=None;self.pending=None;self.get_slots=threading.BoundedSemaphore(2);self.base_stamp=None
+        self.confirm=confirm or self.native_confirm
+        super().__init__(('127.0.0.1',port),Handler)
+
+    def server_bind(self):
+        if os.name=='nt':
+            # Windows SO_REUSEADDR permits competing binds; keep one trusted connection.
+            self.allow_reuse_address=False
+            self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
+        super().server_bind()
+
+    def native_confirm(self,handler,origin):
+        args=consent_command(origin,simulation='drive424' if 'silverstone' in self.stores else 'nordschleife')
+        process=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        self.pending=process
+        try:
+            self.wait(handler,process,40)
+            output,_=process.communicate(timeout=2)
+            return process.returncode==0 and output.strip()==b'approved'
+        finally:self.stop(process);self.pending=None
+
+    def running(self):return self.app is not None and self.app.poll() is None
+    def base_compatible(self,track='nordschleife'):
+        if self.selected(track).schema == 1:return True
+        marker=(self.player.parent if self.platform=='windows' else self.player.parents[3])/'content-api.json'
+        assembly=self.player.parent/'Drive424_Data/Managed/Assembly-CSharp.dll' if self.platform=='windows' else self.player.parents[1]/'Resources/Data/Managed/Assembly-CSharp.dll'
+        try:
+            if marker.stat().st_size>1024:return False
+            data=json.loads(marker.read_text())
+            if data.get('contentApi')!=2 or data.get('settingsSchema')!=1:return False
+            if track=='silverstone' and (not isinstance(data.get('tracks'),list) or track not in data['tracks']):return False
+            stat=assembly.stat();stamp=(stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns,data.get('assemblySha256'))
+            if self.base_stamp==stamp:return True
+            with assembly.open('rb') as source:digest=self.store.hash(source)
+            if digest!=data.get('assemblySha256'):return False
+            self.base_stamp=stamp;return True
+        except (OSError,ValueError):return False
+
+    def selected(self,track):
+        if not isinstance(track,str) or track not in self.stores:raise ValueError('Unknown circuit.')
+        return self.stores[track]
+
+    def status(self,track='nordschleife'):
+        result=self.selected(track).status()
+        result['baseCompatible']=self.base_compatible(track)
+        result['runningTrack']=self.active_track if self.running() else None
+        if self.running() and (self.active_track or 'nordschleife')==track:result['state']='running'
+        return result
+
+    @staticmethod
+    def stop(process):
+        if process and process.poll() is None:
+            process.terminate()
+            try:process.wait(timeout=3)
+            except subprocess.TimeoutExpired:process.kill();process.wait(timeout=3)
+
+    def stop_simulation(self,track='nordschleife'):
+        # The browser never supplies a PID, path or process name.
+        if self.running() and (self.active_track or 'nordschleife')!=track:raise ValueError('Another circuit is running.')
+        app=self.app
+        self.stop(app)
+        self.app=None
+        self.active_track=None
+        return self.status(track)
+
+    def wait(self,handler,process,seconds,until=None):
+        deadline=time.monotonic()+seconds
+        while process.poll() is None and not (until and until.exists()):
+            if self.closing.is_set() or time.monotonic()>=deadline:raise TimeoutError('The simulation did not open in time. Try again.')
+            readable,_,_=select.select([handler.connection],[],[],.1)
+            if readable:
+                if not handler.connection.recv(1,socket.MSG_PEEK):raise OSError('Cancelled.')
+                raise ValueError('Unexpected connection data.')
+
+    def launch(self,handler,track='nordschleife'):
+        store=self.selected(track)
+        if self.running():raise ValueError('Close the simulation before changing it.')
+        state=self.status(track)
+        if state['state']!='ready':return state
+        if not self.base_compatible(track):raise ValueError('A compatible base application is required.')
+        if not self.player.is_file():raise ValueError('The Drive 424 base application is not installed.')
+        result=store.root/('opened.json' if track=='nordschleife' else 'opened-silverstone.json');result.unlink(missing_ok=True)
+        catalog=store.content/'v1/catalog.json'
+        expected=store.config['files']['v1/catalog.json']['sha256']
+        settings=store.settings()
+        settings_arguments=[]
+        if settings is not None:
+            settings_path=store.content/store.config['settingsFile']
+            settings_hash=store.config['files'][store.config['settingsFile']]['sha256']
+            settings_arguments=['-drive424Settings',str(settings_path),'-drive424SettingsSha256',settings_hash,'-drive424ReleaseVersion',str(store.config['version'])]
+        with (store.root/'player-output.log').open('wb') as output:
+            self.app=subprocess.Popen([str(self.player),'-drive424Catalog',str(catalog),'-drive424CatalogSha256',expected,
+                '-drive424Track',track,*settings_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT)
+        self.active_track=track;self.active_store=store
+        self.pending=self.app
+        try:
+            self.wait(handler,self.app,180,until=result)
+            if not result.exists():raise ValueError('The circuit could not be opened. Try again.')
+            opened=json.loads(result.read_text())
+            if not opened.get('success'):raise ValueError('The circuit could not be opened. Try again.')
+            if track=='silverstone' and (opened.get('scene')!='424 Silverstone Scene' or opened.get('track')!=track):raise ValueError('The selected circuit did not initialize.')
+            if settings is not None and (opened.get('contentApi')!=2 or opened.get('settingsVersion')!=settings['settingsVersion'] or opened.get('version')!=store.config['version'] or abs(opened.get('reverseGearLimiter',-1)-settings['reverseGearLimiter'])>0.000001):
+                raise ValueError('The base did not apply the required car settings.')
+        except Exception:self.stop(self.app);raise
+        finally:self.pending=None
+        foreground(self.player,self.app.pid)
+        return self.status(track)
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*_args):pass
+    def respond(self,status,result,origin=None):
+        data=json.dumps(result).encode()
+        try:
+            self.send_response(status)
+            if origin:self.send_header('Access-Control-Allow-Origin',origin);self.send_header('Vary','Origin')
+            self.send_header('Cache-Control','no-store');self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(data)))
+            self.end_headers();self.wfile.write(data)
+        except (BrokenPipeError,ConnectionResetError):pass
+
+    def do_POST(self):
+        server=self.server;origin=self.headers.get('Origin','')
+        if self.headers.get('Host')!='127.0.0.1:'+str(server.server_address[1]) or origin not in ORIGINS:return self.respond(403,{'error':'Connection not allowed.'})
+        if self.command=='OPTIONS':
+            self.send_response(204);self.send_header('Access-Control-Allow-Origin',origin);self.send_header('Vary','Origin')
+            self.send_header('Access-Control-Allow-Methods','POST, OPTIONS');self.send_header('Access-Control-Allow-Headers','Content-Type, Authorization')
+            self.send_header('Access-Control-Allow-Private-Network','true');self.end_headers();return
+        url=urlsplit(self.path)
+        if url.path not in ('/api/approve','/api/status','/api/action','/api/content'):return self.respond(404,{'error':'Unknown operation.'},origin)
+        if not server.lock.acquire(blocking=False):return self.respond(409,{'error':'Wait for the current operation to finish.'},origin)
+        try:
+            self.connection.settimeout(20)
+            if url.path!='/api/approve':
+                if not server.token or server.origin!=origin or time.monotonic()>=server.expires or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+server.token):
+                    return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
+            length=int(self.headers.get('Content-Length','0'))
+            if self.headers.get('Transfer-Encoding') or not 0<length<=(CHUNK if url.path=='/api/content' else 512):raise ValueError('Invalid request size.')
+            if url.path=='/api/content':
+                if server.running():raise ValueError('Close the simulation before changing its files.')
+                if self.headers.get('Content-Type')!='application/octet-stream':raise ValueError('Binary circuit content required.')
+                args=parse_qs(url.query,strict_parsing=True)
+                if set(args) not in ({'file','offset'},{'file','offset','track'}) or any(len(values)!=1 for values in args.values()):raise ValueError('Invalid chunk request.')
+                index=int(args['file'][0]);offset=int(args['offset'][0])
+                data=self.rfile.read(length)
+                if len(data)!=length:raise ValueError('Incomplete chunk.')
+                result=server.selected(args.get('track',['nordschleife'])[0]).receive(index,offset,data)
+            else:
+                if url.query or self.headers.get('Content-Type')!='application/json':raise ValueError('JSON required.')
+                body=json.loads(self.rfile.read(length))
+                if not isinstance(body,dict):raise ValueError('Invalid request.')
+                if url.path=='/api/approve':
+                    if body:raise ValueError('Invalid approval request.')
+                    now=time.monotonic();server.approvals=[stamp for stamp in server.approvals if now-stamp<60]
+                    if len(server.approvals)>=3:return self.respond(429,{'error':'Wait a minute before connecting again.'},origin)
+                    server.approvals.append(now)
+                    if not server.confirm(self,origin):return self.respond(403,{'error':'Connection was not approved.'},origin)
+                    server.token=secrets.token_urlsafe(32);server.origin=origin;server.expires=now+1200
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],
+                        'releases':{track:store.config['id'] for track,store in server.stores.items()}}
+                elif url.path=='/api/status':
+                    if set(body)-{'track'}:raise ValueError('Invalid status request.')
+                    result=server.status(body.get('track','nordschleife'))
+                else:
+                    if set(body) not in ({'action'},{'action','track'}) or body['action'] not in ('install','launch','stop'):raise ValueError('Unknown operation.')
+                    track=body.get('track','nordschleife');store=server.selected(track)
+                    if body['action']=='stop':result=server.stop_simulation(track)
+                    else:
+                        if server.running():raise ValueError('Close the simulation before changing it.')
+                        if body['action']=='install' and not server.base_compatible(track):raise ValueError('A compatible base application is required.')
+                        if body['action']=='install':
+                            store.install();result=server.status(track)
+                        else:result=server.launch(self,track)
+            self.respond(200,result,origin)
+        except (ValueError,IndexError,KeyError):self.respond(400,{'error':'Invalid or incomplete circuit content. Try downloading again.'},origin)
+        except (OSError,TimeoutError,subprocess.SubprocessError):self.respond(502,{'error':'The local operation failed. Check disk space and try again.'},origin)
+        finally:server.lock.release()
+
+    do_OPTIONS=do_POST
+    def do_GET(self):
+        if not self.server.get_slots.acquire(blocking=False):
+            self.send_error(503);return
+        try:
+            self.connection.settimeout(20)
+            self.serve_content()
+        finally:self.server.get_slots.release()
+
+    def serve_content(self):
+        # Only immutable installed circuit objects are served, never arbitrary disk paths.
+        path=urlsplit(self.path).path
+        if not path.startswith('/content/'):self.send_error(404);return
+        relative=path[len('/content/'):]
+        index=next((index for index,(name,_) in enumerate(self.server.active_store.files) if name==relative),None)
+        if index is None or not self.server.active_store.valid(index):self.send_error(404);return
+        file=self.server.active_store.path(index)
+        self.send_response(200);self.send_header('Content-Length',str(file.stat().st_size));self.send_header('Content-Type','application/octet-stream');self.send_header('Cache-Control','no-store');self.end_headers()
+        try:
+            with file.open('rb') as source:
+                while data:=source.read(CHUNK):self.wfile.write(data)
+        except (OSError,TimeoutError):pass
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--data',type=Path);args=parser.parse_args()
+    server=Connection(Path(__file__).resolve().parent,data=args.data)
+    print('Drive 424 connection ready at 127.0.0.1:42485. Connect from Drive 424.',flush=True)
+    try:server.serve_forever()
+    except KeyboardInterrupt:pass
+    finally:server.closing.set();server.stop(server.pending);server.server_close()
+if __name__=='__main__':main()

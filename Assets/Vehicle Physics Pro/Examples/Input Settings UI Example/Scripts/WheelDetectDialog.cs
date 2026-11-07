@@ -267,6 +267,8 @@ public class WheelDetectDialog : InputDetectionDialogBase
 			}
 
 		// Detect Esc
+		if (okButton != null)
+			okButton.interactable = m_controlDetected && (control.type != ControlType.Analog || m_direction != 0);
 
 		if (UnityInput.GetKeyDown(cancelKey))
 			OnCancel();
@@ -339,6 +341,7 @@ public class WheelDetectDialog : InputDetectionDialogBase
 
 		m_direction = 0;
 		assigned = false;
+		if (okButton != null) okButton.interactable = false;
 		m_firstControlDetected = false;
 		m_controlDetected = false;
 		}

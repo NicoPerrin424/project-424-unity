@@ -1,0 +1,439 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using VehiclePhysics.InputManagement;
+using VehiclePhysics.UI;
+using Object = UnityEngine.Object;
+
+public class Perrinn424VrSettingsTests
+{
+    const string Prefab = "Assets/Vehicle Physics Pro/Examples/Input Settings UI Example/Prefabs/Input Settings Dialog UI.prefab";
+    const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    [Test]
+    public void MouseRequiresPressAndReleaseOnTheSameButton()
+    {
+        var a = new GameObject("A", typeof(RectTransform), typeof(Image), typeof(Button));
+        var b = new GameObject("B", typeof(RectTransform), typeof(Image), typeof(Button));
+        try
+        {
+            int clicks = 0;
+            var first = a.GetComponent<Button>();
+            var second = b.GetComponent<Button>();
+            first.onClick.AddListener(() => ++clicks);
+            var pointer = new VRSettingsPointer();
+            pointer.Step(first, false, true, false, .1f);
+            Assert.That(clicks, Is.Zero, "A focus-restoring mouse-up must not click.");
+            pointer.Step(first, true, false, false, .1f);
+            pointer.Step(second, false, true, false, .1f);
+            Assert.That(clicks, Is.Zero, "Dragging off a button cancels the click.");
+            pointer.Step(first, true, false, false, .1f);
+            pointer.Step(first, false, true, false, .1f);
+            Assert.That(clicks, Is.EqualTo(1));
+            first.interactable = false;
+            pointer.Step(first, true, true, false, .1f);
+            Assert.That(clicks, Is.EqualTo(1));
+        }
+        finally { Object.DestroyImmediate(a); Object.DestroyImmediate(b); }
+    }
+
+    [Test]
+    public void DwellResetsOnExitAndCannotRepeatOrConfirmANewModal()
+    {
+        var a = new GameObject("A", typeof(RectTransform), typeof(Image), typeof(Button));
+        var b = new GameObject("B", typeof(RectTransform), typeof(Image), typeof(Button));
+        try
+        {
+            int clicks = 0;
+            var first = a.GetComponent<Button>();
+            var second = b.GetComponent<Button>();
+            first.onClick.AddListener(() => ++clicks);
+            second.onClick.AddListener(() => ++clicks);
+            var pointer = new VRSettingsPointer();
+            pointer.Step(first, false, false, true, .7f);
+            Assert.That(pointer.Progress, Is.InRange(.5f, .6f));
+            pointer.Step(null, false, false, true, .1f);
+            pointer.Step(first, false, false, true, .7f);
+            Assert.That(clicks, Is.Zero);
+            pointer.Step(first, false, false, true, .7f);
+            Assert.That(clicks, Is.EqualTo(1));
+            pointer.Step(first, false, false, true, 10);
+            pointer.Step(second, false, false, true, 10);
+            Assert.That(clicks, Is.EqualTo(1), "A modal appearing under the gaze cannot accept itself.");
+            pointer.Step(null, false, false, true, .1f);
+            pointer.Step(second, false, false, true, 1.3f);
+            Assert.That(clicks, Is.EqualTo(2));
+            pointer.Reset();
+            pointer.Step(first, false, false, true, .7f);
+            Assert.That(clicks, Is.EqualTo(2), "Focus loss discards partially completed dwell.");
+        }
+        finally { Object.DestroyImmediate(a); Object.DestroyImmediate(b); }
+    }
+
+    [UnityTest]
+    public IEnumerator MouseAndGazeConfigureRealBindingsSaveReloadAndRestoreDesktop()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        var manager = InputManager.instance;
+        var oldMapping = manager.customizableMapping;
+        string oldSettings = JsonUtility.ToJson(manager.settings);
+        float oldTime = Time.timeScale;
+        bool oldFFB = manager.runtime.disableForceFeedback;
+        var oldLock = Cursor.lockState;
+        bool oldVisible = Cursor.visible;
+        string path = Path.Combine(Path.GetTempPath(), "drive424-vr-" + Guid.NewGuid().ToString("N") + ".json");
+        GameObject source = null, owner = null, cameraObject = null;
+        VRInputSettings vr = null;
+        try
+        {
+            manager.customizableMapping = new InputMapping();
+            manager.RegisterDeviceProvider<VrTestProvider>();
+            var hardware = manager.GetDeviceProvider<VrTestProvider>().device;
+            hardware.state.analog[1] = -32767;
+            source = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Prefab));
+            var original = source.GetComponentInChildren<InputSetupDialog>(true);
+            owner = new GameObject("Input setup handler");
+            owner.SetActive(false);
+            var handler = owner.AddComponent<InputSetupHandler>();
+            handler.inputSetupDialog = original;
+            handler.fileName = path;
+            owner.SetActive(true);
+            vr = owner.AddComponent<VRInputSettings>();
+            vr.enabled = false; // Tests supply rays and device samples instead of headset input.
+            cameraObject = new GameObject("Driver camera", typeof(Camera));
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.fieldOfView = 60;
+            camera.backgroundColor = new Color32(63, 76, 87, 255);
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            Invoke(vr, "Activate", camera);
+            var dialog = handler.presentationOverride;
+            Assert.That(dialog.wheelDetectDialog, Is.Not.SameAs(original.wheelDetectDialog));
+            Assert.That(dialog.pedalDetectDialog, Is.Not.SameAs(original.pedalDetectDialog));
+            Assert.That(dialog.buttonDetectDialog, Is.Not.SameAs(original.buttonDetectDialog));
+            Assert.That(dialog.wheelDetectDialog.transform.IsChildOf(dialog.transform.parent), Is.True);
+            Assert.That(original.gameObject.activeSelf, Is.False);
+            Assert.That(source.GetComponent<Canvas>().renderMode, Is.EqualTo(RenderMode.ScreenSpaceOverlay));
+            Assert.That(dialog.GetComponentInParent<Canvas>(true).rootCanvas.renderMode, Is.EqualTo(RenderMode.WorldSpace));
+            Assert.That(handler.hasSavedSetup, Is.False);
+            Assert.That(manager.users.Count, Is.Zero, "The hidden clone must not register a user.");
+            var anchor = GameObject.Find("VR Settings Anchor").transform;
+            var launch = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings");
+            Vector3 originalLauncher = launch.transform.position;
+            camera.transform.rotation = Quaternion.Euler(0, 25, 0);
+            Assert.That(launch.transform.position, Is.EqualTo(originalLauncher), "Head turns must not move the gaze target.");
+            camera.transform.rotation = Quaternion.identity;
+            yield return null;
+            Capture(camera, "launcher");
+
+            Time.timeScale = .5f;
+            Click(vr, camera, launch);
+            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(manager.runtime.disableForceFeedback, Is.True);
+            var controls = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Controls & Inputs");
+            Dwell(vr, camera, controls);
+            Assert.That(handler.activeDialog, Is.SameAs(dialog));
+            Assert.That(handler.OpenInputSetup(), Is.False, "Repeated open must not register another user.");
+            Assert.That(manager.users.Count, Is.EqualTo(1));
+            yield return null;
+            Capture(camera, "controls");
+
+            // The real detection code processes a simulated device's raw samples.
+            Click(vr, camera, dialog.steeringSetup.button);
+            var wheel = dialog.wheelDetectDialog;
+            Assert.That(wheel.gameObject.activeSelf, Is.True);
+            Assert.That(wheel.okButton.IsInteractable(), Is.False);
+            Click(vr, camera, dialog.throttleSetup.button);
+            Assert.That(dialog.pedalDetectDialog.gameObject.activeSelf, Is.False, "The modal blocks buttons underneath.");
+            hardware.state.analog[0] = 20000;
+            Invoke(wheel, "Update");
+            hardware.state.analog[0] = 32767;
+            Invoke(wheel, "Update");
+            hardware.state.analog[0] = -32767;
+            Invoke(wheel, "Update");
+            Assert.That(wheel.okButton.IsInteractable(), Is.True);
+            yield return null;
+            Capture(camera, "steering");
+            Dwell(vr, camera, wheel.okButton);
+            yield return null;
+            Assert.That(wheel.gameObject.activeSelf, Is.False);
+            Invoke(dialog, "Update");
+            Assert.That(dialog.steeringSetup.label.text, Does.Contain("Axis"));
+
+            Dwell(vr, camera, dialog.throttleSetup.button);
+            var pedal = dialog.pedalDetectDialog;
+            hardware.state.analog[1] = 0;
+            Invoke(pedal, "Update");
+            hardware.state.analog[1] = 32767;
+            Invoke(pedal, "Update");
+            hardware.state.analog[1] = -32767;
+            Invoke(pedal, "Update");
+            Assert.That(pedal.okButton.IsInteractable(), Is.True);
+            Click(vr, camera, pedal.okButton);
+            yield return null;
+            Invoke(dialog, "Update");
+            Assert.That(dialog.throttleSetup.label.text, Does.Contain("Axis"));
+
+            Click(vr, camera, dialog.brakeSetup.button);
+            Dwell(vr, camera, pedal.restartButton);
+            Assert.That(pedal.okButton.IsInteractable(), Is.False);
+            Dwell(vr, camera, pedal.cancelButton);
+            yield return null;
+            Assert.That(dialog.brakeSetup.label.text, Is.EqualTo("None"), "Cancel preserves the previous binding.");
+
+            Click(vr, camera, dialog.gearUpSetup.button);
+            var button = dialog.buttonDetectDialog;
+            hardware.state.button[0] = 1;
+            Invoke(button, "Update");
+            Assert.That(button.okButton.IsInteractable(), Is.True);
+            Click(vr, camera, button.okButton);
+            yield return null;
+            Invoke(dialog, "Update");
+            Assert.That(dialog.gearUpSetup.label.text, Does.Contain("Button"));
+
+            float range = dialog.steeringRangeSetup.GetValue();
+            var minus = dialog.steeringRangeSetup.GetComponentsInChildren<Button>().Single(b => b.name == "−");
+            Dwell(vr, camera, minus);
+            Assert.That(dialog.steeringRangeSetup.GetValue(), Is.LessThan(range));
+            Invoke(dialog, "Update");
+            float configuredRange = manager.settings.physicalWheelRange;
+            Dwell(vr, camera, dialog.closeButton);
+            yield return null;
+            Invoke(vr, "UpdatePresentation");
+            Assert.That(handler.isSetupOpen, Is.False);
+            Assert.That(manager.users.Count, Is.Zero);
+            Assert.That(Time.timeScale, Is.EqualTo(.5f), "The previous simulation speed must be restored.");
+            Assert.That(manager.runtime.disableForceFeedback, Is.EqualTo(oldFFB));
+            string saved = File.ReadAllText(path);
+            Assert.That(saved, Does.Contain("Vr test wheel"));
+            Assert.That(saved, Does.Contain("Perrinn424.Steer"));
+            Assert.That(saved, Does.Contain("Perrinn424.Throttle"));
+            Assert.That(saved, Does.Contain("Perrinn424.GearShiftUp"));
+
+            Invoke(vr, "Deactivate");
+            Assert.That(handler.presentationOverride, Is.Null);
+            Assert.That(Cursor.lockState, Is.EqualTo(oldLock));
+            Assert.That(Cursor.visible, Is.EqualTo(oldVisible));
+            handler.enabled = false;
+            manager.customizableMapping = new InputMapping();
+            manager.settings.physicalWheelRange = 180;
+            handler.enabled = true;
+            vr.enabled = false;
+            Assert.That(handler.hasSavedSetup, Is.True);
+            Assert.That(manager.settings.physicalWheelRange, Is.EqualTo(configuredRange));
+            Assert.That(JsonUtility.ToJson(manager.customizableMapping), Does.Contain("Vr test wheel"));
+            Invoke(vr, "Activate", camera);
+            vr.enabled = false;
+            Assert.That(handler.OpenInputSetup(), Is.True, "The I-key entry point must use the VR override.");
+            Invoke(vr, "UpdatePresentation");
+            Assert.That(Time.timeScale, Is.Zero);
+
+            handler.fileName = Path.Combine(path, "blocked.json"); // The parent is an existing file.
+            LogAssert.Expect(LogType.Warning, new Regex("Error writing input settings to file:"));
+            handler.CloseInputSetup();
+            Invoke(vr, "UpdatePresentation");
+            Assert.That(handler.saveError, Is.Not.Null);
+            Assert.That(Time.timeScale, Is.Zero, "Failed saving stays in the VR menu for retry.");
+            var retry = handler.presentationOverride.transform.parent.parent.GetComponentsInChildren<Button>()
+                .Single(b => b.name == "Controls & Inputs");
+            handler.fileName = path;
+            Dwell(vr, camera, retry);
+            Assert.That(handler.saveError, Is.Null);
+            Dwell(vr, camera, handler.activeDialog.brakeSetup.button);
+            Assert.That(handler.activeDialog.pedalDetectDialog.gameObject.activeSelf, Is.True);
+            Invoke(vr, "OnApplicationFocus", false);
+            Invoke(vr, "Deactivate");
+            Assert.That(handler.isSetupOpen, Is.False);
+            Assert.That(manager.users.Count, Is.Zero);
+            Assert.That(Time.timeScale, Is.EqualTo(.5f), "Leaving VR during detection restores simulation speed.");
+            Assert.That(handler.OpenInputSetup(), Is.True);
+            Assert.That(handler.activeDialog, Is.SameAs(original), "Desktop opening must still work after leaving VR.");
+            handler.enabled = false;
+            Assert.That(handler.isSetupOpen, Is.False, "Disabling the handler also closes and saves.");
+            Assert.That(manager.users.Count, Is.Zero);
+        }
+        finally
+        {
+            if (vr != null) Invoke(vr, "Deactivate");
+            if (owner != null) Object.DestroyImmediate(owner);
+            if (source != null) Object.DestroyImmediate(source);
+            if (cameraObject != null) Object.DestroyImmediate(cameraObject);
+            manager.UnregisterDeviceProvider<VrTestProvider>();
+            manager.customizableMapping = oldMapping;
+            JsonUtility.FromJsonOverwrite(oldSettings, manager.settings);
+            manager.runtime.disableForceFeedback = oldFFB;
+            Time.timeScale = oldTime;
+            Cursor.lockState = oldLock;
+            Cursor.visible = oldVisible;
+            if (File.Exists(path)) File.Delete(path);
+        }
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
+    public IEnumerator DrivingSceneInstallsSettingsAndRendersAllVrPanels()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/424 Nordschleife Scene.unity");
+        string path = Path.Combine(Path.GetTempPath(), "drive424-vr-scene-" + Guid.NewGuid().ToString("N") + ".json");
+        Object.FindObjectOfType<InputSetupHandler>().fileName = path;
+        foreach (var controller in Object.FindObjectsOfType<VehiclePhysics.VRCamera>())
+        {
+            controller.autoInitializeVR = false;
+            controller.forceDeviceTrackingMode = false;
+        }
+        // The hardware network listener belongs to the driving installation.
+        foreach (var provider in Object.FindObjectsOfType<Perrinn424.DynismaInputProvider>()) provider.enabled = false;
+        yield return new EnterPlayMode();
+        yield return null;
+        var handler = Object.FindObjectOfType<InputSetupHandler>();
+        var vr = handler.GetComponent<VRInputSettings>();
+        try
+        {
+            Assert.That(vr, Is.Not.Null, "The shipped scene must install VR settings without prefab edits.");
+            vr.enabled = false;
+            var camera = Object.FindObjectsOfType<VehiclePhysics.VRCamera>()
+                .Select(c => c.GetComponent<Camera>()).First(c => c.isActiveAndEnabled);
+            Invoke(vr, "Activate", camera);
+            yield return null;
+            var anchor = GameObject.Find("VR Settings Anchor").transform;
+            Capture(camera, "driver-launcher");
+            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings"));
+            yield return null;
+            Capture(camera, "driver-settings");
+            Dwell(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Controls & Inputs"));
+            yield return null;
+            var corners = new Vector3[4];
+            ((RectTransform)handler.activeDialog.transform).GetWorldCorners(corners);
+            foreach (var corner in corners)
+            {
+                var viewport = camera.WorldToViewportPoint(corner);
+                Assert.That(viewport.x, Is.InRange(.04f, .96f), "Controls must fit horizontally in the driving view.");
+                Assert.That(viewport.y, Is.InRange(.04f, .96f), "Save and header must fit vertically in the driving view.");
+            }
+            Capture(camera, "driver-controls");
+            Click(vr, camera, handler.activeDialog.steeringSetup.button);
+            yield return null;
+            Capture(camera, "driver-steering");
+            Assert.That(handler.activeDialog.wheelDetectDialog.gameObject.activeSelf, Is.True);
+            Invoke(vr, "Deactivate");
+            Assert.That(handler.presentationOverride, Is.Null);
+        }
+        finally
+        {
+            if (vr != null) Invoke(vr, "Deactivate");
+            if (File.Exists(path)) File.Delete(path);
+        }
+        yield return new ExitPlayMode();
+    }
+
+    static void Click(VRInputSettings vr, Camera camera, Button button)
+    {
+        Ray ray = RayTo(camera, button);
+        Invoke(vr, "ProcessPointer", ray, true, false, false, .016f);
+        Invoke(vr, "ProcessPointer", ray, false, true, false, .016f);
+    }
+
+    static void Dwell(VRInputSettings vr, Camera camera, Button button)
+    {
+        Invoke(vr, "ProcessPointer", new Ray(camera.transform.position, -camera.transform.forward), false, false, true, .1f);
+        Ray ray = RayTo(camera, button);
+        for (int i = 0; i < 3; ++i) Invoke(vr, "ProcessPointer", ray, false, false, true, .5f);
+    }
+
+    static Ray RayTo(Camera camera, Button button)
+    {
+        Canvas.ForceUpdateCanvases();
+        var rect = (RectTransform)button.transform;
+        return new Ray(camera.transform.position, rect.TransformPoint(rect.rect.center) - camera.transform.position);
+    }
+
+    static object Invoke(object target, string method, params object[] args)
+    {
+        return target.GetType().GetMethod(method, Private).Invoke(target, args);
+    }
+
+    static void Capture(Camera camera, string name)
+    {
+        var vr = Object.FindObjectOfType<VRInputSettings>();
+        if (vr != null)
+        {
+            Invoke(vr, "UpdatePresentation");
+            Invoke(vr, "ProcessPointer", new Ray(camera.transform.position, camera.transform.forward), false, false, true, 0f);
+        }
+        Canvas.ForceUpdateCanvases();
+        var cursor = Object.FindObjectOfType<VRSettingsCursor>();
+        Assert.That(cursor.GetComponent<CanvasRenderer>(), Is.Not.Null, "The custom cursor needs a CanvasRenderer.");
+        var cursorPosition = camera.WorldToViewportPoint(cursor.transform.position);
+        Assert.That(cursorPosition.x, Is.EqualTo(.5f).Within(.001f), "The gaze cursor must align with the head ray.");
+        Assert.That(cursorPosition.y, Is.EqualTo(.5f).Within(.001f), "The gaze cursor must align with the head ray.");
+        Assert.That(cursor.transform.lossyScale.x, Is.InRange(.0001f, .002f), "The cursor must retain its world-space scale.");
+        var texture = new RenderTexture(1600, 1000, 24);
+        var previous = camera.targetTexture;
+        var active = RenderTexture.active;
+        var pixels = new Texture2D(1600, 1000, TextureFormat.RGB24, false);
+        try
+        {
+            camera.targetTexture = texture;
+            camera.Render();
+            RenderTexture.active = texture;
+            pixels.ReadPixels(new Rect(0, 0, 1600, 1000), 0, 0);
+            pixels.Apply();
+            string output = Path.Combine(Path.GetTempPath(), "drive424-vr-settings-review");
+            Directory.CreateDirectory(output);
+            File.WriteAllBytes(Path.Combine(output, name + ".png"), pixels.EncodeToPNG());
+            var cursorSample = camera.WorldToViewportPoint(cursor.transform.TransformPoint(new Vector3(8.5f, 0, 0)));
+            var ring = pixels.GetPixel(Mathf.RoundToInt(cursorSample.x * 1600), Mathf.RoundToInt(cursorSample.y * 1000));
+            Assert.That(Mathf.Min(ring.r, ring.g, ring.b), Is.GreaterThan(.5f), "The gaze ring must be visible in the rendered headset view.");
+        }
+        finally
+        {
+            camera.targetTexture = previous;
+            RenderTexture.active = active;
+            Object.DestroyImmediate(texture);
+            Object.DestroyImmediate(pixels);
+        }
+    }
+
+    // Exercises the actual VPP binding/calibration code without a Windows wheel.
+    public sealed class VrTestDevice : InputDevice
+    {
+        public override void Open() { }
+        public override void Close() { }
+        public override void Update() { }
+        public override void SetCustomControlName(ref ControlDefinition control)
+        {
+            control.name = (control.type == ControlType.Analog ? "Axis " : "Button ") + control.id0;
+        }
+    }
+
+    public sealed class VrTestProvider : InputDeviceProvider
+    {
+        public readonly VrTestDevice device = new VrTestDevice { definition = new DeviceDefinition { name = "Vr test wheel", product = "VR test", instance = "VR test" } };
+        public override bool Initialize() { return true; }
+        public override void Release() { }
+        public override void Update() { }
+        public override DeviceDefinition[] GetDeviceList() { return new[] { device.definition }; }
+        public override InputDevice GetDevice(DeviceDefinition definition, DeviceSearchMode mode = DeviceSearchMode.Default) { return definition.Match(device.definition) ? device : null; }
+        public override InputDevice GetDeviceByIndex(int index) { return index == 0 ? device : null; }
+        public override DeviceInfo GetDeviceInfo(int index) { return new DeviceInfo { name = device.definition.name, axes = 3, buttons = 1 }; }
+        public override void OpenAllDevices() { }
+        public override void CloseAllDevices() { }
+        public override void CloseUnusedDevices() { }
+        public override void TakeControlSnapshot() { device.TakeControlSnapshot(); }
+        public override bool DetectPressedControl(ref ControlDefinition control, ref DeviceDefinition definition)
+        {
+            if (!device.DetectPressedControl(ref control)) return false;
+            definition = device.definition;
+            return true;
+        }
+    }
+}

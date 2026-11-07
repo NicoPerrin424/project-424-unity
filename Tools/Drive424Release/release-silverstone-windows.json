@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 2,
+  "contentApi": 2,
+  "settingsFile": "car/car-settings.json",
+  "bucket": "perrinn-d5fc1.appspot.com",
+  "prefix": "drive-424/releases/silverstone/6a6aa3343696993de7bd/StandaloneWindows64",
+  "id": "6a6aa3343696993de7bd",
+  "track": "silverstone",
+  "platform": "windows",
+  "version": 1,
+  "files": {
+    "v1/catalog.json": {
+      "size": 132002,
+      "sha256": "4936a3821a23be5c12472bd12d61390b3abb87f7940fd09048562cca83f34a72",
+      "object": "drive-424/releases/session-424-silverstone/4936a3821a23be5c12472bd12d61390b3abb87f7940fd09048562cca83f34a72/StandaloneWindows64/v1/catalog.json"
+    },
+    "v1/car-424-geometry_assets_all_5b878a3e9622fd1276df840f34f11b26.bundle": {
+      "size": 18064551,
+      "sha256": "6323d46ae2cce498ef3bf94cc3bde81c5b163a2d36fb4cc39924908f1103145c",
+      "object": "drive-424/releases/car-424-geometry/6323d46ae2cce498ef3bf94cc3bde81c5b163a2d36fb4cc39924908f1103145c/StandaloneWindows64/v1/car-424-geometry_assets_all_5b878a3e9622fd1276df840f34f11b26.bundle"
+    },
+    "v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle": {
+      "size": 383468553,
+      "sha256": "06f75ea378ff7923fe7c4a993cfe6705b8adfcd3148ae55c07c358140a2483f0",
+      "object": "drive-424/releases/car-424-textures/06f75ea378ff7923fe7c4a993cfe6705b8adfcd3148ae55c07c358140a2483f0/StandaloneWindows64/v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle"
+    },
+    "v1/drive424-shared-shaders_unitybuiltinshaders_99aa5464d08dd7452c1b10602116f2b8.bundle": {
+      "size": 220034,
+      "sha256": "c39a523110cdc6249f21cf0947b5ad3085d70bae0041af32292887f429fe702f",
+      "object": "drive-424/releases/session-424-silverstone/c39a523110cdc6249f21cf0947b5ad3085d70bae0041af32292887f429fe702f/StandaloneWindows64/v1/drive424-shared-shaders_unitybuiltinshaders_99aa5464d08dd7452c1b10602116f2b8.bundle"
+    },
+    "v1/session-424-silverstone_scenes_all_73daca09188b70588fbf78285029b395.bundle": {
+      "size": 4520370,
+      "sha256": "089190e2572cdb6707f60431eb11c406ba15ca1b81d16b8b07868ac9cec39cdf",
+      "object": "drive-424/releases/session-424-silverstone/089190e2572cdb6707f60431eb11c406ba15ca1b81d16b8b07868ac9cec39cdf/StandaloneWindows64/v1/session-424-silverstone_scenes_all_73daca09188b70588fbf78285029b395.bundle"
+    },
+    "v1/silverstone-geometry_assets_all_9b4acf2e7b560993858477f585b3b73b.bundle": {
+      "size": 39838696,
+      "sha256": "2b41650f2a1af1ce6f23974a231d5ca3ec9dd094efb46a1bd6a0c3824a9cb5ab",
+      "object": "drive-424/releases/silverstone-geometry/2b41650f2a1af1ce6f23974a231d5ca3ec9dd094efb46a1bd6a0c3824a9cb5ab/StandaloneWindows64/v1/silverstone-geometry_assets_all_9b4acf2e7b560993858477f585b3b73b.bundle"
+    },
+    "v1/silverstone-textures_assets_all_0ba97ec4f8b5c0debaebae89500137f1.bundle": {
+      "size": 89762421,
+      "sha256": "1c4af49e431f2fd7f4e2706dc95cae0f9701686244c00adf3b6f70e2efa8976a",
+      "object": "drive-424/releases/silverstone-textures/1c4af49e431f2fd7f4e2706dc95cae0f9701686244c00adf3b6f70e2efa8976a/StandaloneWindows64/v1/silverstone-textures_assets_all_0ba97ec4f8b5c0debaebae89500137f1.bundle"
+    },
+    "car/car-settings.json": {
+      "size": 120,
+      "sha256": "0fa55e53f5c0ab39709bb3bedbde6161374ec28c284b4afff879f5ae97972cbc",
+      "object": "drive-424/releases/car-424-settings/0fa55e53f5c0ab39709bb3bedbde6161374ec28c284b4afff879f5ae97972cbc/data/car-settings.json"
+    }
+  },
+  "contentVersions": {
+    "circuit": {
+      "id": "624f7d5bcdff5affea9088a486d70481a6c5e2dea4c0e1ee4d498fad50d649c4",
+      "publishedAt": "2026-11-07T08:52:06.167Z"
+    },
+    "carModel": {
+      "id": "9232b8e870363b64d681c12b7ed7b0b715855e32a7ed91292df6385d46c8e71f",
+      "publishedAt": "2026-11-07T08:50:05.661Z"
+    },
+    "carSettings": {
+      "id": "4aaa3ead93583e04502b17a608ba1ebfdb1cc529c0801a2f4347af14e8f0c269",
+      "publishedAt": "2026-11-06T16:22:24.697Z"
+    }
+  }
+}

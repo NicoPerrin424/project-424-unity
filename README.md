@@ -43,6 +43,8 @@ Open `Assets/Scenes/424 Silverstone Scene.unity` and press Play. Use **Q** for a
 
 [Silverstone integration and validation](docs/silverstone.md)
 
+Drive 424 packages Nordschleife and Silverstone as downloadable content for a shared Mac/Windows base. [Release builds, setup and validation](Tools/Drive424Release/README.md).
+
 ## How to drive the 424
 
 1. Open one of the scenes in the Scenes folder and Play it.

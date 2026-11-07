@@ -1,0 +1,101 @@
+using System;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.AddressableAssets;
+using UnityEditor.AddressableAssets.Build;
+using UnityEditor.AddressableAssets.Settings;
+using UnityEditor.AddressableAssets.Settings.GroupSchemas;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Perrinn.Drive424;
+using Perrinn.Drive424.EditorTools;
+using System.Security.Cryptography;
+
+public static class Drive424ReleaseBuilder
+{
+    static bool IsWindows => EditorUserBuildSettings.activeBuildTarget == BuildTarget.StandaloneWindows64;
+    public static void Build() { BuildRelease(false); }
+    public static void BuildContentOnly() { BuildRelease(true); }
+    static void BuildRelease(bool contentOnly)
+    {
+        if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneOSX && EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64) throw new InvalidOperationException("Only Mac and Windows x64 are supported.");
+        string output = Environment.GetEnvironmentVariable("DRIVE424_BUILD_OUTPUT");
+        if (string.IsNullOrEmpty(output)) throw new InvalidOperationException("Build output is required.");
+        string content = Path.Combine(output, "Content/v1"); Directory.CreateDirectory(content);
+        var stale = Directory.GetFiles(content);
+        if (stale.Length > 256 || stale.Any(path => !new[] { ".bundle", ".json", ".hash" }.Contains(Path.GetExtension(path))))
+            throw new InvalidOperationException("Unexpected files in owned content output.");
+        foreach (string path in stale) File.Delete(path);
+        PlayerSettings.companyName = "PERRINN"; PlayerSettings.productName = "Drive424";
+        PlayerSettings.bundleVersion = "0.2.0"; PlayerSettings.runInBackground = true;
+        PlayerSettings.defaultScreenWidth = 1440; PlayerSettings.defaultScreenHeight = 900;
+        PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+        PlayerSettings.stripEngineCode = false;
+        PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.Mono2x);
+        PlayerSettings.SetGraphicsAPIs(EditorUserBuildSettings.activeBuildTarget, new[] { IsWindows ? GraphicsDeviceType.Direct3D11 : GraphicsDeviceType.Metal });
+        var baseScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        new GameObject("Drive 424").AddComponent<Drive424Player>();
+        const string basePath = "Assets/Drive424Release/Base.unity";
+        EditorSceneManager.SaveScene(baseScene, basePath);
+        var settings = AddressableAssetSettingsDefaultObject.GetSettings(true);
+        settings.BuildRemoteCatalog = true; settings.DisableCatalogUpdateOnStartup = true;
+        settings.BuildAddressablesWithPlayerBuild = AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
+        settings.OverridePlayerVersion = Drive424ContentLayoutEditor.TrackId + "-v1";
+        settings.profileSettings.SetValue(settings.activeProfileId, AddressableAssetSettings.kRemoteBuildPath, content);
+        settings.profileSettings.SetValue(settings.activeProfileId, AddressableAssetSettings.kRemoteLoadPath, "http://127.0.0.1:42485/content/v1");
+        settings.RemoteCatalogBuildPath.SetVariableByName(settings, AddressableAssetSettings.kRemoteBuildPath);
+        settings.RemoteCatalogLoadPath.SetVariableByName(settings, AddressableAssetSettings.kRemoteLoadPath);
+        if (Environment.GetEnvironmentVariable("DRIVE424_REFRESH_LAYOUT") == "yes") Drive424ContentLayoutEditor.Refresh();
+        Drive424Packaging.Configure(settings);
+        ProjectConfigData.GenerateBuildLayout = true;
+        AddressableAssetSettings.BuildPlayerContent(out AddressablesPlayerBuildResult built);
+        if (!string.IsNullOrEmpty(built.Error)) throw new InvalidOperationException(built.Error);
+        var catalog = Directory.GetFiles(content, "catalog*.json").Single(path => Path.GetFileName(path) != "catalog.json");
+        File.Copy(catalog, Path.Combine(content, "catalog.json"), true);
+        var files = Directory.GetFiles(content, "*.bundle");
+        long bytes = files.Sum(path => new FileInfo(path).Length) + new FileInfo(catalog).Length;
+        if (files.Length + 1 > 64 || bytes > 2L * 1024 * 1024 * 1024) throw new InvalidOperationException("Release exceeds the agreed 2 GiB / 64 file budget.");
+        Drive424Packaging.WriteMap(built, output);
+        Drive424CarSettingsExporter.Export();
+        if (contentOnly) {
+            File.WriteAllText(Path.Combine(output, "build-report.json"), "{\"contentBytes\":" + bytes + ",\"files\":" + (files.Length + 1) + "}");
+            Debug.Log("DRIVE424_CONTENT_BUILD_OK bytes=" + bytes);
+        } else BuildBase(output, basePath, bytes, files.Length + 1);
+    }
+
+    public static void BuildBaseOnly()
+    {
+        string output = Environment.GetEnvironmentVariable("DRIVE424_BUILD_OUTPUT");
+        if (string.IsNullOrEmpty(output)) throw new InvalidOperationException("Build output is required.");
+        PlayerSettings.companyName = "PERRINN"; PlayerSettings.productName = "Drive424";
+        PlayerSettings.bundleVersion = "0.2.0"; PlayerSettings.runInBackground = true;
+        var settings = AddressableAssetSettingsDefaultObject.Settings;
+        if (settings == null || !File.Exists("Assets/Drive424Release/Base.unity"))
+            throw new InvalidOperationException("Base-only builds require a previously prepared release workspace.");
+        settings.BuildAddressablesWithPlayerBuild = AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
+        Drive424CarSettingsExporter.Export();
+        AssetDatabase.SaveAssets();
+        BuildBase(output, "Assets/Drive424Release/Base.unity", 0, 0);
+    }
+
+    static void BuildBase(string output, string basePath, long bytes, int fileCount)
+    {
+        PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+        string player = Path.Combine(output, IsWindows ? "Player/Drive424.exe" : "Player/Drive424.app"); Directory.CreateDirectory(Path.GetDirectoryName(player));
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { basePath }, locationPathName = player, target = EditorUserBuildSettings.activeBuildTarget, options = BuildOptions.Development });
+        if (report.summary.result != BuildResult.Succeeded) throw new InvalidOperationException("Base player build failed.");
+        File.WriteAllLines(Path.Combine(output, "base-track-references.txt"), report.packedAssets.SelectMany(asset => asset.contents).Where(asset => asset.sourceAssetPath.StartsWith("Assets/Locations/")).Select(asset => asset.sourceAssetPath + " " + asset.packedSize));
+        if (report.packedAssets.SelectMany(asset => asset.contents).Any(asset => asset.sourceAssetPath.StartsWith("Assets/Locations/") && (asset.sourceAssetPath.EndsWith(".fbx") || asset.sourceAssetPath.EndsWith(".unity") || asset.sourceAssetPath.EndsWith(".prefab"))))
+            throw new InvalidOperationException("Track geometry unexpectedly included in the base application.");
+        File.WriteAllText(Path.Combine(output, "build-report.json"), "{\"contentBytes\":" + bytes + ",\"files\":" + fileCount + ",\"baseBytes\":" + report.summary.totalSize + "}");
+        string assembly = IsWindows ? Path.Combine(output, "Player/Drive424_Data/Managed/Assembly-CSharp.dll") : Path.Combine(player, "Contents/Resources/Data/Managed/Assembly-CSharp.dll");
+        string digest;
+        using (var sha = SHA256.Create()) using (var input = File.OpenRead(assembly))
+            digest = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
+        File.WriteAllText(Path.Combine(output, "Player/content-api.json"), "{\"contentApi\":2,\"settingsSchema\":1,\"tracks\":[\"nordschleife\",\"silverstone\"],\"assemblySha256\":\"" + digest + "\"}");
+        Debug.Log("DRIVE424_RELEASE_BUILD_OK contentBytes=" + bytes + " files=" + fileCount + " baseBytes=" + report.summary.totalSize);
+    }
+}

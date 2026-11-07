@@ -1,0 +1,85 @@
+#!/usr/bin/env python3
+"""Build selected circuit content and a minimal base from a temporary copy of the real project."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--workspace', type=Path)
+    parser.add_argument('--source', type=Path, help='Unity source checkout; release tools stay in this repository')
+    parser.add_argument('--track', choices=['nordschleife','silverstone'], default='nordschleife')
+    parser.add_argument('--refresh-layout', action='store_true', help='Explicitly author the selected layout in the disposable copy')
+    parser.add_argument('--platform', choices=['macos','windows'], default='macos')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--base-only', action='store_true')
+    mode.add_argument('--content-only', action='store_true')
+    parser.add_argument('--output', type=Path)
+    parser.add_argument('--unity', default='/Applications/Unity/Hub/Editor/2021.3.45f2/Unity.app/Contents/MacOS/Unity')
+    args = parser.parse_args()
+    tool = Path(__file__).resolve().parent
+    source = (args.source or tool.parent.parent).resolve()
+    name = 'Silverstone' if args.track == 'silverstone' else 'Nordschleife'
+    output = tool.parent.parent/'Builds/Drive424'/(name + ('Windows' if args.platform == 'windows' else ''))
+    if args.base_only: output = output/'BaseCandidate'
+    if args.output:
+        output = args.output.resolve()
+        if not str(output).startswith('/private/tmp/drive424-') and tool.parent.parent/'Builds' not in output.parents:
+            raise SystemExit('Output must be an owned Drive424 temporary directory or beneath Builds.')
+    output.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(source).free < 3 * 1024**3:
+        raise SystemExit('At least 3 GiB free disk space is required before building.')
+    workspace = args.workspace.resolve() if args.workspace else Path(tempfile.mkdtemp(prefix='drive424-release-', dir='/private/tmp'))
+    if not str(workspace).startswith('/private/tmp/drive424-'):
+        raise SystemExit('Use a disposable /private/tmp/drive424-* build workspace.')
+    if (workspace/'Assets').exists():
+        if not (workspace/'Drive424Audit.txt').exists() and not (workspace/'.drive424-build-copy').exists():
+            raise SystemExit('Refusing to alter a project that is not an owned build/audit copy.')
+    else:
+        workspace.mkdir(parents=True, exist_ok=True)
+        for folder in ['Assets','Packages','ProjectSettings','Library']:
+            subprocess.run(['/bin/cp','-cR',str(source/folder),str(workspace/folder)],check=True,timeout=120)
+    (workspace/'.drive424-build-copy').write_text(str(source))
+    manifest = workspace/'Packages/manifest.json'
+    packages = json.loads(manifest.read_text())
+    packages['dependencies']['com.unity.addressables'] = '1.21.21'
+    manifest.write_text(json.dumps(packages, indent=2)+'\n')
+    shutil.copytree(tool/'Unity', workspace/'Assets/Drive424Release', dirs_exist_ok=True)
+    shutil.copytree(tool.parent.parent/'Assets/Features/Drive424 Content', workspace/'Assets/Features/Drive424 Content', dirs_exist_ok=True)
+    if not args.base_only:
+        identity = workspace/'Assets/AddressableAssetsData'
+        if identity.exists(): shutil.rmtree(identity)
+        shutil.copytree(tool/'Addressables', identity)
+        if args.track == 'silverstone':
+            # Stable per-circuit identities; shared car groups retain their exact GUIDs.
+            pins = json.loads((tool/'silverstone-addressables.json').read_text())
+            for asset in identity.rglob('*'):
+                if asset.is_file():
+                    text = asset.read_text()
+                    for old,new in pins.items():text = text.replace(old,new)
+                    asset.write_text(text.replace('nordschleife','silverstone'))
+    environment = dict(os.environ, DRIVE424_TRACK=args.track, DRIVE424_REFRESH_LAYOUT='yes' if args.refresh_layout else 'no', DRIVE424_BUILD_OUTPUT=str(output), DRIVE424_SETTINGS_OUTPUT=str(output/'Settings/car-settings.json'))
+    result = subprocess.run([args.unity,'-batchmode','-nographics','-projectPath',str(workspace),'-buildTarget','StandaloneWindows64' if args.platform == 'windows' else 'StandaloneOSX',
+        '-executeMethod','Drive424ReleaseBuilder.BuildBaseOnly' if args.base_only else 'Drive424ReleaseBuilder.BuildContentOnly' if args.content_only else 'Drive424ReleaseBuilder.Build','-quit','-logFile',str(output/'build.log')],env=environment,timeout=900)
+    print('Unity build exit:', result.returncode, '; workspace:', workspace)
+    if result.returncode:
+        raise SystemExit('Build failed; inspect Builds/Drive424/Nordschleife/build.log.')
+    if not args.base_only:
+        evidence = output/'BuildEvidence'
+        evidence.mkdir(exist_ok=True)
+        layout = workspace/('Assets/Features/Drive424 Content/'+name+' Content Layout.asset')
+        shutil.copy2(layout, evidence/layout.name)
+        state_target = 'Windows' if args.platform == 'windows' else 'OSX'
+        for relative in ['Library/com.unity.addressables/buildlayout.json', 'Assets/AddressableAssetsData/'+state_target+'/addressables_content_state.bin']:
+            artifact = workspace/relative
+            if not artifact.is_file(): raise SystemExit('Missing Addressables evidence: '+relative)
+            shutil.copy2(artifact, evidence/artifact.name)
+    print((output/'build-report.json').read_text())
+
+
+if __name__ == '__main__': main()
