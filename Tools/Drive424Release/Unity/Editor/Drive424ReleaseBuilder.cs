@@ -36,10 +36,7 @@ public static class Drive424ReleaseBuilder
         PlayerSettings.stripEngineCode = false;
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.Mono2x);
         PlayerSettings.SetGraphicsAPIs(EditorUserBuildSettings.activeBuildTarget, new[] { IsWindows ? GraphicsDeviceType.Direct3D11 : GraphicsDeviceType.Metal });
-        var baseScene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        new GameObject("Drive 424").AddComponent<Drive424Player>();
-        const string basePath = "Assets/Drive424Release/Base.unity";
-        EditorSceneManager.SaveScene(baseScene, basePath);
+        string basePath = CreateBaseScene();
         var settings = AddressableAssetSettingsDefaultObject.GetSettings(true);
         settings.BuildRemoteCatalog = true; settings.DisableCatalogUpdateOnStartup = true;
         settings.BuildAddressablesWithPlayerBuild = AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
@@ -73,16 +70,42 @@ public static class Drive424ReleaseBuilder
         PlayerSettings.companyName = "PERRINN"; PlayerSettings.productName = "Drive424";
         PlayerSettings.bundleVersion = "0.2.0"; PlayerSettings.runInBackground = true;
         var settings = AddressableAssetSettingsDefaultObject.Settings;
-        if (settings == null || !File.Exists("Assets/Drive424Release/Base.unity"))
+        if (settings == null)
             throw new InvalidOperationException("Base-only builds require a previously prepared release workspace.");
+        // Copied scenes can reference a script GUID from another disposable workspace.
+        // Bind the bootstrap to the script imported into this workspace on every build.
+        string basePath = CreateBaseScene();
         settings.BuildAddressablesWithPlayerBuild = AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
         Drive424CarSettingsExporter.Export();
         AssetDatabase.SaveAssets();
-        BuildBase(output, "Assets/Drive424Release/Base.unity", 0, 0);
+        BuildBase(output, basePath, 0, 0);
+    }
+
+    internal static string CreateBaseScene()
+    {
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        new GameObject("Drive 424").AddComponent<Drive424Player>();
+        const string path = "Assets/Drive424Release/Base.unity";
+        if (!EditorSceneManager.SaveScene(scene, path))
+            throw new InvalidOperationException("Could not save the Drive 424 startup scene.");
+        return path;
+    }
+
+    internal static void ValidateBaseScene(string path)
+    {
+        // Check the saved asset that BuildPipeline will actually package.
+        var scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+        var objects = scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Transform>(true)).ToArray();
+        if (objects.Any(item => GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(item.gameObject) > 0))
+            throw new InvalidOperationException("The Drive 424 startup scene contains a missing script.");
+        var players = objects.SelectMany(item => item.GetComponents<Drive424Player>()).ToArray();
+        if (players.Length != 1 || !players[0].isActiveAndEnabled)
+            throw new InvalidOperationException("The Drive 424 startup scene requires exactly one active player.");
     }
 
     static void BuildBase(string output, string basePath, long bytes, int fileCount)
     {
+        ValidateBaseScene(basePath);
         PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
         string player = Path.Combine(output, IsWindows ? "Player/Drive424.exe" : "Player/Drive424.app"); Directory.CreateDirectory(Path.GetDirectoryName(player));
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { basePath }, locationPathName = player, target = EditorUserBuildSettings.activeBuildTarget, options = BuildOptions.Development });
