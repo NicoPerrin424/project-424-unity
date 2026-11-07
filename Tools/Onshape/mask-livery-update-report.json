@@ -1,0 +1,117 @@
+{
+  "sourceMicroversion": "41c6fd5d4efad3099561c8f6",
+  "previousMicroversion": "a14a666e9ecb2b082cb5666f",
+  "maskOpeningTopLoweredMm": 25,
+  "liveryBrowLoweredMm": 25,
+  "glassChanged": false,
+  "physicsChanged": false,
+  "meshes": [
+    {
+      "name": "Interior Carbon LOD0",
+      "trianglesBefore": 23484,
+      "replacedTriangles": 1592,
+      "trianglesAfter": 23692,
+      "retainedCornerAttributesExact": true,
+      "triangles": 1800,
+      "sampledMaxDeviationMm": 0.5952314838956893,
+      "watertight": true,
+      "consistentWinding": true,
+      "diagnosticSamples": 149742
+    },
+    {
+      "name": "Silver_LOD0",
+      "trianglesBefore": 790,
+      "replacedTriangles": 790,
+      "trianglesAfter": 900,
+      "triangles": 900,
+      "sampledMaxDeviationMm": 0.3707750987551052,
+      "watertight": true,
+      "consistentWinding": true,
+      "diagnosticSamples": 84631
+    },
+    {
+      "name": "Interior Carbon LOD1",
+      "trianglesBefore": 6278,
+      "replacedTriangles": 356,
+      "trianglesAfter": 6422,
+      "retainedCornerAttributesExact": true,
+      "triangles": 500,
+      "sampledMaxDeviationMm": 3.187457012175341,
+      "watertight": true,
+      "consistentWinding": true,
+      "diagnosticSamples": 143892
+    },
+    {
+      "name": "Silver_LOD1",
+      "trianglesBefore": 252,
+      "replacedTriangles": 252,
+      "trianglesAfter": 300,
+      "triangles": 300,
+      "sampledMaxDeviationMm": 1.5581815362382847,
+      "watertight": true,
+      "consistentWinding": true,
+      "diagnosticSamples": 81931
+    }
+  ],
+  "bodyTriangles": [
+    {
+      "lod": 0,
+      "original": 122779,
+      "higherCount": 127397,
+      "candidate": 123097
+    },
+    {
+      "lod": 1,
+      "original": 39181,
+      "higherCount": 42073,
+      "candidate": 39373
+    }
+  ],
+  "visualFindings": {
+    "near": "No overlap marks observed in reviewed exterior and driver-eye images",
+    "distant": "Visible overlap marks remain at close inspection"
+  },
+  "visualApproval": "User approved reduced near/distant images for deployment",
+  "installationVerification": {
+    "passed": true,
+    "visualApproval": "approved",
+    "checks": {
+      "Interior Carbon LOD0": {
+        "retainedTrianglesExact": 21892,
+        "replacementTriangles": 1800
+      },
+      "Glass_LOD0": "unchanged",
+      "Carbon_LOD0": "unchanged",
+      "White_LOD0": "unchanged",
+      "Interior Carbon LOD1": {
+        "retainedTrianglesExact": 5922,
+        "replacementTriangles": 500
+      },
+      "Glass_LOD1": "unchanged",
+      "Carbon_LOD1": "unchanged",
+      "White_LOD1": "unchanged"
+    }
+  },
+  "lodTriangleIncrease": [
+    318,
+    192
+  ],
+  "cadTessellation": {
+    "chordToleranceM": 5e-05,
+    "angleToleranceRadians": 0.04,
+    "vertexNormals": true
+  },
+  "sourceAssets": {
+    "mask-fine.json": "438d78055b778cb9b27373d620141e4e4506100be2c39f517c6bbc00b72ef62c",
+    "brow-fine.json": "b88b58bbe783685a25ed2701669576528a92e9f8f02d62d6256b4c7ee78e6d25"
+  },
+  "installedAssets": {
+    "Assets/424 Setups/PERRINN 424 base.prefab": "200eaa376060c4d732cb776b8c0f193b2cebf2a697c07cf88322ed39621f5868",
+    "Assets/424 3D Model/Car Onshape 2026/Body Panels/Carbon interior LOD0.asset": "34694fe0cc7a12359cc523fc4a23e29ca785d319974f7fa0dd6e9d55ae3ca702",
+    "Assets/424 3D Model/Car Onshape 2026/Body Panels/Carbon interior LOD1.asset": "3cc955503bf2c69b994fc10e8d5a13715f88a8a57124a396b85f6effae5fc7e2",
+    "Assets/424 3D Model/Car Onshape 2026/Body Panels/Windscreen livery LOD0.asset": "f5c817c3ccfca503cbbd941de0071e6cdc75f726e1f1163447f168c3095f20f4",
+    "Assets/424 3D Model/Car Onshape 2026/Body Panels/Windscreen livery LOD0.asset.meta": "96b55eb3582797f8ebdd3faedfc2aae2f581fbf6e4bdf57c60a2589387838e44",
+    "Assets/424 3D Model/Car Onshape 2026/Body Panels/Windscreen livery LOD1.asset": "049b7c1b3973a52a08499b3b7f783cd3469dd199797defa0ac77e28560679116",
+    "Assets/424 3D Model/Car Onshape 2026/Body Panels/Windscreen livery LOD1.asset.meta": "6d23b1c9d21e14f9123924a18442df2f5171b4310e29c0d77273acf86495a75f"
+  }
+}

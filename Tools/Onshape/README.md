@@ -304,6 +304,24 @@ The reviewed local comparison and detailed geometry evidence remain under
 `Private/Onshape/Window-HUD-review`. HUD and production-car validators pass in
 Unity 2021.3.45f2 and 6000.6.7f1. Run both validators after future model updates.
 
+## Lowered windscreen mask and livery brow
+
+Onshape microversion `41c6fd5d4efad3099561c8f6` lowers the mask opening's top edge
+and adjoining livery brow by 25 mm. Only the black-band component within each
+interior carbon mesh and the two brow mesh bindings are replaced. Retained
+interior triangles preserve every vertex attribute, including repaired dashboard
+normals. The CAD `livery silver` part retains its existing `CAD Silver` material;
+glass, white exterior, hatch, materials, source FBXs and physics are unchanged.
+
+Use fine CAD tessellation before simplification, preserve source face normals,
+and extrapolate carbon UVs across the extended band to avoid skin interference,
+shading seams and pinched weave. [Geometry evidence](mask-livery-update-report.json)
+records source/installed hashes, retained-geometry checks and sampled errors
+(not guaranteed deviation limits). Added triangles are 318 at LOD0 and 192 at
+LOD1, with no additional renderers or materials. Local scripts and exterior/
+driver-eye captures live in `Private/Onshape/Mask-livery-reduction`. Production-car
+validation passes in Unity 2021.3.45f2; driving/VR performance is not measured.
+
 ## Verification
 
 ### HUD display
