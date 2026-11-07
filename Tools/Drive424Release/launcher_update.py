@@ -1,4 +1,4 @@
-"""One approved Windows setup transfer, bounded to 256 MiB and ten minutes, without cloud access."""
+"""One approved setup transfer, bounded to 256 MiB and ten minutes, without cloud access."""
 import hashlib
 import json
 from pathlib import Path
@@ -14,16 +14,18 @@ CHUNK = 1024 ** 2
 
 
 class LauncherUpdate:
-    def __init__(self, connection):
-        self.folder = Path(connection).resolve().parent / 'LauncherUpdate'
-        self.path = self.folder / 'Drive424Setup.exe'
+    def __init__(self, connection, *, data=None):
+        self.platform = 'macos' if sys.platform == 'darwin' else 'windows'
+        self.folder = ((Path(data) if data is not None else Path.home()/'Library/Application Support/PERRINN/Drive424').resolve()/'LauncherUpdate'
+                       if self.platform == 'macos' else Path(connection).resolve().parent/'LauncherUpdate')
+        self.path = self.folder / ('Drive424Setup.dmg' if self.platform == 'macos' else 'Drive424Setup.exe')
         self.key = None
         self.sequence = 0
         self.expected = None
         self.received = 0
         self.deadline = 0
         config = Path(connection) / 'updater.json'
-        if sys.platform == 'win32' and config.is_file() and config.stat().st_size <= 2048:
+        if sys.platform in ('win32', 'darwin') and config.is_file() and config.stat().st_size <= 2048:
             value = json.loads(config.read_text())
             self.key = public_key(value.get('key'))
             self.sequence = value.get('sequence')
@@ -43,6 +45,7 @@ class LauncherUpdate:
             # connection is approved. Retain that one bounded file for later cleanup.
             # A subsequent begin still requires exclusive creation of a fresh file.
             pass
+        if self.platform == 'macos':(self.folder/'update.json').unlink(missing_ok=True)
 
     def begin(self, body):
         if not self.available or set(body) != {'action', 'size', 'sha256', 'launcherId', 'sequence', 'signature'}:
@@ -50,7 +53,7 @@ class LauncherUpdate:
         if (type(body['size']) is not int or not 0 < body['size'] <= MAX_BYTES
                 or not isinstance(body['sha256'], str) or not re.fullmatch('[a-f0-9]{64}', body['sha256'])):
             raise ValueError('Invalid launcher package.')
-        message(body['size'], body['sha256'], body['launcherId'], body['sequence'])
+        message(body['size'], body['sha256'], body['launcherId'], body['sequence'], self.platform)
         signature_bytes(body['signature'])
         if body['sequence'] <= self.sequence:raise ValueError('An older launcher update cannot replace this installation.')
         self.cancel()
@@ -90,10 +93,17 @@ class LauncherUpdate:
             raise ValueError('Launcher verification failed.')
         # Only the installed public key can authorize a replacement. The browser
         # cannot provide a trusted key or authorize execution with its hash alone.
-        verify(self.key, message(*self.expected[:4]), self.expected[4])
+        verify(self.key, message(*self.expected[:4], platform=self.platform), self.expected[4])
         self.check()
-        subprocess.Popen([str(self.path), '/S', '/AUTOMATED'], stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
-                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+        if self.platform == 'macos':
+            (self.folder/'update.json').write_text(json.dumps(dict(zip(
+                ('size', 'sha256', 'launcherId', 'sequence', 'signature'), self.expected))))
+            subprocess.Popen([sys.executable, '--install-update'], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             close_fds=True, start_new_session=True)
+        else:
+            subprocess.Popen([str(self.path), '/S', '/AUTOMATED'], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
+                             creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
         self.expected = None
         return {'updating': True}

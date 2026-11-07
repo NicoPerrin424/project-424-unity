@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.SceneManagement;
+using Perrinn424.TelemetryLapSystem;
 using UnityEngine.Networking;
 using UnityEngine.ResourceManagement;
 using UnityEngine.ResourceManagement.ResourceLocations;
@@ -58,6 +59,9 @@ namespace Perrinn.Drive424
                 if (BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(settingsPath))).Replace("-", "").ToLowerInvariant() != settingsHash)
                     throw new InvalidOperationException("Car settings verification failed.");
             carSettings = Drive424CarSettingsData.Parse(File.ReadAllText(settingsPath));
+            Drive424LapSession.Load(Argument("-drive424Session"), Argument("-drive424SessionSha256"));
+            if (Drive424LapSession.Current != null && Drive424LapSession.Current.trackId != track)
+                throw new InvalidOperationException("Recording session circuit mismatch.");
             Time.timeScale = 0;
             string cachePath = Path.Combine(Argument("-drive424DataPath") ?? Application.persistentDataPath, "bundles");
             Directory.CreateDirectory(cachePath);
@@ -110,6 +114,19 @@ namespace Perrinn.Drive424
                 throw new InvalidOperationException("A vehicle replaced the required car settings.");
             if (appliedVehicles != vehicles || Math.Abs(observedReverseLimiter - carSettings.reverseGearLimiter) > 0.000001f)
                 throw new InvalidOperationException("Car settings were not applied to the driving vehicle.");
+            if (Drive424LapSession.Current != null)
+            {
+                Perrinn424.AutopilotSystem.RecordedLap reference = null;
+                string referencePath = Argument("-drive424Reference");
+                if (!string.IsNullOrEmpty(referencePath) && referencePath != "none")
+                {
+                    try { reference = Drive424ReferenceLap.Read(referencePath, Argument("-drive424ReferenceSha256"), Drive424LapSession.Current); }
+                    catch (Exception) { Debug.LogWarning("Compatible reference unavailable; human driving remains available."); }
+                }
+                // Bundled assets have no verified compatibility identity yet.
+                foreach (var autopilot in FindObjectsOfType<Perrinn424.AutopilotSystem.Autopilot>()) autopilot.SelectReference(reference);
+                foreach (var display in FindObjectsOfType<Perrinn424.UI.ReferenceInformation>()) display.RefreshReference();
+            }
             Time.timeScale = 1;
             loaded = true;
             WriteResult(true, vehicles, active.name);

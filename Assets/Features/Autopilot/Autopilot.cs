@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.Serialization;
 using VehiclePhysics;
 using VehiclePhysics.Timing;
@@ -46,12 +46,21 @@ namespace Perrinn424.AutopilotSystem
         public override float DeltaTime => deltaTime;
         private float deltaTime;
 
-        public override float Duration => recordedLap.lapTime;
-        public override long Timestamp => recordedLap.timestamp;
+        public override bool HasReference => recordedLap != null && recordedLap.samples != null && recordedLap.Count >= 2;
+        public override float Duration => HasReference ? recordedLap.lapTime : 0;
+        public override long Timestamp => HasReference ? recordedLap.timestamp : 0;
+        public void SelectReference(RecordedLap lap)
+        {
+            if (IsOn) SetStatus(false);
+            recordedLap = lap;
+            autopilotSearcher = HasReference ? new AutopilotSearcher(this, recordedLap) : null;
+            pathDrawer.recordedLap = lap;
+            playingTime = 0; deltaTime = float.NaN;
+        }
 
         public override void OnEnableVehicle()
         {
-            autopilotSearcher = new AutopilotSearcher(this, recordedLap);
+            autopilotSearcher = HasReference ? new AutopilotSearcher(this, recordedLap) : null;
             lateralCorrector.Init(vehicle.cachedRigidbody);
             timeCorrector.Init(vehicle.cachedRigidbody);
             startup.Init(vehicle);
@@ -74,6 +83,7 @@ namespace Perrinn424.AutopilotSystem
 
         public void UpdateAutopilot()
         {
+            if (!HasReference || autopilotSearcher == null) { deltaTime = float.NaN; return; }
             autopilotSearcher.Search(vehicle.transform);
             ReferenceSample = GetInterpolatedNearestSample();
             ReferenceSpeed = ReferenceSample.speed;
@@ -120,14 +130,14 @@ namespace Perrinn424.AutopilotSystem
 
         private float CalculatePlayingTime()
         {
-            float sampleIndex = (autopilotSearcher.StartIndex + autopilotSearcher.Ratio);
-            float playingTimeBySampleIndex = sampleIndex / recordedLap.frequency;
+            float playingTimeBySampleIndex = recordedLap.TimeAt(autopilotSearcher.StartIndex, autopilotSearcher.EndIndex, autopilotSearcher.Ratio);
             float offset = vehicle.speed > 10f ? positionOffset / vehicle.speed : 0f;
             return playingTimeBySampleIndex - offset;
         }
 
         protected override void SetStatus(bool isOn)
         {
+            if (isOn && !HasReference) return;
             if (isOn)
             {
                 if (!CanOperate())

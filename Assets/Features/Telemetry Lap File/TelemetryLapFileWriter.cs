@@ -1,16 +1,25 @@
-﻿using Perrinn424.Utilities;
+using Perrinn424.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using UnityEngine;
 using System.IO;
+using System.Security.Cryptography;
 
 namespace Perrinn424.TelemetryLapSystem
 {
     public class TelemetryLapFileWriter
     {
         private CSVFileWriter fileWriter;
+        private readonly Func<DateTimeOffset, string> recordingDirectory;
+        private SHA256 csvHash;
+        public string LapId { get; private set; }
+        public DateTimeOffset CompletedAt { get; private set; }
+        public string CsvSha256 { get; private set; }
+        public long CsvBytes { get; private set; }
+        public string CsvRelativePath => recordingDirectory == null ? Filename
+            : "Drive424/" + Path.GetFileName(Path.GetDirectoryName(FullPath)) + "/" + Filename;
         public string Filename { get; private set; }
         public string FullPath { get; private set; }
         public string TempFullPath { get; private set; }
@@ -29,8 +38,9 @@ namespace Perrinn424.TelemetryLapSystem
         public IReadOnlyList<string> Units { get; private set; }
         public bool IsRecordingReady { get; private set; }
 
-        public TelemetryLapFileWriter(IReadOnlyList<string> headers, IReadOnlyList<string> units)
+        public TelemetryLapFileWriter(IReadOnlyList<string> headers, IReadOnlyList<string> units, Func<DateTimeOffset, string> recordingDirectory = null)
         {
+            this.recordingDirectory = recordingDirectory;
             this.Headers = headers;
             this.Units = units;
 
@@ -41,10 +51,14 @@ namespace Perrinn424.TelemetryLapSystem
 
         public void StartRecording()
         {
-            TempFullPath = FolderManager.Combine("temp.csv");
+            LapId = Guid.NewGuid().ToString("N");
+            string directory = recordingDirectory == null ? FolderManager.RootFolder : recordingDirectory(DateTimeOffset.Now);
+            Directory.CreateDirectory(directory);
+            TempFullPath = Path.Combine(directory, recordingDirectory == null ? "temp.csv" : LapId + ".tmp");
 
             FileStream fs = new FileStream(TempFullPath, FileMode.Create, FileAccess.Write);
-            fileWriter = new CSVFileWriter(fs);
+            csvHash = SHA256.Create();
+            fileWriter = new CSVFileWriter(new CryptoStream(fs, csvHash, CryptoStreamMode.Write));
             
             HeadersWritten = false;
             WriteHeaders(Headers, Units);
@@ -55,6 +69,7 @@ namespace Perrinn424.TelemetryLapSystem
 
         public void StopRecordingAndSaveFile(bool isCompleted, bool isIdeal, float lapTime)
         {
+            CompletedAt = DateTimeOffset.Now;
             SetFileNames(isCompleted, isIdeal, lapTime);
             DisposeFileAndRename();
             IsRecordingReady = false;
@@ -62,17 +77,22 @@ namespace Perrinn424.TelemetryLapSystem
 
         private void SetFileNames(bool isCompleted, bool isIdeal, float lapTime)
         {
-            string dateStr = DateTime.UtcNow.ToString("yyyy-MM-dd HH.mm.ss UTC", invariantCulture);
+            string dateStr = CompletedAt.UtcDateTime.ToString("yyyy-MM-dd HH.mm.ss UTC", invariantCulture);
             string lapTimeStr = isCompleted ? timeFormatter.ToString(lapTime) : "unfinished";
             string ideal = isIdeal ? " ideal" : string.Empty;
 
-            Filename = $"{dateStr} {lapTimeStr}{ideal}.csv";
-            FullPath = FolderManager.Combine(Filename);
+            Filename = recordingDirectory == null ? $"{dateStr} {lapTimeStr}{ideal}.csv" : LapId + ".csv";
+            string directory = recordingDirectory == null ? FolderManager.RootFolder : recordingDirectory(CompletedAt);
+            Directory.CreateDirectory(directory);
+            FullPath = Path.Combine(directory, Filename);
         }
 
         private void DisposeFileAndRename()
         {
             fileWriter.Dispose();
+            CsvSha256 = BitConverter.ToString(csvHash.Hash).Replace("-", "").ToLowerInvariant();
+            csvHash.Dispose();
+            CsvBytes = new FileInfo(TempFullPath).Length;
             FolderManager.Rename(TempFullPath, FullPath); // Rename the oldFileName into newFileName
         }
 
@@ -80,7 +100,11 @@ namespace Perrinn424.TelemetryLapSystem
         {
             string json = JsonUtility.ToJson(meta, true);
             MetadataFullPath = $"{FullPath}.metadata";
-            File.WriteAllText(MetadataFullPath, json);
+            if (System.Text.Encoding.UTF8.GetByteCount(json) > 32768) throw new InvalidDataException("Lap metadata exceeds its limit.");
+            string temporary = MetadataFullPath + ".tmp";
+            File.WriteAllText(temporary, json);
+            if (File.Exists(MetadataFullPath)) File.Delete(MetadataFullPath);
+            File.Move(temporary, MetadataFullPath);
         }
 
         public void WriteHeaders(IEnumerable<string> headers, IEnumerable<string> units)

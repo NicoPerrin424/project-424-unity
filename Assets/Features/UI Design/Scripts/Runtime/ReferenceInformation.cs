@@ -1,4 +1,4 @@
-﻿using Perrinn424.AutopilotSystem;
+using Perrinn424.AutopilotSystem;
 using Perrinn424.Utilities;
 using System;
 using UnityEngine;
@@ -21,6 +21,12 @@ namespace Perrinn424.UI
 
         private void OnEnable()
         {
+            RefreshReference();
+        }
+
+        public void RefreshReference()
+        {
+            if (autopilot == null || !autopilot.HasReference) { if (time) time.text = "Ref --:--.---"; if (date) date.text = "--"; return; }
             WriteTime();
             WriteDate();
         }

@@ -32,7 +32,7 @@ namespace VehiclePhysics.UI
         }
 
         public bool CarAvailable => car != null && car.isActiveAndEnabled;
-        public bool AutopilotAvailable => CarAvailable && autopilot != null && autopilot.isActiveAndEnabled;
+        public bool AutopilotAvailable => CarAvailable && autopilot != null && autopilot.isActiveAndEnabled && autopilot.HasReference;
         public bool AutopilotOn => AutopilotAvailable && autopilot.IsOn;
         public bool HatchAvailable => CarAvailable && hatch != null && hatch.isActiveAndEnabled;
         public bool HatchOpen => HatchAvailable && !hatch.Fitted;

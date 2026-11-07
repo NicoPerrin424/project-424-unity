@@ -7,6 +7,8 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import time
+from update_signature import public_key
 
 from launcher_version import SOURCES, launcher_id
 
@@ -15,7 +17,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build-root', type=Path, required=True, help='Compatible Player/content-api.json output')
     parser.add_argument('--output', type=Path, required=True, help='New, empty candidate output directory')
-    parser.add_argument('--signing-identity', help='Developer ID Application identity; omit for local testing only')
+    parser.add_argument('--update-public-key', type=Path, help='Pinned PERRINN release public key')
+    parser.add_argument('--update-sequence', type=int, help='Increasing release sequence; defaults to Unix seconds')
+    parser.add_argument('--signing-identity', help='Optional Developer ID Application identity; omit for free ad hoc signed direct distribution')
     parser.add_argument('--notary-profile', help='Existing notarytool keychain profile; no credentials are accepted')
     args = parser.parse_args()
     if sys.platform != 'darwin':
@@ -50,6 +54,12 @@ def main():
     connection = resources / 'Connection'; connection.mkdir()
     for name in SOURCES + ('release.json', 'release-silverstone.json'):
         shutil.copy2(tool / name, connection / name)
+    key_path = args.update_public_key or tool/'update-public-key.json'
+    if key_path.stat().st_size > 2048:raise ValueError('Oversized public key.')
+    key = public_key(json.loads(key_path.read_text()))
+    sequence = args.update_sequence if args.update_sequence is not None else int(time.time())
+    if type(sequence) is not int or not 0 < sequence <= 9007199254740991:raise ValueError('Invalid update sequence.')
+    (connection/'updater.json').write_text(json.dumps({'key': key, 'sequence': sequence})+'\n')
     shutil.copytree(args.build_root.resolve() / 'Player', resources / 'Base', symlinks=True)
     from mac_launcher import validate_bundle
     validate_bundle(app)

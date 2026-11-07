@@ -199,7 +199,7 @@ namespace Perrinn424
                 {
                     if (m_lapStarted)
                     {
-                        if (m_autopilot != null)
+                        if (m_autopilot != null && m_autopilot.HasReference)
                         {
                             float deltaTime = Mathf.Clamp(m_autopilot.DeltaTime, -42.4f, 42.4f);
                             timeDifference.text = deltaTime.ToString("+0.00;-0.00");

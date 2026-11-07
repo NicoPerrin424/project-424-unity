@@ -1,10 +1,12 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using VehiclePhysics;
 using VehiclePhysics.Timing;
+using Perrinn.Drive424;
+using Perrinn424.AutopilotSystem;
 
 namespace Perrinn424.TelemetryLapSystem
 {
@@ -23,6 +25,25 @@ namespace Perrinn424.TelemetryLapSystem
         private Frequency frequency;
 
         private DataRow dataRow;
+        private readonly Drive424LapEligibility eligibility = new Drive424LapEligibility();
+        private BaseAutopilot autopilot;
+        private Perrinn424Aerodynamics aerodynamics;
+        private Perrinn424RuntimeSetup runtimeSetup;
+        private Perrinn424RuntimeSetup.Setup observedSetup = new Perrinn424RuntimeSetup.Setup();
+        private Drive424OfficialSetup officialSetup;
+        private Drive424LapSession session;
+        private bool recordingInitialized;
+
+        private bool OfficialSetupMatches()
+        {
+            var car = vehicle as Perrinn424CarController;
+            return session != null && officialSetup != null && car != null
+                && Perrinn424RuntimeSetup.CaptureSetup(car, aerodynamics, observedSetup)
+                && officialSetup.runtimeSetup.Matches(observedSetup)
+                && car.reverseGearLimiter == officialSetup.reverseGearLimiter;
+        }
+        private void ObserveEligibility() { eligibility.Observe(autopilot == null || autopilot.IsOn, OfficialSetupMatches()); }
+        private void AutopilotChanged(bool active) { eligibility.Observe(active, OfficialSetupMatches()); }
         private float[] rowCache;
 
         [SerializeField]
@@ -34,7 +55,7 @@ namespace Perrinn424.TelemetryLapSystem
 
         public override void OnEnableVehicle()
         {
-            if (disableOnBuilds && !Application.isEditor)
+            if (disableOnBuilds && !Application.isEditor && Drive424LapSession.Current == null)
                 {
                 // OnDisableVehicle won't be called if the component is disabled here
                 enabled = false;
@@ -51,16 +72,29 @@ namespace Perrinn424.TelemetryLapSystem
             List<string> units = new List<string>();
             GetHeadersAndUnits(headers, units);
 
-            file = new TelemetryLapFileWriter(headers, units);
+            session = Drive424LapSession.Current;
+            if (session != null) officialSetup = JsonUtility.FromJson<Drive424OfficialSetup>(session.competition.setupJson);
+            autopilot = vehicle.GetComponentInChildren<BaseAutopilot>();
+            aerodynamics = vehicle.GetComponentInChildren<Perrinn424Aerodynamics>();
+            runtimeSetup = vehicle.GetComponentInChildren<Perrinn424RuntimeSetup>();
+            if (autopilot != null) autopilot.OnStatusChanged += AutopilotChanged;
+            if (runtimeSetup != null) runtimeSetup.ConfigurationChanged += ObserveEligibility;
+            file = session == null ? new TelemetryLapFileWriter(headers, units)
+                : new TelemetryLapFileWriter(headers, units, Drive424LapSession.DirectoryForDay);
+            recordingInitialized = true;
 
             telemetryLapMetadatas = new List<TelemetryLapMetadata>();
         }
 
         public override void OnDisableVehicle()
         {
+            if (!recordingInitialized) return;
+            if (autopilot != null) autopilot.OnStatusChanged -= AutopilotChanged;
+            if (runtimeSetup != null) runtimeSetup.ConfigurationChanged -= ObserveEligibility;
             lapTimer.onBeginLap -= LapBeginEventHandler;
             lapTimer.onLap -= LapCompletedEventHandler;
             SaveOnAbruptExit();
+            recordingInitialized = false;
         }
 
         private void GetHeadersAndUnits(List<string> headers, List<string> units)
@@ -81,18 +115,29 @@ namespace Perrinn424.TelemetryLapSystem
 
         private void LapBeginEventHandler()
         {
+            eligibility.Begin(autopilot == null || autopilot.IsOn, OfficialSetupMatches());
             file.StartRecording();
             Log($"Recording at {file.TempFullPath}");
         }
 
         private void LapCompletedEventHandler(float lapTime, bool validBool, float[] sectors, bool[] validSectors)
         {
-            Save(true, lapTime, () => CreateRegularLapMetadata(lapTime, sectors));
+            ObserveEligibility();
+            Save(true, lapTime, () => {
+                var metadata = CreateRegularLapMetadata(lapTime, sectors);
+                metadata.validSectors = validSectors == null ? new bool[0] : validSectors.ToArray();
+                metadata.valid = validBool && metadata.validSectors.Length == sectors.Length
+                    && sectors.Length > 0 && metadata.validSectors.All(value => value);
+                CompleteEligibility(metadata);
+                return metadata;
+            });
         }
 
         private void FixedUpdate()
         {
-            if (frequency.Update(Time.deltaTime)  && file.IsRecordingReady)
+            if (!recordingInitialized || !file.IsRecordingReady) return;
+            ObserveEligibility();
+            if (frequency.Update(Time.deltaTime))
             {
                 channels.RefreshIfNeeded();
                 WriteLine();
@@ -152,7 +197,7 @@ namespace Perrinn424.TelemetryLapSystem
                 file.StopRecordingAndSaveFile(isCompleted, false, lapTime);
                 TelemetryLapMetadata metadata = createMetadata();
                 file.WriteMetadata(metadata);
-                telemetryLapMetadatas.Add(metadata);
+                if (session == null) telemetryLapMetadatas.Add(metadata);
                 Log($"File Saved at {file.FullPath}");
             }
             catch (Exception)
@@ -188,7 +233,7 @@ namespace Perrinn424.TelemetryLapSystem
             TelemetryLapMetadata metadata = new TelemetryLapMetadata()
             {
                 trackName = SceneManager.GetActiveScene().name,
-                fileFormatVersion = 1,
+                fileFormatVersion = 2,
                 frequency = frequency,
                 lapIndex = vehicle.telemetry.latest.segmentNum,
                 lapTime = lapTime,
@@ -200,13 +245,36 @@ namespace Perrinn424.TelemetryLapSystem
                 channels = channels.GetHeaders().ToArray(),
                 channelsFrequency = channels.Frequencies.ToArray(),
                 count = file.LineCount,
-                csvFile = file.Filename,
-                timeStamp = DateTimeOffset.Now.ToUnixTimeSeconds(),
+                csvFile = file.CsvRelativePath,
+                timeStamp = file.CompletedAt.ToUnixTimeSeconds(),
                 ideal = false,
                 idealSectorOrigin = new string[0],
             };
 
+            CompleteEligibility(metadata);
             return metadata;
+        }
+
+        private void CompleteEligibility(TelemetryLapMetadata metadata)
+        {
+            var now = file.CompletedAt;
+            metadata.lapId = file.LapId;
+            metadata.csvSha256 = file.CsvSha256;
+            metadata.csvBytes = file.CsvBytes;
+            metadata.recordedLocalDate = now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            metadata.utcOffsetMinutes = (int)now.Offset.TotalMinutes;
+            metadata.autopilotUsed = eligibility.AutopilotUsed;
+            metadata.officialSetupOnly = eligibility.OfficialSetupOnly;
+            metadata.eligible = eligibility.Qualifies(metadata.completed, metadata.valid, metadata.ideal,
+                session != null && session.HasContentVersions, metadata.count, metadata.lapTime);
+            if (session == null) return;
+            metadata.sessionId = session.sessionId;
+            metadata.accountUid = session.accountUid;
+            metadata.trackId = session.trackId;
+            metadata.releaseId = session.releaseId;
+            metadata.competitionId = session.competition.id;
+            metadata.setupFingerprint = session.competition.setupFingerprint;
+            metadata.contentVersions = session.contentVersions;
         }
 
         private void Log(string str)
@@ -224,7 +292,7 @@ namespace Perrinn424.TelemetryLapSystem
                 Save(false, lapTimer.currentLapTime, CreateUnfinishLapMetadata);
             }
 
-            if (telemetryLapMetadatas.Count > 1)
+            if (session == null && telemetryLapMetadatas.Count > 1)
             {
                 IdealTelemetryLapCreator.CreateSyntheticTelemetryLap(telemetryLapMetadatas);
             }

@@ -1,0 +1,73 @@
+using System;
+using System.IO;
+using System.Text.RegularExpressions;
+using Perrinn.Drive424;
+using UnityEngine;
+
+namespace Perrinn424.TelemetryLapSystem
+{
+    [Serializable]
+    public sealed class Drive424LapSession
+    {
+        public int schemaVersion;
+        public string sessionId, accountUid, trackId, releaseId;
+        public Drive424Competition competition;
+        public Drive424ContentIdentity contentVersions;
+        public static Drive424LapSession Current { get; private set; }
+        public bool HasContentVersions => contentVersions != null
+            && Hex(contentVersions.circuit?.id, 64) && Hex(contentVersions.carModel?.id, 64) && Hex(contentVersions.carSettings?.id, 64);
+        public static void Clear() { Current = null; }
+
+        public static void Load(string path, string expectedHash)
+        {
+            Clear();
+            if (string.IsNullOrEmpty(path)) return; // Older releases remain driveable, without eligibility.
+            if (!File.Exists(path) || new FileInfo(path).Length > 16384)
+                throw new InvalidDataException("Invalid recording session.");
+            string json = File.ReadAllText(path);
+            if (Drive424Competition.Hash(json) != expectedHash) throw new InvalidDataException("Recording session verification failed.");
+            var value = JsonUtility.FromJson<Drive424LapSession>(json);
+            if (value == null || value.schemaVersion != 1 || !Hex(value.sessionId, 32)
+                || value.accountUid == null || !Regex.IsMatch(value.accountUid, "^[A-Za-z0-9_-]{1,128}$")
+                || value.accountUid.StartsWith("perrinn-key-v1-") || !Hex(value.releaseId, 20)
+                || value.competition == null || value.trackId != value.competition.trackId)
+                throw new InvalidDataException("Invalid recording session identity.");
+            value.competition.Validate();
+            Current = value;
+        }
+
+        public static string DirectoryForDay(DateTimeOffset instant)
+        {
+            return Path.Combine(FolderManager.RootFolder, "Drive424", instant.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        }
+        static bool Hex(string value, int length) => value != null && Regex.IsMatch(value, "^[a-f0-9]{" + length + "}$");
+    }
+
+    [Serializable] public sealed class Drive424ContentIdentity
+    {
+        public Drive424ContentVersion circuit, carModel, carSettings;
+    }
+    [Serializable] public sealed class Drive424ContentVersion { public string id, publishedAt; }
+
+    // Latched for the whole lap, including assistance that was switched off before finishing.
+    public sealed class Drive424LapEligibility
+    {
+        public bool AutopilotUsed { get; private set; }
+        public bool OfficialSetupOnly { get; private set; }
+        public bool Started { get; private set; }
+        public void Begin(bool autopilot, bool official)
+        {
+            Started = true; AutopilotUsed = false; OfficialSetupOnly = true; Observe(autopilot, official);
+        }
+        public void Observe(bool autopilot, bool official)
+        {
+            if (!Started) return;
+            AutopilotUsed |= autopilot; OfficialSetupOnly &= official;
+        }
+        public bool Qualifies(bool completed, bool valid, bool ideal, bool provenance, int count, float seconds)
+        {
+            return Started && completed && valid && !ideal && provenance && !AutopilotUsed && OfficialSetupOnly
+                && count >= 2 && count <= 180000 && seconds > 0 && seconds <= 1800;
+        }
+    }
+}

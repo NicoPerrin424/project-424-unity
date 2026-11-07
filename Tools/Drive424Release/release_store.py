@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+from lap_store import competition_definition
 
 CHUNK = 1024 * 1024
 LIMIT = 2 * 1024**3
@@ -36,6 +37,7 @@ class ReleaseStore:
         if self.schema == 2 and (item.get('contentApi') != 2 or item.get('settingsFile') != 'car/car-settings.json'):
             raise ValueError('Unsupported content API or settings contract.')
         if item['track']=='silverstone' and self.schema!=2:raise ValueError('Silverstone requires the settings content API.')
+        if 'competition' in item:competition_definition(item['competition'],item['track'])
         self.files = list(item['files'].items())
         if not 1 <= len(self.files) <= 64 or any(type(file['size']) is not int for _, file in self.files) or sum(file['size'] for _, file in self.files) > LIMIT:
             raise ValueError('Circuit exceeds its agreed file/byte budget.')

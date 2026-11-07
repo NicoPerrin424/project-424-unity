@@ -364,7 +364,8 @@ class SignedTransferTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory(prefix='drive424-signed-update-')
         self.root = Path(self.temp.name)
         self.connection = self.root/'Connection'; self.connection.mkdir()
-        self.updater = LauncherUpdate(self.connection)
+        with patch('launcher_update.sys.platform', 'win32'):
+            self.updater = LauncherUpdate(self.connection)
         self.key = {'modulus':base64.b64encode(bytes([128])+bytes(383)).decode(),'exponent':'AQAB'}
         self.updater.key = self.key
         self.updater.sequence = 1
@@ -387,7 +388,7 @@ class SignedTransferTests(unittest.TestCase):
             self.assertTrue(run.call_args.kwargs['check']);self.assertEqual(run.call_args.kwargs['timeout'],15)
             run.side_effect=subprocess.CalledProcessError(1,'powershell')
             with self.assertRaises(subprocess.CalledProcessError):update_signature.verify(self.key,payload,self.body['signature'])
-        with patch('update_signature.sys.platform','darwin'), patch('update_signature.subprocess.run') as run:
+        with patch('update_signature.sys.platform','linux'), patch('update_signature.subprocess.run') as run:
             with self.assertRaises(ValueError):update_signature.verify(self.key,payload,self.body['signature'])
             run.assert_not_called()
 

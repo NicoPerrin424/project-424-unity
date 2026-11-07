@@ -1,0 +1,18 @@
+{
+  "nordschleife": {
+    "schemaVersion": 1,
+    "trackId": "nordschleife",
+    "physicsRevision": "1",
+    "setupRevision": "1",
+    "geometryRevision": "1",
+    "timingRevision": "1"
+  },
+  "silverstone": {
+    "schemaVersion": 1,
+    "trackId": "silverstone",
+    "physicsRevision": "1",
+    "setupRevision": "1",
+    "geometryRevision": "1",
+    "timingRevision": "1"
+  }
+}

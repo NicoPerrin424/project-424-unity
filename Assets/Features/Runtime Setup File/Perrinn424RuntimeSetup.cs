@@ -31,6 +31,27 @@ public class Perrinn424RuntimeSetup : VehicleBehaviour
 	[Serializable]
 	public class Setup
 		{
+        public bool Matches(Setup other)
+        {
+            return other != null
+                && comZLocation == other.comZLocation
+                && packTorqueOverrun == other.packTorqueOverrun
+                && powerBalanceDrive == other.powerBalanceDrive
+                && powerBalanceOverrun == other.powerBalanceOverrun
+                && powerBalanceRegen == other.powerBalanceRegen
+                && throttlePedalShape == other.throttlePedalShape
+                && brakePedalShape == other.brakePedalShape
+                && hydraulicBrakeGain == other.hydraulicBrakeGain
+                && hydraulicBrakeBalance == other.hydraulicBrakeBalance
+                && frontFlapAngleStatic == other.frontFlapAngleStatic
+                && frontFlapAngleDRS == other.frontFlapAngleDRS
+                && frontFlapSczAtZeroDeg == other.frontFlapSczAtZeroDeg
+                && frontFlapSczPerDeg == other.frontFlapSczPerDeg
+                && frontFlapDeflectionPreload == other.frontFlapDeflectionPreload
+                && frontFlapDeflectionStiffness == other.frontFlapDeflectionStiffness
+                && frontFlapDeflectionMax == other.frontFlapDeflectionMax;
+        }
+
 		public float comZLocation;
 
 		public float packTorqueOverrun;
@@ -129,6 +150,7 @@ public class Perrinn424RuntimeSetup : VehicleBehaviour
 	Perrinn424CarController m_target;
 	Perrinn424Aerodynamics m_aero;
 	Setup m_backup = null;
+    public event Action ConfigurationChanged;
 
 
 	public override void OnEnableComponent ()
@@ -190,9 +212,25 @@ public class Perrinn424RuntimeSetup : VehicleBehaviour
 
 
 	void ReadSetupFromVehicle (Setup setup)
-		{
-		if (vehicle == null) return;
+        {
+        if (vehicle == null) return;
+        PopulateSetup(m_target, m_aero, setup);
+        }
 
+    public static bool CaptureSetup(Perrinn424CarController target, Setup setup)
+        {
+        return CaptureSetup(target, target == null ? null : target.GetComponentInChildren<Perrinn424Aerodynamics>(), setup);
+        }
+
+    public static bool CaptureSetup(Perrinn424CarController target, Perrinn424Aerodynamics aero, Setup setup)
+        {
+        if (target == null || aero == null || target.centerOfMass == null || !(target.torqueMap is DualMguTorqueMapAsset)) return false;
+        PopulateSetup(target, aero, setup);
+        return true;
+        }
+
+    static void PopulateSetup(Perrinn424CarController m_target, Perrinn424Aerodynamics m_aero, Setup setup)
+        {
 		if (m_target.centerOfMass != null)
 			setup.comZLocation = m_target.centerOfMass.localPosition.z;
 
@@ -220,11 +258,12 @@ public class Perrinn424RuntimeSetup : VehicleBehaviour
 			setup.frontFlapDeflectionStiffness = m_aero.frontFlapDeflectionStiffness;
 			setup.frontFlapDeflectionMax = m_aero.frontFlapDeflectionMax;
 			}
-		}
+        }
 
 
 	void WriteSetupToVehicle (Setup setup)
 		{
+        ConfigurationChanged?.Invoke();
 		if (vehicle == null) return;
 
 		if (m_target.centerOfMass != null)
@@ -258,6 +297,7 @@ public class Perrinn424RuntimeSetup : VehicleBehaviour
 			m_aero.frontFlapDeflectionStiffness = setup.frontFlapDeflectionStiffness;
 			m_aero.frontFlapDeflectionMax = setup.frontFlapDeflectionMax;
 			}
+        ConfigurationChanged?.Invoke();
 		}
 
 

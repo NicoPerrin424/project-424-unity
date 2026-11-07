@@ -3,11 +3,11 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/nordschleife/53681c315e7635f08fe9/StandaloneOSX",
-  "id": "53681c315e7635f08fe9",
+  "prefix": "drive-424/releases/nordschleife/56f68739de9790df232d/StandaloneOSX",
+  "id": "56f68739de9790df232d",
   "track": "nordschleife",
   "platform": "macos",
-  "version": 4,
+  "version": 5,
   "files": {
     "v1/catalog.json": {
       "size": 124684,
@@ -63,5 +63,16 @@
       "id": "4aaa3ead93583e04502b17a608ba1ebfdb1cc529c0801a2f4347af14e8f0c269",
       "publishedAt": "2026-11-06T16:22:24.697Z"
     }
+  },
+  "competition": {
+    "schemaVersion": 1,
+    "trackId": "nordschleife",
+    "physicsRevision": "1",
+    "setupRevision": "1",
+    "geometryRevision": "1",
+    "timingRevision": "1",
+    "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":2.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
+    "setupFingerprint": "b59f01f236fb250b2412177da25c3a3ec6de29c19b0594a7858dbcaa3d802cf5",
+    "id": "1d3053e726a48c9cbfb8f73b3cea0a8e2740e3b3dda90e8771da2fd3e59f7067"
   }
 }

@@ -11,6 +11,7 @@ import tempfile
 
 from installer_update import prepare_update, wait_ready
 from serve import Connection
+from mac_update import install_update
 
 APP_ID = 'com.perrinn.drive424.launcher'
 LABEL = 'com.perrinn.drive424.connection'
@@ -44,7 +45,7 @@ def run(arguments, **options):
     return subprocess.run(arguments, check=True, timeout=options.pop('timeout', 10), **options)
 
 
-def install(app):
+def install(app, *, approved_update=False):
     validate_bundle(app)
     target = installed_app()
     if target.exists():
@@ -53,10 +54,10 @@ def install(app):
             raise RuntimeError('The launcher location is already used by another application.')
     prompt = ('Install or update Drive 424 on this Mac? Downloaded circuits and settings will be kept. '
               'The connection will start now and at computer sign-in.')
-    answer = subprocess.run(['/usr/bin/osascript', '-e', 'activate', '-e',
+    answer = None if approved_update else subprocess.run(['/usr/bin/osascript', '-e', 'activate', '-e',
                   'display dialog ' + json.dumps(prompt) + ' with title "Drive 424" buttons {"Cancel", "Install"} '
                   'default button "Cancel" cancel button "Cancel" giving up after 30'], capture_output=True, text=True, timeout=45, check=False)
-    if answer.returncode != 0 or 'button returned:Install' not in answer.stdout:
+    if answer is not None and (answer.returncode != 0 or 'button returned:Install' not in answer.stdout):
         return
     target.parent.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(target.parent).free < 2 * 1024 ** 3:
@@ -105,12 +106,15 @@ def install(app):
 
 def main(arguments=None):
     arguments = sys.argv[1:] if arguments is None else arguments
-    if arguments not in ([], ['--serve'], ['--self-check'], ['perrinn-drive424://start']):
+    if arguments not in ([], ['--serve'], ['--self-check'], ['--install-update'], ['perrinn-drive424://start']):
         raise ValueError('Unsupported Drive 424 link.')
     if not getattr(sys, 'frozen', False) or sys.platform != 'darwin':
         raise RuntimeError('Use the packaged Drive 424 Mac launcher.')
     app = Path(sys.executable).resolve().parents[2]
-    if arguments == ['--self-check']:
+    if arguments == ['--install-update']:
+        if app != installed_app().resolve():raise ValueError('Use the installed launcher to verify updates.')
+        install_update(app, install)
+    elif arguments == ['--self-check']:
         import http.client
         import threading
         with tempfile.TemporaryDirectory(prefix='drive424-self-check-') as data:

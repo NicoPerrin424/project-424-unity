@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Paired local control for the fixed Drive 424 application on Mac and Windows."""
 import argparse
+import re
 import hmac
 import hashlib
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -20,6 +21,10 @@ from native_consent import ORIGINS, command as consent_command
 from native_window import foreground
 from launcher_version import launcher_id
 from launcher_update import LauncherUpdate
+from reference_store import ReferenceStore
+MAX_REFERENCE=16*1024*1024
+from lap_store import LapStore, account_uid, competition_definition
+from lap_package import recording as lap_recording, package as lap_package
 
 
 class Connection(ThreadingHTTPServer):
@@ -35,7 +40,10 @@ class Connection(ThreadingHTTPServer):
         if silver.is_file():self.stores['silverstone']=ReleaseStore(silver,data or default_data)
         for track,store in self.stores.items():
             if store.config['platform']!=self.platform or store.config['track']!=track:raise ValueError('Release does not match this computer or circuit.')
-        self.updater=LauncherUpdate(self.root)
+        self.updater=LauncherUpdate(self.root,data=self.store.root)
+        self.references={}
+        self.laps=LapStore()
+        self.lap_lock=threading.Lock()
         self.active_track=None
         self.active_store=self.store
         self.player=self.root.parent/'Base/Drive424.exe' if self.platform=='windows' else self.root.parent.parent/'Builds/Drive424/Nordschleife/Player/Drive424.app/Contents/MacOS/Drive424'
@@ -44,6 +52,8 @@ class Connection(ThreadingHTTPServer):
         packaged=self.root.parent/'Base/Drive424.app/Contents/MacOS/Drive424'
         if self.platform=='macos' and packaged.is_file():self.player=packaged
         marker=(self.player.parent if self.platform=='windows' else self.player.parents[3])/'content-api.json'
+        try:self.reference_api=json.loads(marker.read_text()).get('referenceApi')==1
+        except (OSError,ValueError):self.reference_api=False
         try:self.launcher_id=launcher_id(self.root,self.platform,marker)
         except (OSError,ValueError):self.launcher_id=None
         self.lock=threading.Lock();self.closing=threading.Event()
@@ -89,11 +99,14 @@ class Connection(ThreadingHTTPServer):
         if not isinstance(track,str) or track not in self.stores:raise ValueError('Unknown circuit.')
         return self.stores[track]
 
-    def status(self,track='nordschleife'):
+    def status(self,track='nordschleife',owner=None,cancelled=lambda:False):
         result=self.selected(track).status()
         result['baseCompatible']=self.base_compatible(track)
         result['runningTrack']=self.active_track if self.running() else None
         if self.running() and (self.active_track or 'nordschleife')==track:result['state']='running'
+        if owner is not None:
+            competitions={name:competition_definition(store.config['competition'],name)['id'] for name,store in self.stores.items() if 'competition' in store.config}
+            result['lapDiscovery']=self.laps.today(owner,competitions,cancelled)
         return result
 
     @staticmethod
@@ -121,7 +134,7 @@ class Connection(ThreadingHTTPServer):
                 if not handler.connection.recv(1,socket.MSG_PEEK):raise OSError('Cancelled.')
                 raise ValueError('Unexpected connection data.')
 
-    def launch(self,handler,track='nordschleife'):
+    def launch(self,handler,track='nordschleife',owner=None):
         store=self.selected(track)
         if self.running():raise ValueError('Close the simulation before changing it.')
         state=self.status(track)
@@ -137,9 +150,22 @@ class Connection(ThreadingHTTPServer):
             settings_path=store.content/store.config['settingsFile']
             settings_hash=store.config['files'][store.config['settingsFile']]['sha256']
             settings_arguments=['-drive424Settings',str(settings_path),'-drive424SettingsSha256',settings_hash,'-drive424ReleaseVersion',str(store.config['version'])]
+        reference_arguments=[]
+        if 'competition' in store.config:
+            if not self.reference_api:raise ValueError('Update the base application for compatible references.')
+            reference=self.references.setdefault(track,ReferenceStore(store))
+            reference_arguments=reference.launch_arguments()
+        session_arguments=[]
+        if owner is not None and 'competition' in store.config:
+            context=LapStore.session(store.config,owner)
+            session_path=store.root/'recording-session.json'
+            session_bytes=json.dumps(context,separators=(',',':')).encode()
+            if len(session_bytes)>16384:raise ValueError('Recording session exceeds its limit.')
+            temporary=session_path.with_suffix('.tmp');temporary.write_bytes(session_bytes);temporary.replace(session_path)
+            session_arguments=['-drive424Session',str(session_path),'-drive424SessionSha256',hashlib.sha256(session_bytes).hexdigest()]
         with (store.root/'player-output.log').open('wb') as output:
             self.app=subprocess.Popen([str(self.player),'-drive424Catalog',str(catalog),'-drive424CatalogSha256',expected,
-                '-drive424Track',track,*settings_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT)
+                '-drive424Track',track,*settings_arguments,*session_arguments,*reference_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT)
         self.active_track=track;self.active_store=store
         self.pending=self.app
         try:
@@ -157,6 +183,11 @@ class Connection(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def cancelled(self):
+        try:
+            readable,_,_=select.select([self.connection],[],[],0)
+            return bool(readable and not self.connection.recv(1,socket.MSG_PEEK))
+        except OSError:return True
     def log_message(self,*_args):pass
     def respond(self,status,result,origin=None):
         data=json.dumps(result).encode()
@@ -180,8 +211,9 @@ class Handler(BaseHTTPRequestHandler):
             if server.updater.available:self.send_header('X-Drive424-Updater','1')
             self.send_header('Cache-Control','no-store');self.end_headers();return
         url=urlsplit(self.path)
-        if url.path not in ('/api/approve','/api/status','/api/action','/api/content','/api/launcher','/api/launcher-content'):return self.respond(404,{'error':'Unknown operation.'},origin)
-        if not server.lock.acquire(blocking=False):return self.respond(409,{'error':'Wait for the current operation to finish.'},origin)
+        if url.path not in ('/api/approve','/api/status','/api/action','/api/content','/api/launcher','/api/launcher-content','/api/laps','/api/lap-package','/api/reference'):return self.respond(404,{'error':'Unknown operation.'},origin)
+        operation_lock=server.lap_lock if url.path in ('/api/laps','/api/lap-package') else server.lock
+        if not operation_lock.acquire(blocking=False):return self.respond(409,{'error':'Wait for the current operation to finish.'},origin)
         try:
             if server.closing.is_set():return self.respond(409,{'error':'The launcher is updating.'},origin)
             self.connection.settimeout(20)
@@ -189,7 +221,25 @@ class Handler(BaseHTTPRequestHandler):
                 if not server.token or server.origin!=origin or time.monotonic()>=server.expires or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+server.token):
                     return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
             length=int(self.headers.get('Content-Length','0'))
-            if self.headers.get('Transfer-Encoding') or not 0<length<=(CHUNK if url.path in ('/api/content','/api/launcher-content') else 2048 if url.path=='/api/launcher' else 512):raise ValueError('Invalid request size.')
+            if self.headers.get('Transfer-Encoding') or not 0<length<=(MAX_REFERENCE if url.path=='/api/reference' and self.headers.get('Content-Type')=='application/octet-stream' else CHUNK if url.path in ('/api/content','/api/launcher-content') else 2048 if url.path=='/api/launcher' else 512):raise ValueError('Invalid request size.')
+            if url.path=='/api/reference' and self.headers.get('Content-Type')=='application/octet-stream':
+                if server.running():raise ValueError('Close the simulation before changing its reference.')
+                query=parse_qs(url.query,strict_parsing=True)
+                if set(query)!={'track','sha256'} or any(len(values)!=1 for values in query.values()):raise ValueError('Invalid reference request.')
+                track=query.get('track',['nordschleife'])[0]
+                store=server.selected(track)
+                expected=query.get('sha256',[''])[0]
+                if not re.fullmatch('[a-f0-9]{64}',expected):raise ValueError('Invalid reference hash.')
+                token=server.token;parts=[];remaining=length;deadline=time.monotonic()+30
+                while remaining:
+                    if time.monotonic()>=deadline:raise TimeoutError('Reference transfer expired.')
+                    part=self.rfile.read(min(65536,remaining))
+                    if not part:raise OSError('Incomplete reference transfer.')
+                    parts.append(part);remaining-=len(part)
+                data=b''.join(parts)
+                if len(data)!=length or self.cancelled() or server.token!=token or time.monotonic()>=server.expires:raise OSError('Reference transfer cancelled.')
+                reference=server.references.setdefault(track,ReferenceStore(store));reference.save(data,expected)
+                return self.respond(200,{'reference':True},origin)
             if url.path=='/api/launcher-content':
                 if server.running():raise ValueError('Close the simulation before updating.')
                 if self.headers.get('Content-Type')!='application/octet-stream':raise ValueError('Binary setup required.')
@@ -218,11 +268,20 @@ class Handler(BaseHTTPRequestHandler):
                     server.approvals.append(now)
                     if not server.confirm(self,origin):return self.respond(403,{'error':'Connection was not approved.'},origin)
                     server.updater.cancel()
+                    server.laps.cache_key=None
+                    for reference in server.references.values():reference.selected=False
                     server.token=secrets.token_urlsafe(32);server.origin=origin;server.expires=now+1200
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'launcherProtocol':2,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'referenceProtocol':1 if server.reference_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
+                elif url.path=='/api/reference':
+                    if server.running() or set(body)!={'action','track'} or body['action'] not in ('cache','clear'):raise ValueError('Invalid reference selection.')
+                    track=body['track'];store=server.selected(track)
+                    reference=server.references.setdefault(track,ReferenceStore(store))
+                    if body['action']=='clear':reference.clear()
+                    else:reference.select_cache()
+                    result={'reference':reference.selected}
                 elif url.path=='/api/launcher':
-                    if server.platform!='windows' or server.running():raise ValueError('Close the simulation before updating.')
+                    if not server.updater.available or server.running():raise ValueError('Close the simulation before updating.')
                     if body.get('action')=='begin':result=server.updater.begin(body)
                     elif body=={'action':'cancel'}:server.updater.cancel();result={'cancelled':True}
                     elif body=={'action':'install'}:
@@ -232,11 +291,29 @@ class Handler(BaseHTTPRequestHandler):
                         threading.Thread(target=server.shutdown,daemon=True).start()
                         return
                     else:raise ValueError('Unknown launcher operation.')
+                elif url.path in ('/api/laps','/api/lap-package','/api/reference'):
+                    if set(body)!={'accountUid','lapId','competitionId'}:raise ValueError('Invalid lap request.')
+                    competitions={name:store.config['competition']['id'] for name,store in server.stores.items() if 'competition' in store.config}
+                    if url.path=='/api/laps':
+                        metadata,_=lap_recording(server.laps,body['accountUid'],body['lapId'],body['competitionId'],competitions)
+                        result={'recording':metadata}
+                    else:
+                        token=server.token
+                        cancelled=lambda:self.cancelled() or server.closing.is_set() or server.token!=token or time.monotonic()>=server.expires
+                        data=lap_package(server.laps,body['accountUid'],body['lapId'],body['competitionId'],competitions,cancelled=cancelled)
+                        self.send_response(200);self.send_header('Access-Control-Allow-Origin',origin);self.send_header('Vary','Origin')
+                        self.send_header('Cache-Control','no-store');self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(len(data)));self.end_headers()
+                        deadline=time.monotonic()+30
+                        for offset in range(0,len(data),65536):
+                            if cancelled() or time.monotonic()>=deadline:raise OSError('Cancelled.')
+                            self.wfile.write(data[offset:offset+65536])
+                        return
                 elif url.path=='/api/status':
-                    if set(body)-{'track'}:raise ValueError('Invalid status request.')
-                    result=server.status(body.get('track','nordschleife'))
+                    if set(body)-{'track','accountUid'}:raise ValueError('Invalid status request.')
+                    owner=account_uid(body['accountUid']) if 'accountUid' in body else None
+                    result=server.status(body.get('track','nordschleife'),owner,self.cancelled)
                 else:
-                    if set(body) not in ({'action'},{'action','track'}) or body['action'] not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
+                    if set(body)-{'action','track','accountUid'} or body.get('action') not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
                     if body['action']=='prepare-update':
                         if set(body)!={'action'}:raise ValueError('Invalid update action.')
                         if server.running():return self.respond(409,{'error':'Close the simulation before updating Drive 424.'},origin)
@@ -252,11 +329,11 @@ class Handler(BaseHTTPRequestHandler):
                         if body['action']=='install' and not server.base_compatible(track):raise ValueError('A compatible base application is required.')
                         if body['action']=='install':
                             store.install();result=server.status(track)
-                        else:result=server.launch(self,track)
+                        else:result=server.launch(self,track,account_uid(body['accountUid']) if 'accountUid' in body else None)
             self.respond(200,result,origin)
-        except (ValueError,IndexError,KeyError):self.respond(400,{'error':'Invalid or incomplete launcher update. Try downloading again.' if url.path.startswith('/api/launcher') else 'Invalid or incomplete circuit content. Try downloading again.'},origin)
+        except (ValueError,IndexError,KeyError,OverflowError,StopIteration):self.respond(400,{'error':'Invalid or incomplete launcher update. Try downloading again.' if url.path.startswith('/api/launcher') else 'Invalid or incomplete circuit content. Try downloading again.'},origin)
         except (OSError,TimeoutError,subprocess.SubprocessError):self.respond(502,{'error':'Could not verify or install the launcher update. Try again.' if url.path.startswith('/api/launcher') else 'The local operation failed. Check disk space and try again.'},origin)
-        finally:server.lock.release()
+        finally:operation_lock.release()
 
     do_OPTIONS=do_POST
     def do_GET(self):

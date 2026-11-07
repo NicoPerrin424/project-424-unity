@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using VehiclePhysics;
 
 namespace Perrinn424.AutopilotSystem
@@ -22,6 +22,7 @@ namespace Perrinn424.AutopilotSystem
         public abstract float MaxForceP { get; }
 
         public abstract float MaxForceD { get; }
+        public virtual bool HasReference => true;
         public abstract float DeltaTime { get;}
         public abstract float PlayingTime { get; }
         public abstract float Duration { get; }

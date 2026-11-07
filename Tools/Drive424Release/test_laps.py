@@ -1,0 +1,157 @@
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import http.client
+import threading
+
+from lap_store import LapStore, competition_definition
+from serve import Connection
+
+
+class LapDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.instant = datetime(2026, 11, 7, 16, tzinfo=timezone.utc)
+        self.store = LapStore(self.root, now=lambda: self.instant)
+        self.competitions = {'nordschleife': 'a' * 64, 'silverstone': 'b' * 64}
+
+    def tearDown(self):self.temporary.cleanup()
+
+    def lap(self, number, **patch):
+        lap_id = format(number, '032x')
+        date = patch.get('recordedLocalDate', '2026-11-07')
+        folder = self.root / date
+        folder.mkdir(exist_ok=True)
+        csv = b'PositionX,PositionY\nm,m\n1,2\n3,4\n'
+        data = dict(fileFormatVersion=2, accountUid='driver', trackId='nordschleife', recordedLocalDate=date,
+                    competitionId='a'*64, sessionId='c'*32, lapId=lap_id, releaseId='d'*20,
+                    setupFingerprint='e'*64, csvSha256=hashlib.sha256(csv).hexdigest(), csvBytes=len(csv),
+                    completed=True, valid=True, officialSetupOnly=True, eligible=True, ideal=False,
+                    autopilotUsed=False, lapTime=400.123, count=10000, validSectors=[True]*3,
+                    timeStamp=1794038400, utcOffsetMinutes=0, csvFile='Drive424/'+date+'/'+lap_id+'.csv',
+                    contentVersions={part: {'id': 'a'*64} for part in ('circuit', 'carModel', 'carSettings')})
+        data.update(patch)
+        (folder / (lap_id + '.csv')).write_bytes(csv)
+        metadata = folder / (lap_id + '.csv.metadata')
+        metadata.write_text(json.dumps(data))
+        return metadata
+
+    def test_afternoon_reopen_finds_morning_best_without_reading_csv(self):
+        self.lap(1, lapTime=405)
+        self.lap(2, lapTime=400)
+        self.lap(3, trackId='silverstone', competitionId='b'*64, lapTime=110)
+        result = self.store.today('driver', self.competitions)
+        self.assertTrue(result['complete'])
+        self.assertEqual([lap['lapTime'] for lap in result['candidates']], [400, 110])
+        self.assertEqual(result['checked'], 3)
+        self.assertIs(result, self.store.today('driver', self.competitions))
+        self.lap(4, lapTime=399)
+        self.assertEqual(self.store.today('driver', self.competitions)['candidates'][0]['lapTime'], 399)
+
+    def test_old_other_account_versions_assistance_invalid_and_synthetic_are_excluded(self):
+        variants = [dict(accountUid='other'), dict(competitionId='f'*64), dict(autopilotUsed=True),
+                    dict(officialSetupOnly=False), dict(valid=False), dict(completed=False), dict(ideal=True),
+                    dict(fileFormatVersion=1), dict(validSectors=[True, False]), dict(lapTime=float('nan')),
+                    dict(recordedLocalDate='2026-11-06'), dict(contentVersions={}), dict(utcOffsetMinutes=900), dict(csvSha256='unknown'), dict(eligible=False)]
+        for number, patch in enumerate(variants):self.lap(number, **patch)
+        self.assertEqual(self.store.today('driver', self.competitions)['candidates'], [])
+
+    def test_account_and_competition_changes_do_not_reuse_candidates(self):
+        self.lap(1)
+        self.assertEqual(len(self.store.today('driver', self.competitions)['candidates']), 1)
+        self.assertEqual(self.store.today('other', self.competitions)['candidates'], [])
+        self.assertEqual(self.store.today('driver', {'nordschleife': 'f'*64})['candidates'], [])
+
+    def test_day_rollover_and_empty_directory(self):
+        self.lap(1)
+        self.assertEqual(len(self.store.today('driver', self.competitions)['candidates']), 1)
+        self.instant = datetime(2026, 11, 8, 0, 1, tzinfo=timezone.utc)
+        self.assertEqual(self.store.today('driver', self.competitions)['candidates'], [])
+        self.assertEqual(self.store.today('driver', self.competitions)['date'], '2026-11-08')
+
+    def test_metadata_and_csv_symlinks_and_incomplete_files_are_ignored(self):
+        first = self.lap(1)
+        target = self.root / 'private'
+        first.rename(target);first.symlink_to(target)
+        second = self.lap(2)
+        csv = second.with_suffix('')
+        csv.unlink();csv.symlink_to(target)
+        self.lap(3).write_text('{')
+        self.lap(4).write_bytes(b'x'*32769)
+        self.assertEqual(self.store.today('driver', self.competitions)['candidates'], [])
+
+    def test_scan_ceiling_is_explicit_and_cached(self):
+        for number in range(501):self.lap(number)
+        result = self.store.today('driver', self.competitions)
+        self.assertFalse(result['complete'])
+        self.assertLessEqual(result['checked'], 500)
+        self.assertIn('limit', result['error'])
+        self.assertIs(result, self.store.today('driver', self.competitions))
+
+    def test_ten_second_deadline_stops_discovery(self):
+        self.lap(1)
+        ticks = iter([0, 11])
+        self.store.clock = lambda: next(ticks)
+        self.assertFalse(self.store.today('driver', self.competitions)['complete'])
+
+    def test_cancelled_discovery_does_not_poison_the_next_attempt(self):
+        self.lap(1)
+        calls = iter([False, True])
+        result = self.store.today('driver', self.competitions, lambda: next(calls))
+        self.assertFalse(result['complete'])
+        self.assertEqual(result['checked'], 0)
+        self.assertEqual(len(self.store.today('driver', self.competitions)['candidates']), 1)
+
+    def test_competition_identity_excludes_visual_releases_and_sessions_use_parent_account(self):
+        definition = dict(schemaVersion=1, trackId='nordschleife', physicsRevision='1', setupRevision='1',
+                          geometryRevision='1', timingRevision='1', setupJson='{"runtimeSetup":{},"reverseGearLimiter":0.06}')
+        definition['setupFingerprint'] = hashlib.sha256(definition['setupJson'].encode()).hexdigest()
+        identity = '\n'.join(['drive424-competition-v1'] + [definition[key] for key in
+            ('trackId', 'physicsRevision', 'setupRevision', 'geometryRevision', 'timingRevision', 'setupFingerprint')])
+        definition['id'] = hashlib.sha256(identity.encode()).hexdigest()
+        self.assertEqual(competition_definition(definition, 'nordschleife'), definition)
+        config = {'track': 'nordschleife', 'id': 'a'*20, 'competition': definition}
+        session = LapStore.session(config, 'driver')
+        other = LapStore.session(dict(config, id='b'*20), 'driver')
+        self.assertEqual(session['competition'], other['competition'])
+        self.assertNotEqual(session['sessionId'], other['sessionId'])
+        with self.assertRaises(ValueError):LapStore.session(config, 'perrinn-key-v1-'+'a'*64)
+        with self.assertRaises(ValueError):competition_definition(dict(definition, timingRevision='2'), 'nordschleife')
+
+    def test_discovery_requires_native_approval_and_rejects_technical_account_ids(self):
+        config = dict(bucket='synthetic.appspot.com', prefix='drive-424/releases/nordschleife/'+'a'*20+'/StandaloneOSX',
+                      id='a'*20, track='nordschleife', platform='macos', version=1,
+                      files={'v1/catalog.json': {'size': 2, 'sha256': hashlib.sha256(b'{}').hexdigest()}})
+        (self.root/'release.json').write_text(json.dumps(config))
+        server = Connection(self.root, data=self.root/'native-data', confirm=lambda *_: True, port=0)
+        server.laps = self.store
+        thread = threading.Thread(target=server.serve_forever, daemon=True);thread.start()
+        def call(path, body, token=None):
+            client = http.client.HTTPConnection('127.0.0.1', server.server_address[1], timeout=5)
+            try:
+                headers = {'Origin': 'http://localhost:4200', 'Content-Type': 'application/json'}
+                if token:headers['Authorization'] = 'Bearer ' + token
+                client.request('POST', '/api/'+path, json.dumps(body), headers)
+                response = client.getresponse()
+                return response.status, json.loads(response.read())
+            finally:client.close()
+        try:
+            self.assertEqual(call('status', {'accountUid': 'driver'})[0], 401)
+            code, pair = call('approve', {})
+            self.assertEqual(code, 200);self.assertEqual(pair['lapProtocol'], 1)
+            token = pair['token']
+            code, status = call('status', {'accountUid': 'driver'}, token)
+            self.assertEqual(code, 200);self.assertFalse(status['lapDiscovery']['available'])
+            self.assertEqual(call('status', {'accountUid': 'perrinn-key-v1-'+'a'*64}, token)[0], 400)
+            self.assertEqual(call('status', {'accountUid': 'driver', 'path': '../private'}, token)[0], 400)
+            server.expires = 0
+            self.assertEqual(call('status', {'accountUid': 'driver'}, token)[0], 401)
+        finally:
+            server.shutdown();server.server_close();thread.join(timeout=3)
+
+
+if __name__ == '__main__':unittest.main()
