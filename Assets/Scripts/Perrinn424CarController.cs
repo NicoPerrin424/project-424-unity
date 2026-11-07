@@ -359,8 +359,8 @@ public class Perrinn424CarController : VehicleBase
 
 		// Initialize internal data
 
-		m_gearMode = (int)Gearbox.AutomaticGear.N;
-		m_prevGearMode = (int)Gearbox.AutomaticGear.N;
+		m_gearMode = (int)Gearbox.AutomaticGear.D;
+		m_prevGearMode = (int)Gearbox.AutomaticGear.D;
 		data.Set(Channel.Input, InputData.AutomaticGear, m_gearMode);
 		m_drivingStarted = false;
 		}

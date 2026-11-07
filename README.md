@@ -50,7 +50,7 @@ Drive 424 packages Nordschleife and Silverstone as downloadable content for a sh
 1. Open one of the scenes in the Scenes folder and Play it.
 2. Press **I** to open the input settings. The first time it shows the default keyboard mappings.
 3. Click the inputs and follow the instructions to map the inputs to your device. Currently keyboard and DirectInput devices (with or without force feedback) are supported. Your settings will be saved and remembered.
-4. Press the **Gear Up** input to engage the **D** (drive) mode.
+4. The car starts in **D** (drive), with the startup brake applied until either pedal is pressed beyond 10%.
 5. Drive!
 
 ## Triples or multi-monitor settings
