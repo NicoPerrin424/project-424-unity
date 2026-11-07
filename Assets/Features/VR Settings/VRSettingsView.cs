@@ -11,11 +11,11 @@ namespace VehiclePhysics.UI
     internal sealed class VRSettingsView : IDisposable
     {
         public readonly Transform anchor;
-        public readonly GameObject launcher, home, firstUse;
+        public readonly GameObject launcher, home, firstUse, exitConfirmation;
         public readonly InputSetupDialog dialog;
         public readonly VRSettingsCursor cursor;
         public readonly Text status;
-        public readonly Button resetHeadset;
+        public readonly Button resetHeadset, autopilot, hatch, resetCar;
         public readonly Canvas canvas;
         readonly GameObject dialogRoot;
         readonly Material material;
@@ -28,9 +28,10 @@ namespace VehiclePhysics.UI
         static readonly Color ButtonColor = new Color32(39, 53, 62, 255);
         static readonly Color Accent = new Color32(0, 235, 235, 255);
 
-        public VRSettingsView(Camera camera, InputSetupDialog source, UnityAction open, UnityAction controls, UnityAction close)
+        public VRSettingsView(Camera camera, InputSetupDialog source, UnityAction open, UnityAction controls, UnityAction close, UnityAction toggleAutopilot,
+            UnityAction toggleHatch, UnityAction reset, UnityAction exit)
         {
-            var root = new GameObject("VR Settings Anchor");
+            var root = new GameObject("VR Menu Anchor");
             anchor = root.transform;
             anchor.SetParent(camera.transform.parent, false);
             Place(camera);
@@ -42,7 +43,7 @@ namespace VehiclePhysics.UI
             font = Resources.GetBuiltinResource<Font>("Arial.ttf");
 #endif
             worldScale = FitScale(camera);
-            var ui = new GameObject("VR Settings", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+            var ui = new GameObject("VR Menu", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
             ui.layer = 5;
             ui.transform.SetParent(anchor, false);
             ui.transform.localPosition = new Vector3(0, 0, 1.35f);
@@ -60,21 +61,33 @@ namespace VehiclePhysics.UI
             var launchRect = (RectTransform)launcher.transform;
             launchRect.anchorMin = launchRect.anchorMax = new Vector2(.5f, .5f);
             launchRect.anchoredPosition = new Vector2(220, -190);
-            Button(launcher.transform, "Settings", 0, 0, 240, 64, open);
+            Button(launcher.transform, "Menu", 0, 0, 240, 64, open);
             firstUse = Rect(launcher.transform, "First use", -190, 82, 430, 128).gameObject;
             Panel(firstUse.transform, 430, 128);
-            Label(firstUse.transform, "Set up your wheel & pedals\nPoint at Settings & press the trigger", 14, 12, 402, 64, 20);
+            Label(firstUse.transform, "Set up your wheel & pedals\nOpen Menu, then Settings", 14, 12, 402, 64, 20);
             Button(firstUse.transform, "Dismiss", 140, 82, 150, 34, () => firstUse.SetActive(false));
 
-            home = Rect(ui.transform, "Settings home", 0, 200, 820, 450).gameObject;
-            Panel(home.transform, 820, 450);
-            Label(home.transform, "Settings", 32, 22, 650, 48, 34);
-            resetHeadset = Button(home.transform, "Reset headset position", 48, 96, 724, 70, null);
-            Label(home.transform, "Hold trigger, level your head, then release to recenter", 48, 174, 724, 42, 21);
-            Button(home.transform, "Controls & Inputs", 48, 234, 724, 70, controls);
-            Button(home.transform, "Back to driving", 48, 338, 724, 58, close);
-            status = Label(home.transform, "", 32, 402, 756, 46, 18);
+            home = Rect(ui.transform, "Driving menu", 0, 50, 820, 750).gameObject;
+            Panel(home.transform, 820, 750);
+            Label(home.transform, "Menu", 48, 22, 724, 48, 34);
+            Button(home.transform, "Back to driving", 48, 88, 724, 64, close);
+            autopilot = Button(home.transform, "Autopilot: Off", 48, 176, 724, 70, toggleAutopilot);
+            resetHeadset = Button(home.transform, "Recenter view", 48, 266, 724, 64, null);
+            Label(home.transform, "Hold, level your head, then release", 48, 334, 724, 32, 21);
+            hatch = Button(home.transform, "Open hatch", 48, 390, 350, 64, toggleHatch);
+            resetCar = Button(home.transform, "Reset car", 422, 390, 350, 64, reset);
+            Button(home.transform, "Settings", 48, 478, 724, 64, controls);
+            Button(home.transform, "Exit driving", 48, 590, 724, 58, () => ShowExitConfirmation(true));
+            status = Label(home.transform, "", 48, 674, 724, 60, 21);
             home.SetActive(false);
+
+            exitConfirmation = Rect(ui.transform, "Exit confirmation", 0, 240, 820, 370).gameObject;
+            Panel(exitConfirmation.transform, 820, 370);
+            Label(exitConfirmation.transform, "Exit driving?", 48, 36, 724, 48, 34);
+            Label(exitConfirmation.transform, "This ends the current driving session.", 48, 108, 724, 60, 24);
+            Button(exitConfirmation.transform, "Back to menu", 48, 240, 350, 64, () => ShowExitConfirmation(false));
+            Button(exitConfirmation.transform, "Exit driving", 422, 240, 350, 64, exit);
+            exitConfirmation.SetActive(false);
 
             // rootCanvas can report the inactive dialog's own canvas as its root.
             // Walk inactive parents explicitly so Unity remaps all sibling modals
@@ -109,7 +122,7 @@ namespace VehiclePhysics.UI
             BuildWheel(dialog.wheelDetectDialog);
             BuildPedal(dialog.pedalDetectDialog);
             BuildButton(dialog.buttonDetectDialog);
-            foreach (var page in new[] { launcher.transform, home.transform, dialog.transform,
+            foreach (var page in new[] { launcher.transform, home.transform, exitConfirmation.transform, dialog.transform,
                 dialog.wheelDetectDialog.transform, dialog.pedalDetectDialog.transform, dialog.buttonDetectDialog.transform })
                 pages.Add(page, page.GetComponentsInChildren<Button>(true));
 
@@ -155,6 +168,7 @@ namespace VehiclePhysics.UI
         {
             get
             {
+                if (exitConfirmation.activeSelf) return exitConfirmation.transform;
                 if (dialog.wheelDetectDialog.gameObject.activeSelf) return dialog.wheelDetectDialog.transform;
                 if (dialog.pedalDetectDialog.gameObject.activeSelf) return dialog.pedalDetectDialog.transform;
                 if (dialog.buttonDetectDialog.gameObject.activeSelf) return dialog.buttonDetectDialog.transform;
@@ -167,9 +181,30 @@ namespace VehiclePhysics.UI
         {
             inputCanvas.enabled = !dialog.wheelDetectDialog.gameObject.activeSelf
                 && !dialog.pedalDetectDialog.gameObject.activeSelf && !dialog.buttonDetectDialog.gameObject.activeSelf;
-            home.SetActive(settings && !inputs);
+            if (!settings || inputs) exitConfirmation.SetActive(false);
+            home.SetActive(settings && !inputs && !exitConfirmation.activeSelf);
             launcher.SetActive(!settings && !inputs);
             firstUse.SetActive(showFirstUse && launcher.activeSelf);
+        }
+
+        public void ShowExitConfirmation(bool show)
+        {
+            exitConfirmation.SetActive(show);
+            home.SetActive(!show);
+        }
+
+        public void RefreshActions(VRDrivingActions actions)
+        {
+            SetButton(autopilot, actions.AutopilotOn ? "Autopilot: On" : "Autopilot: Off", actions.AutopilotAvailable);
+            SetButton(hatch, actions.HatchOpen ? "Close hatch" : actions.HatchAvailable && !actions.CanOpenHatch
+                ? "Open hatch\nBelow 5 km/h" : "Open hatch", actions.HatchAvailable && (actions.HatchOpen || actions.CanOpenHatch));
+            resetCar.interactable = actions.CarAvailable;
+        }
+
+        static void SetButton(Button button, string label, bool available)
+        {
+            button.GetComponentInChildren<Text>().text = label;
+            button.interactable = available;
         }
 
         public Button[] Buttons => pages[Page];
@@ -203,7 +238,7 @@ namespace VehiclePhysics.UI
             dialog.ffbForceGainSetup = Adjustment("Force feedback", 590, dialog.ffbForceGainSetup);
             dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 650, dialog.ffbDamperGainSetup);
             Label(dialog.transform, "Select Assign, then move your wheel, pedal or button.\nController: point & trigger  |  Mouse: click", 32, 724, 756, 46, 19);
-            dialog.closeButton = Button(dialog.transform, "Save & back to driving", 180, 788, 460, 46, null);
+            dialog.closeButton = Button(dialog.transform, "Save & back to menu", 180, 788, 460, 46, null);
         }
 
         ButtonLabelGroup Binding(string name, float y)

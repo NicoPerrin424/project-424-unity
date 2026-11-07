@@ -10,6 +10,8 @@ namespace VehiclePhysics.UI
         InputSetupHandler handler;
         Camera vrCamera;
         VRSettingsView view;
+        VRDrivingActions actions;
+        bool returnToMenu, autopilotAtPause;
         readonly VRSettingsPointer pointer = new VRSettingsPointer();
         readonly VRSettingsControllers controllers = new VRSettingsControllers();
         VPInputManager inputDriver;
@@ -56,6 +58,7 @@ namespace VehiclePhysics.UI
             // The I shortcut can open the same VR dialog without visiting home.
             if (handler.isSetupOpen && !paused)
             {
+                returnToMenu = true;
                 view.Place(vrCamera);
                 PauseDriving();
             }
@@ -66,8 +69,15 @@ namespace VehiclePhysics.UI
                     settingsOpen = true;
                     view.status.text = handler.saveError;
                 }
+                else if (returnToMenu)
+                {
+                    returnToMenu = false;
+                    view.status.text = "";
+                    settingsOpen = true;
+                }
                 else ResumeDriving();
             }
+            view.RefreshActions(actions);
             if (recentering) return;
             view.Show(settingsOpen, handler.isSetupOpen, !dismissedPrompt && !handler.hasSavedSetup);
         }
@@ -75,7 +85,11 @@ namespace VehiclePhysics.UI
         void LateUpdate()
         {
             if (view == null || !Application.isFocused) return;
-            if (paused) Time.timeScale = 0;
+            if (paused)
+            {
+                Time.timeScale = 0;
+                InputManager.instance.runtime.disableForceFeedback = true;
+            }
             Vector2 delta = UnityInput.mousePositionDelta;
             bool down = UnityInput.GetMouseButtonDown(0);
             bool up = UnityInput.GetMouseButtonUp(0);
@@ -197,7 +211,10 @@ namespace VehiclePhysics.UI
             // Never register a second input user while transferring the desktop UI.
             handler.CloseInputSetup();
             vrCamera = camera;
-            view = new VRSettingsView(camera, handler.inputSetupDialog, OpenSettings, OpenControls, CloseSettings);
+            actions = new VRDrivingActions(camera);
+            view = new VRSettingsView(camera, handler.inputSetupDialog, OpenSettings, OpenControls, CloseSettings,
+                ToggleAutopilot, ToggleHatch, ResetCar, ExitDriving);
+            view.RefreshActions(actions);
             handler.presentationOverride = view.dialog;
             view.firstUse.SetActive(!handler.hasSavedSetup && !dismissedPrompt);
             CaptureCursor();
@@ -210,7 +227,7 @@ namespace VehiclePhysics.UI
             settingsOpen = true;
             view.Place(vrCamera);
             PauseDriving();
-            view.status.text = handler.saveError ?? "Controller: point & trigger  |  Mouse: click";
+            view.status.text = handler.saveError ?? "";
             view.Show(true, false, false);
         }
 
@@ -218,6 +235,8 @@ namespace VehiclePhysics.UI
         {
             if (handler.OpenInputSetup())
             {
+                view.status.text = "";
+                returnToMenu = true;
                 settingsOpen = false;
                 view.Show(false, true, false);
             }
@@ -226,9 +245,35 @@ namespace VehiclePhysics.UI
         void CloseSettings()
         {
             settingsOpen = false;
+            returnToMenu = false;
             handler.CloseInputSetup();
             ResumeDriving();
             view.Show(false, false, false);
+        }
+
+        void ToggleAutopilot()
+        {
+            view.status.text = actions.ToggleAutopilot() ? "" : "Autopilot cannot engage here. Face the direction of travel.";
+            view.RefreshActions(actions);
+        }
+
+        void ToggleHatch()
+        {
+            actions.ToggleHatch();
+            view.RefreshActions(actions);
+        }
+
+        void ResetCar()
+        {
+            actions.ResetCar();
+            view.status.text = "";
+            view.RefreshActions(actions);
+        }
+
+        void ExitDriving()
+        {
+            CloseSettings();
+            VRDrivingActions.ExitDriving();
         }
 
         void PauseDriving()
@@ -236,6 +281,7 @@ namespace VehiclePhysics.UI
             if (paused) return;
             paused = true;
             previousTimeScale = Time.timeScale;
+            autopilotAtPause = actions.AutopilotOn;
             previousDisableFFB = InputManager.instance.runtime.disableForceFeedback;
             // Physics is paused, but assignment still needs fresh keyboard and
             // DirectInput samples. Let the existing driver poll once per frame.
@@ -255,7 +301,8 @@ namespace VehiclePhysics.UI
         {
             if (!paused) return;
             Time.timeScale = previousTimeScale;
-            InputManager.instance.runtime.disableForceFeedback = previousDisableFFB;
+            InputManager.instance.runtime.disableForceFeedback = actions != null && actions.AutopilotOn != autopilotAtPause
+                ? actions.AutopilotOn : previousDisableFFB;
             if (inputDriver != null) inputDriver.updateDevicesAt = previousInputUpdate;
             inputDriver = null;
             paused = false;
@@ -294,10 +341,12 @@ namespace VehiclePhysics.UI
             }
             vrCamera = null;
             settingsOpen = false;
+            returnToMenu = false;
             pointer.Reset();
             controllers.Dispose();
             pointerSource = 0;
             ResumeDriving();
+            actions = null;
             ReleaseCursor();
             lastMouseTime = float.NegativeInfinity;
         }

@@ -292,8 +292,8 @@ public class Perrinn424VrSettingsTests
             Assert.That(dialog.GetComponentInParent<Canvas>(true).rootCanvas.renderMode, Is.EqualTo(RenderMode.WorldSpace));
             Assert.That(handler.hasSavedSetup, Is.False);
             Assert.That(manager.users.Count, Is.Zero, "The hidden clone must not register a user.");
-            var anchor = GameObject.Find("VR Settings Anchor").transform;
-            var launch = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings");
+            var anchor = GameObject.Find("VR Menu Anchor").transform;
+            var launch = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Menu");
             Vector3 originalLauncher = launch.transform.position;
             camera.transform.rotation = Quaternion.Euler(0, 25, 0);
             Assert.That(launch.transform.position, Is.EqualTo(originalLauncher), "Head turns must not move the controller target.");
@@ -305,8 +305,11 @@ public class Perrinn424VrSettingsTests
             Click(vr, camera, launch);
             Assert.That(Time.timeScale, Is.Zero);
             Assert.That(manager.runtime.disableForceFeedback, Is.True);
-            var reset = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Reset headset position");
+            var reset = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Recenter view");
             var home = reset.transform.parent.gameObject;
+            foreach (string action in new[] { "Autopilot: Off", "Open hatch", "Reset car" })
+                Assert.That(home.GetComponentsInChildren<Button>().Single(b => b.name == action).IsInteractable(), Is.False,
+                    "Unavailable vehicle actions must not be clickable.");
             Capture(camera, "settings-home");
             var away = new Ray(camera.transform.position, -camera.transform.forward);
             Invoke(vr, "ProcessPointer", away, false, false);
@@ -331,7 +334,7 @@ public class Perrinn424VrSettingsTests
             Assert.That(home.activeSelf, Is.True);
             Invoke(vr, "ProcessPointer", away, false, true);
             Assert.That(guide.gameObject.activeSelf, Is.False, "A stale release cannot restart recentering.");
-            var controls = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Controls & Inputs");
+            var controls = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings");
             Click(vr, camera, controls);
             Assert.That(handler.activeDialog, Is.SameAs(dialog));
             Assert.That(handler.OpenInputSetup(), Is.False, "Repeated open must not register another user.");
@@ -403,6 +406,9 @@ public class Perrinn424VrSettingsTests
             Invoke(vr, "UpdatePresentation");
             Assert.That(handler.isSetupOpen, Is.False);
             Assert.That(manager.users.Count, Is.Zero);
+            Assert.That(Time.timeScale, Is.Zero, "Saving from the menu returns to the paused menu.");
+            Assert.That(home.activeSelf, Is.True);
+            Click(vr, camera, home.GetComponentsInChildren<Button>().Single(b => b.name == "Back to driving"));
             Assert.That(Time.timeScale, Is.EqualTo(.5f), "The previous simulation speed must be restored.");
             Assert.That(manager.runtime.disableForceFeedback, Is.EqualTo(oldFFB));
             string saved = File.ReadAllText(path);
@@ -436,7 +442,7 @@ public class Perrinn424VrSettingsTests
             Assert.That(handler.saveError, Is.Not.Null);
             Assert.That(Time.timeScale, Is.Zero, "Failed saving stays in the VR menu for retry.");
             var retry = handler.presentationOverride.transform.parent.parent.GetComponentsInChildren<Button>()
-                .Single(b => b.name == "Controls & Inputs");
+                .Single(b => b.name == "Settings");
             handler.fileName = path;
             Click(vr, camera, retry);
             Assert.That(handler.saveError, Is.Null);
@@ -496,12 +502,12 @@ public class Perrinn424VrSettingsTests
                 .Select(c => c.GetComponent<Camera>()).First(c => c.isActiveAndEnabled);
             Invoke(vr, "Activate", camera);
             yield return null;
-            var anchor = GameObject.Find("VR Settings Anchor").transform;
+            var anchor = GameObject.Find("VR Menu Anchor").transform;
             Capture(camera, "driver-launcher");
-            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings"));
+            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Menu"));
             yield return null;
-            Capture(camera, "driver-settings");
-            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Controls & Inputs"));
+            Capture(camera, "driver-menu");
+            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings"));
             yield return null;
             var corners = new Vector3[4];
             ((RectTransform)handler.activeDialog.transform).GetWorldCorners(corners);
