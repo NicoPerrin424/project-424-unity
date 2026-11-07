@@ -20,7 +20,10 @@ namespace Perrinn.Drive424
         const string ContentRoot = "http://127.0.0.1:42485/content/";
         readonly List<UnityWebRequest> requests = new List<UnityWebRequest>();
         string resultPath, message = "Opening simulation…", track, sceneName;
-        bool loaded;
+        bool loaded, failed;
+        string loadingStage = "Preparing simulation…";
+        float loadingProgress = -1;
+        GUIStyle loadingTitleStyle, loadingStageStyle;
         Drive424CarSettingsData carSettings;
         int appliedVehicles;
         float observedReverseLimiter;
@@ -33,6 +36,7 @@ namespace Perrinn.Drive424
             var display = Screen.currentResolution;
             Screen.SetResolution(display.width, display.height, FullScreenMode.FullScreenWindow);
             resultPath = Argument("-drive424Result");
+            yield return null; // Paint startup feedback before verification begins.
             yield return Guard(Open());
         }
 
@@ -67,11 +71,11 @@ namespace Perrinn.Drive424
                 if (requests.Count > 128 || (request.url.StartsWith("http") && !request.url.StartsWith(ContentRoot))) request.Abort();
             };
             var init = Addressables.InitializeAsync(false);
-            yield return Wait(init, 60); Check(init); Addressables.Release(init);
+            yield return Wait(init, 60, "Preparing simulation…"); Check(init); Addressables.Release(init);
             // The fixed native connection deliberately serves at most two bundle requests.
             WebRequestQueue.SetMaxConcurrentRequests(2);
             var catalog = Addressables.LoadContentCatalogAsync(path, false);
-            yield return Wait(catalog, 60); Check(catalog);
+            yield return Wait(catalog, 60, "Reading circuit…"); Check(catalog);
             IList<IResourceLocation> locations;
             if (!catalog.Result.Locate(track + "-v1", typeof(SceneInstance), out locations) || locations.Count != 1)
                 throw new InvalidOperationException("The verified catalog must select exactly one driving scene.");
@@ -79,15 +83,17 @@ namespace Perrinn.Drive424
             Addressables.Release(catalog);
             // Resolve from this exact verified catalog; the embedded base catalog can be older.
             var size = Addressables.GetDownloadSizeAsync(selectedScene);
-            yield return Wait(size, 15); Check(size);
+            yield return Wait(size, 15, "Checking content…"); Check(size);
             if (size.Result < 0 || size.Result > 2L * 1024 * 1024 * 1024) throw new InvalidOperationException("Content exceeds its download budget.");
             Addressables.Release(size);
             // The approved local connection serves only complete, hash-verified installed files.
             var download = Addressables.DownloadDependenciesAsync(new[] { selectedScene }, false);
-            yield return Wait(download, 180); Check(download); Addressables.Release(download);
+            yield return Wait(download, 180, "Preparing car and circuit…"); Check(download); Addressables.Release(download);
             SceneManager.sceneLoaded += ApplyCarSettings;
             var scene = Addressables.LoadSceneAsync(selectedScene, LoadSceneMode.Single);
-            yield return Wait(scene, 120); Check(scene);
+            yield return Wait(scene, 120, "Loading circuit…"); Check(scene);
+            loadingStage = "Getting ready to drive…";
+            loadingProgress = -1;
             yield return null;
             yield return null;
             var active = scene.Result.Scene;
@@ -126,10 +132,20 @@ namespace Perrinn.Drive424
             }
         }
 
-        IEnumerator Wait(AsyncOperationHandle operation, float seconds)
+        IEnumerator Wait(AsyncOperationHandle operation, float seconds, string stage)
         {
+            loadingStage = stage;
+            loadingProgress = -1;
             float deadline = Time.realtimeSinceStartup + seconds;
-            while (!operation.IsDone && Time.realtimeSinceStartup < deadline) yield return null;
+            while (!operation.IsDone && Time.realtimeSinceStartup < deadline)
+            {
+                // Prefer measured bytes; scene operations expose their own stage progress.
+                // These are separate stages, never an estimated overall percentage.
+                var download = operation.GetDownloadStatus();
+                float progress = download.TotalBytes > 0 ? download.Percent : operation.PercentComplete;
+                loadingProgress = progress > 0 ? Mathf.Clamp01(progress) : -1;
+                yield return null;
+            }
             if (!operation.IsDone) { Abort(); throw new TimeoutException("Opening the simulation timed out."); }
         }
         static void Check(AsyncOperationHandle operation)
@@ -143,7 +159,7 @@ namespace Perrinn.Drive424
             {
                 var current = stack.Peek(); bool next = false; object value = null; Exception error = null;
                 try { next = current.MoveNext(); if (next) value = current.Current; } catch (Exception exception) { error = exception; }
-                if (error != null) { message = error.Message; Debug.LogError(message); WriteResult(false, 0, ""); Abort(); if (Application.isBatchMode) Application.Quit(1); yield break; }
+                if (error != null) { failed = true; message = error.Message; Debug.LogError(message); WriteResult(false, 0, ""); Abort(); if (Application.isBatchMode) Application.Quit(1); yield break; }
                 if (!next) { stack.Pop(); continue; }
                 var child = value as IEnumerator;
                 if (child != null) stack.Push(child); else yield return value;
@@ -162,8 +178,45 @@ namespace Perrinn.Drive424
         void OnGUI()
         {
             if (loaded || Application.isBatchMode) return;
-            GUI.skin.label.fontSize = 20;
-            GUI.Label(new Rect(24, 24, 900, 60), message);
+            if (loadingTitleStyle == null)
+            {
+                loadingTitleStyle = new GUIStyle(GUI.skin.label) {
+                    fontSize = 22, alignment = TextAnchor.MiddleCenter, wordWrap = true
+                };
+                loadingTitleStyle.normal.textColor = new Color(0.92f, 0.92f, 0.92f);
+                loadingStageStyle = new GUIStyle(loadingTitleStyle) { fontSize = 15 };
+                loadingStageStyle.normal.textColor = new Color(0.65f, 0.65f, 0.65f);
+            }
+            var previousMatrix = GUI.matrix;
+            var previousColor = GUI.color;
+            float scale = Mathf.Clamp(Screen.height / 720f, 0.75f, 2f);
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
+            float viewportWidth = Screen.width / scale, viewportHeight = Screen.height / scale;
+            GUI.color = Color.black;
+            GUI.DrawTexture(new Rect(0, 0, viewportWidth, viewportHeight), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            float width = Mathf.Min(400, viewportWidth - 48);
+            float left = (viewportWidth - width) / 2, top = viewportHeight / 2 - 55;
+            GUI.Label(new Rect(left, top, width, 64), message, loadingTitleStyle);
+            if (!failed)
+            {
+                var bar = new Rect(left, top + 78, width, 4);
+                GUI.color = new Color(0.16f, 0.16f, 0.16f);
+                GUI.DrawTexture(bar, Texture2D.whiteTexture);
+                GUI.color = new Color(0.78f, 0.78f, 0.78f);
+                if (loadingProgress >= 0)
+                    GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * loadingProgress, bar.height), Texture2D.whiteTexture);
+                else
+                {
+                    float segment = bar.width * 0.2f;
+                    float offset = Mathf.PingPong(Time.realtimeSinceStartup * 0.45f, 1) * (bar.width - segment);
+                    GUI.DrawTexture(new Rect(bar.x + offset, bar.y, segment, bar.height), Texture2D.whiteTexture);
+                }
+                GUI.color = Color.white;
+                GUI.Label(new Rect(left, top + 94, width, 32), loadingStage, loadingStageStyle);
+            }
+            GUI.color = previousColor;
+            GUI.matrix = previousMatrix;
         }
         static string Argument(string key)
         {
