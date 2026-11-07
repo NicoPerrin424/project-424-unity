@@ -22,7 +22,7 @@ export function verifyUpdate(key, metadata, platform=metadata.platform||'windows
  if(!verifySignature('RSA-SHA256',updateMessage(metadata.size,metadata.sha256,metadata.launcherId,metadata.update.sequence,platform),publicKey,Buffer.from(metadata.update.signature,'base64')))
   throw Error('Update signature verification failed');
 }
-async function keychain(command,input) {
+export async function keychain(command,input) {
  if(process.platform!=='darwin')throw Error('Sign releases on the Mac holding the Keychain release key');
  const source=await readFile(resolve(tool,'update-signing.swift'));
  const cache=resolve(homedir(),'.cache/perrinn-drive424');await mkdir(cache,{recursive:true,mode:0o700});

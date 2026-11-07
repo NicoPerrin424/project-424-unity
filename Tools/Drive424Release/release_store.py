@@ -27,7 +27,7 @@ def valid_cloud_object(path, name, platform="macos", track="nordschleife"):
 
 class ReleaseStore:
     def __init__(self, config, root):
-        self.config = json.loads(Path(config).read_text())
+        self.config = config if isinstance(config, dict) else json.loads(Path(config).read_text())
         item = self.config
         self.schema = item.get('schemaVersion', 1)
         if self.schema not in (1, 2) or item['track'] not in ('nordschleife', 'silverstone') or item['platform'] not in ('macos','windows') or not re.fullmatch('[a-f0-9]{20}', item['id']):

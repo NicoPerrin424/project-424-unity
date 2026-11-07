@@ -20,6 +20,7 @@ from release_store import ReleaseStore,CHUNK
 from native_consent import ORIGINS, command as consent_command
 from native_window import foreground
 from launcher_version import launcher_id
+from content_selection import ContentSelection, MAX_SELECTION
 from launcher_update import LauncherUpdate
 from reference_store import ReferenceStore
 MAX_REFERENCE=16*1024*1024
@@ -41,6 +42,10 @@ class Connection(ThreadingHTTPServer):
         for track,store in self.stores.items():
             if store.config['platform']!=self.platform or store.config['track']!=track:raise ValueError('Release does not match this computer or circuit.')
         self.updater=LauncherUpdate(self.root,data=self.store.root)
+        self.content_selection=ContentSelection(self.store.root,self.platform,self.updater.key)
+        restored=self.content_selection.restore()
+        if restored:
+            self.stores=restored;self.store=restored['nordschleife']
         self.references={}
         self.laps=LapStore()
         self.lap_lock=threading.Lock()
@@ -79,8 +84,8 @@ class Connection(ThreadingHTTPServer):
         finally:self.stop(process);self.pending=None
 
     def running(self):return self.app is not None and self.app.poll() is None
-    def base_compatible(self,track='nordschleife'):
-        if self.selected(track).schema == 1:return True
+    def base_compatible(self,track='nordschleife',store=None):
+        if (store or self.selected(track)).schema == 1:return True
         marker=(self.player.parent if self.platform=='windows' else self.player.parents[3])/'content-api.json'
         assembly=self.player.parent/'Drive424_Data/Managed/Assembly-CSharp.dll' if self.platform=='windows' else self.player.parents[1]/'Resources/Data/Managed/Assembly-CSharp.dll'
         try:
@@ -211,7 +216,7 @@ class Handler(BaseHTTPRequestHandler):
             if server.updater.available:self.send_header('X-Drive424-Updater','1')
             self.send_header('Cache-Control','no-store');self.end_headers();return
         url=urlsplit(self.path)
-        if url.path not in ('/api/approve','/api/status','/api/action','/api/content','/api/launcher','/api/launcher-content','/api/laps','/api/lap-package','/api/reference'):return self.respond(404,{'error':'Unknown operation.'},origin)
+        if url.path not in ('/api/releases','/api/approve','/api/status','/api/action','/api/content','/api/launcher','/api/launcher-content','/api/laps','/api/lap-package','/api/reference'):return self.respond(404,{'error':'Unknown operation.'},origin)
         operation_lock=server.lap_lock if url.path in ('/api/laps','/api/lap-package') else server.lock
         if not operation_lock.acquire(blocking=False):return self.respond(409,{'error':'Wait for the current operation to finish.'},origin)
         try:
@@ -221,7 +226,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not server.token or server.origin!=origin or time.monotonic()>=server.expires or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+server.token):
                     return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
             length=int(self.headers.get('Content-Length','0'))
-            if self.headers.get('Transfer-Encoding') or not 0<length<=(MAX_REFERENCE if url.path=='/api/reference' and self.headers.get('Content-Type')=='application/octet-stream' else CHUNK if url.path in ('/api/content','/api/launcher-content') else 2048 if url.path=='/api/launcher' else 512):raise ValueError('Invalid request size.')
+            if self.headers.get('Transfer-Encoding') or not 0<length<=(MAX_REFERENCE if url.path=='/api/reference' and self.headers.get('Content-Type')=='application/octet-stream' else CHUNK if url.path in ('/api/content','/api/launcher-content') else MAX_SELECTION if url.path=='/api/releases' else 2048 if url.path=='/api/launcher' else 512):raise ValueError('Invalid request size.')
             if url.path=='/api/reference' and self.headers.get('Content-Type')=='application/octet-stream':
                 if server.running():raise ValueError('Close the simulation before changing its reference.')
                 query=parse_qs(url.query,strict_parsing=True)
@@ -271,8 +276,17 @@ class Handler(BaseHTTPRequestHandler):
                     server.laps.cache_key=None
                     for reference in server.references.values():reference.selected=False
                     server.token=secrets.token_urlsafe(32);server.origin=origin;server.expires=now+1200
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'referenceProtocol':1 if server.reference_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'referenceProtocol':1 if server.reference_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
+                elif url.path=='/api/releases':
+                    if server.running() or server.updater.expected is not None or set(body)!={'manifests'}:raise ValueError('Close the simulation before selecting content.')
+                    stores,selected=server.content_selection.validate(body['manifests'])
+                    for track,store in stores.items():
+                        if not server.base_compatible(track,store):raise ValueError('A compatible base application is required.')
+                        if 'competition' in store.config and not server.reference_api:raise ValueError('Update the base for compatible references.')
+                    server.content_selection.save(selected)
+                    server.stores=stores;server.store=stores['nordschleife'];server.active_store=server.store;server.references={}
+                    result={'releases':{track:store.config['id'] for track,store in stores.items()}}
                 elif url.path=='/api/reference':
                     if server.running() or set(body)!={'action','track'} or body['action'] not in ('cache','clear'):raise ValueError('Invalid reference selection.')
                     track=body['track'];store=server.selected(track)

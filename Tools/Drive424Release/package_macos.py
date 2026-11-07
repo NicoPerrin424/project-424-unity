@@ -111,7 +111,7 @@ def main():
                         '--wait', '--timeout', '10m'], check=True, timeout=660)
         subprocess.run(['/usr/bin/xcrun', 'stapler', 'staple', str(image)], check=True, timeout=60)
         subprocess.run(['/usr/bin/xcrun', 'stapler', 'validate', str(image)], check=True, timeout=60)
-    manifest = {'platform': 'macos', 'launcherId': identity, 'releases': releases,
+    manifest = {'platform': 'macos', 'launcherId': identity, 'releases': releases, 'contentProtocol': 1,
                 'notarized': bool(args.notary_profile), 'setup': str(image)}
     (output / 'launcher.json').write_text(json.dumps(manifest, indent=2) + '\n')
     print(json.dumps(manifest))

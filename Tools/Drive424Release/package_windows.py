@@ -117,7 +117,7 @@ def main():
     identity=launcher_id(connection,'windows',stage/'Base/content-api.json')
     releases={track:json.loads((connection/name).read_text())['id'] for track,name in
               [('nordschleife','release-windows.json'),('silverstone','release-silverstone-windows.json')] if (connection/name).is_file()}
-    (output/'launcher.json').write_text(json.dumps({'platform':'windows','launcherId':identity,'releases':releases},indent=2)+'\n')
+    (output/'launcher.json').write_text(json.dumps({'platform':'windows','launcherId':identity,'releases':releases,'contentProtocol':1},indent=2)+'\n')
     print(json.dumps({'launcherId':identity,'files': len(files), 'bytes': package.stat().st_size, 'sha256': sha(package), 'compiler': version}))
 
 

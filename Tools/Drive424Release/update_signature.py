@@ -41,7 +41,7 @@ def signature_bytes(value):
 def verify(key, payload, signature):
     public_key(key);signature_bytes(signature)
     if sys.platform == 'darwin':
-        if not payload.startswith(b'Drive424Update/v1\nmacos\n'):raise ValueError('Invalid update platform.')
+        if not (payload.startswith(b'Drive424Update/v1\nmacos\n') or payload.startswith(b'Drive424Content/v1\nmacos\n')):raise ValueError('Invalid update platform.')
         def der(tag, data):
             size = len(data)
             length = bytes([size]) if size < 128 else bytes([0x82]) + size.to_bytes(2, 'big')
