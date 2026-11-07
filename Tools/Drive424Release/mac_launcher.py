@@ -1,0 +1,158 @@
+"""Self-contained current-user Mac launcher and explicit installer entrypoint."""
+import json
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+
+from installer_update import prepare_update, wait_ready
+from serve import Connection
+
+APP_ID = 'com.perrinn.drive424.launcher'
+LABEL = 'com.perrinn.drive424.connection'
+LSREGISTER = '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
+RETURN_URL = 'https://www.perrinn.com/drive-424?setup=macos'
+
+
+def installed_app():
+    return Path.home() / 'Applications/PERRINN Drive 424.app'
+
+
+def validate_bundle(app):
+    info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
+    if info.get('CFBundleIdentifier') != APP_ID:
+        raise RuntimeError('The launcher location is already used by another application.')
+    total = 0
+    for count, path in enumerate(app.rglob('*'), 1):
+        if count > 4096:
+            raise RuntimeError('The installer contains too many files.')
+        if path.is_symlink() and not path.resolve().is_relative_to(app.resolve()):
+            raise RuntimeError('The installer contains an external link.')
+        if path.is_file() and not path.is_symlink():
+            total += path.stat().st_size
+            if total > 1024 ** 3:
+                raise RuntimeError('The expanded installer exceeds 1 GiB.')
+    if not (app / 'Contents/Resources/Base/Drive424.app/Contents/MacOS/Drive424').is_file():
+        raise RuntimeError('The simulation base is missing from setup.')
+
+
+def run(arguments, **options):
+    return subprocess.run(arguments, check=True, timeout=options.pop('timeout', 10), **options)
+
+
+def install(app):
+    validate_bundle(app)
+    target = installed_app()
+    if target.exists():
+        info = plistlib.loads((target / 'Contents/Info.plist').read_bytes())
+        if info.get('CFBundleIdentifier') != APP_ID:
+            raise RuntimeError('The launcher location is already used by another application.')
+    prompt = ('Install or update Drive 424 on this Mac? Downloaded circuits and settings will be kept. '
+              'The connection will start now and at computer sign-in.')
+    answer = subprocess.run(['/usr/bin/osascript', '-e', 'activate', '-e',
+                  'display dialog ' + json.dumps(prompt) + ' with title "Drive 424" buttons {"Cancel", "Install"} '
+                  'default button "Cancel" cancel button "Cancel" giving up after 30'], capture_output=True, text=True, timeout=45, check=False)
+    if answer.returncode != 0 or 'button returned:Install' not in answer.stdout:
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(target.parent).free < 2 * 1024 ** 3:
+        raise RuntimeError('Drive 424 needs 2 GiB of free space to update safely.')
+    # Stage the complete signed bundle before asking an existing connection to retire.
+    with tempfile.TemporaryDirectory(prefix='.drive424-setup-', dir=target.parent) as temporary:
+        candidate = Path(temporary) / target.name
+        shutil.copytree(app, candidate, symlinks=True)
+        validate_bundle(candidate)
+        prepare_update(target)
+        service = 'gui/' + str(os.getuid()) + '/' + LABEL
+        loaded = subprocess.run(['/bin/launchctl', 'print', service], capture_output=True, timeout=10).returncode == 0
+        if loaded:
+            run(['/bin/launchctl', 'bootout', service])
+        previous = Path(temporary) / 'Previous.app'
+        if target.exists():
+            target.rename(previous)
+        agent = Path.home() / 'Library/LaunchAgents' / (LABEL + '.plist')
+        old_agent = agent.read_bytes() if agent.exists() else None
+        try:
+            candidate.rename(target)
+            run([LSREGISTER, '-f', str(target)])
+            agent.parent.mkdir(parents=True, exist_ok=True)
+            configuration = {'Label': LABEL, 'ProgramArguments': [str(target / 'Contents/MacOS/Drive424Launcher'), '--serve'],
+                             'RunAtLoad': True, 'LimitLoadToSessionType': 'Aqua'}
+            temporary_agent = agent.with_suffix('.plist.tmp')
+            temporary_agent.write_bytes(plistlib.dumps(configuration))
+            temporary_agent.replace(agent)
+            run(['/bin/launchctl', 'bootstrap', 'gui/' + str(os.getuid()), str(agent)])
+            wait_ready((target/'Contents/Resources/Connection/launcher-id.txt').read_text().strip())
+        except Exception:
+            subprocess.run(['/bin/launchctl', 'bootout', service], capture_output=True, timeout=10)
+            if target.exists():
+                target.rename(candidate)
+            if previous.exists():
+                previous.rename(target)
+            if old_agent is None:
+                agent.unlink(missing_ok=True)
+            else:
+                agent.write_bytes(old_agent)
+                if loaded:
+                    subprocess.run(['/bin/launchctl', 'bootstrap', 'gui/' + str(os.getuid()), str(agent)], timeout=10)
+            raise
+    run(['/usr/bin/open', RETURN_URL])
+
+
+def main(arguments=None):
+    arguments = sys.argv[1:] if arguments is None else arguments
+    if arguments not in ([], ['--serve'], ['--self-check'], ['perrinn-drive424://start']):
+        raise ValueError('Unsupported Drive 424 link.')
+    if not getattr(sys, 'frozen', False) or sys.platform != 'darwin':
+        raise RuntimeError('Use the packaged Drive 424 Mac launcher.')
+    app = Path(sys.executable).resolve().parents[2]
+    if arguments == ['--self-check']:
+        import http.client
+        import threading
+        with tempfile.TemporaryDirectory(prefix='drive424-self-check-') as data:
+            server=Connection(app/'Contents/Resources/Connection',data=Path(data),confirm=lambda *_:False,port=0)
+            thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+            try:
+                if not server.launcher_id or any(not server.base_compatible(track) for track in server.stores):
+                    raise RuntimeError('Packaged base verification failed.')
+                client=http.client.HTTPConnection('127.0.0.1',server.server_address[1],timeout=3)
+                try:
+                    client.request('OPTIONS','/api/approve',headers={'Origin':'https://www.perrinn.com'})
+                    response=client.getresponse();response.read()
+                    if response.status!=204 or response.getheader('X-Drive424-Version')!=server.launcher_id:
+                        raise RuntimeError('Packaged version probe failed.')
+                finally:client.close()
+            finally:server.shutdown();server.server_close();thread.join(timeout=3)
+    elif arguments == ['--serve']:
+        server = Connection(app / 'Contents/Resources/Connection')
+        try:
+            server.serve_forever()
+        finally:
+            server.closing.set(); server.stop(server.pending); server.server_close()
+    elif app != installed_app().resolve():
+        install(app)
+    else:
+        try:
+            with socket.create_connection(('127.0.0.1', 42485), timeout=1):
+                return
+        except ConnectionRefusedError:
+            data = Path.home() / 'Library/Application Support/PERRINN/Drive424'
+            data.mkdir(parents=True, exist_ok=True)
+            with (data / 'connection.log').open('ab') as log:
+                subprocess.Popen([sys.executable, '--serve'], stdin=subprocess.DEVNULL, stdout=log,
+                                 stderr=log, start_new_session=True, close_fds=True)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as error:
+        if '--self-check' in sys.argv:
+            if sys.stderr:print(error,file=sys.stderr)
+            sys.exit(1)
+        subprocess.run(['/usr/bin/osascript', '-e', 'display alert "Drive 424" message ' + json.dumps(str(error))], timeout=45)
+        sys.exit(1)

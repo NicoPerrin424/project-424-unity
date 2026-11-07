@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import zipfile
+from launcher_version import SOURCES, launcher_id
 
 PYTHON_SHA = '90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159'
 
@@ -21,11 +22,21 @@ def sha(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build-root', type=Path, help='Verified Windows build output; defaults to NordschleifeWindows')
+    parser.add_argument('--output', type=Path, help='New isolated candidate output; defaults to the build directory')
     parser.add_argument('--python-zip', type=Path, required=True)
     parser.add_argument('--makensis', type=Path, required=True, help='NSIS 3.13 compiler')
     args = parser.parse_args()
     tool = Path(__file__).resolve().parent
-    output = (args.build_root or tool.parent.parent / 'Builds/Drive424/NordschleifeWindows').resolve()
+    build_root = (args.build_root or tool.parent.parent / 'Builds/Drive424/NordschleifeWindows').resolve()
+    output = args.output.resolve() if args.output else build_root
+    if args.output:output.mkdir(parents=True,exist_ok=False)
+    marker=build_root/'Player/content-api.json'
+    if marker.stat().st_size>1024:raise ValueError('Invalid base marker.')
+    base=json.loads(marker.read_text())
+    assembly=build_root/'Player/Drive424_Data/Managed/Assembly-CSharp.dll'
+    if (base.get('contentApi')!=2 or base.get('settingsSchema')!=1 or not {'nordschleife','silverstone'}.issubset(base.get('tracks',[]))
+            or sha(assembly)!=base.get('assemblySha256') or not (build_root/'Player/Drive424.exe').is_file()):
+        raise ValueError('Select the compatible shared Windows base.')
     if args.python_zip.stat().st_size > 16 * 1024 ** 2 or sha(args.python_zip) != PYTHON_SHA:
         raise ValueError('Official Python 3.14.10 Windows x64 archive verification failed.')
     compiler_env = dict(os.environ, NSISDIR=str(args.makensis.resolve().parent))
@@ -34,10 +45,10 @@ def main():
     stage = output / 'InstallerSource'
     if stage.exists():raise ValueError('Keep or remove the previous owned Setup output before rebuilding.')
     stage.mkdir()
-    shutil.copytree(output / 'Player', stage / 'Base')
+    shutil.copytree(build_root / 'Player', stage / 'Base')
     connection = stage / 'Connection'
     connection.mkdir()
-    for name in ('serve.py', 'start_connection.py', 'release_store.py', 'native_consent.py', 'native_window.py', 'release-windows.json'):
+    for name in SOURCES + ('release-windows.json',):
         shutil.copy2(tool / name, connection / name)
     silver = tool / 'release-silverstone-windows.json'
     if silver.is_file():shutil.copy2(silver, connection / silver.name)
@@ -52,6 +63,7 @@ def main():
         archive.extractall(runtime)
     (runtime / 'python314._pth').write_text('python314.zip\n.\n../Connection\n')
     shutil.copy2(tool / 'install_windows.py', stage / 'Install.py')
+    shutil.copy2(tool / 'installer_update.py', stage / 'installer_update.py')
     shutil.copy2(args.makensis.resolve().parent / 'COPYING', stage / 'NSIS-LICENSE.txt')
     files = {}
     for path in stage.rglob('*'):
@@ -59,12 +71,19 @@ def main():
             if path.is_symlink() or len(files) >= 1024:raise ValueError('Unexpected setup file layout.')
             files[path.relative_to(stage).as_posix()] = {'size': path.stat().st_size, 'sha256': sha(path)}
     if sum(file['size'] for file in files.values()) > 1024 ** 3:raise ValueError('Setup exceeds 1 GiB expanded.')
+    identity=hashlib.sha256(json.dumps({'files':files,'installer':sha(stage/'Install.py')},sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    version_file=connection/'launcher-id.txt';version_file.write_text(identity+'\n')
+    files['Connection/launcher-id.txt']={'size':version_file.stat().st_size,'sha256':sha(version_file)}
     (stage / 'setup-files.json').write_text(json.dumps(files, sort_keys=True, indent=2) + '\n')
     package = output / 'Drive424Setup.exe'
     subprocess.run([str(args.makensis), '-WX', '-V2', '-DPAYLOAD=' + str(stage), '-DOUTPUT=' + str(package),
                     str(tool / 'windows-installer.nsi')], check=True, timeout=180, env=compiler_env)
     if package.stat().st_size > 256 * 1024 ** 2:raise ValueError('Installer exceeds the approved 256 MiB ceiling.')
-    print(json.dumps({'files': len(files), 'bytes': package.stat().st_size, 'sha256': sha(package), 'compiler': version}))
+    identity=launcher_id(connection,'windows',stage/'Base/content-api.json')
+    releases={track:json.loads((connection/name).read_text())['id'] for track,name in
+              [('nordschleife','release-windows.json'),('silverstone','release-silverstone-windows.json')] if (connection/name).is_file()}
+    (output/'launcher.json').write_text(json.dumps({'platform':'windows','launcherId':identity,'releases':releases},indent=2)+'\n')
+    print(json.dumps({'launcherId':identity,'files': len(files), 'bytes': package.stat().st_size, 'sha256': sha(package), 'compiler': version}))
 
 
 if __name__ == '__main__':main()

@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import time
+from installer_update import prepare_update, wait_ready
 
 
 def digest(path):
@@ -58,13 +59,6 @@ def install(*, show_completion=True):
         raise RuntimeError('This setup needs 64-bit Windows 10 or 11.')
     source = Path(__file__).resolve().parent
     files, total = checked_files(source)
-    # Do not overwrite a live helper/runtime, and never terminate unrelated processes.
-    with socket.socket() as probe:
-        probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        try:
-            probe.bind(('127.0.0.1', 42485))
-        except OSError:
-            raise RuntimeError('A Drive 424 connection is already running. Use it, or restart Windows before reinstalling setup.')
     root = Path(os.environ['LOCALAPPDATA']) / 'PERRINN' / 'Drive424'
     root.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(root).free < total + 128 * 1024 ** 2:
@@ -73,11 +67,16 @@ def install(*, show_completion=True):
     stage.mkdir()
     backups = []
     promoted = []
+    process = None
     try:
         for name in files:
             target = stage / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source / name, target)
+        prepare_update(root)
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            probe.bind(('127.0.0.1', 42485))
         for folder in ('Base', 'Runtime', 'Connection'):
             target = root / folder
             if target.exists():
@@ -86,7 +85,28 @@ def install(*, show_completion=True):
                 backups.append((target, backup))
             (stage / folder).rename(target)
             promoted.append(target)
+        python = root / 'Runtime/pythonw.exe'
+        server = root / 'Connection/start_connection.py'
+        def quote(value):
+            return "'" + str(value).replace("'", "''") + "'"
+        # Both shortcuts open the same fixed launcher, without administrator rights.
+        script = ("$s=New-Object -ComObject WScript.Shell; "
+                  "$drive424Folders=@([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Startup')); "
+                  "foreach($drive424Folder in $drive424Folders) { "
+                  "$l=$s.CreateShortcut([IO.Path]::Combine($drive424Folder,'Drive 424.lnk')); "
+                  "$l.TargetPath=" + quote(python) + "; $l.Arguments=" + quote('-B "' + str(root / 'Connection/start_connection.py') + '"') +
+                  "; $l.WorkingDirectory=" + quote(root / 'Connection') + "; $l.Save() }")
+        powershell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
+        subprocess.run([str(powershell), '-NoProfile', '-NonInteractive', '-Command', script], check=True, timeout=10)
+        register_start_link(root)
+        with (root / 'connection.log').open('ab') as log:
+            process = subprocess.Popen([str(python), '-B', str(server)], cwd=root / 'Connection', stdin=subprocess.DEVNULL,
+                             stdout=log, stderr=log, close_fds=True,
+                             creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+        wait_ready((root/'Connection/launcher-id.txt').read_text().strip())
     except Exception:
+        if process and process.poll() is None:
+            process.terminate();process.wait(timeout=5)
         for target in reversed(promoted):
             target.rename(stage / target.name)
         for target, backup in reversed(backups):
@@ -94,24 +114,8 @@ def install(*, show_completion=True):
         raise
     finally:
         shutil.rmtree(stage, ignore_errors=True)
-    python = root / 'Runtime/pythonw.exe'
-    server = root / 'Connection/start_connection.py'
-    def quote(value):
-        return "'" + str(value).replace("'", "''") + "'"
-    # Both shortcuts open the same fixed launcher, without administrator rights.
-    script = ("$s=New-Object -ComObject WScript.Shell; "
-              "$drive424Folders=@([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Startup')); "
-              "foreach($drive424Folder in $drive424Folders) { "
-              "$l=$s.CreateShortcut([IO.Path]::Combine($drive424Folder,'Drive 424.lnk')); "
-              "$l.TargetPath=" + quote(python) + "; $l.Arguments=" + quote('-B "' + str(root / 'Connection/start_connection.py') + '"') +
-              "; $l.WorkingDirectory=" + quote(root / 'Connection') + "; $l.Save() }")
-    powershell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
-    subprocess.run([str(powershell), '-NoProfile', '-NonInteractive', '-Command', script], check=True, timeout=10)
-    register_start_link(root)
-    with (root / 'connection.log').open('ab') as log:
-        subprocess.Popen([str(python), '-B', str(server)], cwd=root / 'Connection', stdin=subprocess.DEVNULL,
-                         stdout=log, stderr=log, close_fds=True,
-                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+    for _, backup in backups:
+        shutil.rmtree(backup,ignore_errors=True)
     if show_completion:ctypes.windll.user32.MessageBoxW(None, 'Drive 424 is installed. Return to the Drive 424 page and click Connect.\n\nThe connection starts at Windows sign-in. Use Start connection on the page if needed.', 'Drive 424', 0)
 
 

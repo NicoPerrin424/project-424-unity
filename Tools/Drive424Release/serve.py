@@ -18,6 +18,7 @@ from urllib.parse import parse_qs,urlsplit
 from release_store import ReleaseStore,CHUNK
 from native_consent import ORIGINS, command as consent_command
 from native_window import foreground
+from launcher_version import launcher_id
 
 
 class Connection(ThreadingHTTPServer):
@@ -38,6 +39,11 @@ class Connection(ThreadingHTTPServer):
         self.player=self.root.parent/'Base/Drive424.exe' if self.platform=='windows' else self.root.parent.parent/'Builds/Drive424/Nordschleife/Player/Drive424.app/Contents/MacOS/Drive424'
         shared=self.root.parent.parent/'Builds/Drive424/Base/Player/Drive424.app/Contents/MacOS/Drive424'
         if self.platform=='macos' and shared.is_file():self.player=shared
+        packaged=self.root.parent/'Base/Drive424.app/Contents/MacOS/Drive424'
+        if self.platform=='macos' and packaged.is_file():self.player=packaged
+        marker=(self.player.parent if self.platform=='windows' else self.player.parents[3])/'content-api.json'
+        try:self.launcher_id=launcher_id(self.root,self.platform,marker)
+        except (OSError,ValueError):self.launcher_id=None
         self.lock=threading.Lock();self.closing=threading.Event()
         self.token=None;self.origin=None;self.expires=0;self.approvals=[];self.app=None;self.pending=None;self.get_slots=threading.BoundedSemaphore(2);self.base_stamp=None
         self.confirm=confirm or self.native_confirm
@@ -165,11 +171,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.command=='OPTIONS':
             self.send_response(204);self.send_header('Access-Control-Allow-Origin',origin);self.send_header('Vary','Origin')
             self.send_header('Access-Control-Allow-Methods','POST, OPTIONS');self.send_header('Access-Control-Allow-Headers','Content-Type, Authorization')
-            self.send_header('Access-Control-Allow-Private-Network','true');self.end_headers();return
+            self.send_header('Access-Control-Allow-Private-Network','true')
+            if server.launcher_id:
+                self.send_header('X-Drive424-Version',server.launcher_id)
+                self.send_header('Access-Control-Expose-Headers','X-Drive424-Version')
+            self.send_header('Cache-Control','no-store');self.end_headers();return
         url=urlsplit(self.path)
         if url.path not in ('/api/approve','/api/status','/api/action','/api/content'):return self.respond(404,{'error':'Unknown operation.'},origin)
         if not server.lock.acquire(blocking=False):return self.respond(409,{'error':'Wait for the current operation to finish.'},origin)
         try:
+            if server.closing.is_set():return self.respond(409,{'error':'The launcher is updating.'},origin)
             self.connection.settimeout(20)
             if url.path!='/api/approve':
                 if not server.token or server.origin!=origin or time.monotonic()>=server.expires or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+server.token):
@@ -196,13 +207,20 @@ class Handler(BaseHTTPRequestHandler):
                     server.approvals.append(now)
                     if not server.confirm(self,origin):return self.respond(403,{'error':'Connection was not approved.'},origin)
                     server.token=secrets.token_urlsafe(32);server.origin=origin;server.expires=now+1200
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'launcherProtocol':2,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/status':
                     if set(body)-{'track'}:raise ValueError('Invalid status request.')
                     result=server.status(body.get('track','nordschleife'))
                 else:
-                    if set(body) not in ({'action'},{'action','track'}) or body['action'] not in ('install','launch','stop'):raise ValueError('Unknown operation.')
+                    if set(body) not in ({'action'},{'action','track'}) or body['action'] not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
+                    if body['action']=='prepare-update':
+                        if set(body)!={'action'}:raise ValueError('Invalid update action.')
+                        if server.running():return self.respond(409,{'error':'Close the simulation before updating Drive 424.'},origin)
+                        server.closing.set();server.token=None
+                        self.respond(200,{'updating':True},origin)
+                        threading.Thread(target=server.shutdown,daemon=True).start()
+                        return
                     track=body.get('track','nordschleife');store=server.selected(track)
                     if body['action']=='stop':result=server.stop_simulation(track)
                     else:
