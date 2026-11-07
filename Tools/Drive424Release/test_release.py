@@ -344,3 +344,48 @@ class MultiCircuitTests(unittest.TestCase):
         with patch('native_consent.sys.platform','darwin'):
             from native_consent import command
             self.assertIn('Nordschleife and Silverstone',' '.join(command('http://localhost:4200',simulation='drive424')))
+
+
+class WindowsRuntimeDataTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix='drive424-runtime-test-')
+        self.addCleanup(self.temp.cleanup)
+        self.player = Path(self.temp.name)/'Player'
+        self.data = self.player/'Drive424_Data/StreamingAssets/aa'
+        self.data.mkdir(parents=True)
+        self.settings = {'m_buildTarget': 'StandaloneWindows64', 'm_DisableCatalogUpdateOnStart': True,
+            'm_CatalogLocations': [{'m_Keys': ['AddressablesMainContentCatalog'],
+                'm_InternalId': '{UnityEngine.AddressableAssets.Addressables.RuntimePath}/catalog.json'}]}
+        self.catalog = {'m_ResourceProviderData': [{'m_Id': 'test-provider'}], 'm_InternalIds': ['test-scene']}
+        self.write()
+
+    def write(self):
+        (self.data/'settings.json').write_text(json.dumps(self.settings))
+        (self.data/'catalog.json').write_text(json.dumps(self.catalog))
+
+    def test_complete_windows_startup_data_is_accepted(self):
+        from package_windows import verify_runtime_data
+        verify_runtime_data(self.player)
+
+    def test_missing_settings_or_catalog_is_rejected_before_packaging(self):
+        from package_windows import verify_runtime_data
+        for name in ('settings.json', 'catalog.json'):
+            with self.subTest(name=name):
+                self.write()
+                (self.data/name).unlink()
+                with self.assertRaises(ValueError):verify_runtime_data(self.player)
+
+    def test_wrong_platform_remote_catalog_updates_and_incomplete_catalog_are_rejected(self):
+        from package_windows import verify_runtime_data
+        for key, value in [('m_buildTarget', 'StandaloneOSX'), ('m_DisableCatalogUpdateOnStart', False), ('m_CatalogLocations', [])]:
+            original = self.settings[key]
+            self.settings[key] = value
+            self.write()
+            with self.assertRaises(ValueError):verify_runtime_data(self.player)
+            self.settings[key] = original
+        for key in ('m_ResourceProviderData', 'm_InternalIds'):
+            original = self.catalog[key]
+            self.catalog[key] = []
+            self.write()
+            with self.assertRaises(ValueError):verify_runtime_data(self.player)
+            self.catalog[key] = original

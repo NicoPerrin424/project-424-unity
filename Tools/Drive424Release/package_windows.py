@@ -21,6 +21,30 @@ def sha(path):
     return value.hexdigest()
 
 
+
+def verify_runtime_data(player):
+    """A valid assembly marker alone does not establish a launchable player."""
+    directory = Path(player)/'Drive424_Data/StreamingAssets/aa'
+    data = {}
+    for name in ('settings.json', 'catalog.json'):
+        path = directory/name
+        if not path.is_file() or path.stat().st_size > 1024**2:
+            raise ValueError('Windows player is missing bounded Addressables startup data.')
+        data[name] = json.loads(path.read_text(encoding='utf-8-sig'))
+        if not isinstance(data[name], dict):raise ValueError('Invalid Addressables startup data.')
+    settings, catalog = data['settings.json'], data['catalog.json']
+    locations = settings.get('m_CatalogLocations')
+    if (settings.get('m_buildTarget') != 'StandaloneWindows64'
+            or settings.get('m_DisableCatalogUpdateOnStart') is not True
+            or not isinstance(locations, list) or not any(isinstance(location, dict)
+                and 'AddressablesMainContentCatalog' in location.get('m_Keys', [])
+                and location.get('m_InternalId') == '{UnityEngine.AddressableAssets.Addressables.RuntimePath}/catalog.json'
+                for location in locations)
+            or not isinstance(catalog.get('m_ResourceProviderData'), list) or not catalog['m_ResourceProviderData']
+            or not isinstance(catalog.get('m_InternalIds'), list) or not catalog['m_InternalIds']):
+        raise ValueError('Windows player requires complete local Addressables startup data for Windows.')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--update-public-key', type=Path, help='Pinned release key; defaults to update-public-key.json')
@@ -34,6 +58,7 @@ def main():
     build_root = (args.build_root or tool.parent.parent / 'Builds/Drive424/NordschleifeWindows').resolve()
     output = args.output.resolve() if args.output else build_root
     if args.output:output.mkdir(parents=True,exist_ok=False)
+    verify_runtime_data(build_root/'Player')
     marker=build_root/'Player/content-api.json'
     if marker.stat().st_size>1024:raise ValueError('Invalid base marker.')
     base=json.loads(marker.read_text())

@@ -20,8 +20,10 @@ def main():
     mode.add_argument('--base-only', action='store_true')
     mode.add_argument('--content-only', action='store_true')
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--runtime-data', type=Path, help='Reuse StreamingAssets/aa from a compatible same-platform player for a base-only build')
     parser.add_argument('--unity', default='/Applications/Unity/Hub/Editor/2021.3.45f2/Unity.app/Contents/MacOS/Unity')
     args = parser.parse_args()
+    if args.runtime_data and not args.base_only:parser.error('--runtime-data requires --base-only')
     tool = Path(__file__).resolve().parent
     source = (args.source or tool.parent.parent).resolve()
     name = 'Silverstone' if args.track == 'silverstone' else 'Nordschleife'
@@ -64,6 +66,7 @@ def main():
                     for old,new in pins.items():text = text.replace(old,new)
                     asset.write_text(text.replace('nordschleife','silverstone'))
     environment = dict(os.environ, DRIVE424_TRACK=args.track, DRIVE424_REFRESH_LAYOUT='yes' if args.refresh_layout else 'no', DRIVE424_BUILD_OUTPUT=str(output), DRIVE424_SETTINGS_OUTPUT=str(output/'Settings/car-settings.json'))
+    if args.runtime_data:environment['DRIVE424_RUNTIME_DATA'] = str(args.runtime_data.resolve())
     result = subprocess.run([args.unity,'-batchmode','-nographics','-projectPath',str(workspace),'-buildTarget','StandaloneWindows64' if args.platform == 'windows' else 'StandaloneOSX',
         '-executeMethod','Drive424ReleaseBuilder.BuildBaseOnly' if args.base_only else 'Drive424ReleaseBuilder.BuildContentOnly' if args.content_only else 'Drive424ReleaseBuilder.Build','-quit','-logFile',str(output/'build.log')],env=environment,timeout=900)
     print('Unity build exit:', result.returncode, '; workspace:', workspace)

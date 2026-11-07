@@ -57,4 +57,27 @@ public class Drive424ReleaseBuilderTests
         EditorSceneManager.SaveScene(empty, path);
         Assert.Throws<InvalidOperationException>(() => Drive424ReleaseBuilder.ValidateBaseScene(path));
     }
+
+    [Test]
+    public void RuntimeDataMustBePresentLocalAndMatchTheBuildPlatform()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "drive424-runtime-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        const string target = "StandaloneWindows64";
+        const string settings = "{\"m_buildTarget\":\"StandaloneWindows64\",\"m_DisableCatalogUpdateOnStart\":true,\"m_CatalogLocations\":[{\"m_Keys\":[\"AddressablesMainContentCatalog\"],\"m_InternalId\":\"{UnityEngine.AddressableAssets.Addressables.RuntimePath}/catalog.json\"}]}";
+        const string catalog = "{\"m_ResourceProviderData\":[{}],\"m_InternalIds\":[\"test-scene\"]}";
+        try {
+            Assert.Throws<InvalidOperationException>(() => Drive424ReleaseBuilder.ValidateRuntimeData(directory, target));
+            File.WriteAllText(Path.Combine(directory, "settings.json"), settings);
+            Assert.Throws<InvalidOperationException>(() => Drive424ReleaseBuilder.ValidateRuntimeData(directory, target));
+            File.WriteAllText(Path.Combine(directory, "catalog.json"), catalog);
+            Drive424ReleaseBuilder.ValidateRuntimeData(directory, target);
+            Assert.Throws<InvalidOperationException>(() => Drive424ReleaseBuilder.ValidateRuntimeData(directory, "StandaloneOSX"));
+            File.WriteAllText(Path.Combine(directory, "settings.json"), settings.Replace(":true", ":false"));
+            Assert.Throws<InvalidOperationException>(() => Drive424ReleaseBuilder.ValidateRuntimeData(directory, target));
+            File.WriteAllText(Path.Combine(directory, "settings.json"), settings);
+            File.WriteAllText(Path.Combine(directory, "catalog.json"), "{}");
+            Assert.Throws<InvalidOperationException>(() => Drive424ReleaseBuilder.ValidateRuntimeData(directory, target));
+        } finally { Directory.Delete(directory, true); }
+    }
 }

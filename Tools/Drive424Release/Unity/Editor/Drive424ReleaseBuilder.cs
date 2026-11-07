@@ -10,6 +10,9 @@ using UnityEditor.Build.Reporting;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.AddressableAssets;
+using UnityEngine.AddressableAssets.Initialization;
+using UnityEngine.AddressableAssets.ResourceLocators;
 using Perrinn.Drive424;
 using Perrinn.Drive424.EditorTools;
 using System.Security.Cryptography;
@@ -75,6 +78,18 @@ public static class Drive424ReleaseBuilder
         // Copied scenes can reference a script GUID from another disposable workspace.
         // Bind the bootstrap to the script imported into this workspace on every build.
         string basePath = CreateBaseScene();
+        string runtimeData = Environment.GetEnvironmentVariable("DRIVE424_RUNTIME_DATA");
+        if (!string.IsNullOrEmpty(runtimeData)) {
+            ValidateRuntimeData(runtimeData, EditorUserBuildSettings.activeBuildTarget.ToString());
+            Directory.CreateDirectory(Addressables.BuildPath);
+            foreach (string name in new[] { "settings.json", "catalog.json" })
+                File.Copy(Path.Combine(runtimeData, name), Path.Combine(Addressables.BuildPath, name), true);
+            string link = Path.Combine(runtimeData, "AddressablesLink/link.xml");
+            if (File.Exists(link)) {
+                Directory.CreateDirectory(Path.Combine(Addressables.BuildPath, "AddressablesLink"));
+                File.Copy(link, Path.Combine(Addressables.BuildPath, "AddressablesLink/link.xml"), true);
+            }
+        }
         settings.BuildAddressablesWithPlayerBuild = AddressableAssetSettings.PlayerBuildOption.DoNotBuildWithPlayer;
         Drive424CarSettingsExporter.Export();
         AssetDatabase.SaveAssets();
@@ -103,13 +118,34 @@ public static class Drive424ReleaseBuilder
             throw new InvalidOperationException("The Drive 424 startup scene requires exactly one active player.");
     }
 
+    internal static void ValidateRuntimeData(string directory, string target)
+    {
+        string settings = Path.Combine(directory, "settings.json"), catalog = Path.Combine(directory, "catalog.json");
+        if (!File.Exists(settings) || !File.Exists(catalog)
+            || new FileInfo(settings).Length > 1024 * 1024 || new FileInfo(catalog).Length > 1024 * 1024)
+            throw new InvalidOperationException("Addressables startup data is missing or oversized. Build content first or supply --runtime-data from a compatible player.");
+        var data = JsonUtility.FromJson<ResourceManagerRuntimeData>(File.ReadAllText(settings));
+        if (data == null || data.BuildTarget != target || !data.DisableCatalogUpdateOnStartup
+            || !data.CatalogLocations.Any(location => location.Keys.Contains(ResourceManagerRuntimeData.kCatalogAddress)
+                && location.InternalId == "{UnityEngine.AddressableAssets.Addressables.RuntimePath}/catalog.json"))
+            throw new InvalidOperationException("Addressables startup settings must select the local catalog for the current platform.");
+        var content = JsonUtility.FromJson<ContentCatalogData>(File.ReadAllText(catalog));
+        if (content == null || content.ResourceProviderData == null || content.ResourceProviderData.Count == 0
+            || content.InternalIds == null || content.InternalIds.Length == 0)
+            throw new InvalidOperationException("The Addressables startup catalog is incomplete.");
+    }
+
     static void BuildBase(string output, string basePath, long bytes, int fileCount)
     {
         ValidateBaseScene(basePath);
+        ValidateRuntimeData(Addressables.BuildPath, EditorUserBuildSettings.activeBuildTarget.ToString());
         PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
         string player = Path.Combine(output, IsWindows ? "Player/Drive424.exe" : "Player/Drive424.app"); Directory.CreateDirectory(Path.GetDirectoryName(player));
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { basePath }, locationPathName = player, target = EditorUserBuildSettings.activeBuildTarget, options = BuildOptions.Development });
         if (report.summary.result != BuildResult.Succeeded) throw new InvalidOperationException("Base player build failed.");
+        string streaming = IsWindows ? Path.Combine(output, "Player/Drive424_Data/StreamingAssets/aa")
+            : Path.Combine(player, "Contents/Resources/Data/StreamingAssets/aa");
+        ValidateRuntimeData(streaming, EditorUserBuildSettings.activeBuildTarget.ToString());
         File.WriteAllLines(Path.Combine(output, "base-track-references.txt"), report.packedAssets.SelectMany(asset => asset.contents).Where(asset => asset.sourceAssetPath.StartsWith("Assets/Locations/")).Select(asset => asset.sourceAssetPath + " " + asset.packedSize));
         if (report.packedAssets.SelectMany(asset => asset.contents).Any(asset => asset.sourceAssetPath.StartsWith("Assets/Locations/") && (asset.sourceAssetPath.EndsWith(".fbx") || asset.sourceAssetPath.EndsWith(".unity") || asset.sourceAssetPath.EndsWith(".prefab"))))
             throw new InvalidOperationException("Track geometry unexpectedly included in the base application.");
