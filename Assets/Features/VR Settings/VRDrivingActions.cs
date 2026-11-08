@@ -1,6 +1,7 @@
 using Perrinn424;
 using Perrinn424.AutopilotSystem;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace VehiclePhysics.UI
 {
@@ -56,13 +57,17 @@ namespace VehiclePhysics.UI
             hatch.SetHeadrestFitted(fitBoth);
         }
 
-        public void ResetCar()
+        public static void ResetSimulation()
         {
-            if (!CarAvailable) return;
-            if (AutopilotOn) autopilot.ToggleStatus();
-            var reset = car.GetComponent<VPResetVehicle>();
-            if (reset != null && reset.isActiveAndEnabled) reset.DoReset();
-            else VPResetVehicle.ResetVehicle(car, 1f);
+            var scene = SceneManager.GetActiveScene();
+#if UNITY_EDITOR
+            // Editor driving scenes need not be enabled in Build Settings.
+            UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(scene.path,
+                new LoadSceneParameters(LoadSceneMode.Single));
+#else
+            // Bundled circuit scenes have no Build Settings index.
+            SceneManager.LoadScene(scene.path, LoadSceneMode.Single);
+#endif
         }
 
         public static void ExitDriving()

@@ -25,7 +25,7 @@ public class Perrinn424VrDrivingMenuTests
     }.Where(File.Exists).ToArray();
 
     [UnityTest]
-    public IEnumerator MenuControlsTheDrivingCarAndPreservesRecoveryAndHatchBehaviour([ValueSource(nameof(Scenes))] string scene)
+    public IEnumerator MenuControlsTheDrivingCarAndRestartsSimulation([ValueSource(nameof(Scenes))] string scene)
     {
         EditorSceneManager.OpenScene(scene);
         string path = Path.Combine(Path.GetTempPath(), "drive424-menu-inputs.json");
@@ -147,16 +147,6 @@ public class Perrinn424VrDrivingMenuTests
             Physics.SyncTransforms();
             Click(vr, camera, Find(home, "Autopilot: Off"));
             Assert.That(autopilot.IsOn, Is.True);
-            car.transform.rotation = Quaternion.Euler(0, rotation.eulerAngles.y, 160);
-            Physics.SyncTransforms();
-            body.velocity = Vector3.one;
-            Click(vr, camera, Find(home, "Reset car"));
-            Assert.That(autopilot.IsOn, Is.False, "Recovery must return control to the driver.");
-            Assert.That(Vector3.Dot(car.transform.up, Vector3.up), Is.GreaterThan(.99f));
-            Assert.That(body.velocity.sqrMagnitude, Is.LessThan(.001f));
-            Assert.That(Time.timeScale, Is.Zero, "Reset must keep the menu paused.");
-
-            yield return null;
             Click(vr, camera, Find(home, "Exit driving"));
             Invoke(vr, "UpdatePresentation");
             Assert.That(home.gameObject.activeSelf, Is.False);
@@ -175,10 +165,25 @@ public class Perrinn424VrDrivingMenuTests
             Assert.That(Time.timeScale, Is.Zero);
             Click(vr, camera, Find(home, "Back to driving"));
             Assert.That(Time.timeScale, Is.EqualTo(oldTime));
+
+            Vector3 startPosition = car.transform.position;
+            car.transform.position += Vector3.right * 50f;
+            Click(vr, camera, Find(anchor, "Menu"));
+            Click(vr, camera, Find(home, "Reset simulation"));
+            Assert.That(Time.timeScale, Is.EqualTo(oldTime), "Restart must resume simulation time.");
+            Assert.That(home.gameObject.activeSelf, Is.False, "Restart must immediately close the menu.");
+            yield return null;
+            yield return null;
+            var restartedCar = Object.FindObjectOfType<Perrinn424CarController>();
+            Assert.That(car == null, Is.True, "Restart must replace the old scene, not recover the existing car.");
+            Assert.That(restartedCar, Is.Not.Null);
+            Assert.That(Vector3.Distance(restartedCar.transform.position, startPosition), Is.LessThan(5f));
+            Assert.That(restartedCar.GetComponentInChildren<BaseAutopilot>().IsOn, Is.False);
+            Assert.That(GameObject.Find("VR Menu Anchor"), Is.Null, "The restarted session must not retain the old menu.");
         }
         finally
         {
-            Invoke(vr, "Deactivate");
+            if (vr != null) Invoke(vr, "Deactivate");
             Time.timeScale = oldTime;
             InputManager.instance.runtime.disableForceFeedback = oldFFB;
             if (File.Exists(path)) File.Delete(path);

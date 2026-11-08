@@ -15,7 +15,7 @@ namespace VehiclePhysics.UI
         public readonly InputSetupDialog dialog;
         public readonly VRSettingsCursor cursor;
         public readonly Text status;
-        public readonly Button resetHeadset, autopilot, hatch, resetCar;
+        public readonly Button resetHeadset, autopilot, hatch, resetSimulation;
         readonly Button resume;
         public readonly Canvas canvas;
         readonly GameObject dialogRoot;
@@ -82,7 +82,7 @@ namespace VehiclePhysics.UI
             autopilot = Button(home.transform, "Autopilot: Off", 48, 300, 724, 70, toggleAutopilot);
             resetHeadset = Button(home.transform, "Re-center VR headset position", 48, 184, 724, 64, recenter);
             hatch = Button(home.transform, "Hatch & headrest off", 48, 390, 350, 64, toggleHatch);
-            resetCar = Button(home.transform, "Reset car", 422, 390, 350, 64, reset);
+            resetSimulation = Button(home.transform, "Reset simulation", 422, 390, 350, 64, reset);
             Button(home.transform, "Settings", 48, 478, 724, 64, controls);
             Button(home.transform, "Exit driving", 48, 590, 724, 58, () => ShowExitConfirmation(true));
             status = Label(home.transform, "", 48, 674, 724, 60, 21);
@@ -214,7 +214,7 @@ namespace VehiclePhysics.UI
             SetButton(autopilot, actions.AutopilotOn ? "Autopilot: On" : "Autopilot: Off", actions.AutopilotAvailable);
             SetButton(hatch, actions.HatchOpen ? "Hatch & headrest on" : actions.HatchAvailable && !actions.CanOpenHatch
                 ? "Hatch & headrest off\nBelow 5 km/h" : "Hatch & headrest off", actions.HatchAvailable && (actions.HatchOpen || actions.CanOpenHatch));
-            resetCar.interactable = actions.CarAvailable;
+            resetSimulation.interactable = actions.CarAvailable;
         }
 
         static void SetButton(Button button, string label, bool available)

@@ -307,7 +307,7 @@ public class Perrinn424VrSettingsTests
             Assert.That(manager.runtime.disableForceFeedback, Is.True);
             var reset = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Re-center VR headset position");
             var home = reset.transform.parent.gameObject;
-            foreach (string action in new[] { "Autopilot: Off", "Hatch & headrest off", "Reset car" })
+            foreach (string action in new[] { "Autopilot: Off", "Hatch & headrest off", "Reset simulation" })
                 Assert.That(home.GetComponentsInChildren<Button>().Single(b => b.name == action).IsInteractable(), Is.False,
                     "Unavailable vehicle actions must not be clickable.");
             Capture(camera, "settings-home");

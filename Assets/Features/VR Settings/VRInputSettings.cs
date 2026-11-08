@@ -177,7 +177,7 @@ namespace VehiclePhysics.UI
             vrCamera = camera;
             actions = new VRDrivingActions(camera);
             view = new VRSettingsView(camera, handler.inputSetupDialog, OpenSettings, OpenControls, CloseSettings,
-                ToggleAutopilot, ToggleHatch, ResetCar, ExitDriving, RecenterView);
+                ToggleAutopilot, ToggleHatch, ResetSimulation, ExitDriving, RecenterView);
             view.RefreshActions(actions);
             handler.presentationOverride = view.dialog;
             view.firstUse.SetActive(!handler.hasSavedSetup && !dismissedPrompt);
@@ -227,11 +227,10 @@ namespace VehiclePhysics.UI
             view.RefreshActions(actions);
         }
 
-        void ResetCar()
+        void ResetSimulation()
         {
-            actions.ResetCar();
-            view.status.text = "";
-            view.RefreshActions(actions);
+            CloseSettings();
+            VRDrivingActions.ResetSimulation();
         }
 
         void ExitDriving()

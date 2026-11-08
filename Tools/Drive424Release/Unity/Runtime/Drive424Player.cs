@@ -29,6 +29,7 @@ namespace Perrinn.Drive424
         int appliedVehicles;
         float observedReverseLimiter;
         bool referenceLoaded;
+        Perrinn424.AutopilotSystem.RecordedLap sessionReference;
         string referenceHash;
 
         IEnumerator Start()
@@ -115,7 +116,6 @@ namespace Perrinn.Drive424
                 DynamicGI.UpdateEnvironment();
             int vehicles = FindObjectsOfType<MonoBehaviour>().Count(item => item && item.GetType().Name == "Perrinn424CarController");
             if (active.name != sceneName || vehicles < 1) throw new InvalidOperationException("The selected driving scene did not initialize.");
-            SceneManager.sceneLoaded -= ApplyCarSettings;
             var configuredCars = FindObjectsOfType<Perrinn424CarController>();
             observedReverseLimiter = configuredCars.Length > 0 ? configuredCars[0].reverseGearLimiter : -1;
             if (configuredCars.Any(car => Math.Abs(car.reverseGearLimiter - carSettings.reverseGearLimiter) > 0.000001f))
@@ -131,10 +131,8 @@ namespace Perrinn.Drive424
                     try { reference = Drive424ReferenceLap.Read(referencePath, Argument("-drive424ReferenceSha256"), Drive424LapSession.Current); }
                     catch (Exception) { Debug.LogWarning("Compatible reference unavailable; human driving remains available."); }
                 }
-                // Bundled assets have no verified compatibility identity yet.
-                foreach (var manager in FindObjectsOfType<Perrinn424.LeMans.LeMansAutopilotManager>()) manager.SetSessionReference(reference);
-                foreach (var autopilot in FindObjectsOfType<Perrinn424.AutopilotSystem.Autopilot>()) autopilot.SelectReference(reference);
-                foreach (var display in FindObjectsOfType<Perrinn424.UI.ReferenceInformation>()) display.RefreshReference();
+                sessionReference = reference;
+                ApplySessionReference();
                 referenceLoaded = reference != null;
                 referenceHash = referenceLoaded ? Argument("-drive424ReferenceSha256") : null;
             }
@@ -158,6 +156,16 @@ namespace Perrinn.Drive424
                 observedReverseLimiter = car.reverseGearLimiter;
                 appliedVehicles++;
             }
+            // Circuit restarts retain the launch-selected setup and compatible reference.
+            if (loaded && Drive424LapSession.Current?.competition != null) ApplySessionReference();
+        }
+
+        void ApplySessionReference()
+        {
+            // Bundled assets have no verified compatibility identity yet.
+            foreach (var manager in FindObjectsOfType<Perrinn424.LeMans.LeMansAutopilotManager>()) manager.SetSessionReference(sessionReference);
+            foreach (var autopilot in FindObjectsOfType<Perrinn424.AutopilotSystem.Autopilot>()) autopilot.SelectReference(sessionReference);
+            foreach (var display in FindObjectsOfType<Perrinn424.UI.ReferenceInformation>()) display.RefreshReference();
         }
 
         IEnumerator Wait(AsyncOperationHandle operation, float seconds, string stage)
