@@ -18,6 +18,9 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/Scenes/424 Silverstone Scene.unity
     guid: 93b9aa5f1be258c468922e8a6de26675
+  - enabled: 0
+    path: Assets/Scenes/424 Le Mans Scene.unity
+    guid: dea0962a9d16e4ad8ac47302590662a0
   m_configObjects:
     Unity.XR.Oculus.Settings: {fileID: 11400000, guid: 6f3a465b2bfb52147937171407c463c4,
       type: 2}

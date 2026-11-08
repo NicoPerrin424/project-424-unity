@@ -1,0 +1,214 @@
+newmtl sandbrd
+Ka 0.270 0.270 0.270
+Kd 0.250 0.250 0.250
+Ks 0.000 0.000 0.000
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/sandbrd.png
+map_d Textures/sandbrd.png
+
+newmtl groove
+Ka 0.070 0.070 0.070
+Kd 0.070 0.070 0.070
+Ks 0.050 0.050 0.050
+Ns 20.0
+illum 2
+d 0.9999
+map_Kd Textures/groove.png
+map_d Textures/groove.png
+
+newmtl skidmarks
+Ka 0.100 0.100 0.100
+Kd 0.100 0.100 0.100
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/skidmarks.png
+map_d Textures/skidmarks.png
+
+newmtl out2
+Ka 0.300 0.300 0.300
+Kd 0.200 0.200 0.200
+Ks 0.000 0.000 0.000
+Ns 10.0
+illum 2
+map_Kd Textures/out2.png
+
+newmtl road_reflect
+Ka 0.200 0.200 0.200
+Kd 0.300 0.300 0.300
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+map_Kd Textures/road_reflect.png
+
+newmtl ivy
+Ka 0.230 0.230 0.230
+Kd 0.300 0.300 0.300
+Ks 0.000 0.000 0.000
+Ns 50.0
+illum 2
+map_Kd Textures/ivy.png
+
+newmtl asphalt_b
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/asphalt_b.png
+
+newmtl porsche_grass
+Ka 0.300 0.300 0.300
+Kd 0.230 0.230 0.230
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/porsche_grass.png
+
+newmtl Curbs
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/curb.png
+
+newmtl curbs_3
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/curb_3.png
+
+newmtl curbs_2
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/curb_2.png
+
+newmtl asph_mid
+Ka 0.300 0.300 0.300
+Kd 0.150 0.150 0.150
+Ks 0.100 0.100 0.100
+Ns 40.0
+illum 2
+map_Kd Textures/asphalt.png
+
+newmtl asph_strip
+Ka 0.200 0.200 0.200
+Kd 0.150 0.150 0.150
+Ks 0.100 0.100 0.100
+Ns 40.0
+illum 2
+map_Kd Textures/asphalt_strip.png
+
+newmtl asph_new
+Ka 0.250 0.250 0.250
+Kd 0.150 0.150 0.150
+Ks 0.500 0.500 0.500
+Ns 40.0
+illum 2
+map_Kd Textures/asphalt.png
+
+newmtl concrete_stipes
+Ka 0.400 0.400 0.400
+Kd 0.330 0.330 0.330
+Ks 0.500 0.500 0.500
+Ns 40.0
+illum 2
+map_Kd Textures/concrete_stripes.png
+
+newmtl pits
+Ka 0.320 0.320 0.320
+Kd 0.200 0.200 0.200
+Ks 0.500 0.500 0.500
+Ns 40.0
+illum 2
+map_Kd Textures/pits.png
+
+newmtl greenconc
+Ka 0.500 0.500 0.500
+Kd 0.300 0.300 0.300
+Ks 0.500 0.500 0.500
+Ns 40.0
+illum 2
+map_Kd Textures/concrete_green.png
+
+newmtl out
+Ka 0.300 0.300 0.300
+Kd 0.120 0.120 0.120
+Ks 0.100 0.100 0.100
+Ns 40.0
+illum 2
+map_Kd Textures/asphalt.png
+
+newmtl sand
+Ka 0.500 0.500 0.500
+Kd 0.500 0.500 0.500
+Ks 0.000 0.000 0.000
+Ns 10.0
+illum 2
+map_Kd Textures/sand.png
+
+newmtl grass_ext
+Ka 0.300 0.300 0.300
+Kd 0.200 0.200 0.200
+Ks 0.000 0.000 0.000
+Ns 10.0
+illum 2
+map_Kd Textures/grass_base2.png
+
+newmtl grass_int
+Ka 0.400 0.400 0.400
+Kd 0.200 0.200 0.200
+Ks 0.000 0.000 0.000
+Ns 10.0
+illum 2
+map_Kd Textures/grass_base2.png
+
+newmtl porsche_stripes
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/porsche_stripes.png
+map_d Textures/porsche_stripes.png
+
+newmtl grassbrd
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.000 0.000 0.000
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/grassbrd.png
+map_d Textures/grassbrd.png
+
+newmtl edges
+Ka 0.220 0.220 0.220
+Kd 0.200 0.200 0.200
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/edges.png
+map_d Textures/edges.png
+
+newmtl lines
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/lines.png
+map_d Textures/lines.png
+

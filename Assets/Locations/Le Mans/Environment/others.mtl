@@ -1,0 +1,96 @@
+newmtl tents_new
+Ka 0.250 0.250 0.250
+Kd 0.270 0.270 0.270
+Ks 0.120 0.120 0.120
+Ns 30.0
+illum 2
+map_Kd Textures/tents_new.png
+
+newmtl butique
+Ka 0.250 0.250 0.250
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/butique.png
+
+newmtl mat_111.002
+Ka 0.250 0.250 0.250
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/crane2.png
+
+newmtl parking_cars_b
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/parking_cars_b.png
+
+newmtl parking_cars_a
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/parking_cars_a.png
+
+newmtl crane2
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/crane2.png
+
+newmtl crane
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/crane.png
+
+newmtl jcb
+Ka 0.051 0.051 0.051
+Kd 0.800 0.800 0.800
+Ks 0.800 0.800 0.800
+Ns 10.0
+illum 2
+map_Kd Textures/crane.png
+
+newmtl pickup
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/pickup.png
+
+newmtl ambulance
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/ambulance.png
+
+newmtl tents_small
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/tents_small.png
+
+newmtl tents
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/tents.png
+

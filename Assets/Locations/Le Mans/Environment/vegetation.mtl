@@ -1,0 +1,60 @@
+newmtl treesB
+Ka 0.150 0.150 0.150
+Kd 0.200 0.200 0.200
+Ks 0.000 0.000 0.000
+Ns 0.0
+illum 2
+d 0.9999
+map_Kd Textures/treesB.png
+map_d Textures/treesB.png
+
+newmtl treesE
+Ka 0.150 0.150 0.150
+Kd 0.170 0.170 0.170
+Ks 0.000 0.000 0.000
+Ns 0.0
+illum 2
+d 0.9999
+map_Kd Textures/treesE.png
+map_d Textures/treesE.png
+
+newmtl treesD
+Ka 0.140 0.140 0.140
+Kd 0.200 0.200 0.200
+Ks 0.000 0.000 0.000
+Ns 0.0
+illum 2
+d 0.9999
+map_Kd Textures/treesD.png
+map_d Textures/treesD.png
+
+newmtl trees
+Ka 0.130 0.130 0.130
+Kd 0.150 0.150 0.150
+Ks 0.000 0.000 0.000
+Ns 0.0
+illum 2
+d 0.9999
+map_Kd Textures/trees.png
+map_d Textures/trees.png
+
+newmtl treesC
+Ka 0.150 0.150 0.150
+Kd 0.220 0.220 0.220
+Ks 0.000 0.000 0.000
+Ns 0.0
+illum 2
+d 0.9999
+map_Kd Textures/treesC.png
+map_d Textures/treesC.png
+
+newmtl treeline
+Ka 0.160 0.160 0.160
+Kd 0.150 0.150 0.150
+Ks 0.000 0.000 0.000
+Ns 0.0
+illum 2
+d 0.9999
+map_Kd Textures/treeline.png
+map_d Textures/treeline.png
+

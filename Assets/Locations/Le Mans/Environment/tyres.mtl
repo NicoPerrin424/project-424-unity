@@ -1,0 +1,16 @@
+newmtl tyrewall
+Ka 0.051 0.051 0.051
+Kd 0.800 0.800 0.800
+Ks 0.800 0.800 0.800
+Ns 10.0
+illum 2
+map_Kd Textures/barriers.png
+
+newmtl tyres
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/tyres.png
+

@@ -54,3 +54,8 @@ mono_crash.*.json
 # Defence in depth; the Onshape tool stores actual keys outside the repository.
 onshape-credentials*.json
 /Tools/Onshape/__pycache__/
+
+# Le Mans geometry is restored from lossless committed archives.
+/Assets/Locations/Le Mans/**/*.obj
+/Tools/LeMansGeometry/__pycache__/
+/Tools/LeMansGeometry/*.tmp

@@ -1,0 +1,472 @@
+fileFormatVersion: 2
+guid: 89c6067b2500b434e807ce442630890d
+ModelImporter:
+  serializedVersion: 21300
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_aus
+    second: {fileID: 2100000, guid: 0645c22645e478459cb6b1efd683c760, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_bel
+    second: {fileID: 2100000, guid: e3c4d509f04f34d32783bf97cccc709b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_bra
+    second: {fileID: 2100000, guid: 00ea353a71efcba43bc5cd2d8a1f9a64, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_can
+    second: {fileID: 2100000, guid: 18446c1d713cc58f4ffc59c0bd4fb25d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_chin
+    second: {fileID: 2100000, guid: ae1d28afb2b6bf7a74cf681e2c2f3708, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_den
+    second: {fileID: 2100000, guid: d6445c489a41fcd5a964c02264585f59, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_eu
+    second: {fileID: 2100000, guid: eaaad03d51fad3479682456202abe838, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_fr
+    second: {fileID: 2100000, guid: ce114a1258317243ccb237dfee46cddf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_ger
+    second: {fileID: 2100000, guid: 781290a6c9c60144e6c149c5a8841e31, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_hun
+    second: {fileID: 2100000, guid: ff01e856a323bc63aaf7832f54227745, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_ita
+    second: {fileID: 2100000, guid: a88f5cb6ddcfb494bbd38d511720cbed, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_jap
+    second: {fileID: 2100000, guid: 8e19c2232c9fe90572b1db52504e77f6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_mex
+    second: {fileID: 2100000, guid: c7ebafdcf3ffb336813907fdc24c579d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_ned
+    second: {fileID: 2100000, guid: 40ab535f8b8f6b97d6740a921e0138ac, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_ost
+    second: {fileID: 2100000, guid: 26e807b941133f8b4d89163c68438f51, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_pol
+    second: {fileID: 2100000, guid: 4d4a068fefa976b76db99a8e93338dce, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_port
+    second: {fileID: 2100000, guid: dd0e476a87f732fba72a8951302b54c9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_spa
+    second: {fileID: 2100000, guid: 2bb8a79015a64fa83c52d3563fd405f8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_uk
+    second: {fileID: 2100000, guid: 0d649d21c0f500ce2df14120f1239732, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Flag_usa
+    second: {fileID: 2100000, guid: 7ad758408b6e7b6f76d8eaf9030243c4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: antares
+    second: {fileID: 2100000, guid: 0a64d8d00fa65d09a3a27ea4094dba62, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: boards_display
+    second: {fileID: 2100000, guid: 731e95e89e3960231adefcedda7cfa4f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: box_gate
+    second: {fileID: 2100000, guid: ac8f08e7a92106b48b8b05229a0bd3b3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: box_obj
+    second: {fileID: 2100000, guid: c6c1dfce145940e4f0f6d0c0a3c0322b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: boxwall_2
+    second: {fileID: 2100000, guid: 9c319ce78d85e96b18112f493c3e236c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: bridge
+    second: {fileID: 2100000, guid: af9b7ad16ed491ebb8681a41bd916415, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: bridge_at
+    second: {fileID: 2100000, guid: 6eae4e0ab1567f061296ff5ec1221d1c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: building_main
+    second: {fileID: 2100000, guid: 6d6c7bc1a14645eabcd9a40c70b4c7c0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_spec_b
+    second: {fileID: 2100000, guid: e34f7f3c50217f088e4ff3dee7981280, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: conc_sponsor
+    second: {fileID: 2100000, guid: 787174b815ae008f00565de5d575f767, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: daytona
+    second: {fileID: 2100000, guid: f358d28bf4edd91d64432d7eb5bb6589, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: digiflag
+    second: {fileID: 2100000, guid: b6b827b5ac0124b5684545af91f2f7fc, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: digiflag_body
+    second: {fileID: 2100000, guid: dc5aebde9ce43ada830a295836610de4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: digiflag_support
+    second: {fileID: 2100000, guid: 1e80158bf344fc573473bd294a13a51e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: display
+    second: {fileID: 2100000, guid: de01199717c026b6b095e63ab62ce075, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: dunlop
+    second: {fileID: 2100000, guid: 349786a41bfec938cbee86ecf28d610d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: extra_garage
+    second: {fileID: 2100000, guid: 13031f1ba09baa5a6e497c8469923157, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: gantry
+    second: {fileID: 2100000, guid: 6e8d1d31069af9aa2477c837e148f208, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: garage
+    second: {fileID: 2100000, guid: 17c7b7cb171216a7f7b238d610b2ec7c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: golf_restaurant
+    second: {fileID: 2100000, guid: 8b3f0faf6ec5e08f17dd314947c0bcb2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: golfcart
+    second: {fileID: 2100000, guid: e018436e1f92d4f37b45f32ccfcb708f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: grandstand
+    second: {fileID: 2100000, guid: 33db748a49bb87a3923b5e5afc910ec4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: lemans_spons
+    second: {fileID: 2100000, guid: 4b61b20055013b0e837cc3b99ea95eee, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: malls
+    second: {fileID: 2100000, guid: 857713b8b8870bcf95326857035121d6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: meubles
+    second: {fileID: 2100000, guid: 242f115a52e8f2d670766192542b5f89, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: michelin_tower
+    second: {fileID: 2100000, guid: bc17bdad5b5b52cd10e1909f09786f72, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paddock_at
+    second: {fileID: 2100000, guid: af70f6cb16b5bef248e3bda2ab7bbf43, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paddock_conc
+    second: {fileID: 2100000, guid: d13b0a72a5cf0182b0966a841db5ff02, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paddock_matB
+    second: {fileID: 2100000, guid: 404f22826d0ac7369fe752215bab473f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paddock_matC
+    second: {fileID: 2100000, guid: ff0c6183a562ea5b3b62a7200777f136, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paddock_new
+    second: {fileID: 2100000, guid: ecec0d7a3156af57dd4501c10e201bba, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paddock_new_b
+    second: {fileID: 2100000, guid: 655ff37a4e7c82f8121a1d3d8c4d4c25, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paddock_obj_b
+    second: {fileID: 2100000, guid: b9bd83548331d2ee3859d66865a2614a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paddock_spons
+    second: {fileID: 2100000, guid: ff211616c67f33fb6ab4fd144956a250, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: pizzeria
+    second: {fileID: 2100000, guid: 60bb7a31144fc14c2f3b121b159b189d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: platform
+    second: {fileID: 2100000, guid: 02b74fa4f59cbd7595c90527a4b0325c, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: podium
+    second: {fileID: 2100000, guid: 13114311b4c65cde237af5ae9050d198, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: radio_box
+    second: {fileID: 2100000, guid: 1ab9ed1003f045ec2e7496fb5990322e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: restaurants
+    second: {fileID: 2100000, guid: fefd1706b7ea1aafcd83661e37ac6b75, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: rolex_board
+    second: {fileID: 2100000, guid: cf77d5b4a16f372c2ea7e64906e7003d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: scaffold_garage
+    second: {fileID: 2100000, guid: d9fcead09df55326044dd5f65c5cd11d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: seats_paddock
+    second: {fileID: 2100000, guid: 736a0567890a6653a785fbf600f4a6df, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sponsors
+    second: {fileID: 2100000, guid: b30048bda20a8576eadda3366f6e0c32, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sponsors_b
+    second: {fileID: 2100000, guid: 4f0622fe0de586577fd17030d29cd233, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sponsors_c
+    second: {fileID: 2100000, guid: 05e80856dd2a6dc639953726f42f6b1e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sponsors_d
+    second: {fileID: 2100000, guid: 3309c153e031032d32d471009ed53662, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sponsors_new
+    second: {fileID: 2100000, guid: 143aef4cd2336ab4ab1897501fbe46ab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: stadium
+    second: {fileID: 2100000, guid: bdfde6bbe7e30753a5c77928e0838ceb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: stadium_sign
+    second: {fileID: 2100000, guid: 20e7db50f66dfdd9745458b6fa7de915, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: top
+    second: {fileID: 2100000, guid: 988d025920a9c9e790d99e17fec8230d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: trailerhome
+    second: {fileID: 2100000, guid: 62e3a44170c13bcdfd0874e41f4156ac, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: truck
+    second: {fileID: 2100000, guid: 1d51db36ddd1b8c82ab071348049bf36, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: windows
+    second: {fileID: 2100000, guid: b69590f90af029b2ade61589619e3757, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    legacyGenerateAnimations: 4
+    bakeSimulation: 0
+    resampleCurves: 1
+    optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
+    motionNodeName: 
+    rigImportErrors: 
+    rigImportWarnings: 
+    animationImportErrors: 
+    animationImportWarnings: 
+    animationRetargetingWarnings: 
+    animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
+    animationCompression: 1
+    animationRotationError: 0.5
+    animationPositionError: 0.5
+    animationScaleError: 0.5
+    animationWrapMode: 0
+    extraExposedTransformPaths: []
+    extraUserProperties: []
+    clipAnimations: []
+    isReadable: 1
+  meshes:
+    lODScreenPercentages: []
+    globalScale: 1
+    meshCompression: 0
+    addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    importVisibility: 1
+    importBlendShapes: 1
+    importCameras: 1
+    importLights: 1
+    nodeNameCollisionStrategy: 1
+    fileIdsGeneration: 2
+    swapUVChannels: 0
+    generateSecondaryUV: 0
+    useFileUnits: 1
+    keepQuads: 0
+    weldVertices: 1
+    bakeAxisConversion: 0
+    preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    meshOptimizationFlags: -1
+    indexFormat: 0
+    secondaryUVAngleDistortion: 8
+    secondaryUVAreaDistortion: 15.000001
+    secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 1
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
+    secondaryUVPackMargin: 4
+    useFileScale: 1
+    strictVertexDataChecks: 0
+  tangentSpace:
+    normalSmoothAngle: 60
+    normalImportMode: 0
+    tangentImportMode: 3
+    normalCalculationMode: 4
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+  referencedClips: []
+  importAnimation: 1
+  humanDescription:
+    serializedVersion: 3
+    human: []
+    skeleton: []
+    armTwist: 0.5
+    foreArmTwist: 0.5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    globalScale: 1
+    rootMotionBoneName: 
+    hasTranslationDoF: 0
+    hasExtraRoot: 0
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {instanceID: 0}
+  autoGenerateAvatarMappingIfUnspecified: 1
+  animationType: 2
+  humanoidOversampling: 1
+  avatarSetup: 0
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 1
+  remapMaterialsIfMaterialImportModeIsNone: 0
+  additionalBone: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

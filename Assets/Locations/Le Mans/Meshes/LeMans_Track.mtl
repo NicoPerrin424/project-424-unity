@@ -1,0 +1,28 @@
+# Material Template Library for LeMans_Track.obj
+
+newmtl LeMans_Asphalt
+Ka 0.2 0.2 0.2
+Kd 0.3 0.3 0.3
+Ks 0.2 0.2 0.2
+Ns 10.0
+map_Kd ../../../Vehicle Physics Pro/Sample Assets/Art/Textures/Asphalt/asphalt.png
+
+newmtl LeMans_Kerb
+Ka 0.2 0.2 0.2
+Kd 0.85 0.85 0.85
+Ks 0.3 0.3 0.3
+Ns 20.0
+map_Kd ../../Nordschleife/Textures/KERB_GR1.png
+
+newmtl LeMans_Grass
+Ka 0.1 0.2 0.1
+Kd 0.3 0.55 0.25
+Ks 0.1 0.1 0.1
+Ns 5.0
+map_Kd ../../Nordschleife/Textures/GRASS_2.png
+
+newmtl LeMans_Barrier
+Ka 0.2 0.2 0.2
+Kd 0.75 0.75 0.78
+Ks 0.6 0.6 0.6
+Ns 50.0

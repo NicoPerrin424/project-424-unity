@@ -1,0 +1,20 @@
+newmtl treesD
+Ka 0.200 0.200 0.200
+Kd 0.200 0.200 0.200
+Ks 0.000 0.000 0.000
+Ns 0.0
+illum 2
+d 0.9999
+map_Kd Textures/treesD.png
+map_d Textures/treesD.png
+
+newmtl treesB
+Ka 0.300 0.300 0.300
+Kd 0.200 0.200 0.200
+Ks 0.000 0.000 0.000
+Ns 0.0
+illum 2
+d 0.9999
+map_Kd Textures/treesB.png
+map_d Textures/treesB.png
+

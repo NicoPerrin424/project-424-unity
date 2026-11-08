@@ -1,0 +1,150 @@
+newmtl roadsigns
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/roadsigns.png
+
+newmtl city_signs
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/city_signs.png
+
+newmtl lights
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/lights.png
+map_d Textures/lights.png
+
+newmtl markers
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.200 0.200 0.200
+Ns 10.0
+illum 2
+map_Kd Textures/markers.png
+
+newmtl cone
+Ka 0.250 0.250 0.250
+Kd 0.300 0.300 0.300
+Ks 0.300 0.300 0.300
+Ns 10.0
+illum 2
+map_Kd Textures/cone.png
+
+newmtl red_lights
+Ka 0.050 0.050 0.050
+Kd 0.100 0.100 0.100
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+map_Kd Textures/red_lights.png
+
+newmtl blank_lights
+Ka 0.100 0.100 0.100
+Kd 0.100 0.100 0.100
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+map_Kd Textures/lights_blank.png
+
+newmtl green_lights
+Ka 0.050 0.050 0.050
+Kd 0.100 0.100 0.100
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+map_Kd Textures/green_lights.png
+
+newmtl speedlimit
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/speedlimit.png
+
+newmtl city_signs_2
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/city_signs_2.png
+
+newmtl boards
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/boards.png
+
+newmtl city_signs_3
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/city_signs_3.png
+map_d Textures/city_signs_3.png
+
+newmtl automobile_sign
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/automobile_sign.png
+
+newmtl slidecam_support
+Ka 0.250 0.250 0.250
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/slidecam_support.png
+map_d Textures/slidecam_support.png
+
+newmtl arrows
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+map_Kd Textures/arrows.png
+
+newmtl markers.001
+Ka 0.051 0.051 0.051
+Kd 0.800 0.800 0.800
+Ks 0.800 0.800 0.800
+Ns 10.0
+illum 2
+map_Kd Textures/markers.png
+
+newmtl reflectors_glow
+Ka 0.200 0.200 0.200
+Kd 0.200 0.200 0.200
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/grandstand.png
+
+newmtl blue_markers
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+map_Kd Textures/mulsanne_markers.png
+

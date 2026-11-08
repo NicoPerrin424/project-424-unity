@@ -1,0 +1,154 @@
+newmtl fences_track
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/fences_2.png
+map_d Textures/fences_2.png
+
+newmtl grail
+Ka 0.230 0.230 0.230
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/grail.png
+
+newmtl louver_yellow
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.070 0.070 0.070
+Ns 10.0
+illum 2
+map_Kd Textures/louver_yellow.png
+
+newmtl conc_black
+Ka 0.260 0.260 0.260
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/conc_black.png
+
+newmtl conc
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/conc.png
+
+newmtl grail_new
+Ka 0.250 0.250 0.250
+Kd 0.300 0.300 0.300
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+map_Kd Textures/grail_new.png
+
+newmtl tyrewall
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/barriers.png
+
+newmtl conc_mat
+Ka 0.230 0.230 0.230
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/conc_mat.png
+
+newmtl louver
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/louver.png
+
+newmtl louver_rusty
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/louver_rusty.png
+
+newmtl fence_wooden
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/fence_wooden.png
+map_d Textures/fence_wooden.png
+
+newmtl tecpro
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/tecpro.png
+
+newmtl fence_ext2
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/fence_ext2.png
+map_d Textures/fence_ext2.png
+
+newmtl fences_ext
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/fences_ext.png
+map_d Textures/fences_ext.png
+
+newmtl fences_ext_b
+Ka 0.230 0.230 0.230
+Kd 0.250 0.250 0.250
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/fences_ext_b.png
+map_d Textures/fences_ext_b.png
+
+newmtl concwall_ext
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/concwall_ext.png
+
+newmtl concwall
+Ka 0.300 0.300 0.300
+Kd 0.250 0.250 0.250
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/concwall.png
+
+newmtl galvanized
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/galvanized.png
+

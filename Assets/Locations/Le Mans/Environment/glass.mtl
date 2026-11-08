@@ -1,0 +1,32 @@
+newmtl gs_at_2
+Ka 0.200 0.200 0.200
+Kd 0.300 0.300 0.300
+Ks 0.100 0.100 0.100
+Ns 150.0
+illum 2
+map_Kd Textures/gs_at_2.png
+
+newmtl windows_2
+Ka 0.100 0.100 0.100
+Kd 0.100 0.100 0.100
+Ks 0.100 0.100 0.100
+Ns 150.0
+illum 2
+map_Kd Textures/windows_2.png
+
+newmtl windshield
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 150.0
+illum 2
+map_Kd Textures/glass_light.png
+
+newmtl windows
+Ka 0.100 0.100 0.100
+Kd 0.100 0.100 0.100
+Ks 0.100 0.100 0.100
+Ns 150.0
+illum 2
+map_Kd Textures/windows.png
+

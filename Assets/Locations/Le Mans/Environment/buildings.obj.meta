@@ -1,0 +1,302 @@
+fileFormatVersion: 2
+guid: acae9bbdf4a438d4f90eb5d8897ddc14
+ModelImporter:
+  serializedVersion: 21300
+  internalIDToNameTable: []
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: build_main_b
+    second: {fileID: 2100000, guid: f1cc8603d7d6c53a92a9ee3f1ee3bfe1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: build_old
+    second: {fileID: 2100000, guid: 46f7d2b0367b2c767abea110bfcab686, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: build_spec_c
+    second: {fileID: 2100000, guid: 95513f9d557fd0c5756214d19b91c9f0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: building_detail
+    second: {fileID: 2100000, guid: 39249da1670a6918d44dc134c91342db, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: building_main
+    second: {fileID: 2100000, guid: 6d6c7bc1a14645eabcd9a40c70b4c7c0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: building_mall
+    second: {fileID: 2100000, guid: 9e01321ce626f9c6f1a2d477cdfbb39f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: building_mma
+    second: {fileID: 2100000, guid: f186c4e270b03355e080fefb4ccb1abd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: building_obj
+    second: {fileID: 2100000, guid: 91eb4fac00e608994c1497840ffa149b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: building_paddock
+    second: {fileID: 2100000, guid: 017143fd8f9367978a0583d378c02d3a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: building_spec
+    second: {fileID: 2100000, guid: 521b4d003594fdafe17c429449678ac1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: building_white
+    second: {fileID: 2100000, guid: d3b59f36677bdae2d31b412b9ec0315d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings
+    second: {fileID: 2100000, guid: d08706427c82620a1db1b8e784d281df, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_2
+    second: {fileID: 2100000, guid: f914ca4bf14652e2a0c2e477afbe9fc9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_conc
+    second: {fileID: 2100000, guid: d11d103613d3f16fc204e951ea704b83, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_mat3
+    second: {fileID: 2100000, guid: 2948a2e960574d53168526a71fb1b804, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_mat4
+    second: {fileID: 2100000, guid: a96da47016089ae32738496865371e2d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_mat5
+    second: {fileID: 2100000, guid: 72c621f2369a8a78dc885b3f3f989644, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_mat_2
+    second: {fileID: 2100000, guid: 7e1d4444bda8995e5e609758f19e1708, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_roof
+    second: {fileID: 2100000, guid: 99045dfaa230a07355ba711ed3e2d88f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_roof_2
+    second: {fileID: 2100000, guid: 24fa623cb157a16f9cf3b27eb7d68d3b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_roof_3
+    second: {fileID: 2100000, guid: 41e9137c0ed94700ef1253bb07a27030, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_sheet
+    second: {fileID: 2100000, guid: 655c178cadf93e3f844d98df298d8ae7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_spec_b
+    second: {fileID: 2100000, guid: e34f7f3c50217f088e4ff3dee7981280, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: buildings_wood
+    second: {fileID: 2100000, guid: 2100027cf337251e4f7ede48cb7b9f73, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: dunlopgs
+    second: {fileID: 2100000, guid: ebef2b9e746844150a9954c139ce430b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: dunlopgs_at
+    second: {fileID: 2100000, guid: e638916fee8442d61ea94f490375c07f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: grandstand
+    second: {fileID: 2100000, guid: 33db748a49bb87a3923b5e5afc910ec4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: gs_at
+    second: {fileID: 2100000, guid: ff6eba4b1aa93e66a18087ae54f923bb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: gs_at_2
+    second: {fileID: 2100000, guid: a39f154f3cc414d3650d2c7845125a59, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: gs_mat_a
+    second: {fileID: 2100000, guid: b9d0b3c854a65032532ce48021de3898, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: gs_mat_b
+    second: {fileID: 2100000, guid: f384c622e2054627ad260389e5c01bdb, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: gs_scaffold
+    second: {fileID: 2100000, guid: d6212933a810b5b09eb4a7dd273dd275, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: gs_small
+    second: {fileID: 2100000, guid: f64b7298fc9bc5f0b1bf98c1f83678e2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paddock_at
+    second: {fileID: 2100000, guid: af70f6cb16b5bef248e3bda2ab7bbf43, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paddock_conc
+    second: {fileID: 2100000, guid: d13b0a72a5cf0182b0966a841db5ff02, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paddock_mat_2
+    second: {fileID: 2100000, guid: 876c20df80bf90ddbb275a97dd253fca, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: paddock_obj
+    second: {fileID: 2100000, guid: cf188f56be147353ee653b76d46cf7cf, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: sponsors_building
+    second: {fileID: 2100000, guid: 7d1b82c25e42ab3f079075c722e8b6d3, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: windows
+    second: {fileID: 2100000, guid: b69590f90af029b2ade61589619e3757, type: 2}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  animations:
+    legacyGenerateAnimations: 4
+    bakeSimulation: 0
+    resampleCurves: 1
+    optimizeGameObjects: 0
+    removeConstantScaleCurves: 0
+    motionNodeName: 
+    rigImportErrors: 
+    rigImportWarnings: 
+    animationImportErrors: 
+    animationImportWarnings: 
+    animationRetargetingWarnings: 
+    animationDoRetargetingWarnings: 0
+    importAnimatedCustomProperties: 0
+    importConstraints: 0
+    animationCompression: 1
+    animationRotationError: 0.5
+    animationPositionError: 0.5
+    animationScaleError: 0.5
+    animationWrapMode: 0
+    extraExposedTransformPaths: []
+    extraUserProperties: []
+    clipAnimations: []
+    isReadable: 1
+  meshes:
+    lODScreenPercentages: []
+    globalScale: 1
+    meshCompression: 0
+    addColliders: 0
+    useSRGBMaterialColor: 1
+    sortHierarchyByName: 1
+    importVisibility: 1
+    importBlendShapes: 1
+    importCameras: 1
+    importLights: 1
+    nodeNameCollisionStrategy: 1
+    fileIdsGeneration: 2
+    swapUVChannels: 0
+    generateSecondaryUV: 0
+    useFileUnits: 1
+    keepQuads: 0
+    weldVertices: 1
+    bakeAxisConversion: 0
+    preserveHierarchy: 0
+    skinWeightsMode: 0
+    maxBonesPerVertex: 4
+    minBoneWeight: 0.001
+    optimizeBones: 1
+    meshOptimizationFlags: -1
+    indexFormat: 0
+    secondaryUVAngleDistortion: 8
+    secondaryUVAreaDistortion: 15.000001
+    secondaryUVHardAngle: 88
+    secondaryUVMarginMethod: 1
+    secondaryUVMinLightmapResolution: 40
+    secondaryUVMinObjectScale: 1
+    secondaryUVPackMargin: 4
+    useFileScale: 1
+    strictVertexDataChecks: 0
+  tangentSpace:
+    normalSmoothAngle: 60
+    normalImportMode: 0
+    tangentImportMode: 3
+    normalCalculationMode: 4
+    legacyComputeAllNormalsFromSmoothingGroupsWhenMeshHasBlendShapes: 0
+    blendShapeNormalImportMode: 1
+    normalSmoothingSource: 0
+  referencedClips: []
+  importAnimation: 1
+  humanDescription:
+    serializedVersion: 3
+    human: []
+    skeleton: []
+    armTwist: 0.5
+    foreArmTwist: 0.5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    globalScale: 1
+    rootMotionBoneName: 
+    hasTranslationDoF: 0
+    hasExtraRoot: 0
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {instanceID: 0}
+  autoGenerateAvatarMappingIfUnspecified: 1
+  animationType: 2
+  humanoidOversampling: 1
+  avatarSetup: 0
+  addHumanoidExtraRootOnlyWhenUsingAvatar: 1
+  remapMaterialsIfMaterialImportModeIsNone: 0
+  additionalBone: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

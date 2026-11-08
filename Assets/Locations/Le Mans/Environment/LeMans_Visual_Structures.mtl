@@ -1,0 +1,602 @@
+newmtl windows
+Ka 0.100 0.100 0.100
+Kd 0.100 0.100 0.100
+Ks 100.000 100.000 100.000
+Ns 150.0
+illum 2
+map_Kd Textures/windows.png
+
+newmtl Flag_pol
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_pol.png
+
+newmtl Flag_usa
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_usa.png
+
+newmtl Flag_uk
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_uk.png
+
+newmtl Flag_spa
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_sp.png
+
+newmtl Flag_port
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_port.png
+
+newmtl Flag_ost
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_ost.png
+
+newmtl Flag_ned
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_ned.png
+
+newmtl Flag_mex
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_mex.png
+
+newmtl Flag_bra
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_bra.png
+
+newmtl Flag_bel
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_bel.png
+
+newmtl Flag_can
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_can.png
+
+newmtl Flag_chin
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_chi.png
+
+newmtl Flag_den
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.300 0.300 0.300
+Ns 10.0
+illum 2
+map_Kd Textures/flag_den.png
+
+newmtl Flag_jap
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.300 0.300 0.300
+Ns 10.0
+illum 2
+map_Kd Textures/flag_jap.png
+
+newmtl Flag_ita
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.300 0.300 0.300
+Ns 10.0
+illum 2
+map_Kd Textures/flag_ita.png
+
+newmtl Flag_hun
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_hun.png
+
+newmtl Flag_ger
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_ger.png
+
+newmtl Flag_aus
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_aus.png
+
+newmtl Flag_fr
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_fra.png
+
+newmtl Flag_eu
+Ka 0.250 0.250 0.250
+Kd 0.250 0.250 0.250
+Ks 0.250 0.250 0.250
+Ns 10.0
+illum 2
+map_Kd Textures/flag_eu.png
+
+newmtl building_main
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/building_main.png
+
+newmtl grandstand
+Ka 0.200 0.200 0.200
+Kd 0.200 0.200 0.200
+Ks 0.300 0.300 0.300
+Ns 10.0
+illum 2
+map_Kd Textures/grandstand.png
+
+newmtl paddock_new_b
+Ka 0.280 0.280 0.280
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/paddock_new_b.png
+
+newmtl extra_garage
+Ka 0.230 0.230 0.230
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/extra_garage.png
+
+newmtl paddock_spons
+Ka 0.270 0.270 0.270
+Kd 0.280 0.280 0.280
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/paddock_spons.png
+
+newmtl paddock_matB
+Ka 0.270 0.270 0.270
+Kd 0.280 0.280 0.280
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/paddock_matB.png
+
+newmtl paddock_obj_b
+Ka 0.280 0.280 0.280
+Kd 0.280 0.280 0.280
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/paddock_obj_b.png
+
+newmtl podium
+Ka 0.280 0.280 0.280
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/podium.png
+
+newmtl paddock_new
+Ka 0.250 0.250 0.250
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/paddock_new.png
+
+newmtl michelin_tower
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+map_Kd Textures/michelin_tower.png
+
+newmtl paddock_conc
+Ka 0.260 0.260 0.260
+Kd 0.260 0.260 0.260
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/paddock_conc.png
+
+newmtl sponsors_new
+Ka 0.300 0.300 0.300
+Kd 0.250 0.250 0.250
+Ks 0.200 0.200 0.200
+Ns 10.0
+illum 2
+map_Kd Textures/sponsors_new.png
+
+newmtl paddock_matC
+Ka 0.200 0.200 0.200
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/paddock_matC.png
+
+newmtl digiflag_support
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+map_Kd Textures/digiflag_support.png
+
+newmtl golf_restaurant
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/golf_restaurant.png
+
+newmtl lemans_spons
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.300 0.300 0.300
+Ns 10.0
+illum 2
+map_Kd Textures/lemans_spons.png
+
+newmtl dunlop
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/dunlop.png
+
+newmtl top
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.000 0.000 0.000
+Ns 10.0
+illum 2
+map_Kd Textures/top.png
+
+newmtl truck
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/truck.png
+
+newmtl trailerhome
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/trailerhome.png
+
+newmtl buildings_spec_b
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/buildings_spec_b.png
+
+newmtl golfcart
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/golfcart.png
+
+newmtl rolex_board
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/rolex_board.png
+
+newmtl meubles
+Ka 0.240 0.240 0.240
+Kd 0.225 0.225 0.225
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/meubles.png
+
+newmtl restaurants
+Ka 0.250 0.250 0.250
+Kd 0.230 0.230 0.230
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/restaurants.png
+
+newmtl antares
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/antares.png
+
+newmtl sponsors_c
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/sponsors_c.png
+
+newmtl stadium
+Ka 0.230 0.230 0.230
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/stadium.png
+
+newmtl digiflag
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+map_Kd Textures/digiflag.png
+
+newmtl digiflag_body
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/digiflag_body.png
+
+newmtl sponsors_d
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/sponsors_d.png
+
+newmtl platform
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/platform.png
+
+newmtl conc_sponsor
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/cons_sponsor.png
+
+newmtl garage
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/garage.png
+
+newmtl radio_box
+Ka 0.051 0.051 0.051
+Kd 0.800 0.800 0.800
+Ks 0.800 0.800 0.800
+Ns 10.0
+illum 2
+map_Kd Textures/radio_box.png
+
+newmtl boxwall_2
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/boxwall.png
+
+newmtl sponsors_b
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/sponsors_b.png
+
+newmtl box_gate
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/box_gate.png
+
+newmtl box_obj
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/box_obj.png
+
+newmtl boards_display
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/boards.png
+
+newmtl sponsors
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/sponsors.png
+
+newmtl gantry
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/gantry_sponsor.png
+
+newmtl display
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+map_Kd Textures/videoled.png
+
+newmtl seats_paddock
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/seats_paddock.png
+map_d Textures/seats_paddock.png
+
+newmtl paddock_at
+Ka 0.230 0.230 0.230
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/paddock_at.png
+map_d Textures/paddock_at.png
+
+newmtl bridge_at
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/bridge_at.png
+map_d Textures/bridge_at.png
+
+newmtl bridge
+Ka 0.280 0.280 0.280
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/bridge.png
+map_d Textures/bridge.png
+
+newmtl daytona
+Ka 0.220 0.220 0.220
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/daytona.png
+map_d Textures/daytona.png
+
+newmtl malls
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/malls.png
+map_d Textures/malls.png
+
+newmtl pizzeria
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/pizzeria.png
+map_d Textures/pizzeria.png
+
+newmtl stadium_sign
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.080 0.080 0.080
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/stadium_sign.png
+map_d Textures/stadium_sign.png
+
+newmtl scaffold_garage
+Ka 0.300 0.300 0.300
+Kd 0.300 0.300 0.300
+Ks 0.100 0.100 0.100
+Ns 10.0
+illum 2
+d 0.9999
+map_Kd Textures/scaffold_garage.png
+map_d Textures/scaffold_garage.png
+
