@@ -52,9 +52,22 @@ public class Perrinn424VrDrivingMenuTests
             var hatch = car.GetComponentInChildren<Perrinn424CadHatch>();
             var body = car.GetComponent<Rigidbody>();
             var anchor = GameObject.Find("VR Menu Anchor").transform;
+            Quaternion cameraRotation = camera.transform.rotation;
+            camera.transform.rotation = Quaternion.Euler(18, 42, -27);
+            Click(vr, camera, Find(anchor, "Menu"));
+            Assert.That(Vector3.Angle(anchor.up, Vector3.up), Is.LessThan(.01f), "Opening with a tilted headset must keep the menu level.");
+            anchor.parent.rotation *= Quaternion.Euler(8, 0, 12);
+            Invoke(vr, "LateUpdate");
+            Assert.That(Vector3.Angle(anchor.up, Vector3.up), Is.LessThan(.01f), "Rig motion must not tilt the menu.");
+            anchor.parent.rotation *= Quaternion.Inverse(Quaternion.Euler(8, 0, 12));
+            camera.transform.rotation = cameraRotation;
+            // Reopen facing forward for the full menu interaction and fit checks.
+            Click(vr, camera, Find(anchor, "Back to driving"));
             Click(vr, camera, Find(anchor, "Menu"));
             Assert.That(Time.timeScale, Is.Zero);
             var home = Find(anchor, "Back to driving").transform.parent;
+            Assert.That(Find(home, "Back to driving").GetComponentInChildren<Text>().fontStyle, Is.EqualTo(FontStyle.Bold));
+            Assert.That(Find(home, "Back to driving").colors.normalColor, Is.Not.EqualTo(Find(home, "Settings").colors.normalColor));
             foreach (var button in home.GetComponentsInChildren<Button>())
             {
                 var corners = new Vector3[4];

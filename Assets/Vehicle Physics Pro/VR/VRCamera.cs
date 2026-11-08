@@ -39,6 +39,7 @@ public class VRCamera : MonoBehaviour
 	bool m_vrInitialized = false;
 	bool m_recenterHeld = false;
 	bool m_settingsRecenter;
+	bool m_initialPoseCentered;
 	VRRecenterGuide m_recenterGuide;
 	readonly List<XRNodeState> m_trackingNodes = new List<XRNodeState>();
 
@@ -276,6 +277,7 @@ public class VRCamera : MonoBehaviour
 				m_positionOffset = -position;
 			if (hasRotation)
 				m_rotationOffset = ExtractVerticalRotation(Quaternion.Inverse(rotation));
+			if (hasPosition && hasRotation) m_initialPoseCentered = true;
 
 			if (saveRecenterPose)
 				SaveRecenterPose();
@@ -295,11 +297,28 @@ public class VRCamera : MonoBehaviour
 		if (IsVRInitialized() && IsVRActive())
 			{
 			GetHMDPose(out bool hasPosition, out Vector3 position, out bool hasRotation, out Quaternion rotation);
+			if (!m_initialPoseCentered)
+				{
+				InputTracking.GetNodeStates(m_trackingNodes);
+				bool tracked = m_trackingNodes.Exists(node => node.nodeType == XRNode.CenterEye && node.tracked);
+				CenterInitialPose(tracked && hasPosition && hasRotation, position, rotation);
+				}
 			if (hasPosition)
 				transform.localPosition = m_rotationOffset * (position + m_positionOffset);
 			if (hasRotation)
 				transform.localRotation = m_rotationOffset * rotation;
 			}
+		}
+
+
+	// Calibrate once per camera lifetime from a complete tracked pose. Do not
+	// overwrite saved preferences or snap back when the driver leans/reconnects.
+	void CenterInitialPose (bool tracked, Vector3 position, Quaternion rotation)
+		{
+		if (m_initialPoseCentered || !tracked) return;
+		m_positionOffset = -position;
+		m_rotationOffset = ExtractVerticalRotation(Quaternion.Inverse(rotation));
+		m_initialPoseCentered = true;
 		}
 
 

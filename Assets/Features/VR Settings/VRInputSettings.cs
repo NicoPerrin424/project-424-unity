@@ -84,7 +84,9 @@ namespace VehiclePhysics.UI
 
         void LateUpdate()
         {
-            if (view == null || !Application.isFocused) return;
+            if (view == null) return;
+            view.KeepLevel();
+            if (!Application.isFocused) return;
             if (paused)
             {
                 Time.timeScale = 0;

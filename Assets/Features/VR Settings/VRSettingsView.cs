@@ -16,6 +16,7 @@ namespace VehiclePhysics.UI
         public readonly VRSettingsCursor cursor;
         public readonly Text status;
         public readonly Button resetHeadset, autopilot, hatch, resetCar;
+        readonly Button resume;
         public readonly Canvas canvas;
         readonly GameObject dialogRoot;
         readonly Material material;
@@ -70,10 +71,17 @@ namespace VehiclePhysics.UI
             home = Rect(ui.transform, "Driving menu", 0, 50, 820, 750).gameObject;
             Panel(home.transform, 820, 750);
             Label(home.transform, "Menu", 48, 22, 724, 48, 34);
-            Button(home.transform, "Back to driving", 48, 88, 724, 64, close);
-            autopilot = Button(home.transform, "Autopilot: Off", 48, 176, 724, 70, toggleAutopilot);
-            resetHeadset = Button(home.transform, "Recenter view", 48, 266, 724, 64, null);
-            Label(home.transform, "Hold, level your head, then release", 48, 334, 724, 32, 21);
+            resume = Button(home.transform, "Back to driving", 48, 80, 724, 84, close);
+            var resumeColors = resume.colors;
+            resumeColors.normalColor = new Color32(0, 95, 108, 255);
+            resume.colors = resumeColors;
+            resume.targetGraphic.color = resumeColors.normalColor;
+            var resumeText = resume.GetComponentInChildren<Text>();
+            resumeText.fontSize = 28;
+            resumeText.fontStyle = FontStyle.Bold;
+            autopilot = Button(home.transform, "Autopilot: Off", 48, 300, 724, 70, toggleAutopilot);
+            resetHeadset = Button(home.transform, "Recenter view", 48, 184, 724, 64, null);
+            Label(home.transform, "Hold, level your head, then release", 48, 252, 724, 32, 21);
             hatch = Button(home.transform, "Hatch & headrest off", 48, 390, 350, 64, toggleHatch);
             resetCar = Button(home.transform, "Reset car", 422, 390, 350, 64, reset);
             Button(home.transform, "Settings", 48, 478, 724, 64, controls);
@@ -146,6 +154,15 @@ namespace VehiclePhysics.UI
         public void Place(Camera camera)
         {
             anchor.SetPositionAndRotation(camera.transform.position, camera.transform.rotation);
+            KeepLevel();
+        }
+
+        public void KeepLevel()
+        {
+            Vector3 forward = Vector3.ProjectOnPlane(anchor.forward, Vector3.up);
+            if (forward.sqrMagnitude < .0001f)
+                forward = Vector3.Cross(anchor.right, Vector3.up);
+            anchor.rotation = Quaternion.LookRotation(forward, Vector3.up);
         }
 
         static float FitScale(Camera camera)
@@ -215,7 +232,7 @@ namespace VehiclePhysics.UI
                 if (button != null && button.targetGraphic != null)
                 {
                     if (button != hovered)
-                        button.targetGraphic.color = button.IsInteractable() ? ButtonColor : new Color32(24, 30, 34, 180);
+                        button.targetGraphic.color = button.IsInteractable() ? button.colors.normalColor : new Color32(24, 30, 34, 180);
                     var text = button.GetComponentInChildren<Text>();
                     if (text != null) text.color = button.IsInteractable() ? Color.white : Color.gray;
                 }

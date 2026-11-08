@@ -13,6 +13,37 @@ public class Perrinn424VrRecenterTests
     const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Test]
+    public void InitialCenterWaitsForTrackingAndNeverRepeatsForMovementOrRecovery()
+    {
+        var go = new GameObject("Initial seat calibration");
+        go.SetActive(false);
+        var camera = go.AddComponent<VRCamera>();
+        try
+        {
+            var center = typeof(VRCamera).GetMethod("CenterInitialPose", PrivateInstance);
+            var offset = typeof(VRCamera).GetField("m_positionOffset", PrivateInstance);
+            var rotation = typeof(VRCamera).GetField("m_rotationOffset", PrivateInstance);
+            // A previous session's offset must be replaced only by valid tracking.
+            offset.SetValue(camera, Vector3.one * 5);
+            var head = new Vector3(.4f, 1.7f, -.3f);
+            var heading = Quaternion.Euler(0, 65, 0);
+            center.Invoke(camera, new object[] { false, head, heading });
+            Assert.That((Vector3)offset.GetValue(camera), Is.EqualTo(Vector3.one * 5));
+            center.Invoke(camera, new object[] { true, head, heading });
+            var seatRotation = (Quaternion)rotation.GetValue(camera);
+            Assert.That((Vector3)offset.GetValue(camera), Is.EqualTo(-head));
+            Assert.That(Quaternion.Angle(seatRotation * heading, Quaternion.identity), Is.LessThan(.01f));
+            var moved = head + Vector3.right * .2f;
+            center.Invoke(camera, new object[] { false, Vector3.zero, Quaternion.identity });
+            center.Invoke(camera, new object[] { true, moved, Quaternion.Euler(0, 100, 0) });
+            Assert.That((Vector3)offset.GetValue(camera), Is.EqualTo(-head));
+            Assert.That(Quaternion.Angle((Quaternion)rotation.GetValue(camera), seatRotation), Is.LessThan(.01f));
+            Assert.That((seatRotation * (moved + (Vector3)offset.GetValue(camera))).magnitude, Is.EqualTo(.2f).Within(.0001f));
+        }
+        finally { Object.DestroyImmediate(go); }
+    }
+
+    [Test]
     public void TiltUsesPhysicalUpAndIgnoresHeading()
     {
         Quaternion[] poses = { Quaternion.identity, Quaternion.Euler(0, 137, 0), Quaternion.Euler(12, 0, 0), Quaternion.Euler(0, 0, -8), Quaternion.Euler(180, 0, 0) };
