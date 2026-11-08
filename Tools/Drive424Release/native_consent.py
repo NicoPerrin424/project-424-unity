@@ -11,7 +11,7 @@ ORIGINS = frozenset(("https://perrinn.com", "https://www.perrinn.com", "http://l
 def command(origin, *, simulation="nordschleife", launcher_update=False):
     if simulation not in ('nordschleife','drive424'):
         raise ValueError('Unknown simulation.')
-    circuits = 'Nordschleife and Silverstone' if simulation == 'drive424' else 'Nordschleife'
+    circuits = 'Nordschleife, Silverstone and Le Mans' if simulation == 'drive424' else 'Nordschleife'
     message = ('Allow ' + origin + ' to download, update, open and stop Drive 424 ' + circuits + '? '
                'It can also read local Drive 424 lap summaries from today and export a selected lap when you press Post lap and record account-linked lap provenance locally. It can install compatible leaderboard laps for autopilot and reference timing when you launch. Only this fixed simulation application can be started. This connection lasts twenty minutes.')
     if launcher_update:

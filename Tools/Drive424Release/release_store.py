@@ -16,7 +16,7 @@ CONTENT_OWNERS = frozenset(('nordschleife', 'car-424-geometry', 'car-424-texture
 
 
 def valid_cloud_object(path, name, platform="macos", track="nordschleife"):
-    if track not in ('nordschleife', 'silverstone'):return False
+    if track not in ('nordschleife', 'silverstone', 'le-mans'):return False
     owners = ('car-424-geometry', 'car-424-textures', track, track+'-geometry', track+'-textures', 'session-424-'+track)
     if path == 'car/car-settings.json':
         return bool(re.fullmatch(r'drive-424/releases/car-424-settings/[a-f0-9]{20,64}/data/car-settings\.json', name))
@@ -30,13 +30,13 @@ class ReleaseStore:
         self.config = config if isinstance(config, dict) else json.loads(Path(config).read_text())
         item = self.config
         self.schema = item.get('schemaVersion', 1)
-        if self.schema not in (1, 2) or item['track'] not in ('nordschleife', 'silverstone') or item['platform'] not in ('macos','windows') or not re.fullmatch('[a-f0-9]{20}', item['id']):
+        if self.schema not in (1, 2) or item['track'] not in ('nordschleife', 'silverstone', 'le-mans') or item['platform'] not in ('macos','windows') or not re.fullmatch('[a-f0-9]{20}', item['id']):
             raise ValueError('Unsupported circuit release.')
         if type(item['version']) is not int or not 1 <= item['version'] <= 1000000:
             raise ValueError('Invalid release version.')
         if self.schema == 2 and (item.get('contentApi') != 2 or item.get('settingsFile') != 'car/car-settings.json'):
             raise ValueError('Unsupported content API or settings contract.')
-        if item['track']=='silverstone' and self.schema!=2:raise ValueError('Silverstone requires the settings content API.')
+        if item['track']!='nordschleife' and self.schema!=2:raise ValueError('Additional circuits require the settings content API.')
         if 'competition' in item:competition_definition(item['competition'],item['track'])
         self.files = list(item['files'].items())
         if not 1 <= len(self.files) <= 64 or any(type(file['size']) is not int for _, file in self.files) or sum(file['size'] for _, file in self.files) > LIMIT:
@@ -54,7 +54,7 @@ class ReleaseStore:
         self.content.mkdir(parents=True, exist_ok=True)
         self.objects = self.root/'Objects'
         if self.schema == 2:self.objects.mkdir(exist_ok=True)
-        self.receipt = self.root/('installed.json' if item['track'] == 'nordschleife' else 'installed-silverstone.json')
+        self.receipt = self.root/('installed.json' if item['track'] == 'nordschleife' else 'installed-'+item['track']+'.json')
         self.verified = {}
         self.adoption_attempted = set()
         previous = self.read_receipt()
@@ -198,7 +198,7 @@ class ReleaseStore:
             receipt.update(schemaVersion=2, contentApi=2, files=self.file_hashes())
             previous = self.read_receipt()
             if previous and previous.get('schemaVersion', 1) == 1:
-                backup = self.root/('installed-v1.backup.json' if self.config['track'] == 'nordschleife' else 'installed-silverstone-v1.backup.json')
+                backup = self.root/('installed-v1.backup.json' if self.config['track'] == 'nordschleife' else 'installed-'+self.config['track']+'-v1.backup.json')
                 if not backup.exists():
                     with backup.open('xb') as output:output.write(self.receipt.read_bytes())
         versions = self.content_versions(self.config.get('contentVersions'))

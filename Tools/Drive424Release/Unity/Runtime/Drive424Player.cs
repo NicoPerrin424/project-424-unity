@@ -52,8 +52,8 @@ namespace Perrinn.Drive424
         IEnumerator Open()
         {
             track = Argument("-drive424Track") ?? "nordschleife";
-            if (track != "nordschleife" && track != "silverstone") throw new InvalidOperationException("Unsupported circuit.");
-            sceneName = track == "silverstone" ? "424 Silverstone Scene" : "424 Nordschleife Scene";
+            if (track != "nordschleife" && track != "silverstone" && track != "le-mans") throw new InvalidOperationException("Unsupported circuit.");
+            sceneName = track == "le-mans" ? "424 Le Mans Scene" : track == "silverstone" ? "424 Silverstone Scene" : "424 Nordschleife Scene";
             string path = Argument("-drive424Catalog"), expected = Argument("-drive424CatalogSha256");
             if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(expected) || !File.Exists(path))
                 throw new InvalidOperationException("Open this simulation from Drive 424.");

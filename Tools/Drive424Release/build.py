@@ -13,7 +13,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workspace', type=Path)
     parser.add_argument('--source', type=Path, help='Unity source checkout; release tools stay in this repository')
-    parser.add_argument('--track', choices=['nordschleife','silverstone'], default='nordschleife')
+    parser.add_argument('--track', choices=['nordschleife','silverstone','le-mans'], default='nordschleife')
     parser.add_argument('--refresh-layout', action='store_true', help='Explicitly author the selected layout in the disposable copy')
     parser.add_argument('--platform', choices=['macos','windows'], default='macos')
     mode = parser.add_mutually_exclusive_group()
@@ -26,8 +26,8 @@ def main():
     if args.runtime_data and not args.base_only:parser.error('--runtime-data requires --base-only')
     tool = Path(__file__).resolve().parent
     source = (args.source or tool.parent.parent).resolve()
-    name = 'Silverstone' if args.track == 'silverstone' else 'Nordschleife'
-    output = tool.parent.parent/'Builds/Drive424'/(name + ('Windows' if args.platform == 'windows' else ''))
+    name = {'nordschleife':'Nordschleife','silverstone':'Silverstone','le-mans':'Le Mans'}[args.track]
+    output = tool.parent.parent/'Builds/Drive424'/(name.replace(' ', '') + ('Windows' if args.platform == 'windows' else ''))
     if args.base_only: output = output/'BaseCandidate'
     if args.output:
         output = args.output.resolve()
@@ -46,6 +46,8 @@ def main():
         workspace.mkdir(parents=True, exist_ok=True)
         for folder in ['Assets','Packages','ProjectSettings','Library']:
             subprocess.run(['/bin/cp','-cR',str(source/folder),str(workspace/folder)],check=True,timeout=120)
+    if (source/'Tools/LeMansGeometry').is_dir():
+        shutil.copytree(source/'Tools/LeMansGeometry', workspace/'Tools/LeMansGeometry', dirs_exist_ok=True)
     (workspace/'.drive424-build-copy').write_text(str(source))
     manifest = workspace/'Packages/manifest.json'
     packages = json.loads(manifest.read_text())
@@ -57,14 +59,14 @@ def main():
         identity = workspace/'Assets/AddressableAssetsData'
         if identity.exists(): shutil.rmtree(identity)
         shutil.copytree(tool/'Addressables', identity)
-        if args.track == 'silverstone':
+        if args.track != 'nordschleife':
             # Stable per-circuit identities; shared car groups retain their exact GUIDs.
-            pins = json.loads((tool/'silverstone-addressables.json').read_text())
+            pins = json.loads((tool/(args.track+'-addressables.json')).read_text())
             for asset in identity.rglob('*'):
                 if asset.is_file():
                     text = asset.read_text()
                     for old,new in pins.items():text = text.replace(old,new)
-                    asset.write_text(text.replace('nordschleife','silverstone'))
+                    asset.write_text(text.replace('nordschleife',args.track))
     environment = dict(os.environ, DRIVE424_TRACK=args.track, DRIVE424_REFRESH_LAYOUT='yes' if args.refresh_layout else 'no', DRIVE424_BUILD_OUTPUT=str(output), DRIVE424_SETTINGS_OUTPUT=str(output/'Settings/car-settings.json'))
     if args.runtime_data:environment['DRIVE424_RUNTIME_DATA'] = str(args.runtime_data.resolve())
     result = subprocess.run([args.unity,'-batchmode','-nographics','-projectPath',str(workspace),'-buildTarget','StandaloneWindows64' if args.platform == 'windows' else 'StandaloneOSX',

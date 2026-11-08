@@ -27,6 +27,7 @@ public static class Drive424ReleaseBuilder
         if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneOSX && EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64) throw new InvalidOperationException("Only Mac and Windows x64 are supported.");
         string output = Environment.GetEnvironmentVariable("DRIVE424_BUILD_OUTPUT");
         if (string.IsNullOrEmpty(output)) throw new InvalidOperationException("Build output is required.");
+        if (Drive424ContentLayoutEditor.TrackId == "le-mans") Perrinn424.EditorTools.LeMansGeometry.Restore();
         string content = Path.Combine(output, "Content/v1"); Directory.CreateDirectory(content);
         var stale = Directory.GetFiles(content);
         if (stale.Length > 256 || stale.Any(path => !new[] { ".bundle", ".json", ".hash" }.Contains(Path.GetExtension(path))))
@@ -154,7 +155,7 @@ public static class Drive424ReleaseBuilder
         string digest;
         using (var sha = SHA256.Create()) using (var input = File.OpenRead(assembly))
             digest = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
-        File.WriteAllText(Path.Combine(output, "Player/content-api.json"), "{\"contentApi\":2,\"referenceApi\":1,\"referenceFallbackApi\":1,\"settingsSchema\":1,\"tracks\":[\"nordschleife\",\"silverstone\"],\"assemblySha256\":\"" + digest + "\"}");
+        File.WriteAllText(Path.Combine(output, "Player/content-api.json"), "{\"contentApi\":2,\"referenceApi\":1,\"referenceFallbackApi\":1,\"settingsSchema\":1,\"tracks\":[\"nordschleife\",\"silverstone\",\"le-mans\"],\"assemblySha256\":\"" + digest + "\"}");
         Debug.Log("DRIVE424_RELEASE_BUILD_OK contentBytes=" + bytes + " files=" + fileCount + " baseBytes=" + report.summary.totalSize);
     }
 }

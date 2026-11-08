@@ -107,6 +107,19 @@ class LauncherUpdateTests(unittest.TestCase):
                 installer_update.prepare_update(self.root)
             self.assertEqual(request.call_count,3); legacy.assert_not_called()
 
+    def test_le_mans_is_checked_before_an_installer_can_replace_the_three_circuit_launcher(self):
+        pair = {'platform':'macos','token':'a'*32,'releases':{'nordschleife':'a'*20,'silverstone':'b'*20,'le-mans':'c'*20},'launcherProtocol':2}
+        for running in (False,True):
+            replies=[pair, {'state':'ready'}, {'state':'ready'}, {'state':'running' if running else 'ready'}, {'updating':True}]
+            with patch('installer_update.sys.platform','darwin'), patch('installer_update.listening',side_effect=[True,False]), \
+                    patch('installer_update.request',side_effect=replies) as request, patch('installer_update.stop_legacy') as legacy:
+                if running:
+                    with self.assertRaisesRegex(RuntimeError,'Close the simulation'):installer_update.prepare_update(self.root)
+                else:installer_update.prepare_update(self.root)
+                self.assertEqual(request.call_args_list[3].args,('status',{'track':'le-mans'}))
+                self.assertEqual(request.call_count,4 if running else 5)
+                legacy.assert_not_called()
+
     def test_installer_retires_an_idle_approved_helper_then_clears_its_token(self):
         pair = {'platform':'macos','token':'a'*32,'releaseId':'a'*20,'launcherProtocol':2}
         with patch('installer_update.sys.platform','darwin'), patch('installer_update.listening',side_effect=[True,False]), \

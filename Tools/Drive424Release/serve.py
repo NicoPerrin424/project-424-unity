@@ -37,8 +37,9 @@ class Connection(ThreadingHTTPServer):
         default_data=Path(os.environ['LOCALAPPDATA'])/'PERRINN/Drive424' if self.platform=='windows' else Path.home()/'Library/Application Support/PERRINN/Drive424'
         self.store=ReleaseStore(self.root/('release-windows.json' if self.platform=='windows' else 'release.json'),data or default_data)
         self.stores={'nordschleife':self.store}
-        silver=self.root/('release-silverstone-windows.json' if self.platform=='windows' else 'release-silverstone.json')
-        if silver.is_file():self.stores['silverstone']=ReleaseStore(silver,data or default_data)
+        for track in ('silverstone','le-mans'):
+            fallback=self.root/('release-'+track+('-windows' if self.platform=='windows' else '')+'.json')
+            if fallback.is_file():self.stores[track]=ReleaseStore(fallback,data or default_data)
         for track,store in self.stores.items():
             if store.config['platform']!=self.platform or store.config['track']!=track:raise ValueError('Release does not match this computer or circuit.')
         self.updater=LauncherUpdate(self.root,data=self.store.root)
@@ -77,7 +78,7 @@ class Connection(ThreadingHTTPServer):
         super().server_bind()
 
     def native_confirm(self,handler,origin):
-        args=consent_command(origin,simulation='drive424' if 'silverstone' in self.stores else 'nordschleife',launcher_update=self.updater.available)
+        args=consent_command(origin,simulation='drive424' if len(self.stores)>1 else 'nordschleife',launcher_update=self.updater.available)
         process=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         self.pending=process
         try:
@@ -95,7 +96,7 @@ class Connection(ThreadingHTTPServer):
             if marker.stat().st_size>1024:return False
             data=json.loads(marker.read_text())
             if data.get('contentApi')!=2 or data.get('settingsSchema')!=1:return False
-            if track=='silverstone' and (not isinstance(data.get('tracks'),list) or track not in data['tracks']):return False
+            if track!='nordschleife' and (not isinstance(data.get('tracks'),list) or track not in data['tracks']):return False
             stat=assembly.stat();stamp=(stat.st_size,stat.st_mtime_ns,stat.st_ctime_ns,data.get('assemblySha256'))
             if self.base_stamp==stamp:return True
             with assembly.open('rb') as source:digest=self.store.hash(source)
@@ -152,7 +153,7 @@ class Connection(ThreadingHTTPServer):
         if state['state']!='ready':return state
         if not self.base_compatible(track):raise ValueError('A compatible base application is required.')
         if not self.player.is_file():raise ValueError('The Drive 424 base application is not installed.')
-        result=store.root/('opened.json' if track=='nordschleife' else 'opened-silverstone.json');result.unlink(missing_ok=True)
+        result=store.root/('opened.json' if track=='nordschleife' else 'opened-'+track+'.json');result.unlink(missing_ok=True)
         catalog=store.content/'v1/catalog.json'
         expected=store.config['files']['v1/catalog.json']['sha256']
         settings=store.settings()
@@ -184,7 +185,7 @@ class Connection(ThreadingHTTPServer):
             if not result.exists():raise ValueError('The circuit could not be opened. Try again.')
             opened=json.loads(result.read_text())
             if not opened.get('success'):raise ValueError('The circuit could not be opened. Try again.')
-            if track=='silverstone' and (opened.get('scene')!='424 Silverstone Scene' or opened.get('track')!=track):raise ValueError('The selected circuit did not initialize.')
+            if track!='nordschleife' and (opened.get('scene')!={'silverstone':'424 Silverstone Scene','le-mans':'424 Le Mans Scene'}[track] or opened.get('track')!=track):raise ValueError('The selected circuit did not initialize.')
             if settings is not None and (opened.get('contentApi')!=2 or opened.get('settingsVersion')!=settings['settingsVersion'] or opened.get('version')!=store.config['version'] or abs(opened.get('reverseGearLimiter',-1)-settings['reverseGearLimiter'])>0.000001):
                 raise ValueError('The base did not apply the required car settings.')
             if self.reference_fallback_api:

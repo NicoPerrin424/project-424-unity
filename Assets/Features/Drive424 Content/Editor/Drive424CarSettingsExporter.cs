@@ -19,7 +19,7 @@ namespace Perrinn.Drive424.EditorTools
             if (string.IsNullOrEmpty(output)) output = Path.GetFullPath("Builds/Drive424/Nordschleife/Settings/car-settings.json");
             Directory.CreateDirectory(Path.GetDirectoryName(output));
             File.WriteAllText(output, JsonUtility.ToJson(data, true) + "\n");
-            Drive424CompetitionExporter.Export();
+            if (Drive424ContentLayoutEditor.TrackId != "le-mans") Drive424CompetitionExporter.Export();
             Debug.Log("DRIVE424_SETTINGS_EXPORTED version=" + data.settingsVersion);
         }
     }

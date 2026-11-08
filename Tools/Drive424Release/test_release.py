@@ -335,6 +335,34 @@ class MultiCircuitTests(unittest.TestCase):
             server.app=None
         finally:server.shutdown();thread.join();server.server_close()
 
+    def test_le_mans_has_its_own_receipt_and_reuses_only_verified_shared_car_files(self):
+        self.store.receive(0,0,b'{}')
+        self.store.receive(1,0,self.bytes[:CHUNK]);self.store.receive(1,CHUNK,self.bytes[CHUNK:])
+        self.store.receive(2,0,self.settings_bytes);self.store.install()
+        original_receipt=self.store.receipt.read_bytes()
+        silver_config=self.silverstone()
+        config=copy.deepcopy(silver_config)
+        config.update(track='le-mans',id='e'*20)
+        catalog=config['files']['v1/catalog.json']
+        catalog.update(size=4,sha256=hashlib.sha256(b'{  }').hexdigest(),
+            object='drive-424/releases/session-424-le-mans/'+'e'*64+'/StandaloneOSX/v1/catalog.json')
+        (self.root/'release-le-mans.json').write_text(json.dumps(config))
+        store=ReleaseStore(config,self.store.root)
+        self.assertEqual(store.receipt.name,'installed-le-mans.json')
+        self.assertEqual(store.status()['missingFiles'],[0])
+        store.receive(0,0,b'{  }');store.install()
+        self.assertEqual(store.status()['state'],'ready')
+        self.assertEqual(self.store.receipt.read_bytes(),original_receipt)
+        self.assertEqual(store.path(1),self.store.path(1))
+        self.assertFalse((self.store.root/'installed-silverstone.json').exists())
+        server=Connection(self.root,data=self.store.root,confirm=lambda *_:False,port=0)
+        try:self.assertEqual(set(server.stores),{'nordschleife','silverstone','le-mans'})
+        finally:server.server_close()
+        from release_store import valid_cloud_object
+        self.assertTrue(valid_cloud_object('v1/catalog.json',catalog['object'],'macos','le-mans'))
+        self.assertFalse(valid_cloud_object('v1/catalog.json',catalog['object'],'macos','silverstone'))
+        self.assertFalse(valid_cloud_object('v1/catalog.json',catalog['object'],'windows','le-mans'))
+
     def test_silverstone_cannot_accept_nordschleife_catalog_or_cross_platform_files(self):
         from release_store import valid_cloud_object
         name='drive-424/releases/session-424-silverstone/'+'e'*64+'/StandaloneOSX/v1/catalog.json'
@@ -343,7 +371,7 @@ class MultiCircuitTests(unittest.TestCase):
         self.assertFalse(valid_cloud_object('v1/catalog.json',name,'windows','silverstone'))
         with patch('native_consent.sys.platform','darwin'):
             from native_consent import command
-            self.assertIn('Nordschleife and Silverstone',' '.join(command('http://localhost:4200',simulation='drive424')))
+            self.assertIn('Nordschleife, Silverstone and Le Mans',' '.join(command('http://localhost:4200',simulation='drive424')))
 
 
 class WindowsRuntimeDataTests(unittest.TestCase):

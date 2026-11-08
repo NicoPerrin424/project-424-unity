@@ -193,8 +193,8 @@ def prepare_update(root):
             raise RuntimeError('Unrecognised running connection.')
         request.token = token
         releases = pair.get('releases', {'nordschleife': pair.get('releaseId')})
-        if (not isinstance(releases, dict) or not 1 <= len(releases) <= 2
-                or any(track not in ('nordschleife', 'silverstone') for track in releases)):
+        if (not isinstance(releases, dict) or not 1 <= len(releases) <= 3
+                or any(track not in ('nordschleife', 'silverstone', 'le-mans') for track in releases)):
             raise RuntimeError('Invalid running connection.')
         for track in releases:
             status = request('status', {} if track == 'nordschleife' else {'track': track})
