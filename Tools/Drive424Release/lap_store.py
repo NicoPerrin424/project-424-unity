@@ -76,8 +76,8 @@ class LapStore:
 
     @staticmethod
     def session(config, owner):
-        definition = competition_definition(config['competition'], config['track'])
-        return {'schemaVersion': 1, 'sessionId': uuid.uuid4().hex, 'accountUid': account_uid(owner),
+        definition = competition_definition(config['competition'], config['track']) if 'competition' in config else None
+        return {'schemaVersion': 1 if definition else 2, 'sessionId': uuid.uuid4().hex, 'accountUid': account_uid(owner),
                 'trackId': config['track'], 'releaseId': config['id'], 'competition': definition,
                 'contentVersions': content_versions(config)}
 

@@ -27,12 +27,16 @@ namespace Perrinn424.TelemetryLapSystem
             string json = File.ReadAllText(path);
             if (Drive424Competition.Hash(json) != expectedHash) throw new InvalidDataException("Recording session verification failed.");
             var value = JsonUtility.FromJson<Drive424LapSession>(json);
-            if (value == null || value.schemaVersion != 1 || !Hex(value.sessionId, 32)
+            // JsonUtility can materialize null inline objects. Schema 2 is always local-only.
+            if (value != null && value.schemaVersion == 2) value.competition = null;
+            if (value == null || (value.schemaVersion != 1 && value.schemaVersion != 2) || !Hex(value.sessionId, 32)
                 || value.accountUid == null || !Regex.IsMatch(value.accountUid, "^[A-Za-z0-9_-]{1,128}$")
                 || value.accountUid.StartsWith("perrinn-key-v1-") || !Hex(value.releaseId, 20)
-                || value.competition == null || value.trackId != value.competition.trackId)
+                || value.trackId == null || value.trackId.Length > 64 || !Regex.IsMatch(value.trackId, "^[a-z0-9]+(?:-[a-z0-9]+)*$")
+                || (value.schemaVersion == 1 && value.competition == null)
+                || (value.competition != null && value.trackId != value.competition.trackId))
                 throw new InvalidDataException("Invalid recording session identity.");
-            value.competition.Validate();
+            if (value.competition != null) value.competition.Validate();
             Current = value;
         }
 

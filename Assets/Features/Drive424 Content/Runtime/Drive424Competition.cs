@@ -23,7 +23,7 @@ namespace Perrinn.Drive424
 
         public void Validate()
         {
-            if (schemaVersion != 1 || (trackId != "nordschleife" && trackId != "silverstone")
+            if (schemaVersion != 1 || (trackId == null || trackId.Length > 64 || !Regex.IsMatch(trackId, "^[a-z0-9]+(?:-[a-z0-9]+)*$"))
                 || !Revision(physicsRevision) || !Revision(setupRevision) || !Revision(geometryRevision)
                 || !Revision(timingRevision) || string.IsNullOrEmpty(setupJson) || setupJson.Length > 4096
                 || Hash(setupJson) != setupFingerprint || Identity() != id)

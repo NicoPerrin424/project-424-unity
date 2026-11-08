@@ -11,16 +11,16 @@ namespace Perrinn.Drive424.EditorTools
 {
     public static class Drive424CompetitionExporter
     {
-        [Serializable] sealed class Definitions { public Drive424Competition nordschleife, silverstone; }
+        [Serializable] sealed class Definitions { public Drive424Competition[] circuits; }
 
         [MenuItem("PERRINN/Drive 424/Export Competition Definition")]
         public static void Export()
         {
             string track = Environment.GetEnvironmentVariable("DRIVE424_TRACK") ?? "nordschleife";
             var definitions = JsonUtility.FromJson<Definitions>(File.ReadAllText("Assets/Features/Drive424 Content/competition-definitions.json"));
-            var competition = track == "nordschleife" ? definitions.nordschleife : track == "silverstone" ? definitions.silverstone
-                : throw new InvalidOperationException("Unknown competition circuit.");
-            string sceneName = track == "nordschleife" ? "Nordschleife" : "Silverstone";
+            var competition = definitions.circuits.SingleOrDefault(value => value.trackId == track)
+                ?? throw new InvalidOperationException("Missing competition definition for circuit: " + track);
+            string sceneName = Drive424ContentLayoutEditor.TrackName;
             string scenePath = "Assets/Scenes/424 " + sceneName + " Scene.unity";
             var scene = SceneManager.GetSceneByPath(scenePath);
             bool opened = !scene.IsValid() || !scene.isLoaded;

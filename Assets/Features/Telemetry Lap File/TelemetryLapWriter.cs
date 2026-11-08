@@ -74,7 +74,7 @@ namespace Perrinn424.TelemetryLapSystem
             GetHeadersAndUnits(headers, units);
 
             session = Drive424LapSession.Current;
-            if (session != null) officialSetup = JsonUtility.FromJson<Drive424OfficialSetup>(session.competition.setupJson);
+            if (session?.competition != null) officialSetup = JsonUtility.FromJson<Drive424OfficialSetup>(session.competition.setupJson);
             autopilot = vehicle.GetComponentInChildren<BaseAutopilot>();
             aerodynamics = vehicle.GetComponentInChildren<Perrinn424Aerodynamics>();
             runtimeSetup = vehicle.GetComponentInChildren<Perrinn424RuntimeSetup>();
@@ -272,14 +272,14 @@ namespace Perrinn424.TelemetryLapSystem
             metadata.autopilotUsed = eligibility.AutopilotUsed;
             metadata.officialSetupOnly = eligibility.OfficialSetupOnly;
             metadata.eligible = eligibility.Qualifies(metadata.completed, metadata.valid, metadata.ideal,
-                session != null && session.HasContentVersions, metadata.count, metadata.lapTime);
+                session?.competition != null && session.HasContentVersions, metadata.count, metadata.lapTime);
             if (session == null) return;
             metadata.sessionId = session.sessionId;
             metadata.accountUid = session.accountUid;
             metadata.trackId = session.trackId;
             metadata.releaseId = session.releaseId;
-            metadata.competitionId = session.competition.id;
-            metadata.setupFingerprint = session.competition.setupFingerprint;
+            metadata.competitionId = session.competition?.id;
+            metadata.setupFingerprint = session.competition?.setupFingerprint;
             metadata.contentVersions = session.contentVersions;
         }
 

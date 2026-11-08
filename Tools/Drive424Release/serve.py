@@ -61,7 +61,8 @@ class Connection(ThreadingHTTPServer):
         try:
             base=json.loads(marker.read_text());self.reference_api=base.get('referenceApi')==1
             self.reference_fallback_api=base.get('referenceFallbackApi')==1
-        except (OSError,ValueError):self.reference_api=False;self.reference_fallback_api=False
+            self.recording_session_api=base.get('recordingSessionApi')==2
+        except (OSError,ValueError):self.reference_api=False;self.reference_fallback_api=False;self.recording_session_api=False
         self.reference_loaded=None
         try:self.launcher_id=launcher_id(self.root,self.platform,marker)
         except (OSError,ValueError):self.launcher_id=None
@@ -168,7 +169,9 @@ class Connection(ThreadingHTTPServer):
             reference=self.references.setdefault(track,ReferenceStore(store))
             reference_arguments=reference.launch_arguments()
         session_arguments=[]
-        if owner is not None and 'competition' in store.config:
+        if owner is not None:
+            if not self.recording_session_api:
+                raise ValueError('Update the Drive 424 base application to record this circuit.')
             context=LapStore.session(store.config,owner)
             session_path=store.root/'recording-session.json'
             session_bytes=json.dumps(context,separators=(',',':')).encode()

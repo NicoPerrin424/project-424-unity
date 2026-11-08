@@ -122,6 +122,53 @@ class LapDiscoveryTests(unittest.TestCase):
         with self.assertRaises(ValueError):LapStore.session(config, 'perrinn-key-v1-'+'a'*64)
         with self.assertRaises(ValueError):competition_definition(dict(definition, timingRevision='2'), 'nordschleife')
 
+    def test_local_only_sessions_and_candidates_remain_separate_for_every_track(self):
+        tracks = ('nordschleife', 'silverstone', 'le-mans', 'goodwood', 'spa-francorchamps')
+        competitions = {}
+        for index, track in enumerate(tracks, 1):
+            session = LapStore.session({'track': track, 'id': 'a'*20}, 'driver')
+            self.assertEqual(session['schemaVersion'], 2)
+            self.assertEqual(session['trackId'], track)
+            self.assertEqual(session['accountUid'], 'driver')
+            self.assertIsNone(session['competition'])
+            competitions[track] = str(index)*64
+            self.lap(index, trackId=track, competitionId=competitions[track], lapTime=100+index)
+            self.lap(index+10, trackId=track, competitionId=None, eligible=False, lapTime=10)
+        result = self.store.today('driver', competitions)
+        self.assertEqual({lap['trackId']: lap['lapTime'] for lap in result['candidates']},
+                         {track: 101+index for index, track in enumerate(tracks)})
+        self.assertEqual(self.store.today('other', competitions)['candidates'], [])
+
+    def test_launch_passes_a_local_only_session_and_requires_a_matching_player(self):
+        from unittest.mock import Mock, patch
+        config = dict(bucket='synthetic.appspot.com', prefix='drive-424/releases/nordschleife/'+'a'*20+'/StandaloneOSX',
+                      id='a'*20, track='nordschleife', platform='macos', version=1,
+                      files={'v1/catalog.json': {'size': 2, 'sha256': hashlib.sha256(b'{}').hexdigest()}})
+        (self.root/'release.json').write_text(json.dumps(config))
+        server = Connection(self.root, data=self.root/'native-data', port=0)
+        try:
+            server.player = self.root/'fake-player';server.player.write_bytes(b'test')
+            server.status = lambda *_: {'state': 'ready'}
+            server.base_compatible = lambda *_: True
+            server.store.settings = lambda: None
+            process = Mock();process.poll.return_value = None
+            def opened(*_, **kwargs):kwargs['until'].write_text('{"success":true}')
+            server.wait = opened
+            with patch('serve.subprocess.Popen', return_value=process) as start, patch('serve.foreground'):
+                server.recording_session_api = False
+                with self.assertRaisesRegex(ValueError, 'record this circuit'):server.launch(Mock(), owner='driver')
+                start.assert_not_called()
+                server.recording_session_api = True
+                server.launch(Mock(), owner='driver')
+                arguments = start.call_args.args[0]
+                path = Path(arguments[arguments.index('-drive424Session')+1])
+                raw = path.read_bytes();session = json.loads(raw)
+                self.assertEqual(session['trackId'], config['track'])
+                self.assertEqual(session['schemaVersion'], 2)
+                self.assertIsNone(session['competition'])
+                self.assertEqual(arguments[arguments.index('-drive424SessionSha256')+1], hashlib.sha256(raw).hexdigest())
+        finally:server.server_close()
+
     def test_discovery_requires_native_approval_and_rejects_technical_account_ids(self):
         config = dict(bucket='synthetic.appspot.com', prefix='drive-424/releases/nordschleife/'+'a'*20+'/StandaloneOSX',
                       id='a'*20, track='nordschleife', platform='macos', version=1,

@@ -122,7 +122,7 @@ namespace Perrinn.Drive424
                 throw new InvalidOperationException("A vehicle replaced the required car settings.");
             if (appliedVehicles != vehicles || Math.Abs(observedReverseLimiter - carSettings.reverseGearLimiter) > 0.000001f)
                 throw new InvalidOperationException("Car settings were not applied to the driving vehicle.");
-            if (Drive424LapSession.Current != null)
+            if (Drive424LapSession.Current?.competition != null)
             {
                 Perrinn424.AutopilotSystem.RecordedLap reference = null;
                 string referencePath = Argument("-drive424Reference");

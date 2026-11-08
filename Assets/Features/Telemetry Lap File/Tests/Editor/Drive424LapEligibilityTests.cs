@@ -53,6 +53,31 @@ namespace Perrinn424.TelemetryLapSystem.Editor.Tests
             finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
         }
 
+        [TestCase("nordschleife")]
+        [TestCase("silverstone")]
+        [TestCase("le-mans")]
+        [TestCase("goodwood")]
+        [TestCase("spa-francorchamps")]
+        public void LocalRecordingSessionDoesNotRequireACompetition(string track)
+        {
+            string path = Path.Combine(Path.GetTempPath(), "drive424-session-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var session = new Drive424LapSession { schemaVersion = 2, sessionId = new string('a', 32),
+                    accountUid = "driver", trackId = track, releaseId = new string('b', 20) };
+                string json = UnityEngine.JsonUtility.ToJson(session);
+                File.WriteAllText(path, json);
+                Drive424LapSession.Load(path, Drive424Competition.Hash(json));
+                Assert.That(Drive424LapSession.Current.trackId, Is.EqualTo(track));
+                Assert.That(Drive424LapSession.Current.competition, Is.Null);
+                session.schemaVersion = 1;
+                json = UnityEngine.JsonUtility.ToJson(session);File.WriteAllText(path, json);
+                Assert.Throws<InvalidDataException>(() => Drive424LapSession.Load(path, Drive424Competition.Hash(json)));
+                Assert.That(Drive424LapSession.Current, Is.Null);
+            }
+            finally { Drive424LapSession.Clear();File.Delete(path); }
+        }
+
         [Test]
         public void CompatibilityIdentityChangesOnlyWithCompetitionInputs()
         {
