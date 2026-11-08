@@ -132,6 +132,7 @@ namespace Perrinn.Drive424
                     catch (Exception) { Debug.LogWarning("Compatible reference unavailable; human driving remains available."); }
                 }
                 // Bundled assets have no verified compatibility identity yet.
+                foreach (var manager in FindObjectsOfType<Perrinn424.LeMans.LeMansAutopilotManager>()) manager.SetSessionReference(reference);
                 foreach (var autopilot in FindObjectsOfType<Perrinn424.AutopilotSystem.Autopilot>()) autopilot.SelectReference(reference);
                 foreach (var display in FindObjectsOfType<Perrinn424.UI.ReferenceInformation>()) display.RefreshReference();
                 referenceLoaded = reference != null;

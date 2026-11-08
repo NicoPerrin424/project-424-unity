@@ -166,6 +166,65 @@ public class LeMans2021Tests
         yield return new ExitPlayMode();
     }
 
+    [UnityTest]
+    [Timeout(120000)]
+    public IEnumerator SessionReferenceSurvivesManualDrivingAndAutopilotTransitions()
+    {
+        EditorSceneManager.OpenScene(ScenePath);
+        yield return new EnterPlayMode();
+        yield return CheckSessionReference();
+        yield return new ExitPlayMode();
+    }
+
+    private IEnumerator CheckSessionReference()
+    {
+        var car = GameObject.Find("PERRINN 424 Le Mans");
+        var manager = car.GetComponent<LeMansAutopilotManager>();
+        var autopilot = car.GetComponentInChildren<Autopilot>();
+        var body = car.GetComponent<Rigidbody>();
+        var bundled = manager.trackLap;
+        var selected = Object.Instantiate(bundled);
+        selected.lapTime = 177.029f;
+        manager.SetSessionReference(selected);
+        autopilot.SelectReference(selected);
+        var start = selected.samples[100];
+        car.transform.SetPositionAndRotation(start.position, start.rotation);
+        body.position = start.position;
+        body.rotation = start.rotation;
+        body.velocity = Vector3.zero;
+        Physics.SyncTransforms();
+        for (int i = 0; i < 10; i++) { yield return null; manager.UpdateVehicle(); }
+        Assert.That(autopilot.recordedLap, Is.SameAs(selected));
+        Assert.That(autopilot.Duration, Is.EqualTo(177.029f));
+        Assert.That(autopilot.IsOn, Is.False);
+        autopilot.ToggleStatus();
+        yield return null;
+        Assert.That(autopilot.recordedLap, Is.SameAs(selected));
+        Assert.That(autopilot.IsOn, Is.True);
+        autopilot.ToggleStatus();
+
+        car.transform.position = new Vector3(-150, 5, 1200);
+        body.position = car.transform.position;
+        body.velocity = Vector3.zero;
+        Physics.SyncTransforms();
+        yield return null;
+        Assert.That(autopilot.recordedLap, Is.SameAs(selected), "Manual pit driving retains the selected delta reference.");
+        manager.OnDisableVehicle();
+        manager.OnEnableVehicle();
+        Assert.That(autopilot.recordedLap, Is.SameAs(selected), "Re-enabling must not restore the bundled lap.");
+
+        manager.SetSessionReference(null);
+        autopilot.SelectReference(null);
+        manager.TransitionToState(LeMansAutopilotManager.AutopilotState.PitExit);
+        for (int i = 0; i < 10; i++) { yield return null; manager.UpdateVehicle(); }
+        autopilot.ToggleStatus();
+        Assert.That(autopilot.HasReference, Is.False);
+        Assert.That(autopilot.IsOn, Is.False);
+        Assert.That(float.IsNaN(autopilot.DeltaTime), Is.True);
+        Assert.That(manager.trackLap, Is.Null);
+        Object.Destroy(selected);
+    }
+
     // Allocate callback closures after the EnterPlayMode domain reload.
     private IEnumerator DriveTimedLap()
     {

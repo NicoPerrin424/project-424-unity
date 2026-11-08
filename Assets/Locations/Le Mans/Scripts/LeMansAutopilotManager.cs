@@ -78,6 +78,18 @@ namespace Perrinn424.LeMans
         private LapTimer m_lapTimer;
         private bool m_pendingAutoEngage = false;
         private bool m_isTransitioning = false;
+        private bool m_sessionReferenceSelected;
+
+        // Drive 424 owns the verified track reference, including an explicit absence.
+        // Pit trajectories remain manoeuvres; they must not replace the manual-driving reference.
+        public void SetSessionReference(RecordedLap reference)
+        {
+            m_sessionReferenceSelected = true;
+            trackLap = reference;
+            m_pendingAutoEngage = false;
+            m_currentState = AutopilotState.Idle;
+            if (m_pitLimiter != null) m_pitLimiter.ClearOverride();
+        }
 
         // Dunlop Merge Coordinates: Past Dunlop chicane on straight before Tertre Rouge (Z >= 2020m, X >= 310m)
         // Perfectly matches the end of pitExitLap (Z=2032.7m, X=325.7m) with trackLap (dist=0.62m, yaw=1.07 deg).
@@ -155,6 +167,12 @@ namespace Perrinn424.LeMans
 
         private void InitializeStartingState()
         {
+            if (m_sessionReferenceSelected)
+            {
+                SetSessionReference(trackLap);
+                if (m_autopilot != null) m_autopilot.SelectReference(trackLap);
+                return;
+            }
             Vector3 pos = vehicle.transform.position;
             bool inPit = LeMansPitLimiter.IsInsidePitLane(pos);
 
@@ -223,6 +241,7 @@ namespace Perrinn424.LeMans
         public override void UpdateVehicle()
         {
             if (!IsLeMansScene() || m_carController == null) return;
+            if (m_sessionReferenceSelected && trackLap == null) return;
 
             // Handle initial auto-engagement when spawned in pit box
             if (m_pendingAutoEngage)
@@ -252,7 +271,7 @@ namespace Perrinn424.LeMans
                     // In manual Idle mode, keep reference lap primed so if the player presses [Q],
                     // autopilot immediately has the right trajectory.
                     bool inPit = LeMansPitLimiter.IsInsidePitLane(pos);
-                    RecordedLap desiredLap = inPit ? pitExitLap : trackLap;
+                    RecordedLap desiredLap = inPit && !m_sessionReferenceSelected ? pitExitLap : trackLap;
                     if (m_autopilot != null && desiredLap != null && desiredLap.samples != null && desiredLap.samples.Count > 0 && m_autopilot.recordedLap != desiredLap)
                     {
                         m_autopilot.SelectReference(desiredLap);
@@ -399,6 +418,7 @@ namespace Perrinn424.LeMans
 
         public void TransitionToState(AutopilotState newState)
         {
+            if (m_sessionReferenceSelected && trackLap == null) return;
             if (m_isTransitioning) return;
             m_isTransitioning = true;
 
