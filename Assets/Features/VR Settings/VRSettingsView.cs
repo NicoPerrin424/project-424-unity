@@ -30,7 +30,7 @@ namespace VehiclePhysics.UI
         static readonly Color Accent = new Color32(0, 235, 235, 255);
 
         public VRSettingsView(Camera camera, InputSetupDialog source, UnityAction open, UnityAction controls, UnityAction close, UnityAction toggleAutopilot,
-            UnityAction toggleHatch, UnityAction reset, UnityAction exit)
+            UnityAction toggleHatch, UnityAction reset, UnityAction exit, UnityAction recenter)
         {
             var root = new GameObject("VR Menu Anchor");
             anchor = root.transform;
@@ -80,8 +80,7 @@ namespace VehiclePhysics.UI
             resumeText.fontSize = 28;
             resumeText.fontStyle = FontStyle.Bold;
             autopilot = Button(home.transform, "Autopilot: Off", 48, 300, 724, 70, toggleAutopilot);
-            resetHeadset = Button(home.transform, "Recenter view", 48, 184, 724, 64, null);
-            Label(home.transform, "Hold, level your head, then release", 48, 252, 724, 32, 21);
+            resetHeadset = Button(home.transform, "Re-center VR headset position", 48, 184, 724, 64, recenter);
             hatch = Button(home.transform, "Hatch & headrest off", 48, 390, 350, 64, toggleHatch);
             resetCar = Button(home.transform, "Reset car", 422, 390, 350, 64, reset);
             Button(home.transform, "Settings", 48, 478, 724, 64, controls);

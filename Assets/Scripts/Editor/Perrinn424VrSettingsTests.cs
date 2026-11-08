@@ -305,7 +305,7 @@ public class Perrinn424VrSettingsTests
             Click(vr, camera, launch);
             Assert.That(Time.timeScale, Is.Zero);
             Assert.That(manager.runtime.disableForceFeedback, Is.True);
-            var reset = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Recenter view");
+            var reset = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Re-center VR headset position");
             var home = reset.transform.parent.gameObject;
             foreach (string action in new[] { "Autopilot: Off", "Hatch & headrest off", "Reset car" })
                 Assert.That(home.GetComponentsInChildren<Button>().Single(b => b.name == action).IsInteractable(), Is.False,
@@ -315,25 +315,25 @@ public class Perrinn424VrSettingsTests
             Invoke(vr, "ProcessPointer", away, false, false);
             Assert.That(anchor.GetComponentInChildren<VRSettingsCursor>(true).gameObject.activeSelf, Is.False,
                 "There must be no persistent gaze marker while driving or pointing away.");
+            int recenterClicks = 0;
+            reset.onClick.AddListener(() => recenterClicks++);
             Invoke(vr, "ProcessPointer", RayTo(camera, reset), true, false);
-            var guide = camera.transform.Find("VR Recenter Guide");
-            Assert.That(home.activeSelf, Is.False);
-            Assert.That(guide.gameObject.activeSelf, Is.True);
-            Assert.That(guide.Find("Instruction").GetComponent<Text>().text, Does.Contain("Release trigger"));
-            Invoke(vr, "UpdatePresentation");
-            Assert.That(home.activeSelf, Is.False, "The menu must stay hidden throughout the hold.");
-            Invoke(vr, "ProcessPointer", away, false, false);
-            Assert.That(guide.gameObject.activeSelf, Is.True);
+            Assert.That(home.activeSelf, Is.True, "A press must not hide the menu for a hold workflow.");
+            Assert.That(camera.transform.Find("VR Recenter Guide"), Is.Null);
+            Invoke(vr, "ProcessPointer", RayTo(camera, reset), false, false);
+            Assert.That(recenterClicks, Is.Zero, "Holding must not repeat an action.");
             Invoke(vr, "ProcessPointer", away, false, true);
-            Assert.That(guide.gameObject.activeSelf, Is.False);
-            Assert.That(home.activeSelf, Is.True, "Release away from the button must return to settings.");
+            Assert.That(recenterClicks, Is.Zero, "Releasing away cancels a normal button click.");
+            Click(vr, camera, reset);
+            Assert.That(recenterClicks, Is.EqualTo(1), "One click invokes the recenter action once.");
+            Assert.That(home.activeSelf, Is.True);
             Assert.That(Time.timeScale, Is.Zero, "Recenter must keep settings paused.");
+            Invoke(vr, "ProcessPointer", RayTo(camera, reset), false, true);
+            Assert.That(recenterClicks, Is.EqualTo(1), "An extra release must not repeat recentering.");
             Invoke(vr, "ProcessPointer", RayTo(camera, reset), true, false);
             Invoke(vr, "OnApplicationFocus", false);
-            Assert.That(guide.gameObject.activeSelf, Is.False);
-            Assert.That(home.activeSelf, Is.True);
-            Invoke(vr, "ProcessPointer", away, false, true);
-            Assert.That(guide.gameObject.activeSelf, Is.False, "A stale release cannot restart recentering.");
+            Invoke(vr, "ProcessPointer", RayTo(camera, reset), false, true);
+            Assert.That(recenterClicks, Is.EqualTo(1), "Losing focus cancels a pending click.");
             var controls = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings");
             Click(vr, camera, controls);
             Assert.That(handler.activeDialog, Is.SameAs(dialog));

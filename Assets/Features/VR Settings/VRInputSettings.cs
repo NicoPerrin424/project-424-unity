@@ -17,8 +17,6 @@ namespace VehiclePhysics.UI
         VPInputManager inputDriver;
         VPInputManager.UpdateMethod previousInputUpdate;
         int pointerSource;
-        VRCamera recenterCamera;
-        bool recentering;
         Vector2 mousePosition = Vector2.one * .5f;
         float lastMouseTime = float.NegativeInfinity;
         float previousTimeScale;
@@ -78,7 +76,6 @@ namespace VehiclePhysics.UI
                 else ResumeDriving();
             }
             view.RefreshActions(actions);
-            if (recentering) return;
             view.Show(settingsOpen, handler.isSetupOpen, !dismissedPrompt && !handler.hasSavedSetup);
         }
 
@@ -107,7 +104,6 @@ namespace VehiclePhysics.UI
             int source = mouse ? 1 : controller ? 2 : 0;
             if (source != pointerSource || (source == 2 && controllers.Changed))
             {
-                CancelRecenter();
                 pointer.Reset();
             }
             pointerSource = source;
@@ -120,7 +116,7 @@ namespace VehiclePhysics.UI
             }
             var ray = mouse ? MouseRay(vrCamera, mousePosition) : controllerRay;
             ProcessPointer(ray, mouse ? down : controllerDown, mouse ? up : controllerUp);
-            controllers.ShowRay(!mouse && controller && !recentering && view.cursor.gameObject.activeSelf, ray, view.cursor.transform.position);
+            controllers.ShowRay(!mouse && controller && view.cursor.gameObject.activeSelf, ray, view.cursor.transform.position);
             view.cursor.mouse = mouse;
             view.cursor.SetVerticesDirty();
             if (!mouse) mousePosition = Vector2.one * .5f;
@@ -144,32 +140,8 @@ namespace VehiclePhysics.UI
         // Kept separate from hardware polling for deterministic interaction tests.
         internal void ProcessPointer(Ray ray, bool down, bool up)
         {
-            if (recentering)
-            {
-                if (recenterCamera == null || !recenterCamera.isActiveAndEnabled) CancelRecenter();
-                else
-                {
-                    recenterCamera.UpdateSettingsRecenter(false, up, !up, pointerSource == 1 ? "mouse button" : "trigger");
-                    if (up) FinishRecenter();
-                }
-                return;
-            }
             view.RefreshButtons(pointer.Hovered);
             var target = VRSettingsPointer.Pick(view.Page, view.Buttons, ray, out Vector3 point);
-            if (down && target == view.resetHeadset)
-            {
-                recenterCamera = vrCamera.GetComponent<VRCamera>();
-                if (recenterCamera != null && recenterCamera.isActiveAndEnabled)
-                {
-                    recentering = true;
-                    pointer.Reset();
-                    view.home.SetActive(false);
-                    view.launcher.SetActive(false);
-                    view.cursor.gameObject.SetActive(false);
-                    recenterCamera.UpdateSettingsRecenter(true, false, true, pointerSource == 1 ? "mouse button" : "trigger");
-                }
-                return;
-            }
             pointer.Step(target, down, up);
             view.cursor.gameObject.SetActive(target != null);
             view.cursor.transform.parent.SetPositionAndRotation(point - ray.direction * .005f, view.anchor.rotation);
@@ -177,23 +149,13 @@ namespace VehiclePhysics.UI
             if (!view.firstUse.activeSelf) dismissedPrompt = true;
         }
 
-        void FinishRecenter()
+        void RecenterView()
         {
-            recentering = false;
-            recenterCamera = null;
+            var camera = vrCamera.GetComponent<VRCamera>();
+            if (camera == null || !camera.isActiveAndEnabled) return;
+            camera.Recenter();
             pointer.Reset();
-            if (view != null)
-            {
-                view.Place(vrCamera);
-                view.Show(settingsOpen, handler.isSetupOpen, false);
-            }
-        }
-
-        void CancelRecenter()
-        {
-            if (!recentering) return;
-            if (recenterCamera != null) recenterCamera.CancelSettingsRecenter();
-            FinishRecenter();
+            view.Place(vrCamera);
         }
 
         Camera FindCamera()
@@ -215,7 +177,7 @@ namespace VehiclePhysics.UI
             vrCamera = camera;
             actions = new VRDrivingActions(camera);
             view = new VRSettingsView(camera, handler.inputSetupDialog, OpenSettings, OpenControls, CloseSettings,
-                ToggleAutopilot, ToggleHatch, ResetCar, ExitDriving);
+                ToggleAutopilot, ToggleHatch, ResetCar, ExitDriving, RecenterView);
             view.RefreshActions(actions);
             handler.presentationOverride = view.dialog;
             view.firstUse.SetActive(!handler.hasSavedSetup && !dismissedPrompt);
@@ -330,7 +292,6 @@ namespace VehiclePhysics.UI
 
         internal void Deactivate()
         {
-            CancelRecenter();
             if (view != null)
             {
                 if (handler != null)
@@ -358,7 +319,6 @@ namespace VehiclePhysics.UI
 
         void OnApplicationFocus(bool focused)
         {
-            CancelRecenter();
             pointer.Reset();
             controllers.Reset();
             pointerSource = 0;
