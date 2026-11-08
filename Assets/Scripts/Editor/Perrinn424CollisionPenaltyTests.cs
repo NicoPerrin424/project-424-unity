@@ -1,0 +1,364 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using Perrinn424;
+using Perrinn424.AutopilotSystem;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+using VehiclePhysics;
+using VehiclePhysics.InputManagement;
+using VehiclePhysics.UI;
+using Object = UnityEngine.Object;
+using Path = System.IO.Path;
+
+public class Perrinn424CollisionPenaltyTests
+{
+    const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+    static readonly string[] Scenes = new[] {
+        "Assets/Scenes/424 Nordschleife Scene.unity",
+        "Assets/Scenes/424 Silverstone Scene.unity",
+        "Assets/Scenes/424 Le Mans Scene.unity"
+    }.Where(File.Exists).ToArray();
+
+    [Test]
+    public void SharedPrefabsHaveTheApprovedPenaltyAndCompleteDashStates()
+    {
+        foreach (string path in new[] { "Assets/424 Setups/PERRINN 424 base.prefab", "Assets/424 Setups/PERRINN 424 Nordschleife.prefab" })
+        {
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var penalty = root.GetComponent<Perrinn424CollisionPenalty>();
+                Assert.That(penalty, Is.Not.Null);
+                Assert.That(penalty.limiter, Is.EqualTo(.4f));
+                Assert.That(penalty.durationSeconds, Is.EqualTo(5));
+                Assert.That(penalty.bodyCollider, Is.EqualTo(root.transform.Find("Collider").GetComponent<BoxCollider>()));
+                var dash = root.GetComponentInChildren<DashboardDisplay>(true);
+                Assert.That(dash.normalDisplay.activeSelf, Is.True);
+                Assert.That(dash.collisionDisplay.activeSelf, Is.False);
+                Assert.That(dash.collisionCountdown.transform.IsChildOf(dash.collisionDisplay.transform), Is.True);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator PhysicalBodyContactLimitsPowerAndRestoresTheDash([ValueSource(nameof(Scenes))] string scene)
+    {
+        EditorSceneManager.OpenScene(scene);
+        foreach (var camera in Object.FindObjectsOfType<VRCamera>())
+        {
+            camera.autoInitializeVR = false;
+            camera.forceDeviceTrackingMode = false;
+        }
+        foreach (var provider in Object.FindObjectsOfType<DynismaInputProvider>()) provider.enabled = false;
+        // Isolate contact tests from each circuit's spawn geometry before physics starts.
+        var sourceCar = Object.FindObjectOfType<Perrinn424CarController>();
+        sourceCar.transform.position += Vector3.up * 50;
+        yield return new EnterPlayMode();
+        yield return null;
+        // Create captured test state after the Editor's domain reload. Compiler
+        // generated closure objects cannot survive EnterPlayMode serialization.
+        yield return ExerciseContact(scene);
+        yield return new ExitPlayMode();
+    }
+
+    static IEnumerator ExerciseContact(string scene)
+    {
+        var car = Object.FindObjectOfType<Perrinn424CarController>();
+        Assert.That(car, Is.Not.Null, "Driving car must be active after entering Play Mode: " + scene);
+        var penalty = car.GetComponent<Perrinn424CollisionPenalty>();
+        Assert.That(penalty, Is.Not.Null, "Driving car must inherit the shared penalty component.");
+        var dash = car.GetComponentInChildren<DashboardDisplay>(true);
+        Assert.That(dash, Is.Not.Null);
+        var rigidbody = car.GetComponent<Rigidbody>();
+        float oldTime = Time.timeScale;
+        Assert.That(InputManager.instance, Is.Not.Null, "Scene input manager must initialize before driving.");
+        bool oldFFB = InputManager.instance.runtime.disableForceFeedback;
+        GameObject wall = null;
+        GameObject marker = null;
+        int solidContacts = 0;
+        Action countSolidContacts = () => solidContacts++;
+        float segmentLimiter = .8f;
+        int requestedGear = 1;
+        int retarder = 0;
+        Action inputs = () => {
+            car.mguLimiter = segmentLimiter;
+            car.data.Set(Channel.Custom, Perrinn424Data.EnableProcessedInput, 1);
+            car.data.Set(Channel.Custom, Perrinn424Data.InputThrottlePosition, 8000);
+            car.data.Set(Channel.Custom, Perrinn424Data.InputBrakePosition, 0);
+            car.data.Set(Channel.Custom, Perrinn424Data.InputGear, requestedGear);
+            car.data.Set(Channel.Custom, Perrinn424Data.InputLiftAndCoast, retarder);
+        };
+        try
+        {
+            InputManager.instance.runtime.disableForceFeedback = true;
+            foreach (var autopilot in car.GetComponentsInChildren<BaseAutopilot>()) autopilot.enabled = false;
+            rigidbody.constraints = RigidbodyConstraints.FreezeAll;
+            rigidbody.useGravity = false;
+            rigidbody.sleepThreshold = 0;
+            rigidbody.WakeUp();
+            car.onBeforeUpdateBlocks += inputs;
+            Time.timeScale = 1;
+            yield return NextPhysicsStep();
+            Assert.That(penalty.RemainingSeconds, Is.Zero, "No collision means no penalty.");
+            Assert.That(dash.normalDisplay.activeSelf, Is.True);
+            CheckPowertrains(car, .8f);
+
+            car.onRawCollision += countSolidContacts;
+            // Timing/sensor triggers remain unrelated to the penalty.
+            wall = CreateWall(car);
+            wall.GetComponent<BoxCollider>().isTrigger = true;
+            yield return NextPhysicsStep();
+            yield return NextPhysicsStep();
+            Assert.That(penalty.RemainingSeconds, Is.Zero, "Unmarked triggers must not penalize the car.");
+            Object.Destroy(wall);
+            wall = null;
+            yield return NextPhysicsStep();
+
+            // Exercise the existing marker trigger handler, without a solid collider.
+            marker = new GameObject("Pass-through penalty marker");
+            marker.transform.SetPositionAndRotation(car.transform.TransformPoint(new Vector3(.96f, .5f, 0)), car.transform.rotation);
+            var markerCollider = marker.AddComponent<BoxCollider>();
+            markerCollider.size = new Vector3(.1f, 2, .3f);
+            markerCollider.isTrigger = true;
+            marker.AddComponent<Perrinn424.LeMans.LeMansTrackLimitMarker>();
+            Physics.SyncTransforms();
+            for (int i = 0; i < 10 && penalty.RemainingSeconds == 0; i++) yield return NextPhysicsStep();
+            yield return null;
+            Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f));
+            Assert.That(markerCollider.enabled, Is.False, "The marker handler must process the real trigger contact.");
+            Assert.That(solidContacts, Is.Zero, "A pass-through marker must not produce a solid contact/impulse.");
+            CheckPowertrains(car, .4f);
+            Assert.That(dash.collisionDisplay.activeSelf, Is.True);
+            Object.Destroy(marker);
+            marker = null;
+            penalty.enabled = false;
+            penalty.enabled = true;
+            yield return NextPhysicsStep();
+
+            // An ordinary static solid collider produces real PhysX callbacks, with no track marker.
+            wall = CreateWall(car);
+            for (int i = 0; i < 10 && penalty.RemainingSeconds == 0; i++) yield return NextPhysicsStep();
+            Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f));
+            yield return null;
+            CheckPowertrains(car, .4f);
+            Assert.That(car.throttlePosition, Is.EqualTo(.8f).Within(.001f));
+            Assert.That(dash.collisionDisplay.activeSelf, Is.True);
+            Assert.That(dash.normalDisplay.activeSelf, Is.False);
+            Assert.That(dash.collisionCountdown.text, Is.EqualTo("5 s"));
+            // Capture the initial warning once: headless EditMode does not repaint
+            // Game View continuously. Countdown, pause and expiry are asserted below.
+            if (scene == Scenes[0]) Capture(dash, "collision-5-seconds");
+
+            // Repeated segment updates must never relax the collision limit, or a stricter segment.
+            segmentLimiter = .2f;
+            yield return NextPhysicsStep();
+            CheckPowertrains(car, .2f);
+            segmentLimiter = .8f;
+            requestedGear = -1;
+            yield return NextPhysicsStep();
+            CheckPowertrains(car, car.reverseGearLimiter);
+            requestedGear = 1;
+            retarder = 1;
+            yield return NextPhysicsStep();
+            CheckPowertrains(car, 0);
+            retarder = 0;
+
+            yield return SimulatedSeconds(5.25f);
+            Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f), "Sustained body contact refreshes the penalty.");
+            Object.Destroy(wall);
+            wall = null;
+            yield return SimulatedSeconds(2.1f);
+            Assert.That(penalty.RemainingSeconds, Is.InRange(2.5f, 3.0f));
+            yield return null;
+            Assert.That(dash.collisionCountdown.text, Is.EqualTo("3 s"));
+
+            Time.timeScale = 0;
+            float paused = penalty.RemainingSeconds;
+            yield return RealSeconds(.15f);
+            Assert.That(penalty.RemainingSeconds, Is.EqualTo(paused));
+            Time.timeScale = 1;
+            wall = CreateWall(car);
+            yield return NextPhysicsStep();
+            yield return NextPhysicsStep();
+            Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f), "A new collision restarts five seconds.");
+
+            penalty.enabled = false;
+            yield return NextPhysicsStep();
+            yield return null;
+            CheckPowertrains(car, .8f);
+            Assert.That(dash.normalDisplay.activeSelf, Is.True);
+            penalty.enabled = true;
+            yield return NextPhysicsStep();
+            yield return NextPhysicsStep();
+            Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f));
+            Assert.That(car.onRawCollision.GetInvocationList().Count(action => ReferenceEquals(action.Target, penalty)), Is.EqualTo(1));
+
+            Object.Destroy(wall);
+            wall = null;
+            yield return SimulatedSeconds(5.15f);
+            yield return null;
+            Assert.That(penalty.RemainingSeconds, Is.Zero);
+            CheckPowertrains(car, .8f);
+            Assert.That(dash.normalDisplay.activeSelf, Is.True);
+            Assert.That(dash.collisionDisplay.activeSelf, Is.False);
+        }
+        finally
+        {
+            car.onBeforeUpdateBlocks -= inputs;
+            car.onRawCollision -= countSolidContacts;
+            if (marker != null) Object.Destroy(marker);
+            if (wall != null) Object.Destroy(wall);
+            Time.timeScale = oldTime;
+            InputManager.instance.runtime.disableForceFeedback = oldFFB;
+        }
+    }
+
+    static IEnumerator NextPhysicsStep()
+    {
+        float previous = Time.fixedTime;
+        double deadline = EditorApplication.timeSinceStartup + 5;
+        while (Time.fixedTime <= previous && EditorApplication.timeSinceStartup < deadline) yield return null;
+        Assert.That(Time.fixedTime, Is.GreaterThan(previous), "Physics must advance in Play Mode.");
+    }
+
+    static IEnumerator SimulatedSeconds(float seconds)
+    {
+        float end = Time.time + seconds;
+        double deadline = EditorApplication.timeSinceStartup + 10;
+        while (Time.time < end && EditorApplication.timeSinceStartup < deadline) yield return null;
+        Assert.That(Time.time, Is.GreaterThanOrEqualTo(end), "Simulation time must advance.");
+    }
+
+    static IEnumerator RealSeconds(float seconds)
+    {
+        double end = EditorApplication.timeSinceStartup + seconds;
+        while (EditorApplication.timeSinceStartup < end) yield return null;
+    }
+
+    static GameObject CreateWall(Perrinn424CarController car)
+    {
+        var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wall.name = "Collision penalty test wall";
+        wall.transform.SetPositionAndRotation(car.transform.TransformPoint(new Vector3(.96f, .5f, 0)), car.transform.rotation);
+        wall.transform.localScale = new Vector3(.1f, 2, .3f);
+        Physics.SyncTransforms();
+        return wall;
+    }
+
+    static void CheckPowertrains(Perrinn424CarController car, float limiter)
+    {
+        foreach (string name in new[] { "m_frontPowertrain", "m_rearPowertrain" })
+        {
+            var train = typeof(Perrinn424CarController).GetField(name, Private).GetValue(car);
+            var mgu = (MguCore)train.GetType().GetField("mgu").GetValue(train);
+            Assert.That(mgu.limiterInput, Is.EqualTo(limiter).Within(.0001f), name);
+            Assert.That(mgu.throttleInput, Is.EqualTo(.8f).Within(.001f), "Throttle input must remain unchanged.");
+        }
+    }
+
+    static void Capture(DashboardDisplay dash, string name)
+    {
+        Canvas.ForceUpdateCanvases();
+        var camera = dash.GetComponentInChildren<Camera>();
+        var lcd = dash.vehicle.GetComponentsInChildren<MeshFilter>().Single(filter => filter.name == "LCD Screen"
+            && filter.GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_EmissionMap") == camera.targetTexture);
+        var uvMin = new Vector2(lcd.sharedMesh.uv.Min(uv => uv.x), lcd.sharedMesh.uv.Min(uv => uv.y));
+        var uvMax = new Vector2(lcd.sharedMesh.uv.Max(uv => uv.x), lcd.sharedMesh.uv.Max(uv => uv.y));
+        if (dash.collisionDisplay.activeSelf)
+            foreach (var label in dash.collisionDisplay.GetComponentsInChildren<UnityEngine.UI.Text>())
+            {
+                Assert.That(label.cachedTextGenerator.characterCountVisible, Is.GreaterThan(0), label.name + " must actually render text.");
+                var corners = new Vector3[4];
+                label.rectTransform.GetWorldCorners(corners);
+                foreach (var corner in corners)
+                {
+                    var point = camera.WorldToViewportPoint(corner);
+                    Assert.That(point.x, Is.InRange(uvMin.x, uvMax.x), label.name + " must fit the physical LCD width.");
+                    Assert.That(point.y, Is.InRange(uvMin.y, uvMax.y), label.name + " must fit the physical LCD height.");
+                }
+            }
+        // Batch EditMode tests do not continuously repaint Game View. Render the
+        // already-verified physical-screen layout before reading its pixels.
+        camera.Render();
+        var target = camera.targetTexture;
+        var old = RenderTexture.active;
+        var sample = new Rect(uvMin.x * target.width, uvMin.y * target.height, (uvMax.x - uvMin.x) * target.width, (uvMax.y - uvMin.y) * target.height);
+        var pixels = new Texture2D(Mathf.FloorToInt(sample.width), Mathf.FloorToInt(sample.height), TextureFormat.RGB24, false);
+        try
+        {
+            RenderTexture.active = target;
+            pixels.ReadPixels(new Rect(sample.x, sample.y, pixels.width, pixels.height), 0, 0);
+            pixels.Apply();
+            const string output = "/private/tmp/drive424-collision-review/penalty";
+            Directory.CreateDirectory(output);
+            File.WriteAllBytes(Path.Combine(output, name + ".png"), pixels.EncodeToPNG());
+            if (dash.collisionDisplay.activeSelf) CapturePhysicalLcd(lcd, output, name);
+        }
+        finally
+        {
+            RenderTexture.active = old;
+            Object.DestroyImmediate(pixels);
+        }
+    }
+
+    static void CapturePhysicalLcd(MeshFilter lcd, string output, string name)
+    {
+        GameObject screen = null;
+        GameObject cameraObject = null;
+        var previous = RenderTexture.active;
+        var image = new Texture2D(1256, 554, TextureFormat.RGB24, false);
+        var texture = new RenderTexture(1256, 554, 24);
+        Camera camera = null;
+        try
+        {
+            screen = new GameObject("Physical mini LCD", typeof(MeshFilter), typeof(MeshRenderer));
+            screen.layer = 31;
+            screen.transform.SetPositionAndRotation(lcd.transform.position, lcd.transform.rotation);
+            screen.transform.localScale = lcd.transform.lossyScale;
+            screen.GetComponent<MeshFilter>().sharedMesh = lcd.sharedMesh;
+            screen.GetComponent<MeshRenderer>().sharedMaterials = lcd.GetComponent<MeshRenderer>().sharedMaterials;
+            cameraObject = new GameObject("Physical LCD review camera", typeof(Camera));
+            camera = cameraObject.GetComponent<Camera>();
+            camera.enabled = false;
+            camera.cullingMask = 1 << 31;
+            camera.orthographic = true;
+            camera.targetTexture = texture;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            camera.nearClipPlane = .001f;
+            camera.farClipPlane = 2;
+            var center = screen.GetComponent<MeshRenderer>().bounds.center;
+            var normal = screen.transform.TransformDirection(lcd.sharedMesh.normals[0]).normalized;
+            var up = Vector3.ProjectOnPlane(lcd.transform.root.up, normal).normalized;
+            camera.transform.SetPositionAndRotation(center + normal * .5f, Quaternion.LookRotation(-normal, up));
+            var vertices = lcd.sharedMesh.vertices.Select(v => camera.transform.InverseTransformPoint(screen.transform.TransformPoint(v))).ToArray();
+            float width = vertices.Max(v => v.x) - vertices.Min(v => v.x);
+            float height = vertices.Max(v => v.y) - vertices.Min(v => v.y);
+            camera.orthographicSize = Mathf.Max(height, width / camera.aspect) * .515f;
+            camera.Render();
+            RenderTexture.active = texture;
+            image.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0);
+            image.Apply();
+            File.WriteAllBytes(Path.Combine(output, name + "-physical-lcd.png"), image.EncodeToPNG());
+            int amberPixels = image.GetPixels32().Count(c => c.r > 60 && c.r > c.g * 1.2f && c.g > c.b * 1.2f);
+            Assert.That(amberPixels, Is.GreaterThan(100), "The warning must render on the physical LCD mesh, beyond the white countdown.");
+        }
+        finally
+        {
+            RenderTexture.active = previous;
+            if (camera != null) camera.targetTexture = null;
+            texture.Release();
+            Object.DestroyImmediate(texture);
+            Object.DestroyImmediate(image);
+            if (cameraObject != null) Object.DestroyImmediate(cameraObject);
+            if (screen != null) Object.DestroyImmediate(screen);
+        }
+    }
+}

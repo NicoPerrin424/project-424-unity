@@ -108,6 +108,10 @@ public class Perrinn424CarController : VehicleBase
 	[System.NonSerialized]
 	public float mguLimiter = 1.0f;
 
+	// Registered by the body-contact behavior; read at the powertrain input so
+	// segment updates cannot overwrite a collision restriction.
+	internal Perrinn424CollisionPenalty collisionPenalty { get; set; }
+
 	// Power balance offset applied externally
 
 	[System.NonSerialized]
@@ -558,9 +562,9 @@ public class Perrinn424CarController : VehicleBase
 		if (brakePressed || m_gear != 1 || ignitionInput < 0)
 			inputData[InputData.Retarder] = 0;
 
-		float effectiveLimiter = mguLimiter;
+		float effectiveLimiter = Mathf.Min(mguLimiter, collisionPenalty != null ? collisionPenalty.Limiter : 1.0f);
 		if (m_gear < 0)
-			effectiveLimiter = Mathf.Min(mguLimiter, reverseGearLimiter);
+			effectiveLimiter = Mathf.Min(effectiveLimiter, reverseGearLimiter);
 		else
 		if (inputData[InputData.Retarder] != 0)
 			effectiveLimiter = 0.0f;

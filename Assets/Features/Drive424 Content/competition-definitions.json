@@ -3,25 +3,25 @@
     {
       "schemaVersion": 1,
       "trackId": "nordschleife",
-      "physicsRevision": "1",
+      "physicsRevision": "2",
       "setupRevision": "1",
-      "geometryRevision": "1",
+      "geometryRevision": "2",
       "timingRevision": "1"
     },
     {
       "schemaVersion": 1,
       "trackId": "silverstone",
-      "physicsRevision": "1",
+      "physicsRevision": "2",
       "setupRevision": "1",
-      "geometryRevision": "1",
+      "geometryRevision": "2",
       "timingRevision": "1"
     },
     {
       "schemaVersion": 1,
       "trackId": "le-mans",
-      "physicsRevision": "1",
+      "physicsRevision": "2",
       "setupRevision": "1",
-      "geometryRevision": "1",
+      "geometryRevision": "2",
       "timingRevision": "1"
     }
   ]

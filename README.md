@@ -57,6 +57,13 @@ Drive 424 packages Nordschleife and Silverstone as downloadable content for a sh
 4. The car starts in **D** (drive), with the startup brake applied until either pedal is pressed beyond 10%.
 5. Drive!
 
+Body collisions temporarily apply a 0.4 powertrain limiter for five seconds. The mini dash
+shows the collision warning and countdown; renewed or sustained body contact restarts it.
+Non-blocking Le Mans track-limit markers also trigger the same penalty when touching the body.
+The body box starts at Onshape Z = 125 mm to provide additional kerb clearance.
+Stricter track-segment and reverse restrictions remain effective. The countdown pauses with
+the simulation, and the normal display returns when it expires.
+
 In VR, **Menu** opens the paused driving menu: Back to driving, Autopilot on/off,
 Re-center VR headset position, Hatch & headrest off/on, Reset simulation, Settings and Exit driving. The menu
 stays level in the world, with a highlighted Back to driving action. The first fully

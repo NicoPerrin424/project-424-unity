@@ -54,6 +54,9 @@ namespace Perrinn424.LeMans
                 return;
             }
 
+            // Notify the car before this trigger is disabled; keep props non-blocking.
+            var penalty = carRb != null ? carRb.GetComponent<Perrinn424CollisionPenalty>() : null;
+            if (penalty != null) penalty.RegisterBodyContact(other);
             m_isTriggered = true;
 
             // Calculate car velocity and launch vector

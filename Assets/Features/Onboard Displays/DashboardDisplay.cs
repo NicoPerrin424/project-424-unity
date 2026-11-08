@@ -33,6 +33,11 @@ namespace Perrinn424
         public Text batterySOC;
         public Text batteryCapacity;
 
+        [Header("Collision Display")]
+        public GameObject normalDisplay;
+        public GameObject collisionDisplay;
+        public Text collisionCountdown;
+
 
         float m_maxSpeed = float.MinValue;
         float m_minSpeed = float.MaxValue;
@@ -45,12 +50,15 @@ namespace Perrinn424
         LapTimer m_lapTimer = null;
         BaseAutopilot m_autopilot;
         Battery m_battery;
+        Perrinn424CollisionPenalty m_collisionPenalty;
+        bool m_showingCollision;
 
         public override void OnEnableVehicle ()
         {
             m_lapTimer = FindObjectOfType<LapTimer>();
             m_autopilot = vehicle.GetComponentInChildren<BaseAutopilot>();
             m_battery = vehicle.GetComponentInChildren<Battery>();
+            m_collisionPenalty = vehicle.GetComponent<Perrinn424CollisionPenalty>();
 
             if (m_lapTimer != null)
             {
@@ -67,10 +75,18 @@ namespace Perrinn424
         {
             if (m_lapTimer != null)
                 m_lapTimer.onBeginLap -= BeginLap;
+            ShowCollision(false);
         }
 
         public override void UpdateVehicle ()
         {
+            float remaining = m_collisionPenalty != null ? m_collisionPenalty.RemainingSeconds : 0;
+            ShowCollision(remaining > 0);
+            if (m_showingCollision)
+            {
+                collisionCountdown.text = Mathf.CeilToInt(remaining).ToString() + " s";
+                return;
+            }
             m_elapsed += Time.deltaTime;
             if (m_elapsed > 1 / screenFPS)
             {
@@ -215,6 +231,16 @@ namespace Perrinn424
                     }
                 }
             }
+        }
+
+        void ShowCollision(bool show)
+        {
+            if (normalDisplay == null || collisionDisplay == null || collisionCountdown == null) return;
+            if (m_showingCollision != show)
+                m_elapsed = float.MaxValue; // Refresh normal values immediately when the warning ends.
+            m_showingCollision = show;
+            if (normalDisplay.activeSelf == show) normalDisplay.SetActive(!show);
+            if (collisionDisplay.activeSelf != show) collisionDisplay.SetActive(show);
         }
 
         void StartTimer()
