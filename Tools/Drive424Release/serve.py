@@ -21,6 +21,7 @@ from native_consent import ORIGINS, command as consent_command
 from native_window import foreground
 from launcher_version import launcher_id
 from content_selection import ContentSelection, MAX_SELECTION
+from driver_appearance import appearance_arguments, validate_appearance, MAX_APPEARANCE
 from launcher_update import LauncherUpdate
 from reference_store import ReferenceStore
 MAX_REFERENCE=16*1024*1024+8192
@@ -59,10 +60,10 @@ class Connection(ThreadingHTTPServer):
         if self.platform=='macos' and packaged.is_file():self.player=packaged
         marker=(self.player.parent if self.platform=='windows' else self.player.parents[3])/'content-api.json'
         try:
-            base=json.loads(marker.read_text());self.reference_api=base.get('referenceApi')==1
+            base=json.loads(marker.read_text());self.appearance_api=base.get('driverAppearanceApi')==1;self.reference_api=base.get('referenceApi')==1
             self.reference_fallback_api=base.get('referenceFallbackApi')==1
             self.recording_session_api=base.get('recordingSessionApi')==2
-        except (OSError,ValueError):self.reference_api=False;self.reference_fallback_api=False;self.recording_session_api=False
+        except (OSError,ValueError):self.appearance_api=False;self.reference_api=False;self.reference_fallback_api=False;self.recording_session_api=False
         self.reference_loaded=None
         try:self.launcher_id=launcher_id(self.root,self.platform,marker)
         except (OSError,ValueError):self.launcher_id=None
@@ -146,8 +147,11 @@ class Connection(ThreadingHTTPServer):
                 if not handler.connection.recv(1,socket.MSG_PEEK):raise OSError('Cancelled.')
                 raise ValueError('Unexpected connection data.')
 
-    def launch(self,handler,track='nordschleife',owner=None):
+    def launch(self,handler,track='nordschleife',owner=None,appearance=None):
         store=self.selected(track)
+        if appearance is not None:
+            if not self.appearance_api:raise ValueError('Update Drive 424 to use driver appearance.')
+            validate_appearance(appearance,owner)
         if self.running():raise ValueError('Close the simulation before changing it.')
         self.reference_loaded=None
         state=self.status(track)
@@ -178,15 +182,17 @@ class Connection(ThreadingHTTPServer):
             if len(session_bytes)>16384:raise ValueError('Recording session exceeds its limit.')
             temporary=session_path.with_suffix('.tmp');temporary.write_bytes(session_bytes);temporary.replace(session_path)
             session_arguments=['-drive424Session',str(session_path),'-drive424SessionSha256',hashlib.sha256(session_bytes).hexdigest()]
-        with (store.root/'player-output.log').open('wb') as output:
-            self.app=subprocess.Popen([str(self.player),'-drive424Catalog',str(catalog),'-drive424CatalogSha256',expected,
-                '-drive424Track',track,*settings_arguments,*session_arguments,*reference_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT)
-        self.active_track=track;self.active_store=store
-        self.pending=self.app
+        presentation_arguments=appearance_arguments(store.root,appearance,owner)
         try:
+            with (store.root/'player-output.log').open('wb') as output:
+                self.app=subprocess.Popen([str(self.player),'-drive424Catalog',str(catalog),'-drive424CatalogSha256',expected,
+                    '-drive424Track',track,*settings_arguments,*session_arguments,*reference_arguments,*presentation_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT)
+            self.active_track=track;self.active_store=store
+            self.pending=self.app
             self.wait(handler,self.app,180,until=result)
             if not result.exists():raise ValueError('The circuit could not be opened. Try again.')
             opened=json.loads(result.read_text())
+            if presentation_arguments and opened.get('driverAppearanceHash')!=presentation_arguments[-1]:raise ValueError('The player did not apply the selected driver appearance.')
             if not opened.get('success'):raise ValueError('The circuit could not be opened. Try again.')
             if track!='nordschleife' and (opened.get('scene')!={'silverstone':'424 Silverstone Scene','le-mans':'424 Le Mans Scene'}[track] or opened.get('track')!=track):raise ValueError('The selected circuit did not initialize.')
             if settings is not None and (opened.get('contentApi')!=2 or opened.get('settingsVersion')!=settings['settingsVersion'] or opened.get('version')!=store.config['version'] or abs(opened.get('reverseGearLimiter',-1)-settings['reverseGearLimiter'])>0.000001):
@@ -194,7 +200,9 @@ class Connection(ThreadingHTTPServer):
             if self.reference_fallback_api:
                 self.reference_loaded={'loaded':opened.get('referenceLoaded') is True,'sha256':opened.get('referenceHash')}
         except Exception:self.stop(self.app);raise
-        finally:self.pending=None
+        finally:
+            self.pending=None
+            if presentation_arguments:(store.root/'driver-appearance.json').unlink(missing_ok=True)
         foreground(self.player,self.app.pid)
         return self.status(track)
 
@@ -238,7 +246,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not server.token or server.origin!=origin or time.monotonic()>=server.expires or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+server.token):
                     return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
             length=int(self.headers.get('Content-Length','0'))
-            if self.headers.get('Transfer-Encoding') or not 0<length<=(MAX_REFERENCE if url.path=='/api/reference' and self.headers.get('Content-Type')=='application/octet-stream' else CHUNK if url.path in ('/api/content','/api/launcher-content') else MAX_SELECTION if url.path=='/api/releases' else 2048 if url.path=='/api/launcher' else 512):raise ValueError('Invalid request size.')
+            if self.headers.get('Transfer-Encoding') or not 0<length<=(MAX_REFERENCE if url.path=='/api/reference' and self.headers.get('Content-Type')=='application/octet-stream' else CHUNK if url.path in ('/api/content','/api/launcher-content') else MAX_SELECTION if url.path=='/api/releases' else MAX_APPEARANCE+1024 if url.path=='/api/action' else 2048 if url.path=='/api/launcher' else 512):raise ValueError('Invalid request size.')
             if url.path=='/api/reference' and self.headers.get('Content-Type')=='application/octet-stream':
                 if server.running():raise ValueError('Close the simulation before changing its reference.')
                 query=parse_qs(url.query,strict_parsing=True)
@@ -289,7 +297,7 @@ class Handler(BaseHTTPRequestHandler):
                     server.laps.cache_key=None
                     for reference in server.references.values():reference.selected=False
                     server.token=secrets.token_urlsafe(32);server.origin=origin;server.expires=now+1200
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/releases':
                     if server.running() or server.updater.expected is not None or set(body)!={'manifests'}:raise ValueError('Close the simulation before selecting content.')
@@ -340,7 +348,7 @@ class Handler(BaseHTTPRequestHandler):
                     owner=account_uid(body['accountUid']) if 'accountUid' in body else None
                     result=server.status(body.get('track','nordschleife'),owner,self.cancelled)
                 else:
-                    if set(body)-{'action','track','accountUid'} or body.get('action') not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
+                    if set(body)-{'action','track','accountUid','appearance'} or body.get('action') not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
                     if body['action']=='prepare-update':
                         if set(body)!={'action'}:raise ValueError('Invalid update action.')
                         if server.running():return self.respond(409,{'error':'Close the simulation before updating Drive 424.'},origin)
@@ -348,6 +356,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.respond(200,{'updating':True},origin)
                         threading.Thread(target=server.shutdown,daemon=True).start()
                         return
+                    if 'appearance' in body and body.get('action')!='launch':raise ValueError('Driver appearance is only accepted at launch.')
                     track=body.get('track','nordschleife');store=server.selected(track)
                     if body['action']=='stop':result=server.stop_simulation(track)
                     else:
@@ -356,7 +365,9 @@ class Handler(BaseHTTPRequestHandler):
                         if body['action']=='install' and not server.base_compatible(track):raise ValueError('A compatible base application is required.')
                         if body['action']=='install':
                             store.install();result=server.status(track)
-                        else:result=server.launch(self,track,account_uid(body['accountUid']) if 'accountUid' in body else None)
+                        else:
+                            owner=account_uid(body['accountUid']) if 'accountUid' in body else None
+                            result=server.launch(self,track,owner,body['appearance']) if 'appearance' in body else server.launch(self,track,owner)
             self.respond(200,result,origin)
         except (ValueError,IndexError,KeyError,OverflowError,StopIteration):self.respond(400,{'error':'Invalid or incomplete launcher update. Try downloading again.' if url.path.startswith('/api/launcher') else 'Invalid or incomplete circuit content. Try downloading again.'},origin)
         except (OSError,TimeoutError,subprocess.SubprocessError):self.respond(502,{'error':'Could not verify or install the launcher update. Try again.' if url.path.startswith('/api/launcher') else 'The local operation failed. Check disk space and try again.'},origin)

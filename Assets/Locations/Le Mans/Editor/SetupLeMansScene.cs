@@ -767,6 +767,10 @@ namespace Perrinn424.EditorTools
             GameObject ccChild = GameObject.Find("Controllers/Camera Controller/Camera Controller");
             if (ccChild == null) ccChild = GameObject.Find("Camera Controller");
 
+            // Trackside cameras use authored world coordinates. The inner controller is
+            // moved by VPP/Cinemachine and must never be an ancestor of those cameras.
+            Transform tracksideParent = ccChild != null ? ccChild.transform.parent : null;
+
             if (tvCamRoot != null && tvCamRoot.transform.childCount != 38)
             {
                 Object.DestroyImmediate(tvCamRoot);
@@ -778,13 +782,13 @@ namespace Perrinn424.EditorTools
                 GameObject tvPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
                 if (tvPrefab != null)
                 {
-                    tvCamRoot = (GameObject)PrefabUtility.InstantiatePrefab(tvPrefab, ccChild != null ? ccChild.transform : null);
+                    tvCamRoot = (GameObject)PrefabUtility.InstantiatePrefab(tvPrefab, tracksideParent);
                     tvCamRoot.name = "Le Mans TV Cameras";
                 }
                 else
                 {
                     tvCamRoot = new GameObject("Le Mans TV Cameras");
-                    if (ccChild != null) tvCamRoot.transform.SetParent(ccChild.transform, false);
+                    tvCamRoot.transform.SetParent(tracksideParent, false);
                 }
             }
 
@@ -792,6 +796,11 @@ namespace Perrinn424.EditorTools
             if (PrefabUtility.IsPartOfPrefabInstance(tvCamRoot))
                 PrefabUtility.UnpackPrefabInstance(tvCamRoot, PrefabUnpackMode.Completely,
                     InteractionMode.AutomatedAction);
+
+            tvCamRoot.transform.SetParent(tracksideParent, false);
+            tvCamRoot.transform.localPosition = Vector3.zero;
+            tvCamRoot.transform.localRotation = Quaternion.identity;
+            tvCamRoot.transform.localScale = Vector3.one;
 
             Transform com = null;
             if (carTarget != null)
@@ -831,6 +840,8 @@ namespace Perrinn424.EditorTools
             int[] fixedIndices = new int[] { 6, 16, 25 };
             float[] fixedFovs = new float[] { 43f, 46f, 41f };
 
+            var authoredCameras = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath)
+                .GetComponentsInChildren<Cinemachine.CinemachineVirtualCamera>(true);
             var vcams = tvCamRoot.GetComponentsInChildren<Cinemachine.CinemachineVirtualCamera>(true);
             for (int i = 0; i < vcams.Length; i++)
             {
@@ -840,15 +851,20 @@ namespace Perrinn424.EditorTools
                 vcam.m_Lens.NearClipPlane = 0.1f;
                 vcam.m_Lens.FarClipPlane = 3000f;
 
-                int fixedMatch = System.Array.IndexOf(fixedIndices, i);
+                // Child iteration order is unrelated to the sector number. Recover the
+                // authored identity by its fixed position, including older misnamed scenes.
+                var authored = System.Array.Find(authoredCameras, camera =>
+                    Vector3.Distance(camera.transform.localPosition, vcam.transform.localPosition) < .001f);
+                if (authored == null) throw new System.InvalidOperationException("Unknown Le Mans TV camera position.");
+                vcam.gameObject.name = authored.name;
+                vcam.m_Lens.FieldOfView = authored.m_Lens.FieldOfView;
+                var number = System.Text.RegularExpressions.Regex.Match(authored.name, @"Camera (\d+)");
+                int cameraIndex = int.Parse(number.Groups[1].Value);
+                int fixedMatch = System.Array.IndexOf(fixedIndices, cameraIndex);
                 if (fixedMatch >= 0)
                 {
-                    vcam.gameObject.name = $"TV Camera {i} -";
+                    vcam.gameObject.name = $"TV Camera {cameraIndex} -";
                     vcam.m_Lens.FieldOfView = fixedFovs[fixedMatch];
-                }
-                else
-                {
-                    vcam.gameObject.name = $"TV Camera {i}";
                 }
 
                 // Ensure each broadcast camera has LeMansBroadcastDirector to evaluate its own sector ShotQuality

@@ -115,6 +115,25 @@ public class SilverstoneCircuitTests
     }
 
     [Test]
+    public void TvCamerasPreserveAuthoredPositionsAndCoverTheEntireReference()
+    {
+        EditorSceneManager.OpenScene(ScenePath);
+        var controller = Object.FindObjectOfType<Perrinn424.CameraSystem.CameraController>();
+        var root = GameObject.Find("Silverstone TV Cameras").transform;
+        Assert.That(root.parent, Is.EqualTo(controller.transform));
+        Assert.That(root.IsChildOf(controller.tvCameraSystem), Is.False);
+        var cameras = root.GetComponentsInChildren<CinemachineVirtualCamera>(true);
+        Assert.That(cameras.Length, Is.InRange(7, 48));
+        foreach (var position in SilverstoneTvCameraTools.RecoveredPositions)
+            Assert.That(cameras.Min(camera => Vector3.Distance(camera.transform.position, position)), Is.LessThan(.001f),
+                "Preserve the recovered authored trackside position: " + position);
+        var reference = Object.FindObjectOfType<Autopilot>().recordedLap;
+        foreach (var sample in reference.samples)
+            Assert.That(cameras.Min(camera => Vector3.Distance(camera.transform.position, sample.position)), Is.LessThan(165),
+                "Every recorded racing-line point needs a nearby fixed TV camera: " + sample.position);
+    }
+
+    [Test]
     public void CollisionRoadCoversTheWholeReference()
     {
         EditorSceneManager.OpenScene(ScenePath);

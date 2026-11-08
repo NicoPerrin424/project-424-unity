@@ -112,8 +112,23 @@ public class LeMans2021Tests
         }
         var cameras = GameObject.Find("Le Mans TV Cameras").GetComponentsInChildren<CinemachineVirtualCamera>(true);
         Assert.That(cameras.Length, Is.EqualTo(38));
+        var cameraController = Object.FindObjectOfType<Perrinn424.CameraSystem.CameraController>();
+        var tracksideRoot = GameObject.Find("Le Mans TV Cameras").transform;
+        Assert.That(tracksideRoot.parent, Is.EqualTo(cameraController.transform));
+        Assert.That(tracksideRoot.IsChildOf(cameraController.tvCameraSystem), Is.False,
+            "Fixed broadcast cameras must not inherit the moving output camera transform.");
         foreach (var camera in cameras)
+            Assert.That(Vector3.Distance(camera.transform.position, camera.transform.localPosition), Is.LessThan(.001f), camera.name);
+        var authoredCameras = AssetDatabase.LoadAssetAtPath<GameObject>(
+            "Assets/Locations/Le Mans/Prefabs/Le Mans TV Cameras.prefab").GetComponentsInChildren<CinemachineVirtualCamera>(true);
+        foreach (var camera in cameras)
+        {
             Assert.That(camera.LookAt.IsChildOf(car.transform), Is.True, camera.name);
+            var authored = authoredCameras.Single(candidate =>
+                Vector3.Distance(candidate.transform.localPosition, camera.transform.localPosition) < .001f);
+            Assert.That(camera.name, Is.EqualTo(authored.name),
+                "Preserve the sector identity independently of child iteration order.");
+        }
         var clearance = car.transform.position + Vector3.up;
         Assert.That(Physics.RaycastAll(clearance, Vector3.down, 3).Any(hit =>
             hit.collider.transform.IsChildOf(GameObject.Find("Le Mans Track").transform)), Is.True);

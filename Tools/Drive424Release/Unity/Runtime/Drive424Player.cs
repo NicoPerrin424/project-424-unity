@@ -26,6 +26,7 @@ namespace Perrinn.Drive424
         float loadingProgress = -1;
         GUIStyle loadingTitleStyle, loadingStageStyle;
         Drive424CarSettingsData carSettings;
+        Drive424AppearanceData driverAppearance;
         int appliedVehicles;
         float observedReverseLimiter;
         bool referenceLoaded;
@@ -71,6 +72,7 @@ namespace Perrinn.Drive424
             Drive424LapSession.Load(Argument("-drive424Session"), Argument("-drive424SessionSha256"));
             if (Drive424LapSession.Current != null && Drive424LapSession.Current.trackId != track)
                 throw new InvalidOperationException("Recording session circuit mismatch.");
+            driverAppearance = Drive424AppearanceData.Read(Argument("-drive424Appearance"), Argument("-drive424AppearanceSha256"), Drive424LapSession.Current?.accountUid);
             Time.timeScale = 0;
             string cachePath = Path.Combine(Argument("-drive424DataPath") ?? Application.persistentDataPath, "bundles");
             Directory.CreateDirectory(cachePath);
@@ -117,6 +119,12 @@ namespace Perrinn.Drive424
             int vehicles = FindObjectsOfType<MonoBehaviour>().Count(item => item && item.GetType().Name == "Perrinn424CarController");
             if (active.name != sceneName || vehicles < 1) throw new InvalidOperationException("The selected driving scene did not initialize.");
             var configuredCars = FindObjectsOfType<Perrinn424CarController>();
+            if (driverAppearance != null) {
+                if (configuredCars.Length != 1) throw new InvalidOperationException("Driver appearance requires one owned car.");
+                var car = configuredCars[0].gameObject;
+                if (Drive424CarPaint.Apply(car, driverAppearance.colourId) == 0) throw new InvalidOperationException("The car paint material is unavailable.");
+                car.AddComponent<Drive424DriverLabel>().Initialize(car.transform, driverAppearance);
+            }
             observedReverseLimiter = configuredCars.Length > 0 ? configuredCars[0].reverseGearLimiter : -1;
             if (configuredCars.Any(car => Math.Abs(car.reverseGearLimiter - carSettings.reverseGearLimiter) > 0.000001f))
                 throw new InvalidOperationException("A vehicle replaced the required car settings.");
@@ -205,7 +213,7 @@ namespace Perrinn.Drive424
         {
             if (string.IsNullOrEmpty(resultPath)) return;
             string temporary = resultPath + ".tmp";
-            File.WriteAllText(temporary, JsonUtility.ToJson(new Result { track = track, success = success, vehicles = vehicles, scene = scene, version = ReleaseVersion(), contentApi = 2, settingsVersion = carSettings == null ? 0 : carSettings.settingsVersion, reverseGearLimiter = observedReverseLimiter, referenceLoaded = referenceLoaded, referenceHash = referenceHash }));
+            File.WriteAllText(temporary, JsonUtility.ToJson(new Result { track = track, success = success, vehicles = vehicles, scene = scene, version = ReleaseVersion(), contentApi = 2, settingsVersion = carSettings == null ? 0 : carSettings.settingsVersion, reverseGearLimiter = observedReverseLimiter, referenceLoaded = referenceLoaded, referenceHash = referenceHash, driverAppearanceHash = driverAppearance == null ? null : Argument("-drive424AppearanceSha256") }));
             if (File.Exists(resultPath)) File.Delete(resultPath);
             File.Move(temporary, resultPath);
         }
@@ -264,6 +272,6 @@ namespace Perrinn.Drive424
             int value;
             return int.TryParse(Argument("-drive424ReleaseVersion"), out value) && value > 0 ? value : 1;
         }
-        [Serializable] sealed class Result { public bool success, referenceLoaded; public int vehicles, version, contentApi, settingsVersion; public float reverseGearLimiter; public string scene, track, referenceHash; }
+        [Serializable] sealed class Result { public bool success, referenceLoaded; public int vehicles, version, contentApi, settingsVersion; public float reverseGearLimiter; public string scene, track, referenceHash, driverAppearanceHash; }
     }
 }

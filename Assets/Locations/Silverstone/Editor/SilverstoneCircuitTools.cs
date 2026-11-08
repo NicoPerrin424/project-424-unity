@@ -128,10 +128,10 @@ public static class SilverstoneCircuitTools
         var cameraController = GameObject.Find("PERRINN Camera Controller Nordschleife");
         if (cameraController != null) cameraController.name = "PERRINN Camera Controller Silverstone";
         var tvCameras = GameObject.Find("Nordschleife TV Cameras");
-        if (tvCameras != null) tvCameras.name = "Silverstone TV Cameras";
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         AssetDatabase.SaveAssets();
+        SilverstoneTvCameraTools.Repair();
         Debug.Log("[Silverstone] Repaired scene with master car, Silverstone reference and three-sector timing.");
     }
     static bool IsInOnboardDisplay(Transform transform)

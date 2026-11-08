@@ -7,6 +7,8 @@ This tool builds a minimal Mac or Windows x64 base application from the real Uni
 
 [Content ownership and release boundaries](../../docs/drive-424-content-contracts.md) owns the target car/track/settings/profile split and migration acceptance checks. The release splits graphics delivery; prefab/session/profile composition remains coupled. The independent car-settings boundary and content-hash reuse across releases are implemented below.
 
+Compatible launchers advertise `appearanceProtocol: 1` and bases advertise `driverAppearanceApi: 1`. The approved launch carries the paired driver's name and saved paint colour; the player verifies its account-bound snapshot before applying physical names on both front side panels and the fixed black rear bodywork. No profile photo is fetched or rendered. In the project Editor, Play mode supplies **Nico** through **PERRINN → Drive 424 → Show placeholder driver name** unless a real paired identity is present. The sample is Editor-only. The shared implementation lives in `Assets/Features/Drive424 Content`; both platform bases and signed launcher packages must be rebuilt to distribute it. The website repository's [driver appearance contract](https://github.com/PERRINN/client-web/blob/master/data-model.md#drive-424-driver-appearance) owns persistence and launch bounds.
+
 ## Build and publish
 
 On a Mac with Unity 2021.3.45f2 and the matching platform build support:

@@ -42,7 +42,11 @@ additional disabled Build Settings entry for manual selection.
 
 Source: `Mikeyno234/project-424-unity`, commit
 `6cbff3af` (Unity 6000.6.7f1). Meshes, textures, surface materials, timing gates,
-38 broadcast cameras and track scripts retain their source asset GUIDs. The
+38 broadcast cameras and track scripts retain their source asset GUIDs. Fixed
+broadcast cameras are siblings of the moving output controller, preserving their
+authored world positions. Camera names and sector numbers follow the original TV
+prefab identities, never child iteration order; the scene repair helper matches
+those identities by their fixed positions. The
 current selected 176.300-second recorded lap was relocated from the source replay
 folder into Le Mans/Data, retaining its GUID.
 

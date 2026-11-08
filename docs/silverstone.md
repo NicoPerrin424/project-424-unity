@@ -16,7 +16,14 @@ car instance has circuit-specific overrides. All timing and autopilot UI use the
 Silverstone timer and recording. Obsolete additions to the former onboard HUD
 are removed, and retained timetable widgets use three-sector rows. The current
 roof-hatch/headrest shortcut hint is included in the Silverstone interface.
-The separate TV-camera authoring testbed is outside this playable-scene port.
+TV mode uses a stationary 28-camera circuit rig. It preserves the seven authored
+Silverstone positions recovered from the May 4 camera-controller prefab and fills
+missing coverage with 21 fixed positions authored from the existing reference.
+Every reference point has a camera within 165 m. The shared Nordschleife rig and
+runtime camera controller remain unchanged. `SilverstoneTvCameraTools.Repair`
+rebinds this rig; explicit `Author` regenerates its bounded reference-based layout
+(at most 48 cameras, 10,000 reference points and 2,880 visibility rays) in the Editor,
+with no player-side reference scan.
 
 The reference remains `2026-02-15 19.23.01 UTC 01.29.190 ideal_autopilot.asset`.
 It was recorded with the older car. Compatibility laps with the current car do
