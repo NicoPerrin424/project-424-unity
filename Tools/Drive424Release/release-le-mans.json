@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 2,
+  "contentApi": 2,
+  "settingsFile": "car/car-settings.json",
+  "bucket": "perrinn-d5fc1.appspot.com",
+  "prefix": "drive-424/releases/le-mans/1467807b5d7c5b590a6d/StandaloneOSX",
+  "id": "1467807b5d7c5b590a6d",
+  "track": "le-mans",
+  "platform": "macos",
+  "version": 1,
+  "files": {
+    "v1/catalog.json": {
+      "size": 157654,
+      "sha256": "f773498533342a694ef7b23a6863d0a1ab8c204c79a118a87afea9c8a64b4db3",
+      "object": "drive-424/releases/session-424-le-mans/f773498533342a694ef7b23a6863d0a1ab8c204c79a118a87afea9c8a64b4db3/StandaloneOSX/v1/catalog.json"
+    },
+    "v1/car-424-geometry_assets_all_1f484f3bdcfb93704f26d9c78de0fb02.bundle": {
+      "size": 18127603,
+      "sha256": "5fabf3ca383f8233d1b49795606f470fc5ea6edd3718d7db5b09fa2d69cfdad2",
+      "object": "drive-424/releases/car-424-geometry/5fabf3ca383f8233d1b49795606f470fc5ea6edd3718d7db5b09fa2d69cfdad2/StandaloneOSX/v1/car-424-geometry_assets_all_1f484f3bdcfb93704f26d9c78de0fb02.bundle"
+    },
+    "v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle": {
+      "size": 383468551,
+      "sha256": "3bc6f18b7c56cb64be5f7a3deddced97848569e6c81e7bfc058a487781197730",
+      "object": "drive-424/releases/car-424-textures/3bc6f18b7c56cb64be5f7a3deddced97848569e6c81e7bfc058a487781197730/StandaloneOSX/v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle"
+    },
+    "v1/drive424-shared-shaders_unitybuiltinshaders_e84deb29af66dd924608ebee8b1cef0c.bundle": {
+      "size": 351763,
+      "sha256": "091f6a2471df22e3f330d3a8ec60a236637c76dc6bbafb6fc6c66439569b6b6e",
+      "object": "drive-424/releases/session-424-le-mans/091f6a2471df22e3f330d3a8ec60a236637c76dc6bbafb6fc6c66439569b6b6e/StandaloneOSX/v1/drive424-shared-shaders_unitybuiltinshaders_e84deb29af66dd924608ebee8b1cef0c.bundle"
+    },
+    "v1/le-mans-geometry_assets_all_c0f901a53e468e885d1ae0d0dfe494df.bundle": {
+      "size": 175977773,
+      "sha256": "43176fc611eefff32805b65e6c57f8eec408ded63fd1693d35c592b6821bef7b",
+      "object": "drive-424/releases/le-mans-geometry/43176fc611eefff32805b65e6c57f8eec408ded63fd1693d35c592b6821bef7b/StandaloneOSX/v1/le-mans-geometry_assets_all_c0f901a53e468e885d1ae0d0dfe494df.bundle"
+    },
+    "v1/le-mans-textures_assets_all_3574248a6c349dc29582acd082a4f886.bundle": {
+      "size": 180526384,
+      "sha256": "afb4b5ef435e4ac7e445d3b427357ebbf2c7d32a009fbba122d2fe1074b4723f",
+      "object": "drive-424/releases/le-mans-textures/afb4b5ef435e4ac7e445d3b427357ebbf2c7d32a009fbba122d2fe1074b4723f/StandaloneOSX/v1/le-mans-textures_assets_all_3574248a6c349dc29582acd082a4f886.bundle"
+    },
+    "v1/session-424-le-mans_scenes_all_6b0a50f007e6c35e4f7a45ff76a8079a.bundle": {
+      "size": 9942128,
+      "sha256": "a7cea31f368128e09ddaae767ec555849db6dc5ece5f43faae08f704a401e6bd",
+      "object": "drive-424/releases/session-424-le-mans/a7cea31f368128e09ddaae767ec555849db6dc5ece5f43faae08f704a401e6bd/StandaloneOSX/v1/session-424-le-mans_scenes_all_6b0a50f007e6c35e4f7a45ff76a8079a.bundle"
+    },
+    "car/car-settings.json": {
+      "size": 120,
+      "sha256": "0fa55e53f5c0ab39709bb3bedbde6161374ec28c284b4afff879f5ae97972cbc",
+      "object": "drive-424/releases/car-424-settings/0fa55e53f5c0ab39709bb3bedbde6161374ec28c284b4afff879f5ae97972cbc/data/car-settings.json"
+    }
+  },
+  "contentVersions": {
+    "circuit": {
+      "id": "d370daf9b358fb79a882f65a3d3126b2bc587d720d89e35a7e490b9322297c9d",
+      "publishedAt": "2026-11-08T11:17:18.144Z"
+    },
+    "carModel": {
+      "id": "142f965ceeaafbb34915977ee4eb3d00bc525064951a39d3439e98ccb2573ac4",
+      "publishedAt": "2026-11-08T11:10:04.566Z"
+    },
+    "carSettings": {
+      "id": "4aaa3ead93583e04502b17a608ba1ebfdb1cc529c0801a2f4347af14e8f0c269",
+      "publishedAt": "2026-11-06T16:22:24.697Z"
+    }
+  }
+}
