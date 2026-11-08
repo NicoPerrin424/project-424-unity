@@ -17,7 +17,7 @@ namespace Perrinn424.CameraSystem
             public CinemachineVirtualCamera camera;
         }
 
-        public const int ShotCount = 10;
+        public const int ShotCount = 18;
         public const int MaximumReferencePoints = 10000;
         public const int MaximumSearchComparisons = 800;
         public const float EvaluationInterval = .1f;
@@ -130,7 +130,7 @@ namespace Perrinn424.CameraSystem
             if (cachedReference == reference && points != null && reference != null && reference.samples != null && points.Length == reference.Count) return false;
             if (reference == null || reference.samples == null || reference.Count < 100 || reference.Count > MaximumReferencePoints)
                 throw new InvalidOperationException("Reference must contain 100–10,000 points.");
-            if (shots == null || shots.Length != ShotCount) throw new InvalidOperationException("Expected ten broadcast shots.");
+            if (shots == null || shots.Length < 1 || shots.Length > ShotCount) throw new InvalidOperationException("Expected one to eighteen broadcast shots.");
             for (int i = 0; i < shots.Length; i++)
             {
                 if (shots[i] == null || !shots[i].camera || !Finite(shots[i].startProgress)

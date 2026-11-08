@@ -172,6 +172,21 @@ public class SilverstoneBroadcastDirectorTests
         }
     }
 
+    [Test]
+    public void AllEighteenMapShotsCanDriveTheClearShotOutput()
+    {
+        using (var fixture = Fixture.Circle(shotCount: 18))
+        {
+            for (int i = 0; i < 18; i++)
+            {
+                fixture.director.Evaluate(Point((i + .5f) / 18), i * 5, true);
+                UpdateCameras(fixture);
+                Assert.That(fixture.director.ActiveShotIndex, Is.EqualTo(i));
+                Assert.That(fixture.manager.LiveChild, Is.SameAs(fixture.cameras[i]));
+            }
+        }
+    }
+
     static void UpdateCameras(Fixture fixture)
     {
         foreach (var camera in fixture.cameras)
@@ -191,10 +206,11 @@ public class SilverstoneBroadcastDirectorTests
         public readonly RecordedLap lap;
         public readonly SilverstoneBroadcastDirector director;
         public readonly CinemachineClearShot manager;
-        public readonly CinemachineVirtualCamera[] cameras = new CinemachineVirtualCamera[10];
+        public readonly CinemachineVirtualCamera[] cameras;
 
-        Fixture(List<Vector3> points)
+        Fixture(List<Vector3> points, int shotCount = 10)
         {
+            cameras = new CinemachineVirtualCamera[shotCount];
             owner = new GameObject("Owned broadcast test rig");
             manager = owner.AddComponent<CinemachineClearShot>();
             manager.m_MinDuration = 0; manager.m_ActivateAfter = 0; manager.m_RandomizeChoice = false;
@@ -204,22 +220,22 @@ public class SilverstoneBroadcastDirectorTests
             lap.samples = new List<Sample>(points.Count);
             foreach (var point in points) lap.samples.Add(new Sample { position = point, rotation = Quaternion.identity });
             director.reference = lap;
-            director.shots = new SilverstoneBroadcastDirector.Shot[10];
+            director.shots = new SilverstoneBroadcastDirector.Shot[shotCount];
             for (int i = 0; i < cameras.Length; i++)
             {
                 var camera = new GameObject("Owned shot " + i); camera.transform.SetParent(owner.transform, false);
                 camera.transform.position = new Vector3(i * 10, 5, -20);
                 cameras[i] = camera.AddComponent<CinemachineVirtualCamera>();
-                director.shots[i] = new SilverstoneBroadcastDirector.Shot { title = "Shot " + i, startProgress = i / 10f, camera = cameras[i] };
+                director.shots[i] = new SilverstoneBroadcastDirector.Shot { title = "Shot " + i, startProgress = i / (float)shotCount, camera = cameras[i] };
             }
             manager.OnTransformChildrenChanged();
         }
 
-        public static Fixture Circle(int count = 1000, float radius = 1000)
+        public static Fixture Circle(int count = 1000, float radius = 1000, int shotCount = 10)
         {
             var points = new List<Vector3>(count);
             for (int i = 0; i < count; i++) points.Add(Point(i / (float)count, radius));
-            return new Fixture(points);
+            return new Fixture(points, shotCount);
         }
 
         public static Fixture Rectangle()

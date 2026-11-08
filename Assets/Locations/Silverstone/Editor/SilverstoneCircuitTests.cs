@@ -109,13 +109,13 @@ public class SilverstoneCircuitTests
                     Assert.That(property.objectReferenceValue, Is.EqualTo(timer), behaviour.name + "." + property.propertyPath);
         }
         var cameras = Object.FindObjectsOfType<CinemachineVirtualCamera>(true);
-        Assert.That(cameras.Length, Is.EqualTo(10));
+        Assert.That(cameras.Length, Is.EqualTo(18));
         foreach (var camera in cameras)
             Assert.That(camera.LookAt != null && camera.LookAt.IsChildOf(car.transform), Is.True, camera.name);
     }
 
     [Test]
-    public void TvBroadcastUsesTenLowFixedLensShotsAndTheSharedOutput()
+    public void TvBroadcastUsesEighteenFourMetreFixedLensShotsAndTheSharedOutput()
     {
         EditorSceneManager.OpenScene(ScenePath);
         var controller = Object.FindObjectOfType<Perrinn424.CameraSystem.CameraController>();
@@ -123,17 +123,23 @@ public class SilverstoneCircuitTests
         Assert.That(root.parent, Is.EqualTo(controller.transform));
         Assert.That(root.IsChildOf(controller.tvCameraSystem), Is.False);
         var cameras = root.GetComponentsInChildren<CinemachineVirtualCamera>(true);
-        Assert.That(cameras.Length, Is.EqualTo(10));
+        Assert.That(cameras.Length, Is.EqualTo(18));
         var director = root.GetComponent<Perrinn424.CameraSystem.SilverstoneBroadcastDirector>();
-        Assert.That(director, Is.Not.Null); Assert.That(director.shots.Length, Is.EqualTo(10));
+        Assert.That(director, Is.Not.Null); Assert.That(director.shots.Length, Is.EqualTo(18));
         Assert.That(director.reference, Is.EqualTo(Object.FindObjectOfType<Autopilot>().recordedLap));
         Assert.That(director.target, Is.EqualTo(root.GetComponent<CinemachineClearShot>().LookAt));
         Assert.That(director.output, Is.EqualTo(controller.tvCameraSystem.GetComponent<CinemachineBrain>()));
         Assert.That(root.GetComponentsInChildren<CinemachineExtension>(true).Length, Is.Zero, "Closest/obstacle quality must not override held shots.");
+        Physics.SyncTransforms();
         foreach (var camera in cameras) {
             Assert.That(camera.m_Lens.FieldOfView, Is.EqualTo(18));
             Assert.That(camera.name.Contains("-"), Is.True, "Fixed-lens cameras must bypass automatic zoom.");
-            Assert.That(camera.transform.position.y, Is.LessThan(25), "No aerial camera positions.");
+            var ground = Physics.RaycastAll(camera.transform.position + Vector3.up * 20, Vector3.down, 40,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                .Where(hit => hit.normal.y > .8f && !hit.transform.IsChildOf(director.target.root))
+                .OrderBy(hit => Mathf.Abs(hit.point.y - (camera.transform.position.y - 4))).FirstOrDefault();
+            Assert.That(ground.collider, Is.Not.Null, camera.name + " needs local ground.");
+            Assert.That(camera.transform.position.y - ground.point.y, Is.EqualTo(4).Within(.02f), camera.name);
         }
     }
 
