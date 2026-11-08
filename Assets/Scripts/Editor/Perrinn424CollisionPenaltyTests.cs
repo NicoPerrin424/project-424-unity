@@ -87,7 +87,13 @@ public class Perrinn424CollisionPenaltyTests
         float segmentLimiter = .8f;
         int requestedGear = 1;
         int retarder = 0;
+        float contactSpeed = 0;
         Action inputs = () => {
+            // Supply controlled pre-impact velocity and keep the contact
+            // fixture alongside the moving car, clear of the wheels.
+            rigidbody.velocity = car.transform.forward * contactSpeed;
+            if (wall != null) wall.transform.SetPositionAndRotation(
+                car.transform.TransformPoint(new Vector3(.96f, .9f, 0)), car.transform.rotation);
             car.mguLimiter = segmentLimiter;
             car.data.Set(Channel.Custom, Perrinn424Data.EnableProcessedInput, 1);
             car.data.Set(Channel.Custom, Perrinn424Data.InputThrottlePosition, 8000);
@@ -99,7 +105,7 @@ public class Perrinn424CollisionPenaltyTests
         {
             InputManager.instance.runtime.disableForceFeedback = true;
             foreach (var autopilot in car.GetComponentsInChildren<BaseAutopilot>()) autopilot.enabled = false;
-            rigidbody.constraints = RigidbodyConstraints.FreezeAll;
+            rigidbody.constraints = RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionY;
             rigidbody.useGravity = false;
             rigidbody.sleepThreshold = 0;
             rigidbody.WakeUp();
@@ -119,6 +125,37 @@ public class Perrinn424CollisionPenaltyTests
             Assert.That(penalty.RemainingSeconds, Is.Zero, "Unmarked triggers must not penalize the car.");
             Object.Destroy(wall);
             wall = null;
+            yield return NextPhysicsStep();
+
+            // Real solid contact still reaches the car at rest, without a penalty.
+            wall = CreateWall(car);
+            yield return NextPhysicsStep();
+            yield return NextPhysicsStep();
+            yield return null;
+            Assert.That(solidContacts, Is.GreaterThan(0), "Low-speed physical collisions must remain active.");
+            Assert.That(penalty.RemainingSeconds, Is.Zero);
+            Assert.That(dash.collisionDisplay.activeSelf, Is.False);
+            CheckPowertrains(car, .8f);
+            Object.Destroy(wall);
+            wall = null;
+            yield return NextPhysicsStep();
+            solidContacts = 0;
+
+            float threshold = Perrinn424CollisionPenalty.MinimumPenaltySpeedKph / 3.6f;
+            foreach (var direction in new[] { Vector3.forward, Vector3.back, Vector3.right })
+            {
+                rigidbody.velocity = direction * (19.99f / 3.6f);
+                penalty.FixedUpdateVehicle();
+                penalty.RegisterBodyContact(penalty.bodyCollider);
+                Assert.That(penalty.RemainingSeconds, Is.Zero, "Contact below 20 km/h must not start a penalty.");
+                rigidbody.velocity = direction * threshold;
+                penalty.FixedUpdateVehicle();
+                penalty.RegisterBodyContact(penalty.bodyCollider);
+                Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f), "Contact at 20 km/h must start a penalty in every direction.");
+                penalty.enabled = false;
+                penalty.enabled = true;
+            }
+            contactSpeed = 30f / 3.6f;
             yield return NextPhysicsStep();
 
             // Exercise the existing marker trigger handler, without a solid collider.
@@ -170,6 +207,13 @@ public class Perrinn424CollisionPenaltyTests
             CheckPowertrains(car, 0);
             retarder = 0;
 
+            // Slowing down must not clear a valid penalty or keep refreshing it.
+            contactSpeed = 19f / 3.6f;
+            yield return SimulatedSeconds(1.1f);
+            Assert.That(penalty.RemainingSeconds, Is.InRange(3.5f, 4.2f), "Low-speed contact must not refresh an existing penalty.");
+            Assert.That(dash.collisionDisplay.activeSelf, Is.True);
+            CheckPowertrains(car, .4f);
+            contactSpeed = 30f / 3.6f;
             yield return SimulatedSeconds(5.25f);
             Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f), "Sustained body contact refreshes the penalty.");
             Object.Destroy(wall);
@@ -246,8 +290,9 @@ public class Perrinn424CollisionPenaltyTests
     {
         var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
         wall.name = "Collision penalty test wall";
-        wall.transform.SetPositionAndRotation(car.transform.TransformPoint(new Vector3(.96f, .5f, 0)), car.transform.rotation);
-        wall.transform.localScale = new Vector3(.1f, 2, .3f);
+        wall.transform.SetPositionAndRotation(car.transform.TransformPoint(new Vector3(.96f, .9f, 0)), car.transform.rotation);
+        // Contact the upper body without intersecting the wheel colliders.
+        wall.transform.localScale = new Vector3(.1f, .1f, .3f);
         Physics.SyncTransforms();
         return wall;
     }

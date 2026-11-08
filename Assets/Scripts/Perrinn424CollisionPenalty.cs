@@ -6,6 +6,9 @@ using VehiclePhysics;
 [RequireComponent(typeof(Perrinn424CarController))]
 public class Perrinn424CollisionPenalty : VehicleBehaviour
 {
+    public const float MinimumPenaltySpeedKph = 20f;
+    const float MinimumPenaltySpeed = MinimumPenaltySpeedKph / 3.6f;
+
     public BoxCollider bodyCollider;
     [Range(0, 1)] public float limiter = .4f;
     [Min(0)] public float durationSeconds = 5f;
@@ -14,11 +17,13 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     public float Limiter => RemainingSeconds > 0 ? Mathf.Clamp01(limiter) : 1f;
 
     float m_expiresAt;
+    float m_contactSpeedSquared;
     Perrinn424CarController m_car;
 
     public override void OnEnableVehicle()
     {
         m_expiresAt = 0;
+        m_contactSpeedSquared = 0;
         m_car = vehicle as Perrinn424CarController;
         if (m_car == null) return;
         m_car.collisionPenalty = this;
@@ -34,12 +39,21 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
         }
         m_car = null;
         m_expiresAt = 0;
+        m_contactSpeedSquared = 0;
+    }
+
+    public override void FixedUpdateVehicle()
+    {
+        // Sample before PhysX resolves contacts: a fast impact may stop the car.
+        // Magnitude also covers reverse driving and sideways slides.
+        m_contactSpeedSquared = m_car != null ? m_car.cachedRigidbody.linearVelocity.sqrMagnitude : 0;
     }
 
     // Shared entry point for non-blocking props and ordinary body collisions.
     public void RegisterBodyContact(Collider contact)
     {
         if (!isActiveAndEnabled || bodyCollider == null || !bodyCollider.enabled || contact != bodyCollider) return;
+        if (m_contactSpeedSquared < MinimumPenaltySpeed * MinimumPenaltySpeed) return;
         m_expiresAt = Time.time + Mathf.Max(0, durationSeconds);
     }
 
@@ -51,7 +65,7 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
         {
             if (collision.GetContact(i).thisCollider != bodyCollider) continue;
             // Raw callbacks include collision stay, keeping wall riding penalized.
-            // No sound/impulse threshold: even a gentle body contact counts.
+            // Above the speed threshold, even a gentle body contact counts.
             RegisterBodyContact(bodyCollider);
             return;
         }

@@ -57,8 +57,11 @@ Drive 424 packages Nordschleife and Silverstone as downloadable content for a sh
 4. The car starts in **D** (drive), with the startup brake applied until either pedal is pressed beyond 10%.
 5. Drive!
 
-Body collisions temporarily apply a 0.4 powertrain limiter for five seconds. The mini dash
-shows the collision warning and countdown; renewed or sustained body contact restarts it.
+Body collisions at 20 km/h or above temporarily apply a 0.4 powertrain limiter for five seconds.
+The mini dash shows the collision warning and countdown; renewed or sustained body contact
+at those speeds restarts it. Slower contact keeps normal collision physics without starting
+or refreshing the penalty. Slowing down after a qualifying collision does not cancel its countdown.
+This speed threshold applies to the shared car on every circuit.
 Non-blocking Le Mans track-limit markers also trigger the same penalty when touching the body.
 The body box starts at Onshape Z = 125 mm to provide additional kerb clearance.
 Stricter track-segment and reverse restrictions remain effective. The countdown pauses with
