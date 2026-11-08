@@ -26,6 +26,13 @@ namespace Perrinn424.CameraSystem
             Tv
         }
 
+        private static readonly System.Collections.ObjectModel.ReadOnlyCollection<Mode> selectableModes =
+            System.Array.AsReadOnly(new[] { Mode.Driver, Mode.SmoothFollow, Mode.Orbit, Mode.OrbitFixed, Mode.Tv, Mode.PhysicsRear });
+
+        public static System.Collections.Generic.IReadOnlyList<Mode> SelectableModes => selectableModes;
+        public static bool IsModeAvailable(Mode mode) => selectableModes.Contains(mode);
+        public Mode CurrentMode => m_modeIterator != null ? m_modeIterator.Current : Mode.Driver;
+
         public Transform tvCameraSystem;
         public Camera mainCamera;
         public GameObject physicsCameraFront;
@@ -40,7 +47,7 @@ namespace Perrinn424.CameraSystem
 
         private void OnEnable()
         {
-            m_modeIterator = new CircularIterator<Mode>(new[] { Mode.Driver, Mode.SmoothFollow, Mode.Orbit, Mode.OrbitFixed, Mode.Tv, Mode.PhysicsFront, Mode.PhysicsRear });
+            m_modeIterator = new CircularIterator<Mode>(selectableModes);
             m_vppController = tvCameraSystem.GetComponent<VPCameraController>();
             m_cmController = tvCameraSystem.GetComponent<CinemachineBrain>();
             m_fovController = mainCamera.GetComponent<CameraFovController>();
@@ -54,7 +61,10 @@ namespace Perrinn424.CameraSystem
 
         public void SetMode(Mode mode)
         {
-            if (isActiveAndEnabled && mode != m_modeIterator.Current)
+            // Keep the serialized enum value and old shortcuts compatible without
+            // exposing the retired front/roof physics view.
+            if (mode == Mode.PhysicsFront) mode = Mode.PhysicsRear;
+            if (isActiveAndEnabled && IsModeAvailable(mode) && mode != m_modeIterator.Current)
             {
                 m_modeIterator.Current = mode;
                 UpdateMode();
@@ -82,13 +92,8 @@ namespace Perrinn424.CameraSystem
                     SetVPCamera((int)m_modeIterator.Current);
                     break;
 
-                case Mode.PhysicsFront:
-                    SetPhysicsCamera(true, rear: false);
-                    SetVPCamera((int)m_modeIterator.Current);
-                    break;
-
                 case Mode.PhysicsRear:
-                    SetPhysicsCamera(true, rear: true);
+                    SetPhysicsCamera(true);
                     SetVPCamera((int)m_modeIterator.Current);
                     break;
 
@@ -128,37 +133,10 @@ namespace Perrinn424.CameraSystem
                 m_fovController.enabled = false;
         }
 
-        private void SetPhysicsCamera(bool enabled, bool rear = false)
+        private void SetPhysicsCamera(bool enabled)
         {
-            if (enabled)
-            {
-                // If there's any physics camera enabled, disable it first.
-
-                if (!rear)
-                    {
-                    if (physicsCameraRear != null)
-                        physicsCameraRear.SetActive(false);
-                    }
-                else
-                    {
-                    if (physicsCameraFront != null)
-                        physicsCameraFront.SetActive(false);
-                    }
-
-                // Now enable the expected camera.
-
-                if (physicsCameraFront != null)
-                    physicsCameraFront.SetActive(!rear);
-                if (physicsCameraRear != null)
-                    physicsCameraRear.SetActive(rear);
-            }
-            else
-            {
-                if (physicsCameraFront != null)
-                    physicsCameraFront.SetActive(false);
-                if (physicsCameraRear != null)
-                    physicsCameraRear.SetActive(false);
-            }
+            if (physicsCameraFront != null) physicsCameraFront.SetActive(false);
+            if (physicsCameraRear != null) physicsCameraRear.SetActive(enabled);
         }
 
         private void SetTVMode()

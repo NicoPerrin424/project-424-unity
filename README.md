@@ -69,7 +69,11 @@ the simulation, and the normal display returns when it expires.
 
 In VR, **Menu** opens the paused driving menu: Back to driving, Autopilot on/off,
 Re-center VR headset position, Hatch & headrest off/on, Reset simulation, Settings and Exit driving. The menu
-stays level in the world, with a highlighted Back to driving action. The first fully
+stays level in the world, with a highlighted Back to driving action. While autopilot
+is on and the menu is closed, a vertical camera column beside Menu offers Cockpit,
+Follow, Orbit, Fixed orbit, TV and Physics through the same controller pointer.
+Taking control returns to the cockpit. The shared camera cycle keeps a single
+Physics view from behind the car, on every circuit. The first fully
 tracked headset pose centers the view at the driver eye each session, without
 reapplying centering during normal head movement or tracking recovery. Recenter
 runs once when selecting Re-center VR headset position or pressing H, using the

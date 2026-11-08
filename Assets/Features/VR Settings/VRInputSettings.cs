@@ -1,3 +1,4 @@
+using Perrinn424.CameraSystem;
 using UnityEngine;
 using VehiclePhysics.InputManagement;
 using VersionCompatibility;
@@ -75,7 +76,8 @@ namespace VehiclePhysics.UI
                 }
                 else ResumeDriving();
             }
-            view.RefreshActions(actions);
+            actions.RefreshCameraAccess();
+            view.RefreshActions(actions, pointer.Hovered);
             view.Show(settingsOpen, handler.isSetupOpen, !dismissedPrompt && !handler.hasSavedSetup);
         }
 
@@ -177,8 +179,8 @@ namespace VehiclePhysics.UI
             vrCamera = camera;
             actions = new VRDrivingActions(camera);
             view = new VRSettingsView(camera, handler.inputSetupDialog, OpenSettings, OpenControls, CloseSettings,
-                ToggleAutopilot, ToggleHatch, ResetSimulation, ExitDriving, RecenterView);
-            view.RefreshActions(actions);
+                ToggleAutopilot, ToggleHatch, ResetSimulation, ExitDriving, RecenterView, SelectCamera);
+            view.RefreshActions(actions, pointer.Hovered);
             handler.presentationOverride = view.dialog;
             view.firstUse.SetActive(!handler.hasSavedSetup && !dismissedPrompt);
             CaptureCursor();
@@ -218,13 +220,21 @@ namespace VehiclePhysics.UI
         void ToggleAutopilot()
         {
             view.status.text = actions.ToggleAutopilot() ? "" : "Autopilot cannot engage here. Face the direction of travel.";
-            view.RefreshActions(actions);
+            actions.RefreshCameraAccess();
+            view.RefreshActions(actions, pointer.Hovered);
+        }
+
+        void SelectCamera(CameraController.Mode mode)
+        {
+            if (!actions.SelectCamera(mode)) return;
+            pointer.Reset();
+            view.RefreshActions(actions, pointer.Hovered);
         }
 
         void ToggleHatch()
         {
             actions.ToggleHatch();
-            view.RefreshActions(actions);
+            view.RefreshActions(actions, pointer.Hovered);
         }
 
         void ResetSimulation()
@@ -291,6 +301,7 @@ namespace VehiclePhysics.UI
 
         internal void Deactivate()
         {
+            actions?.RestoreDrivingCamera();
             if (view != null)
             {
                 if (handler != null)

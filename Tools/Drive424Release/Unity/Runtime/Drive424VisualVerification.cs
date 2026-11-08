@@ -23,7 +23,7 @@ namespace Perrinn.Drive424 {
     }
     var label=UnityEngine.Object.FindObjectOfType<Drive424DriverLabel>();
     var observations=new List<string>();
-    var modes=label?new[]{CameraController.Mode.Driver,CameraController.Mode.SmoothFollow,CameraController.Mode.Orbit,CameraController.Mode.OrbitFixed,CameraController.Mode.Tv,CameraController.Mode.PhysicsFront,CameraController.Mode.PhysicsRear,CameraController.Mode.Driver}:new[]{CameraController.Mode.Driver,CameraController.Mode.PhysicsFront,CameraController.Mode.PhysicsRear,CameraController.Mode.Driver};
+    var modes=label?CameraController.SelectableModes.Concat(new[]{CameraController.Mode.Driver}).ToArray():new[]{CameraController.Mode.Driver,CameraController.Mode.PhysicsRear,CameraController.Mode.Driver};
     foreach(var mode in modes) {
      controller.SetMode(mode);yield return new WaitForSecondsRealtime(.2f);yield return new WaitForEndOfFrame();
      if(label) {
@@ -31,7 +31,7 @@ namespace Perrinn.Drive424 {
       if(label.NameRenderers.Length!=3)throw new InvalidOperationException("The car must carry two side names and one rear bodywork name.");
      }
      var cameras=UnityEngine.Object.FindObjectsOfType<PhysicsCameraMode>().Where(camera=>camera.isActiveAndEnabled).ToArray();
-     if(mode==CameraController.Mode.PhysicsFront||mode==CameraController.Mode.PhysicsRear) {
+     if(mode==CameraController.Mode.PhysicsRear) {
       if(cameras.Length!=1||cameras.Any(camera=>camera.wheelsToShowGizmos.Where(wheel=>wheel).Any(wheel=>!wheel.alwaysShowGizmos)))throw new InvalidOperationException("Physics camera did not enable wheel visuals.");
      }
      ScreenCapture.CaptureScreenshot(Path.Combine(output,mode+".png"));yield return null;yield return null;

@@ -18,6 +18,11 @@ public class TvFixedCameraTests
     IEnumerator Verify(string track)
     {
         EditorSceneManager.OpenScene("Assets/Scenes/424 " + track + " Scene.unity");
+        // Keep camera tests independent of connected motion hardware and lap folders.
+        foreach (var platform in Object.FindObjectsOfType<Perrinn424.MotionSystemsPlatform>(true))
+            platform.enabled = false;
+        foreach (var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>(true))
+            writer.enabled = false;
         yield return new EnterPlayMode();
         var controller = Object.FindObjectOfType<CameraController>();
         var car = Object.FindObjectOfType<Perrinn424CarController>();
@@ -63,6 +68,16 @@ public class TvFixedCameraTests
         }
         File.WriteAllText(output + "/report.txt", report.ToString());
         yield return new ExitPlayMode();
+    }
+
+    [UnityTearDown]
+    public IEnumerator LeavePlayMode()
+    {
+        if (Application.isPlaying)
+        {
+            Time.timeScale = 1;
+            yield return new ExitPlayMode();
+        }
     }
 
     static void Capture(Camera camera, string path)

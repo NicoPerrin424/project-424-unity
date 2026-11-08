@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using Perrinn424;
+using Perrinn424.CameraSystem;
 using Perrinn424.AutopilotSystem;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -23,6 +24,119 @@ public class Perrinn424VrDrivingMenuTests
         "Assets/Scenes/424 Silverstone Scene.unity",
         "Assets/Scenes/424 Le Mans Scene.unity"
     }.Where(File.Exists).ToArray();
+
+    [UnityTearDown]
+    public IEnumerator LeavePlayModeAfterFailedAssertions()
+    {
+        if (UnityEditor.EditorApplication.isPlaying) yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
+    public IEnumerator AutopilotCameraShortcutsWorkAcrossAllScenes([ValueSource(nameof(Scenes))] string scene)
+    {
+        EditorSceneManager.OpenScene(scene);
+        string path = Path.Combine(Path.GetTempPath(), "drive424-vr-cameras-" + System.Guid.NewGuid().ToString("N") + ".json");
+        Object.FindObjectOfType<InputSetupHandler>().fileName = path;
+        foreach (var camera in Object.FindObjectsOfType<VRCamera>()) { camera.autoInitializeVR = false; camera.forceDeviceTrackingMode = false; }
+        foreach (var behaviour in Object.FindObjectsOfType<MonoBehaviour>())
+            if (behaviour.GetType().Name == "MotionSystemsPlatform" || behaviour.GetType().Name == "TelemetryLapWriter") behaviour.enabled = false;
+        foreach (var provider in Object.FindObjectsOfType<DynismaInputProvider>()) provider.enabled = false;
+        yield return new EnterPlayMode();
+        yield return null;
+        var vr = Object.FindObjectOfType<InputSetupHandler>().GetComponent<VRInputSettings>();
+        float oldTime = Time.timeScale;
+        bool oldFFB = InputManager.instance.runtime.disableForceFeedback;
+        try
+        {
+            vr.enabled = false;
+            var camera = Object.FindObjectsOfType<VRCamera>().Select(c => c.GetComponent<Camera>()).First(c => c.isActiveAndEnabled);
+            Invoke(vr, "Activate", camera);
+            var controller = Object.FindObjectOfType<CameraController>();
+            var autopilot = Object.FindObjectOfType<Perrinn424CarController>().GetComponentInChildren<BaseAutopilot>();
+            var anchor = GameObject.Find("VR Menu Anchor").transform;
+            var shortcuts = anchor.GetComponentsInChildren<Transform>(true).Single(t => t.name == "Autopilot cameras");
+            var buttons = shortcuts.GetComponentsInChildren<Button>(true);
+            Assert.That(buttons.Length, Is.EqualTo(CameraController.SelectableModes.Count));
+            var previousRect = (RectTransform)buttons[0].transform;
+            for (int i = 1; i < buttons.Length; i++)
+            {
+                var rect = (RectTransform)buttons[i].transform;
+                Assert.That(rect.anchoredPosition.x, Is.EqualTo(previousRect.anchoredPosition.x), "Camera choices form one side column.");
+                Assert.That(Mathf.Abs(rect.anchoredPosition.y - previousRect.anchoredPosition.y), Is.GreaterThan(rect.rect.height + 8), "Each trigger target has a separated hit area.");
+                previousRect = rect;
+            }
+            Assert.That(shortcuts.gameObject.activeInHierarchy, Is.False, "Manual driving has no VR camera shortcuts.");
+            Invoke(vr, "SelectCamera", CameraController.Mode.SmoothFollow);
+            Assert.That(controller.CurrentMode, Is.EqualTo(CameraController.Mode.Driver), "A hidden camera choice cannot switch while autopilot is off.");
+            Click(vr, camera, Find(anchor, "Menu"));
+            var home = Find(anchor, "Back to driving").transform.parent;
+            Click(vr, camera, Find(home, "Autopilot: Off"));
+            Assert.That(autopilot.IsOn, Is.True);
+            Assert.That(shortcuts.gameObject.activeInHierarchy, Is.False, "The full menu owns interaction while open.");
+            Click(vr, camera, Find(home, "Back to driving"));
+            Assert.That(shortcuts.gameObject.activeInHierarchy, Is.True);
+            var followButton = buttons.Single(button => button.name == "Follow");
+            Canvas.ForceUpdateCanvases();
+            var followRect = (RectTransform)followButton.transform;
+            var hoverRay = new Ray(camera.transform.position, followRect.TransformPoint(followRect.rect.center) - camera.transform.position);
+            Invoke(vr, "ProcessPointer", hoverRay, false, false);
+            var hoverColour = followButton.targetGraphic.color;
+            Assert.That(hoverColour, Is.Not.EqualTo(followButton.colors.normalColor));
+            Invoke(vr, "UpdatePresentation");
+            Invoke(vr, "ProcessPointer", hoverRay, false, false);
+            Assert.That(followButton.targetGraphic.color, Is.EqualTo(hoverColour), "A stationary controller must retain hover feedback across refreshes.");
+            var modes = new[] { CameraController.Mode.SmoothFollow, CameraController.Mode.Orbit, CameraController.Mode.OrbitFixed,
+                CameraController.Mode.Tv, CameraController.Mode.PhysicsRear, CameraController.Mode.Driver };
+            var labels = new[] { "Follow", "Orbit", "Fixed orbit", "TV", "Physics", "Cockpit" };
+            for (int i = 0; i < modes.Length; i++)
+            {
+                Click(vr, camera, buttons.Single(button => button.name == labels[i]));
+                Assert.That(controller.CurrentMode, Is.EqualTo(modes[i]), labels[i]);
+                Assert.That(Time.timeScale, Is.EqualTo(oldTime), "Camera shortcuts must not pause autopilot.");
+                Assert.That(autopilot.IsOn, Is.True);
+                Assert.That(camera.GetComponent<VRCamera>().isActiveAndEnabled, Is.True, "Changing view must retain headset tracking.");
+                Assert.That(InputManager.instance.runtime.disableForceFeedback, Is.True);
+                if (i == 0) Capture(camera, "cameras-" + Path.GetFileNameWithoutExtension(scene));
+                yield return null;
+            }
+            Click(vr, camera, buttons.Single(button => button.name == "Physics"));
+            Click(vr, camera, Find(anchor, "Menu"));
+            Click(vr, camera, Find(home, "Autopilot: Off"));
+            Assert.That(controller.CurrentMode, Is.EqualTo(CameraController.Mode.Driver));
+            Click(vr, camera, Find(home, "Back to driving"));
+            Assert.That(shortcuts.gameObject.activeInHierarchy, Is.False);
+            Assert.That(InputManager.instance.runtime.disableForceFeedback, Is.False);
+            // A keyboard/reference change is observed without going through the VR menu.
+            Click(vr, camera, Find(anchor, "Menu"));
+            Click(vr, camera, Find(home, "Autopilot: Off"));
+            Click(vr, camera, Find(home, "Back to driving"));
+            Click(vr, camera, buttons.Single(button => button.name == "TV"));
+            autopilot.ToggleStatus();
+            Invoke(vr, "UpdatePresentation");
+            Assert.That(controller.CurrentMode, Is.EqualTo(CameraController.Mode.Driver));
+            Assert.That(shortcuts.gameObject.activeInHierarchy, Is.False);
+            Click(vr, camera, Find(anchor, "Menu"));
+            Click(vr, camera, Find(home, "Autopilot: Off"));
+            Click(vr, camera, Find(home, "Back to driving"));
+            var physics = controller.physicsCameraRear.GetComponent<PhysicsCameraMode>();
+            var parts = physics.disableGameObjects.Where(part => part != null).ToDictionary(part => part, part => part.activeSelf);
+            Click(vr, camera, buttons.Single(button => button.name == "Physics"));
+            Assert.That(controller.physicsCameraRear.activeSelf, Is.True);
+            Invoke(vr, "Deactivate");
+            Assert.That(controller.CurrentMode, Is.EqualTo(CameraController.Mode.Driver), "Leaving VR controls must restore the cockpit.");
+            Assert.That(controller.physicsCameraRear.activeSelf, Is.False);
+            foreach (var part in parts) Assert.That(part.Key.activeSelf, Is.EqualTo(part.Value), "Restore the car body after Physics.");
+            Assert.That(autopilot.IsOn, Is.True, "Closing VR controls does not turn off the chosen driving assistance.");
+        }
+        finally
+        {
+            if (vr != null) Invoke(vr, "Deactivate");
+            Time.timeScale = oldTime;
+            InputManager.instance.runtime.disableForceFeedback = oldFFB;
+            if (File.Exists(path)) File.Delete(path);
+        }
+        yield return new ExitPlayMode();
+    }
 
     [UnityTest]
     public IEnumerator MenuControlsTheDrivingCarAndRestartsSimulation([ValueSource(nameof(Scenes))] string scene)

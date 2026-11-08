@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Perrinn424.CameraSystem;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -11,12 +12,13 @@ namespace VehiclePhysics.UI
     internal sealed class VRSettingsView : IDisposable
     {
         public readonly Transform anchor;
-        public readonly GameObject launcher, home, firstUse, exitConfirmation;
+        public readonly GameObject launcher, home, firstUse, exitConfirmation, cameraChoices;
         public readonly InputSetupDialog dialog;
         public readonly VRSettingsCursor cursor;
         public readonly Text status;
         public readonly Button resetHeadset, autopilot, hatch, resetSimulation;
         readonly Button resume;
+        readonly Dictionary<CameraController.Mode, Button> cameraButtons = new Dictionary<CameraController.Mode, Button>();
         public readonly Canvas canvas;
         readonly GameObject dialogRoot;
         readonly Material material;
@@ -30,7 +32,7 @@ namespace VehiclePhysics.UI
         static readonly Color Accent = new Color32(0, 235, 235, 255);
 
         public VRSettingsView(Camera camera, InputSetupDialog source, UnityAction open, UnityAction controls, UnityAction close, UnityAction toggleAutopilot,
-            UnityAction toggleHatch, UnityAction reset, UnityAction exit, UnityAction recenter)
+            UnityAction toggleHatch, UnityAction reset, UnityAction exit, UnityAction recenter, UnityAction<CameraController.Mode> selectCamera)
         {
             var root = new GameObject("VR Menu Anchor");
             anchor = root.transform;
@@ -58,12 +60,22 @@ namespace VehiclePhysics.UI
             // the desktop EventSystem at the locked OS cursor position.
             ui.GetComponent<CanvasGroup>().blocksRaycasts = false;
 
-            launcher = Rect(ui.transform, "Launcher", 0, 0, 240, 64).gameObject;
+            launcher = Rect(ui.transform, "Launcher", 0, 0, 180, 64).gameObject;
             var launchRect = (RectTransform)launcher.transform;
             launchRect.anchorMin = launchRect.anchorMax = new Vector2(.5f, .5f);
-            launchRect.anchoredPosition = new Vector2(220, -190);
-            Button(launcher.transform, "Menu", 0, 0, 240, 64, open);
-            firstUse = Rect(launcher.transform, "First use", -190, 82, 430, 128).gameObject;
+            launchRect.anchoredPosition = new Vector2(280, -190);
+            Button(launcher.transform, "Menu", 0, 0, 180, 64, open);
+            cameraChoices = Rect(launcher.transform, "Autopilot cameras", 0, -396, 180, 372).gameObject;
+            int cameraIndex = 0;
+            foreach (var mode in CameraController.SelectableModes)
+            {
+                var choice = mode;
+                cameraButtons.Add(mode, Button(cameraChoices.transform, CameraName(mode),
+                    0, cameraIndex * 64, 180, 52, () => selectCamera(choice)));
+                cameraIndex++;
+            }
+            cameraChoices.SetActive(false);
+            firstUse = Rect(launcher.transform, "First use", -250, 82, 430, 128).gameObject;
             Panel(firstUse.transform, 430, 128);
             Label(firstUse.transform, "Set up your wheel & pedals\nOpen Menu, then Settings", 14, 12, 402, 64, 20);
             Button(firstUse.transform, "Dismiss", 140, 82, 150, 34, () => firstUse.SetActive(false));
@@ -209,12 +221,35 @@ namespace VehiclePhysics.UI
             home.SetActive(!show);
         }
 
-        public void RefreshActions(VRDrivingActions actions)
+        public void RefreshActions(VRDrivingActions actions, Button hovered)
         {
             SetButton(autopilot, actions.AutopilotOn ? "Autopilot: On" : "Autopilot: Off", actions.AutopilotAvailable);
             SetButton(hatch, actions.HatchOpen ? "Hatch & headrest on" : actions.HatchAvailable && !actions.CanOpenHatch
                 ? "Hatch & headrest off\nBelow 5 km/h" : "Hatch & headrest off", actions.HatchAvailable && (actions.HatchOpen || actions.CanOpenHatch));
             resetSimulation.interactable = actions.CarAvailable;
+            cameraChoices.SetActive(actions.CameraViewsAvailable);
+            foreach (var pair in cameraButtons)
+            {
+                var colors = pair.Value.colors;
+                colors.normalColor = pair.Key == actions.CurrentCamera ? new Color32(0, 95, 108, 255) : ButtonColor;
+                pair.Value.colors = colors;
+                if (pair.Value != hovered) pair.Value.targetGraphic.color = colors.normalColor;
+                pair.Value.interactable = actions.CameraViewsAvailable;
+            }
+        }
+
+        static string CameraName(CameraController.Mode mode)
+        {
+            switch (mode)
+            {
+                case CameraController.Mode.Driver: return "Cockpit";
+                case CameraController.Mode.SmoothFollow: return "Follow";
+                case CameraController.Mode.Orbit: return "Orbit";
+                case CameraController.Mode.OrbitFixed: return "Fixed orbit";
+                case CameraController.Mode.Tv: return "TV";
+                case CameraController.Mode.PhysicsRear: return "Physics";
+                default: throw new ArgumentOutOfRangeException(nameof(mode));
+            }
         }
 
         static void SetButton(Button button, string label, bool available)

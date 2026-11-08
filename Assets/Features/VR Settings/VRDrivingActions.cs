@@ -1,4 +1,6 @@
+using System;
 using Perrinn424;
+using Perrinn424.CameraSystem;
 using Perrinn424.AutopilotSystem;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -12,6 +14,8 @@ namespace VehiclePhysics.UI
         readonly BaseAutopilot autopilot;
         readonly Perrinn424CadHatch hatch;
         readonly Rigidbody body;
+        readonly CameraController cameras;
+        bool cameraSelected;
 
         public VRDrivingActions(Camera camera)
         {
@@ -23,13 +27,16 @@ namespace VehiclePhysics.UI
             {
                 // Some scene cameras live outside their rig. Only use an
                 // unambiguous single 424, never an arbitrary vehicle.
-                var cars = Object.FindObjectsOfType<Perrinn424CarController>();
+                var cars = UnityEngine.Object.FindObjectsOfType<Perrinn424CarController>();
                 if (cars.Length == 1) car = cars[0];
             }
             if (car == null) return;
             autopilot = car.GetComponentInChildren<BaseAutopilot>();
             hatch = car.GetComponentInChildren<Perrinn424CadHatch>();
             body = car.GetComponent<Rigidbody>();
+            cameras = camera.GetComponentInParent<CameraController>();
+            if (cameras == null || cameras.mainCamera != camera)
+                cameras = Array.Find(UnityEngine.Object.FindObjectsOfType<CameraController>(), controller => controller.mainCamera == camera);
         }
 
         public bool CarAvailable => car != null && car.isActiveAndEnabled;
@@ -39,6 +46,28 @@ namespace VehiclePhysics.UI
         public bool HatchOpen => HatchAvailable && (!hatch.Fitted || !hatch.HeadrestFitted);
         public bool CanOpenHatch => HatchAvailable && body != null
             && body.velocity.sqrMagnitude < Mathf.Pow(Perrinn424CadHatch.RemovalSpeedLimitKph / 3.6f, 2);
+
+        public bool CameraViewsAvailable => AutopilotOn && cameras != null && cameras.isActiveAndEnabled;
+        public CameraController.Mode CurrentCamera => cameras != null ? cameras.CurrentMode : CameraController.Mode.Driver;
+
+        public bool SelectCamera(CameraController.Mode mode)
+        {
+            if (!CameraViewsAvailable || !CameraController.IsModeAvailable(mode)) return false;
+            cameras.SetMode(mode);
+            cameraSelected = mode != CameraController.Mode.Driver;
+            return cameras.CurrentMode == mode;
+        }
+
+        public void RefreshCameraAccess()
+        {
+            if (cameraSelected && !CameraViewsAvailable) RestoreDrivingCamera();
+        }
+
+        public void RestoreDrivingCamera()
+        {
+            if (cameraSelected && cameras != null) cameras.SetMode(CameraController.Mode.Driver);
+            cameraSelected = false;
+        }
 
         public bool ToggleAutopilot()
         {

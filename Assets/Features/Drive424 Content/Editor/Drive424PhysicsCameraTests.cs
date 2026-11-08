@@ -1,4 +1,6 @@
 using NUnit.Framework;
+using Cinemachine;
+using EdyCommonTools;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -6,6 +8,58 @@ using VehiclePhysics;
 using Perrinn424.CameraSystem;
 namespace Perrinn.Drive424.EditorTools {
  public class Drive424PhysicsCameraTests {
+  [Test] public void SelectableModesKeepOnlyRearPhysicsWithoutChangingSerializedIndices() {
+   Assert.That(CameraController.SelectableModes, Is.EqualTo(new[] {CameraController.Mode.Driver,
+    CameraController.Mode.SmoothFollow,CameraController.Mode.Orbit,CameraController.Mode.OrbitFixed,
+    CameraController.Mode.Tv,CameraController.Mode.PhysicsRear}));
+   Assert.That((int)CameraController.Mode.PhysicsFront,Is.EqualTo(6));
+   Assert.That((int)CameraController.Mode.PhysicsRear,Is.EqualTo(7));
+   Assert.That((int)CameraController.Mode.Tv,Is.EqualTo(8));
+   Assert.That(CameraController.IsModeAvailable(CameraController.Mode.PhysicsFront),Is.False);
+   Assert.That(CameraController.IsModeAvailable(CameraController.Mode.PhysicsRear),Is.True);
+   Assert.Throws<System.NotSupportedException>(()=>((System.Collections.Generic.IList<CameraController.Mode>)CameraController.SelectableModes).Add(CameraController.Mode.PhysicsFront));
+  }
+  [Test] public void CameraCycleSkipsFrontPhysicsAndWrapsAfterRearPhysics() {
+   using(var fixture=new CameraFixture()) {
+    Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.Driver));
+    for(int i=1;i<=CameraController.SelectableModes.Count;i++) {
+     fixture.controller.NextMode();var expected=CameraController.SelectableModes[i%CameraController.SelectableModes.Count];
+     Assert.That(fixture.controller.CurrentMode,Is.EqualTo(expected));
+     Assert.That(fixture.front.activeSelf,Is.False);
+     Assert.That(fixture.rear.activeSelf,Is.EqualTo(expected==CameraController.Mode.PhysicsRear));
+    }
+    LogAssert.NoUnexpectedReceived();
+   }
+  }
+  [Test] public void LegacyFrontRequestsSelectRearAndUnavailableRequestsDoNotBreakTheCycle() {
+   using(var fixture=new CameraFixture()) {
+    fixture.controller.SetMode(CameraController.Mode.PhysicsFront);
+    Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.PhysicsRear));
+    Assert.That(fixture.front.activeSelf,Is.False);Assert.That(fixture.rear.activeSelf,Is.True);
+    fixture.controller.SetMode((CameraController.Mode)99);
+    fixture.controller.SetMode(CameraController.Mode.Free);
+    Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.PhysicsRear));
+    fixture.controller.NextMode();Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.Driver));
+    Assert.That(fixture.rear.activeSelf,Is.False);LogAssert.NoUnexpectedReceived();
+   }
+  }
+  sealed class CameraFixture:System.IDisposable {
+   readonly GameObject host,system;public readonly GameObject front,rear;public readonly CameraController controller;
+   public CameraFixture() {
+    host=new GameObject("Camera choices");host.SetActive(false);
+    system=new GameObject("Inactive output rig");system.SetActive(false);
+    system.AddComponent<VPCameraController>();system.AddComponent<CinemachineBrain>();
+    var cameraObject=new GameObject("Main camera");cameraObject.transform.SetParent(system.transform);
+    var camera=cameraObject.AddComponent<Camera>();cameraObject.AddComponent<CameraFovController>();
+    front=new GameObject("Retired front physics");front.transform.SetParent(host.transform);
+    rear=new GameObject("Rear physics");rear.transform.SetParent(host.transform);
+    controller=host.AddComponent<CameraController>();controller.tvCameraSystem=system.transform;
+    controller.mainCamera=camera;controller.physicsCameraFront=front;controller.physicsCameraRear=rear;
+    host.SetActive(true);
+    typeof(CameraController).GetMethod("OnEnable",BindingFlags.Instance|BindingFlags.NonPublic).Invoke(controller,null);
+   }
+   public void Dispose(){Object.DestroyImmediate(host);Object.DestroyImmediate(system);}
+  }
   [Test] public void MissingBodyOrWheelReferencesDoNotStopTheRemainingPhysicsViewSetup() {
    var host=new GameObject("Camera mode test");host.SetActive(false);
    var body=new GameObject("Body");var wheelHost=new GameObject("Wheel");wheelHost.SetActive(false);

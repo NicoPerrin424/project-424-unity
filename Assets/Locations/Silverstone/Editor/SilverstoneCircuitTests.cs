@@ -109,13 +109,13 @@ public class SilverstoneCircuitTests
                     Assert.That(property.objectReferenceValue, Is.EqualTo(timer), behaviour.name + "." + property.propertyPath);
         }
         var cameras = Object.FindObjectsOfType<CinemachineVirtualCamera>(true);
-        Assert.That(cameras.Length, Is.GreaterThan(10));
+        Assert.That(cameras.Length, Is.EqualTo(10));
         foreach (var camera in cameras)
             Assert.That(camera.LookAt != null && camera.LookAt.IsChildOf(car.transform), Is.True, camera.name);
     }
 
     [Test]
-    public void TvCamerasPreserveAuthoredPositionsAndCoverTheEntireReference()
+    public void TvBroadcastUsesTenLowFixedLensShotsAndTheSharedOutput()
     {
         EditorSceneManager.OpenScene(ScenePath);
         var controller = Object.FindObjectOfType<Perrinn424.CameraSystem.CameraController>();
@@ -123,14 +123,18 @@ public class SilverstoneCircuitTests
         Assert.That(root.parent, Is.EqualTo(controller.transform));
         Assert.That(root.IsChildOf(controller.tvCameraSystem), Is.False);
         var cameras = root.GetComponentsInChildren<CinemachineVirtualCamera>(true);
-        Assert.That(cameras.Length, Is.InRange(7, 48));
-        foreach (var position in SilverstoneTvCameraTools.RecoveredPositions)
-            Assert.That(cameras.Min(camera => Vector3.Distance(camera.transform.position, position)), Is.LessThan(.001f),
-                "Preserve the recovered authored trackside position: " + position);
-        var reference = Object.FindObjectOfType<Autopilot>().recordedLap;
-        foreach (var sample in reference.samples)
-            Assert.That(cameras.Min(camera => Vector3.Distance(camera.transform.position, sample.position)), Is.LessThan(165),
-                "Every recorded racing-line point needs a nearby fixed TV camera: " + sample.position);
+        Assert.That(cameras.Length, Is.EqualTo(10));
+        var director = root.GetComponent<Perrinn424.CameraSystem.SilverstoneBroadcastDirector>();
+        Assert.That(director, Is.Not.Null); Assert.That(director.shots.Length, Is.EqualTo(10));
+        Assert.That(director.reference, Is.EqualTo(Object.FindObjectOfType<Autopilot>().recordedLap));
+        Assert.That(director.target, Is.EqualTo(root.GetComponent<CinemachineClearShot>().LookAt));
+        Assert.That(director.output, Is.EqualTo(controller.tvCameraSystem.GetComponent<CinemachineBrain>()));
+        Assert.That(root.GetComponentsInChildren<CinemachineExtension>(true).Length, Is.Zero, "Closest/obstacle quality must not override held shots.");
+        foreach (var camera in cameras) {
+            Assert.That(camera.m_Lens.FieldOfView, Is.EqualTo(18));
+            Assert.That(camera.name.Contains("-"), Is.True, "Fixed-lens cameras must bypass automatic zoom.");
+            Assert.That(camera.transform.position.y, Is.LessThan(25), "No aerial camera positions.");
+        }
     }
 
     [Test]
