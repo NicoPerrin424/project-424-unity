@@ -13,7 +13,7 @@ namespace Perrinn424.EditorTools
     {
         static readonly string[] Scenes = {
             "Assets/Scenes/424 Nordschleife Scene.unity",
-            "Assets/Scenes/424 Nordschleife Scene Tech Demo.unity",
+            "Assets/Scenes/Testbeds/424 Nordschleife Scene Tech Demo.unity",
             "Assets/Scenes/424 Sandbox Scene.unity",
             "Assets/Hardware Integrations/Dynisma/Scenes/03 424 Dynisma Cave Nordschleife Standalone.unity"
         };

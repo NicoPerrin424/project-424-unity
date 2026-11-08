@@ -262,7 +262,7 @@ namespace Perrinn424.EditorTools
             if (OnboardHudDisplay.FormatReferenceLap(299.640f) != "4:59.640" || OnboardHudDisplay.FormatReferenceLap(float.NaN) != "--:--.---" || OnboardHudDisplay.FormatReferenceLap(0) != "--:--.---") throw new Exception("Reference lap formatting failed.");
             if (OnboardHudDisplay.FormatRecordedDate(1793836800) != "2026-11-05" || OnboardHudDisplay.FormatRecordedDate(0) != "--" || OnboardHudDisplay.FormatRecordedDate(long.MaxValue) != "--") throw new Exception("Reference recording date formatting failed.");
             report.Add("PASS reference time/date formatting and missing metadata");
-            foreach (string path in new[] { "Assets/Scenes/424 Nordschleife Scene.unity", "Assets/Scenes/424 Nordschleife Scene Tech Demo.unity", "Assets/Scenes/424 Le Mans Scene.unity" })
+            foreach (string path in new[] { "Assets/Scenes/424 Nordschleife Scene.unity", "Assets/Scenes/Testbeds/424 Nordschleife Scene Tech Demo.unity", "Assets/Scenes/424 Le Mans Scene.unity" })
             {
                 if (!File.Exists(path)) { report.Add("SKIP absent scene " + path); continue; }
                 var scene = SceneManager.GetSceneByPath(path);
