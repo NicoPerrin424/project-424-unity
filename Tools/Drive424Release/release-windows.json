@@ -3,21 +3,21 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/nordschleife/c95db2767bfcbae3c188/StandaloneWindows64",
-  "id": "c95db2767bfcbae3c188",
+  "prefix": "drive-424/releases/nordschleife/ac1bc37fc16509827717/StandaloneWindows64",
+  "id": "ac1bc37fc16509827717",
   "track": "nordschleife",
   "platform": "windows",
-  "version": 4,
+  "version": 5,
   "files": {
     "v1/catalog.json": {
-      "size": 124692,
-      "sha256": "29df020ef9b99217908be97a7c39b992a50d6ce125eff203916c3eab2d1cc1cc",
-      "object": "drive-424/releases/session-424-nordschleife/29df020ef9b99217908be97a7c39b992a50d6ce125eff203916c3eab2d1cc1cc/StandaloneWindows64/v1/catalog.json"
+      "size": 124475,
+      "sha256": "eb0dad5c81e71ee28b17c7199a49094cdde965d228a255beafa00509a181b5ed",
+      "object": "drive-424/releases/session-424-nordschleife/eb0dad5c81e71ee28b17c7199a49094cdde965d228a255beafa00509a181b5ed/StandaloneWindows64/v1/catalog.json"
     },
-    "v1/car-424-geometry_assets_all_20b7b578ce7b215f66b11d0115eedd9a.bundle": {
-      "size": 18119768,
-      "sha256": "fc6a2c1e09f2efd24aa974ca527b0d43b7595d2bec1c66f23b57182009546eaf",
-      "object": "drive-424/releases/car-424-geometry/fc6a2c1e09f2efd24aa974ca527b0d43b7595d2bec1c66f23b57182009546eaf/StandaloneWindows64/v1/car-424-geometry_assets_all_20b7b578ce7b215f66b11d0115eedd9a.bundle"
+    "v1/car-424-geometry_assets_all_53edf1b9cdb37230d21da8ba49fcc145.bundle": {
+      "size": 18100786,
+      "sha256": "fcb60c467704b8caf6b08f99693ad3df4c6f373df0349013b7e6b4e45cab566e",
+      "object": "drive-424/releases/car-424-geometry/fcb60c467704b8caf6b08f99693ad3df4c6f373df0349013b7e6b4e45cab566e/StandaloneWindows64/v1/car-424-geometry_assets_all_53edf1b9cdb37230d21da8ba49fcc145.bundle"
     },
     "v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle": {
       "size": 383468553,
@@ -39,10 +39,10 @@
       "sha256": "82d7bf8ee95462189afab8c9b474f9fa45daaa284c29c81942a59f4d71d73a98",
       "object": "drive-424/releases/nordschleife-textures/82d7bf8ee95462189afab8c9b474f9fa45daaa284c29c81942a59f4d71d73a98/StandaloneWindows64/v1/nordschleife-textures_assets_all_3945108323c12c2e8eb7c603fb6a4377.bundle"
     },
-    "v1/session-424-nordschleife_scenes_all_4d887535e88c2e4709f60f060f9059dd.bundle": {
-      "size": 9908945,
-      "sha256": "31629296a685b0c4a0a2b120347420dcb6140e85fa25ccc5e271ca5e6177c0f7",
-      "object": "drive-424/releases/session-424-nordschleife/31629296a685b0c4a0a2b120347420dcb6140e85fa25ccc5e271ca5e6177c0f7/StandaloneWindows64/v1/session-424-nordschleife_scenes_all_4d887535e88c2e4709f60f060f9059dd.bundle"
+    "v1/session-424-nordschleife_scenes_all_f2990f3efeef68d7c59e4f79784f283d.bundle": {
+      "size": 9909309,
+      "sha256": "97dfcf0f3989c821eef3e3db01b01330b5c0b3e9b928eba77cd16afdee3230e5",
+      "object": "drive-424/releases/session-424-nordschleife/97dfcf0f3989c821eef3e3db01b01330b5c0b3e9b928eba77cd16afdee3230e5/StandaloneWindows64/v1/session-424-nordschleife_scenes_all_f2990f3efeef68d7c59e4f79784f283d.bundle"
     },
     "car/car-settings.json": {
       "size": 120,
@@ -53,13 +53,13 @@
   "competition": {
     "schemaVersion": 1,
     "trackId": "nordschleife",
-    "physicsRevision": "1",
+    "physicsRevision": "2",
     "setupRevision": "1",
-    "geometryRevision": "1",
+    "geometryRevision": "2",
     "timingRevision": "1",
     "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":2.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
     "setupFingerprint": "b59f01f236fb250b2412177da25c3a3ec6de29c19b0594a7858dbcaa3d802cf5",
-    "id": "1d3053e726a48c9cbfb8f73b3cea0a8e2740e3b3dda90e8771da2fd3e59f7067"
+    "id": "08cb8862d4a5ca16de56483e8fb9db668ee6e911b98e923a445e1caff6d412fd"
   },
   "contentVersions": {
     "circuit": {
@@ -67,8 +67,8 @@
       "publishedAt": "2026-11-06T18:28:59.609Z"
     },
     "carModel": {
-      "id": "ddc4a05329e2fdb2e3691a9176c885f11a6dc67fbe9ab0ad905e5cbcf03ec088",
-      "publishedAt": "2026-11-07T13:54:49.001Z"
+      "id": "876089773d8895b4278b42d65db2cd7269549afa8f01c38c5ffbeac590e08aeb",
+      "publishedAt": "2026-11-08T15:25:54.190Z"
     },
     "carSettings": {
       "id": "4aaa3ead93583e04502b17a608ba1ebfdb1cc529c0801a2f4347af14e8f0c269",
