@@ -10,27 +10,39 @@ namespace Perrinn.Drive424.Editor
         static readonly string[] Tracks = { "nordschleife", "silverstone", "le-mans" };
         static readonly string[] TrackNames = { "Nordschleife", "Silverstone", "Le Mans" };
         [SerializeField] Rigidbody car;
+        [SerializeField] bool automaticCar = true;
         [SerializeField] int track;
         [SerializeField] bool localWebsite;
         [SerializeField] Drive424GhostConstraintSettings limits = new Drive424GhostConstraintSettings();
         Drive424GhostEditorBridge bridge;
         Drive424GhostTest test;
         Drive424GhostDesktop desktop;
-        bool ownsTest, ownsDesktop;
-        string status = "Press Play, select the driving car, then connect your admin account.";
+        bool ownsTest, ownsDesktop, ownsBackgroundSetting;
+        bool previousRunInBackground;
+        string status = "Press Play. The driving car is detected automatically; then connect your admin account.";
         Vector2 scroll;
-        double nextPaint;
+        double nextPaint, nextDetection;
         [MenuItem("Tools/PERRINN/Ghost test")]
         public static void Open() { GetWindow<Drive424GhostEditorWindow>("Ghost test"); }
         void OnEnable() { EditorApplication.update += UpdateConnection; EditorApplication.playModeStateChanged += PlayState; }
         void OnDisable() { EditorApplication.update -= UpdateConnection; EditorApplication.playModeStateChanged -= PlayState; Disconnect(); }
-        void PlayState(PlayModeStateChange state) { if (state == PlayModeStateChange.ExitingPlayMode) Disconnect(); }
+        void PlayState(PlayModeStateChange state) {
+            if (state == PlayModeStateChange.EnteredPlayMode) nextDetection = 0;
+            if (state == PlayModeStateChange.ExitingPlayMode) Disconnect();
+        }
         void OnGUI()
         {
             scroll = EditorGUILayout.BeginScrollView(scroll);
             using (new EditorGUI.DisabledScope(test != null || bridge != null)) {
+                bool automatic = EditorGUILayout.Toggle("Detect driving car", automaticCar);
+                if (automatic != automaticCar) { automaticCar = automatic; nextDetection = 0; }
+                EditorGUI.BeginChangeCheck();
                 car = (Rigidbody)EditorGUILayout.ObjectField("Driving car", car, typeof(Rigidbody), true);
-                if (GUILayout.Button("Use selected car")) car = Selection.activeGameObject == null ? null : Selection.activeGameObject.GetComponentInParent<Rigidbody>();
+                if (EditorGUI.EndChangeCheck()) automaticCar = false;
+                if (GUILayout.Button("Use selected car")) {
+                    automaticCar = false;
+                    car = Selection.activeGameObject == null ? null : Selection.activeGameObject.GetComponentInParent<Rigidbody>();
+                }
                 track = EditorGUILayout.Popup("Track", track, TrackNames);
                 localWebsite = EditorGUILayout.Toggle("Local website (port 4200)", localWebsite);
             }
@@ -55,15 +67,32 @@ namespace Perrinn.Drive424.Editor
         void Connect()
         {
             try {
+                if (EditorApplication.isPlaying && automaticCar) car = Drive424GhostCarDetection.Find();
                 if (!EditorApplication.isPlaying || car == null || !car.gameObject.scene.IsValid()) throw new InvalidOperationException("Select a live driving car in Play Mode.");
                 if (Drive424GhostTest.Active != null) throw new InvalidOperationException("Disconnect the existing ghost session first.");
+                KeepEditorRunning();
                 bridge = new Drive424GhostEditorBridge(localWebsite ? "http://localhost:4200" : "https://perrinn.com", Tracks[track]);
                 Application.OpenURL(bridge.Origin + "/drive-424#editorGhost=" + bridge.Nonce + "&track=" + bridge.Track);
                 status = "In the browser, sign in as admin and click Connect Unity Editor. Invitation expires in five minutes.";
-            } catch (Exception) { bridge?.Dispose(); bridge = null; status = "Could not open the Editor connection. Check Play Mode, the selected car and port 42487."; }
+            } catch (Exception) { bridge?.Dispose(); bridge = null; RestoreBackgroundSetting(); status = "Could not open the Editor connection. Check Play Mode, the selected car and port 42487."; }
         }
         void UpdateConnection()
         {
+            // At most one loaded-scene lookup per second, only while this window is open in Play Mode.
+            if (automaticCar && EditorApplication.isPlaying && EditorApplication.timeSinceStartup >= nextDetection) {
+                bool firstDetection = nextDetection == 0;
+                nextDetection = EditorApplication.timeSinceStartup + 1;
+                var detected = Drive424GhostCarDetection.Find();
+                if (bridge == null && test == null) {
+                    if (detected != car || firstDetection) {
+                        car = detected; Repaint();
+                        status = car != null ? "Driving car detected. Connect your admin account."
+                            : "No unambiguous driving car found. Use the car field or Use selected car.";
+                    }
+                } else if (detected != null && detected != car) {
+                    Disconnect(); car = detected; status = "Driving car changed. Connect again for this car.";
+                }
+            }
             if (bridge != null && bridge.TryTake(out var bytes)) {
                 try {
                     if (!EditorApplication.isPlaying || car == null || Drive424GhostTest.Active != null) throw new InvalidOperationException();
@@ -77,10 +106,11 @@ namespace Perrinn.Drive424.Editor
                     if (desktop == null) { desktop = car.gameObject.AddComponent<Drive424GhostDesktop>(); ownsDesktop = true; }
                     test.Toggle();
                     if (!test.Running) throw new InvalidOperationException();
-                    bridge.Complete(true); status = "Connected. The ten-minute admission and automatic server shutdown work as in the player.";
+                    if (!bridge.Complete(true)) throw new InvalidOperationException("Invitation expired.");
+                    status = "Connected. The ten-minute admission and automatic server shutdown work as in the player.";
                 } catch (Exception) { bridge.Complete(false); CleanupTest(); status = "Session rejected. Reconnect from your signed-in admin browser."; }
             }
-            if (bridge != null && !bridge.Waiting) { bridge.Dispose(); bridge = null; if (test == null) status = "Invitation closed. Connect again to retry."; }
+            if (bridge != null && !bridge.Waiting) { bridge.Dispose(); bridge = null; if (test == null) { RestoreBackgroundSetting(); status = "Invitation closed. Connect again to retry."; } }
             if (test != null && !test.Available && !test.Running) { CleanupTest(); status = "Admission expired. Connect your admin account again."; }
             if ((bridge != null || test != null) && EditorApplication.timeSinceStartup >= nextPaint) {
                 nextPaint = EditorApplication.timeSinceStartup + .1; Repaint();
@@ -90,7 +120,19 @@ namespace Perrinn.Drive424.Editor
         {
             if (test != null && ownsTest) { limits = test.ConstraintLimits; test.Stop(); DestroyImmediate(test); }
             if (desktop != null && ownsDesktop) DestroyImmediate(desktop);
-            test = null; desktop = null; ownsTest = ownsDesktop = false;
+            test = null; desktop = null; ownsTest = ownsDesktop = false; RestoreBackgroundSetting();
+        }
+        void KeepEditorRunning()
+        {
+            if (ownsBackgroundSetting) return;
+            previousRunInBackground = Application.runInBackground;
+            Application.runInBackground = true; ownsBackgroundSetting = true;
+        }
+        void RestoreBackgroundSetting()
+        {
+            if (!ownsBackgroundSetting) return;
+            if (Application.runInBackground) Application.runInBackground = previousRunInBackground;
+            ownsBackgroundSetting = false;
         }
         void Disconnect() { bridge?.Dispose(); bridge = null; CleanupTest(); status = "Disconnected. Connect again in Play Mode to obtain a new session."; }
     }

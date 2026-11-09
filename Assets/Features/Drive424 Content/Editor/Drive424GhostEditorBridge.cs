@@ -18,14 +18,16 @@ namespace Perrinn.Drive424.Editor
         public string Nonce { get; private set; }
         public string Origin { get; }
         public string Track { get; }
-        public bool Accepted { get; private set; }
+        volatile bool accepted;
+        public bool Accepted => accepted;
         public bool Waiting => !lifetime.IsCancellationRequested && !Accepted;
         readonly TcpListener listener;
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         readonly object gate = new object();
         byte[] pending;
         TaskCompletionSource<bool> decision;
-        TcpClient active;
+        readonly HashSet<TcpClient> clients = new HashSet<TcpClient>();
+        readonly SemaphoreSlim slots = new SemaphoreSlim(2, 2);
         public Drive424GhostEditorBridge(string origin, string track, int port = Port)
         {
             if (origin != "https://perrinn.com" && origin != "http://localhost:4200") throw new ArgumentException("Unsupported website.");
@@ -33,40 +35,70 @@ namespace Perrinn.Drive424.Editor
             Origin = origin; Track = track;
             var bytes = new byte[32]; using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes);
             Nonce = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
-            listener = new TcpListener(IPAddress.Loopback, port); listener.Start(1);
-            lifetime.CancelAfter(300000); lifetime.Token.Register(() => { listener.Stop(); active?.Close(); });
-            _ = Run();
+            listener = new TcpListener(IPAddress.Loopback, port); listener.Start(2);
+            lifetime.CancelAfter(300000); lifetime.Token.Register(StopSockets);
+            _ = Task.Run(Run);
         }
         public int BoundPort => ((IPEndPoint)listener.LocalEndpoint).Port;
         public bool TryTake(out byte[] admission)
         {
-            lock (gate) { admission = pending; pending = null; return admission != null; }
+            lock (gate) {
+                admission = decision != null && !decision.Task.IsCompleted ? pending : null;
+                pending = null; return admission != null;
+            }
         }
-        public void Complete(bool accepted) { lock (gate) decision?.TrySetResult(accepted); }
+        public bool Complete(bool value) { lock (gate) return decision != null && decision.TrySetResult(value); }
+        void StopSockets()
+        {
+            listener.Stop();
+            TcpClient[] open;
+            lock (gate) { open = new TcpClient[clients.Count]; clients.CopyTo(open); }
+            foreach (var client in open) client.Close();
+        }
         async Task Run()
         {
+            var handlers = new List<Task>();
             try {
                 for (int count = 0; count < 16 && Waiting; count++) {
-                    using (var client = await listener.AcceptTcpClientAsync()) {
-                        active = client;
-                        using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token)) {
-                            deadline.CancelAfter(5000);
-                            try { await Handle(client.GetStream(), deadline.Token); }
-                            catch (Exception error) when (error is IOException || error is OperationCanceledException || error is SocketException) { }
-                        }
-                        active = null;
-                    }
+                    await slots.WaitAsync(lifetime.Token);
+                    TcpClient client = null;
+                    try {
+                        client = await listener.AcceptTcpClientAsync();
+                        lifetime.Token.ThrowIfCancellationRequested();
+                        lock (gate) clients.Add(client);
+                        handlers.Add(HandleClient(client));
+                    } catch { client?.Close(); slots.Release(); throw; }
                 }
+                await Task.WhenAll(handlers);
             } catch (Exception error) when (error is SocketException || error is ObjectDisposedException || error is OperationCanceledException) { }
-            finally { lifetime.Cancel(); listener.Stop(); Nonce = ""; }
+            finally { lifetime.Cancel(); listener.Stop(); await Task.WhenAll(handlers); Nonce = ""; }
+        }
+        async Task HandleClient(TcpClient client)
+        {
+            try {
+                using (var deadline = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token)) {
+                    deadline.CancelAfter(5000);
+                    try {
+                        using (deadline.Token.Register(client.Close)) await Handle(client.GetStream(), deadline.Token);
+                    }
+                    catch (Exception error) when (error is IOException || error is OperationCanceledException || error is SocketException || error is ObjectDisposedException) { }
+                }
+            } finally {
+                lock (gate) clients.Remove(client);
+                client.Close(); slots.Release();
+            }
         }
         async Task Handle(NetworkStream stream, CancellationToken cancel)
         {
             var bytes = new MemoryStream(); var buffer = new byte[512]; int boundary = -1;
-            while (boundary < 0 && bytes.Length <= 8192) {
-                int count = await stream.ReadAsync(buffer, 0, buffer.Length, cancel); if (count == 0) return;
-                bytes.Write(buffer, 0, count);
-                boundary = Encoding.ASCII.GetString(bytes.ToArray()).IndexOf("\r\n\r\n", StringComparison.Ordinal);
+            using (var headerDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancel)) {
+                headerDeadline.CancelAfter(1000); // Chrome may preconnect without sending a request.
+                using (headerDeadline.Token.Register(stream.Close))
+                while (boundary < 0 && bytes.Length <= 8192) {
+                    int count = await stream.ReadAsync(buffer, 0, buffer.Length, headerDeadline.Token); if (count == 0) return;
+                    bytes.Write(buffer, 0, count);
+                    boundary = Encoding.ASCII.GetString(bytes.ToArray()).IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                }
             }
             if (boundary < 0 || boundary > 8192) { await Reply(stream, 400, false, cancel); return; }
             var raw = bytes.ToArray(); var lines = Encoding.ASCII.GetString(raw, 0, boundary).Split(new[] { "\r\n" }, StringSplitOptions.None);
@@ -100,13 +132,26 @@ namespace Perrinn.Drive424.Editor
                 await Reply(stream, Encoding.UTF8.GetString(body) == "{\"trackId\":\"" + Track + "\"}" ? 204 : 400, true, cancel); return;
             }
             var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            lock (gate) { decision = answer; pending = body; }
-            await Task.WhenAny(answer.Task, Task.Delay(4000, cancel));
-            bool accepted = answer.Task.Status == TaskStatus.RanToCompletion && answer.Task.Result;
-            await Reply(stream, accepted ? 204 : 400, true, cancel);
-            Accepted = accepted;
-            lock (gate) { pending = null; decision = null; }
+            bool busy;
+            lock (gate) {
+                busy = decision != null;
+                if (!busy) { decision = answer; pending = body; }
+            }
+            if (busy) { await Reply(stream, 409, true, cancel); return; }
+            try {
+                using (cancel.Register(() => answer.TrySetCanceled())) {
+                    await Task.WhenAny(answer.Task, Task.Delay(4000, cancel));
+                    if (!answer.Task.IsCompleted) answer.TrySetResult(false);
+                    bool value = answer.Task.Status == TaskStatus.RanToCompletion && answer.Task.Result;
+                    await Reply(stream, value ? 204 : 400, true, cancel);
+                    accepted = value;
+                    if (value) lifetime.Cancel();
+                }
+            } finally {
+                lock (gate) if (decision == answer) { pending = null; decision = null; }
+            }
         }
+
         static bool Matches(string a, string b)
         {
             if (a.Length != b.Length) return false;
@@ -118,7 +163,7 @@ namespace Perrinn.Drive424.Editor
             if (cors) response += "Access-Control-Allow-Origin: " + Origin + "\r\nVary: Origin\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nAccess-Control-Allow-Private-Network: true\r\n";
             var bytes = Encoding.ASCII.GetBytes(response + "\r\n"); await stream.WriteAsync(bytes, 0, bytes.Length, cancel);
         }
-        public void Dispose() { lifetime.Cancel(); listener.Stop(); active?.Close(); lock (gate) { pending = null; decision?.TrySetResult(false); } Nonce = ""; }
+        public void Dispose() { lifetime.Cancel(); listener.Stop(); lock (gate) { pending = null; decision?.TrySetResult(false); } Nonce = ""; }
     }
 }
 #endif

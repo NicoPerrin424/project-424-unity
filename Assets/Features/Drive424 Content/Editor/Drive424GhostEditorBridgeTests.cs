@@ -4,6 +4,9 @@ using System.Collections;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
+using System.Threading;
+using UnityEngine;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEngine.TestTools;
 using Perrinn.Drive424.Editor;
@@ -29,6 +32,72 @@ public class Drive424GhostEditorBridgeTests
         while (!task.IsCompleted && UnityEditor.EditorApplication.timeSinceStartup < deadline) yield return null;
         Assert.That(task.IsCompleted, Is.True, "Loopback request did not complete within seven seconds.");
         if (task.IsFaulted) throw task.Exception;
+    }
+    sealed class UnpumpedContext : SynchronizationContext {
+        public override void Post(SendOrPostCallback callback, object state) { }
+    }
+    static IEnumerator Responsive(Task task)
+    {
+        double deadline = UnityEditor.EditorApplication.timeSinceStartup + 2;
+        while (!task.IsCompleted && UnityEditor.EditorApplication.timeSinceStartup < deadline) yield return null;
+        Assert.That(task.IsCompleted, Is.True, "A browser status request must not wait for Unity focus or an idle socket.");
+        if (task.IsFaulted) throw task.Exception;
+    }
+    [Test]
+    public void BackgroundSettingIsTemporaryAndRestoredOnDisconnect()
+    {
+        bool original = Application.runInBackground;
+        var window = ScriptableObject.CreateInstance<Drive424GhostEditorWindow>();
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        try {
+            foreach (bool previous in new[] { false, true }) {
+                Application.runInBackground = previous;
+                typeof(Drive424GhostEditorWindow).GetMethod("KeepEditorRunning", flags).Invoke(window, null);
+                Assert.That(Application.runInBackground, Is.True);
+                typeof(Drive424GhostEditorWindow).GetMethod("Disconnect", flags).Invoke(window, null);
+                Assert.That(Application.runInBackground, Is.EqualTo(previous));
+            }
+        } finally { UnityEngine.Object.DestroyImmediate(window); Application.runInBackground = original; }
+    }
+    [UnityTest]
+    public IEnumerator OverlappingAdmissionsCannotReplaceTheMainThreadDecision()
+    {
+        using (var bridge = new Drive424GhostEditorBridge("http://localhost:4200", "le-mans", 0)) {
+            var first = Post(bridge, "/admission", "{\"version\":1}");
+            byte[] body = null; double deadline = UnityEditor.EditorApplication.timeSinceStartup + 2;
+            while (!bridge.TryTake(out body) && UnityEditor.EditorApplication.timeSinceStartup < deadline) yield return null;
+            Assert.That(body, Is.Not.Null);
+            var second = Post(bridge, "/admission", "{\"version\":2}");
+            yield return Responsive(second); Assert.That(second.Result, Does.Contain("409"));
+            Assert.That(bridge.TryTake(out _), Is.False);
+            Assert.That(bridge.Complete(true), Is.True);
+            yield return Wait(first); Assert.That(first.Result, Does.Contain("204"));
+        }
+    }
+    [UnityTest]
+    public IEnumerator SocketRepliesDoNotRequireTheEditorsSynchronizationContext()
+    {
+        var original = SynchronizationContext.Current;
+        Drive424GhostEditorBridge bridge;
+        try {
+            SynchronizationContext.SetSynchronizationContext(new UnpumpedContext());
+            bridge = new Drive424GhostEditorBridge("http://localhost:4200", "le-mans", 0);
+        } finally { SynchronizationContext.SetSynchronizationContext(original); }
+        using (bridge) {
+            var status = Task.Run(() => Post(bridge, "/status", "{\"trackId\":\"le-mans\"}"));
+            yield return Responsive(status); Assert.That(status.Result, Does.Contain("204"));
+        }
+    }
+    [UnityTest]
+    public IEnumerator IdleBrowserConnectionCannotBlockTheRealStatusRequest()
+    {
+        using (var bridge = new Drive424GhostEditorBridge("http://localhost:4200", "le-mans", 0))
+        using (var idle = new TcpClient()) {
+            var connect = idle.ConnectAsync("127.0.0.1", bridge.BoundPort); yield return Wait(connect);
+            yield return null;
+            var status = Post(bridge, "/status", "{\"trackId\":\"le-mans\"}");
+            yield return Responsive(status); Assert.That(status.Result, Does.Contain("204"));
+        }
     }
     [UnityTest]
     public IEnumerator CanonicalProductionOriginIsAcceptedAndRedirectAliasIsRejected()
