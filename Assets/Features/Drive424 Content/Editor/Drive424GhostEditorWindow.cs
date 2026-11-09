@@ -57,7 +57,7 @@ namespace Perrinn.Drive424.Editor
             try {
                 if (!EditorApplication.isPlaying || car == null || !car.gameObject.scene.IsValid()) throw new InvalidOperationException("Select a live driving car in Play Mode.");
                 if (Drive424GhostTest.Active != null) throw new InvalidOperationException("Disconnect the existing ghost session first.");
-                bridge = new Drive424GhostEditorBridge(localWebsite ? "http://localhost:4200" : "https://www.perrinn.com", Tracks[track]);
+                bridge = new Drive424GhostEditorBridge(localWebsite ? "http://localhost:4200" : "https://perrinn.com", Tracks[track]);
                 Application.OpenURL(bridge.Origin + "/drive-424#editorGhost=" + bridge.Nonce + "&track=" + bridge.Track);
                 status = "In the browser, sign in as admin and click Connect Unity Editor. Invitation expires in five minutes.";
             } catch (Exception) { bridge?.Dispose(); bridge = null; status = "Could not open the Editor connection. Check Play Mode, the selected car and port 42487."; }

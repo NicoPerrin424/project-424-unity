@@ -28,7 +28,7 @@ namespace Perrinn.Drive424.Editor
         TcpClient active;
         public Drive424GhostEditorBridge(string origin, string track, int port = Port)
         {
-            if (origin != "https://www.perrinn.com" && origin != "http://localhost:4200") throw new ArgumentException("Unsupported website.");
+            if (origin != "https://perrinn.com" && origin != "http://localhost:4200") throw new ArgumentException("Unsupported website.");
             if (track != "nordschleife" && track != "silverstone" && track != "le-mans") throw new ArgumentException("Unsupported track.");
             Origin = origin; Track = track;
             var bytes = new byte[32]; using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes);

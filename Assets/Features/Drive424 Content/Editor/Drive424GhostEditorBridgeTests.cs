@@ -31,6 +31,18 @@ public class Drive424GhostEditorBridgeTests
         if (task.IsFaulted) throw task.Exception;
     }
     [UnityTest]
+    public IEnumerator CanonicalProductionOriginIsAcceptedAndRedirectAliasIsRejected()
+    {
+        using (var bridge = new Drive424GhostEditorBridge("https://perrinn.com", "le-mans", 0)) {
+            var canonical = Post(bridge, "/status", "{\"trackId\":\"le-mans\"}", "https://perrinn.com");
+            yield return Wait(canonical);
+            Assert.That(canonical.Result, Does.Contain("204"));
+            Assert.That(canonical.Result, Does.Contain("Access-Control-Allow-Origin: https://perrinn.com"));
+            var alias = Post(bridge, "/status", "{\"trackId\":\"le-mans\"}", "https://www.perrinn.com");
+            yield return Wait(alias); Assert.That(alias.Result, Does.Contain("403"));
+        }
+    }
+    [UnityTest]
     public IEnumerator NonceOriginTrackAndPayloadBoundariesProtectTheEditorInvitation()
     {
         using (var bridge = new Drive424GhostEditorBridge("http://localhost:4200", "le-mans", 0)) {
