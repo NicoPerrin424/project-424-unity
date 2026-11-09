@@ -45,8 +45,15 @@ namespace Perrinn.Drive424
             Application.targetFrameRate = -1;
 #endif
             // Override a windowed preference saved by an earlier base build.
+#if UNITY_STANDALONE_OSX && !UNITY_EDITOR
+            // Match the tested borderless presentation size without changing the desktop resolution.
+            int renderWidth = Mathf.Min(2560, Display.main.systemWidth);
+            int renderHeight = Mathf.Min(1440, Display.main.systemHeight);
+            Screen.SetResolution(renderWidth, renderHeight, FullScreenMode.FullScreenWindow);
+#else
             var display = Screen.currentResolution;
             Screen.SetResolution(display.width, display.height, FullScreenMode.FullScreenWindow);
+#endif
             resultPath = Argument("-drive424Result");
             yield return null; // Paint startup feedback before verification begins.
             yield return Guard(Open());
