@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Perrinn424.CameraSystem;
-using Perrinn.Drive424;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -18,9 +17,7 @@ namespace VehiclePhysics.UI
         public readonly VRSettingsCursor cursor;
         public readonly Text status;
         public readonly Button resetHeadset, autopilot, hatch, resetSimulation;
-        readonly Button resume, ghostTest, ghostPrediction, settingsButton;
-        readonly GameObject ghostPanel;
-        readonly Text ghostMetrics;
+        readonly Button resume;
         readonly Dictionary<CameraController.Mode, Button> cameraButtons = new Dictionary<CameraController.Mode, Button>();
         public readonly Canvas canvas;
         readonly GameObject dialogRoot;
@@ -98,15 +95,7 @@ namespace VehiclePhysics.UI
             resetHeadset = Button(home.transform, "Re-center VR headset position", 48, 184, 724, 64, recenter);
             hatch = Button(home.transform, "Hatch & headrest off", 48, 390, 350, 64, toggleHatch);
             resetSimulation = Button(home.transform, "Reset simulation", 422, 390, 350, 64, reset);
-            bool ghostAvailable = Drive424GhostTest.Active != null;
-            settingsButton = Button(home.transform, "Settings", 48, 478, ghostAvailable ? 350 : 724, 64, controls);
-            ghostTest = Button(home.transform, "Ghost test: Off", 422, 478, 350, 64, () => Drive424GhostTest.Active?.Toggle());
-            ghostTest.gameObject.SetActive(ghostAvailable);
-            ghostPanel = Rect(launcher.transform, "Ghost metrics", -450, -320, 400, 280).gameObject;
-            Panel(ghostPanel.transform, 400, 280);
-            ghostPrediction = Button(ghostPanel.transform, "Raw", 12, 10, 376, 52, () => Drive424GhostTest.Active?.TogglePrediction());
-            ghostMetrics = Label(ghostPanel.transform, "", 16, 72, 368, 196, 19);
-            ghostPanel.SetActive(false);
+            Button(home.transform, "Settings", 48, 478, 724, 64, controls);
             Button(home.transform, "Exit driving", 48, 590, 724, 58, () => ShowExitConfirmation(true));
             status = Label(home.transform, "", 48, 674, 724, 60, 21);
             home.SetActive(false);
@@ -234,16 +223,6 @@ namespace VehiclePhysics.UI
 
         public void RefreshActions(VRDrivingActions actions, Button hovered)
         {
-            var test = Drive424GhostTest.Active;
-            ((RectTransform)settingsButton.transform).sizeDelta = new Vector2(test != null ? 350 : 724, 64);
-            ghostTest.gameObject.SetActive(test != null);
-            ghostTest.interactable = test != null && (test.Available || test.Running);
-            ghostTest.GetComponentInChildren<Text>().text = test != null && test.Running ? "Ghost test: On" : "Ghost test: Off";
-            ghostPanel.SetActive(test != null && test.Running);
-            if (test != null) {
-                ghostMetrics.text = test.Metrics;
-                ghostPrediction.GetComponentInChildren<Text>().text = test.ModeLabel;
-            }
             SetButton(autopilot, actions.AutopilotOn ? "Autopilot: On" : "Autopilot: Off", actions.AutopilotAvailable);
             SetButton(hatch, actions.HatchOpen ? "Hatch & headrest on" : actions.HatchAvailable && !actions.CanOpenHatch
                 ? "Hatch & headrest off\nBelow 5 km/h" : "Hatch & headrest off", actions.HatchAvailable && (actions.HatchOpen || actions.CanOpenHatch));

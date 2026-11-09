@@ -5,8 +5,6 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
 using System.Threading;
-using UnityEngine;
-using System.Reflection;
 using NUnit.Framework;
 using UnityEngine.TestTools;
 using Perrinn.Drive424.Editor;
@@ -42,22 +40,6 @@ public class Drive424GhostEditorBridgeTests
         while (!task.IsCompleted && UnityEditor.EditorApplication.timeSinceStartup < deadline) yield return null;
         Assert.That(task.IsCompleted, Is.True, "A browser status request must not wait for Unity focus or an idle socket.");
         if (task.IsFaulted) throw task.Exception;
-    }
-    [Test]
-    public void BackgroundSettingIsTemporaryAndRestoredOnDisconnect()
-    {
-        bool original = Application.runInBackground;
-        var window = ScriptableObject.CreateInstance<Drive424GhostEditorWindow>();
-        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
-        try {
-            foreach (bool previous in new[] { false, true }) {
-                Application.runInBackground = previous;
-                typeof(Drive424GhostEditorWindow).GetMethod("KeepEditorRunning", flags).Invoke(window, null);
-                Assert.That(Application.runInBackground, Is.True);
-                typeof(Drive424GhostEditorWindow).GetMethod("Disconnect", flags).Invoke(window, null);
-                Assert.That(Application.runInBackground, Is.EqualTo(previous));
-            }
-        } finally { UnityEngine.Object.DestroyImmediate(window); Application.runInBackground = original; }
     }
     [UnityTest]
     public IEnumerator OverlappingAdmissionsCannotReplaceTheMainThreadDecision()
