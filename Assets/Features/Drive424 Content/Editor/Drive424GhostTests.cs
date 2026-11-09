@@ -110,6 +110,7 @@ public class Drive424GhostTests
             Assert.That(((RectTransform)prediction.transform).rect.height, Is.GreaterThanOrEqualTo(44));
             prediction.onClick.Invoke(); Assert.That(test.Mode, Is.EqualTo(Drive424GhostTest.GhostMode.Predicted));
             prediction.onClick.Invoke(); Assert.That(test.ModeLabel, Is.EqualTo("Smoothed predicted"));
+            prediction.onClick.Invoke(); Assert.That(test.ModeLabel, Is.EqualTo("Constrained predicted"));
             prediction.onClick.Invoke(); Assert.That(test.Mode, Is.EqualTo(Drive424GhostTest.GhostMode.Raw));
             var pages = (System.Collections.IDictionary)type.GetField("pages", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(admitted);
             Assert.That((UnityEngine.UI.Button[])pages[launcher], Does.Contain(prediction));

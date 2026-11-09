@@ -20,6 +20,11 @@ namespace Perrinn.Drive424
             var bytes = File.ReadAllBytes(path);
             using (var sha = SHA256.Create())
                 if (BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant() != expected) throw new InvalidDataException("Ghost test admission verification failed.");
+            return Parse(bytes, owner, track);
+        }
+        public static Drive424EchoAdmission Parse(byte[] bytes, string owner, string track)
+        {
+            if (bytes == null || bytes.Length > 4096) throw new InvalidDataException("Invalid ghost test admission.");
             var data = JsonUtility.FromJson<Drive424EchoAdmission>(System.Text.Encoding.UTF8.GetString(bytes));
             IPAddress address;
             if (data == null || data.version != 1 || string.IsNullOrEmpty(owner) || data.accountUid != owner || data.trackId != track
