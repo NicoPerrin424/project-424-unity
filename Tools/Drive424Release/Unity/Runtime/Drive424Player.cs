@@ -39,9 +39,9 @@ namespace Perrinn.Drive424
             Application.runInBackground = true;
 #if UNITY_STANDALONE_OSX && !UNITY_EDITOR
             // Unity 2021 Metal VSync can stall the Mac player well below refresh rate.
-            // Keep full-resolution rendering and let the player submit frames freely.
+            // Keep that workaround and full-resolution rendering; cap submission for steadier pacing.
             QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = -1;
+            Application.targetFrameRate = 120;
 #endif
             // Override a windowed preference saved by an earlier base build.
             var display = Screen.currentResolution;

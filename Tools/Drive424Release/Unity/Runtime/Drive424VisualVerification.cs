@@ -37,7 +37,7 @@ namespace Perrinn.Drive424 {
      ScreenCapture.CaptureScreenshot(Path.Combine(output,mode+".png"));yield return null;yield return null;
     }
     var values=new Color[3];RenderSettings.ambientProbe.Evaluate(new[]{Vector3.up,Vector3.forward,Vector3.right},values);
-    File.WriteAllLines(Path.Combine(output,"visual-report.txt"),new[]{"FullScreen="+Screen.fullScreen,"Mode="+Screen.fullScreenMode,"Size="+Screen.width+"x"+Screen.height,"Errors="+errors.Count,"Ambient="+string.Join(";",values.Select(c=>c.ToString()))}.Concat(observations).Concat(errors));
+    File.WriteAllLines(Path.Combine(output,"visual-report.txt"),new[]{"FullScreen="+Screen.fullScreen,"Mode="+Screen.fullScreenMode,"Size="+Screen.width+"x"+Screen.height,"VSyncCount="+QualitySettings.vSyncCount,"TargetFrameRate="+Application.targetFrameRate,"FixedTimestep="+Time.fixedDeltaTime,"Errors="+errors.Count,"Ambient="+string.Join(";",values.Select(c=>c.ToString()))}.Concat(observations).Concat(errors));
     if(errors.Count>0)throw new InvalidOperationException("Camera switching produced errors.");
    } finally {Application.logMessageReceived-=handler;}
   }
