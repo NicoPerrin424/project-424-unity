@@ -242,7 +242,7 @@ namespace VehiclePhysics.UI
             ghostPanel.SetActive(test != null && test.Running);
             if (test != null) {
                 ghostMetrics.text = test.Metrics;
-                ghostPrediction.GetComponentInChildren<Text>().text = test.Predicted ? "Predicted" : "Raw";
+                ghostPrediction.GetComponentInChildren<Text>().text = test.ModeLabel;
             }
             SetButton(autopilot, actions.AutopilotOn ? "Autopilot: On" : "Autopilot: Off", actions.AutopilotAvailable);
             SetButton(hatch, actions.HatchOpen ? "Hatch & headrest on" : actions.HatchAvailable && !actions.CanOpenHatch

@@ -108,13 +108,72 @@ public class Drive424GhostTests
             var launcher = anchor.GetComponentsInChildren<Transform>(true).Single(item => item.name == "Launcher");
             var prediction = launcher.GetComponentsInChildren<UnityEngine.UI.Button>(true).Single(button => button.name == "Raw");
             Assert.That(((RectTransform)prediction.transform).rect.height, Is.GreaterThanOrEqualTo(44));
-            prediction.onClick.Invoke(); Assert.That(test.Predicted, Is.True);
+            prediction.onClick.Invoke(); Assert.That(test.Mode, Is.EqualTo(Drive424GhostTest.GhostMode.Predicted));
+            prediction.onClick.Invoke(); Assert.That(test.ModeLabel, Is.EqualTo("Smoothed predicted"));
+            prediction.onClick.Invoke(); Assert.That(test.Mode, Is.EqualTo(Drive424GhostTest.GhostMode.Raw));
             var pages = (System.Collections.IDictionary)type.GetField("pages", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(admitted);
             Assert.That((UnityEngine.UI.Button[])pages[launcher], Does.Contain(prediction));
             UnityEngine.Object.DestroyImmediate((UnityEngine.Object)type.GetField("material", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(admitted));
             UnityEngine.Object.DestroyImmediate((UnityEngine.Object)type.GetField("white", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(admitted));
             UnityEngine.Object.DestroyImmediate(anchor.gameObject);
         } finally { UnityEngine.Object.DestroyImmediate(car); UnityEngine.Object.DestroyImmediate(source); UnityEngine.Object.DestroyImmediate(cameraRoot); }
+    }
+    [Test]
+    public void SmoothedPredictionAdvancesAt360KphWithoutFollowingTheLocalCar()
+    {
+        var smoother = new Drive424GhostSmoothing();
+        var state = new Drive424EchoProtocol.Snapshot { sequence = 1, sentAt = 0,
+            position = Vector3.zero, rotation = Quaternion.identity, velocity = Vector3.forward * 100 };
+        smoother.Pose(state, .04, .01f, out var position, out var rotation);
+        Assert.That(position.z, Is.EqualTo(4).Within(.0001));
+        state.sequence = 2; state.sentAt = .02; state.position = new Vector3(.2f, 0, 2);
+        smoother.Pose(state, .05, 0, out position, out rotation);
+        Assert.That(position.x, Is.EqualTo(0).Within(.0001));
+        Assert.That(position.z, Is.EqualTo(5).Within(.0001));
+        smoother.Pose(state, .06, .06f, out position, out rotation);
+        Assert.That(position.x, Is.EqualTo(.1).Within(.0001));
+        Assert.That(position.z, Is.EqualTo(6).Within(.0001));
+        smoother.Reset(); smoother.Pose(state, .06, 0, out position, out rotation);
+        Assert.That(position.x, Is.EqualTo(.2).Within(.0001));
+    }
+    [Test]
+    public void SmoothingIsFrameRateIndependentAndSnapsLargeDiscontinuities()
+    {
+        Vector3 Simulate(int frames) {
+            var smoother = new Drive424GhostSmoothing();
+            var state = new Drive424EchoProtocol.Snapshot { sequence = 1, rotation = Quaternion.identity };
+            smoother.Pose(state, 0, 0, out var p, out var q);
+            state.sequence = 2; state.position = Vector3.right;
+            smoother.Pose(state, 0, 0, out p, out q);
+            for (int i = 0; i < frames; i++) smoother.Pose(state, .06, .06f / frames, out p, out q);
+            Assert.That(p.x, Is.EqualTo(.5).Within(.0001));
+            state.sequence = 3; state.position = Vector3.right * 50;
+            smoother.Pose(state, .06, .01f, out p, out q);
+            Assert.That(p.x, Is.EqualTo(50).Within(.0001));
+            return p;
+        }
+        Assert.That(Simulate(2), Is.EqualTo(Simulate(8)));
+    }
+    [Test]
+    public void ArticulationNeverFollowsSubsequentLocalCarMovement()
+    {
+        var car = new GameObject("Car");
+        var wheel = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        wheel.name = "Wheel and steering"; wheel.transform.SetParent(car.transform, false);
+        try {
+            using (var ghost = new Drive424GhostVisual(car)) {
+                var copy = ghost.Root.transform.GetChild(0);
+                wheel.transform.localPosition = Vector3.up;
+                wheel.transform.localRotation = Quaternion.Euler(90, 30, 0);
+                wheel.SetActive(false);
+                ghost.Pose(Vector3.forward * 10, Quaternion.Euler(0, 90, 0));
+                Assert.That(copy.localPosition, Is.EqualTo(Vector3.zero));
+                Assert.That(copy.localRotation, Is.EqualTo(Quaternion.identity));
+                Assert.That(copy.gameObject.activeSelf, Is.True);
+                Assert.That(ghost.Root.transform.position.z, Is.EqualTo(10));
+                UnityEngine.Object.DestroyImmediate(ghost.Root);
+            }
+        } finally { UnityEngine.Object.DestroyImmediate(car); }
     }
     [Test]
     public void AdmissionRequiresMatchingOwnerCircuitHashAndLiveExpiry()

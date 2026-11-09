@@ -82,12 +82,8 @@ namespace Perrinn.Drive424
         public void Pose(Vector3 position, Quaternion rotation)
         {
             Root.transform.SetPositionAndRotation(position, rotation);
-            // Wheel/suspension articulation is cosmetic in this body-only test;
-            // use the local car's current articulation, not a second physics rig.
-            foreach (var pair in transforms) if (pair.Key != null && pair.Key != source) {
-                pair.Value.localPosition = pair.Key.localPosition; pair.Value.localRotation = pair.Key.localRotation;
-                pair.Value.localScale = pair.Key.localScale; pair.Value.gameObject.SetActive(pair.Key.gameObject.activeSelf);
-            }
+            // Articulation stays at construction pose. No live wheel, steering,
+            // suspension, DRS or other local-car state is copied after creation.
             Root.SetActive(true);
         }
         public void Hide() { if (Root != null) Root.SetActive(false); }

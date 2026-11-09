@@ -25,7 +25,7 @@ namespace Perrinn.Drive424
             if (test.Running) {
                 float y = menu ? 140 : 68;
                 GUI.Box(new Rect(x, y, 332, 258), GUIContent.none);
-                if (GUI.Button(new Rect(x + 12, y + 10, 308, 44), test.Predicted ? "Predicted" : "Raw")) test.TogglePrediction();
+                if (GUI.Button(new Rect(x + 12, y + 10, 308, 44), test.ModeLabel)) test.TogglePrediction();
                 GUI.Label(new Rect(x + 16, y + 64, 300, 184), test.Metrics, metrics);
             } else if (test.Status != "Off" && test.Status != "Unavailable")
                 GUI.Label(new Rect(x, menu ? 140 : 68, 332, 48), test.Status, metrics);
