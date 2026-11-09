@@ -22,6 +22,7 @@ from native_window import foreground
 from launcher_version import launcher_id
 from content_selection import ContentSelection, MAX_SELECTION
 from driver_appearance import appearance_arguments, validate_appearance, MAX_APPEARANCE
+from echo_session import echo_arguments, validate_echo
 from launcher_update import LauncherUpdate
 from reference_store import ReferenceStore
 MAX_REFERENCE=16*1024*1024+8192
@@ -64,6 +65,7 @@ class Connection(ThreadingHTTPServer):
             self.reference_fallback_api=base.get('referenceFallbackApi')==1
             self.recording_session_api=base.get('recordingSessionApi')==2
         except (OSError,ValueError):self.appearance_api=False;self.reference_api=False;self.reference_fallback_api=False;self.recording_session_api=False
+        self.echo_api=base.get('echoApi')==1 if 'base' in locals() else False
         self.reference_loaded=None
         try:self.launcher_id=launcher_id(self.root,self.platform,marker)
         except (OSError,ValueError):self.launcher_id=None
@@ -147,8 +149,11 @@ class Connection(ThreadingHTTPServer):
                 if not handler.connection.recv(1,socket.MSG_PEEK):raise OSError('Cancelled.')
                 raise ValueError('Unexpected connection data.')
 
-    def launch(self,handler,track='nordschleife',owner=None,appearance=None):
+    def launch(self,handler,track='nordschleife',owner=None,appearance=None,ghost_test=None):
         store=self.selected(track)
+        if ghost_test is not None:
+            if not self.echo_api:raise ValueError('Update Drive 424 for the ghost test.')
+            validate_echo(ghost_test,owner,track)
         if appearance is not None:
             if not self.appearance_api:raise ValueError('Update Drive 424 to use driver appearance.')
             validate_appearance(appearance,owner)
@@ -182,16 +187,19 @@ class Connection(ThreadingHTTPServer):
             if len(session_bytes)>16384:raise ValueError('Recording session exceeds its limit.')
             temporary=session_path.with_suffix('.tmp');temporary.write_bytes(session_bytes);temporary.replace(session_path)
             session_arguments=['-drive424Session',str(session_path),'-drive424SessionSha256',hashlib.sha256(session_bytes).hexdigest()]
-        presentation_arguments=appearance_arguments(store.root,appearance,owner)
+        presentation_arguments=[];ghost_arguments=[]
         try:
+            presentation_arguments=appearance_arguments(store.root,appearance,owner)
+            ghost_arguments=echo_arguments(store.root,ghost_test,owner,track)
             with (store.root/'player-output.log').open('wb') as output:
                 self.app=subprocess.Popen([str(self.player),'-drive424Catalog',str(catalog),'-drive424CatalogSha256',expected,
-                    '-drive424Track',track,*settings_arguments,*session_arguments,*reference_arguments,*presentation_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT)
+                    '-drive424Track',track,*settings_arguments,*session_arguments,*reference_arguments,*presentation_arguments,*ghost_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT)
             self.active_track=track;self.active_store=store
             self.pending=self.app
             self.wait(handler,self.app,180,until=result)
             if not result.exists():raise ValueError('The circuit could not be opened. Try again.')
             opened=json.loads(result.read_text())
+            if ghost_arguments and opened.get('echoAdmissionHash')!=ghost_arguments[-1]:raise ValueError('The player did not accept the ghost test admission.')
             if presentation_arguments and opened.get('driverAppearanceHash')!=presentation_arguments[-1]:raise ValueError('The player did not apply the selected driver appearance.')
             if not opened.get('success'):raise ValueError('The circuit could not be opened. Try again.')
             if track!='nordschleife' and (opened.get('scene')!={'silverstone':'424 Silverstone Scene','le-mans':'424 Le Mans Scene'}[track] or opened.get('track')!=track):raise ValueError('The selected circuit did not initialize.')
@@ -203,6 +211,7 @@ class Connection(ThreadingHTTPServer):
         finally:
             self.pending=None
             if presentation_arguments:(store.root/'driver-appearance.json').unlink(missing_ok=True)
+            if ghost_arguments:(store.root/'ghost-test-session.json').unlink(missing_ok=True)
         foreground(self.player,self.app.pid)
         return self.status(track)
 
@@ -297,7 +306,7 @@ class Handler(BaseHTTPRequestHandler):
                     server.laps.cache_key=None
                     for reference in server.references.values():reference.selected=False
                     server.token=secrets.token_urlsafe(32);server.origin=origin;server.expires=now+1200
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'echoProtocol':1 if server.echo_api and server.recording_session_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/releases':
                     if server.running() or server.updater.expected is not None or set(body)!={'manifests'}:raise ValueError('Close the simulation before selecting content.')
@@ -348,7 +357,7 @@ class Handler(BaseHTTPRequestHandler):
                     owner=account_uid(body['accountUid']) if 'accountUid' in body else None
                     result=server.status(body.get('track','nordschleife'),owner,self.cancelled)
                 else:
-                    if set(body)-{'action','track','accountUid','appearance'} or body.get('action') not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
+                    if set(body)-{'action','track','accountUid','appearance','ghostTest'} or body.get('action') not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
                     if body['action']=='prepare-update':
                         if set(body)!={'action'}:raise ValueError('Invalid update action.')
                         if server.running():return self.respond(409,{'error':'Close the simulation before updating Drive 424.'},origin)
@@ -367,7 +376,7 @@ class Handler(BaseHTTPRequestHandler):
                             store.install();result=server.status(track)
                         else:
                             owner=account_uid(body['accountUid']) if 'accountUid' in body else None
-                            result=server.launch(self,track,owner,body['appearance']) if 'appearance' in body else server.launch(self,track,owner)
+                            result=server.launch(self,track,owner,body.get('appearance'),body['ghostTest']) if 'ghostTest' in body else server.launch(self,track,owner,body['appearance']) if 'appearance' in body else server.launch(self,track,owner)
             self.respond(200,result,origin)
         except (ValueError,IndexError,KeyError,OverflowError,StopIteration):self.respond(400,{'error':'Invalid or incomplete launcher update. Try downloading again.' if url.path.startswith('/api/launcher') else 'Invalid or incomplete circuit content. Try downloading again.'},origin)
         except (OSError,TimeoutError,subprocess.SubprocessError):self.respond(502,{'error':'Could not verify or install the launcher update. Try again.' if url.path.startswith('/api/launcher') else 'The local operation failed. Check disk space and try again.'},origin)

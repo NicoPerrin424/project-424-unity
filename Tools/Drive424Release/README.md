@@ -9,6 +9,10 @@ This tool builds a minimal Mac or Windows x64 base application from the real Uni
 
 Compatible launchers advertise `appearanceProtocol: 1` and bases advertise `driverAppearanceApi: 1`. The approved launch carries the paired driver's name and saved paint colour; the player verifies its account-bound snapshot before applying physical names on both front side panels and the fixed black rear bodywork. No profile photo is fetched or rendered. In the project Editor, Play mode supplies **Nico** through **PERRINN → Drive 424 → Show placeholder driver name** unless a real paired identity is present. The sample is Editor-only. The shared implementation lives in `Assets/Features/Drive424 Content`; both platform bases and signed launcher packages must be rebuilt to distribute it. The website repository's [driver appearance contract](https://github.com/PERRINN/client-web/blob/master/data-model.md#drive-424-driver-appearance) owns persistence and launch bounds.
 
+## Admin ghost test
+
+Compatible bases declare `echoApi: 1`; their connections advertise `echoProtocol: 1`. A paired admin launch from Drive 424 can expose **Ghost test** in the VR or desktop menu, with Raw/Predicted switching and live metrics. The ghost reuses the car graphics without vehicle physics, collisions, controls or recording. Admission is verified by the dedicated Firebase endpoint and the London UDP service; local UI visibility grants no authority. The website repository owns [admission, work bounds and server operations](https://github.com/PERRINN/client-web#drive-424-admin-ghost-diagnostic). Include `echo_session.py` through `launcher_version.SOURCES`, then rebuild and sign both platform base/launcher packages before activating their installer pins.
+
 ## Build and publish
 
 On a Mac with Unity 2021.3.45f2 and the matching platform build support:

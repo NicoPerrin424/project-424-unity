@@ -27,6 +27,7 @@ namespace Perrinn.Drive424
         GUIStyle loadingTitleStyle, loadingStageStyle;
         Drive424CarSettingsData carSettings;
         Drive424AppearanceData driverAppearance;
+        Drive424EchoAdmission echoAdmission;
         int appliedVehicles;
         float observedReverseLimiter;
         bool referenceLoaded;
@@ -73,6 +74,7 @@ namespace Perrinn.Drive424
             if (Drive424LapSession.Current != null && Drive424LapSession.Current.trackId != track)
                 throw new InvalidOperationException("Recording session circuit mismatch.");
             driverAppearance = Drive424AppearanceData.Read(Argument("-drive424Appearance"), Argument("-drive424AppearanceSha256"), Drive424LapSession.Current?.accountUid);
+            echoAdmission = Drive424EchoAdmission.Read(Argument("-drive424Echo"), Argument("-drive424EchoSha256"), Drive424LapSession.Current?.accountUid, track);
             Time.timeScale = 0;
             string cachePath = Path.Combine(Argument("-drive424DataPath") ?? Application.persistentDataPath, "bundles");
             Directory.CreateDirectory(cachePath);
@@ -124,6 +126,11 @@ namespace Perrinn.Drive424
                 var car = configuredCars[0].gameObject;
                 if (Drive424CarPaint.Apply(car, driverAppearance.colourId) == 0) throw new InvalidOperationException("The car paint material is unavailable.");
                 car.AddComponent<Drive424DriverLabel>().Initialize(car.transform, driverAppearance);
+            }
+            if (echoAdmission != null) {
+                if (configuredCars.Length != 1) throw new InvalidOperationException("Ghost test requires one owned car.");
+                configuredCars[0].gameObject.AddComponent<Drive424GhostTest>().Initialize(echoAdmission);
+                configuredCars[0].gameObject.AddComponent<Drive424GhostDesktop>();
             }
             observedReverseLimiter = configuredCars.Length > 0 ? configuredCars[0].reverseGearLimiter : -1;
             if (configuredCars.Any(car => Math.Abs(car.reverseGearLimiter - carSettings.reverseGearLimiter) > 0.000001f))
@@ -213,7 +220,7 @@ namespace Perrinn.Drive424
         {
             if (string.IsNullOrEmpty(resultPath)) return;
             string temporary = resultPath + ".tmp";
-            File.WriteAllText(temporary, JsonUtility.ToJson(new Result { track = track, success = success, vehicles = vehicles, scene = scene, version = ReleaseVersion(), contentApi = 2, settingsVersion = carSettings == null ? 0 : carSettings.settingsVersion, reverseGearLimiter = observedReverseLimiter, referenceLoaded = referenceLoaded, referenceHash = referenceHash, driverAppearanceHash = driverAppearance == null ? null : Argument("-drive424AppearanceSha256") }));
+            File.WriteAllText(temporary, JsonUtility.ToJson(new Result { track = track, success = success, vehicles = vehicles, scene = scene, version = ReleaseVersion(), contentApi = 2, settingsVersion = carSettings == null ? 0 : carSettings.settingsVersion, reverseGearLimiter = observedReverseLimiter, referenceLoaded = referenceLoaded, referenceHash = referenceHash, driverAppearanceHash = driverAppearance == null ? null : Argument("-drive424AppearanceSha256"), echoAdmissionHash = echoAdmission == null ? null : Argument("-drive424EchoSha256") }));
             if (File.Exists(resultPath)) File.Delete(resultPath);
             File.Move(temporary, resultPath);
         }
@@ -272,6 +279,6 @@ namespace Perrinn.Drive424
             int value;
             return int.TryParse(Argument("-drive424ReleaseVersion"), out value) && value > 0 ? value : 1;
         }
-        [Serializable] sealed class Result { public bool success, referenceLoaded; public int vehicles, version, contentApi, settingsVersion; public float reverseGearLimiter; public string scene, track, referenceHash, driverAppearanceHash; }
+        [Serializable] sealed class Result { public bool success, referenceLoaded; public int vehicles, version, contentApi, settingsVersion; public float reverseGearLimiter; public string scene, track, referenceHash, driverAppearanceHash, echoAdmissionHash; }
     }
 }
