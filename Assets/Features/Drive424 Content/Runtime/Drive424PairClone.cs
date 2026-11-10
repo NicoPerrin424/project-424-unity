@@ -25,7 +25,7 @@ namespace Perrinn.Drive424
             "VehiclePhysics.VPTireFrictionModifier", "VehiclePhysics.VPTireFrictionMultiplier",
             "VehiclePhysics.VPTirePressureEmulator", "VehiclePhysics.Utility.AttachVisualElements",
             "Perrinn424.Perrinn424GenericTelemetry", "Perrinn424MguTelemetry",
-            "Perrinn424.MGUAudioUpdater"
+            "Perrinn424.MGUAudioUpdater", "VehiclePhysics.VPTireAudio"
         };
         public GameObject Root { get; private set; }
         public Perrinn424CarController Car { get; private set; }
@@ -110,8 +110,8 @@ namespace Perrinn.Drive424
                 foreach (var aero in Root.GetComponentsInChildren<Perrinn424Aerodynamics>(true))
                     aero.WakeAvailable = () => Input != null && Input.Fresh;
                 var motors = Root.GetComponentsInChildren<MGUAudioUpdater>(true);
-                var motorAudio = Root.AddComponent<Drive424PairMotorAudio>();
-                motorAudio.Initialize(motors, Input);
+                var tires = Root.GetComponentsInChildren<VPTireAudio>(true);
+                Root.AddComponent<Drive424PairAudio>().Initialize(motors, tires, Input);
                 Root.transform.SetParent(source.transform.parent, true);
                 Root.SetActive(true);
                 Root.AddComponent<Drive424PairCollisions>().Configure(source, Car, Input);

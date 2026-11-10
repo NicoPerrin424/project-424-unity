@@ -1,10 +1,12 @@
 using System;
+using System.Collections;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 using VehiclePhysics;
 using Perrinn424;
 using Perrinn.Drive424;
@@ -120,7 +122,7 @@ public sealed class Drive424PairTests
                 Assert.That(clone.Root.GetComponentsInChildren<MonoBehaviour>(true).Any(script => script != null
                     && !Drive424PairClone.Keeps(script.GetType()) && !(script is Drive424PairInput) && !(script is Drive424PairLapProgress)
                     && !(script is Drive424DamperStepCorrection) && !(script is Drive424PairCollisions)
-                    && !(script is Drive424PairMotorAudio)), Is.False);
+                    && !(script is Drive424PairAudio)), Is.False);
                 foreach (var own in source.GetComponentsInChildren<Collider>(true))
                     foreach (var remote in clone.Root.GetComponentsInChildren<Collider>(true))
                         if (!own.isTrigger && !remote.isTrigger) Assert.That(Physics.GetIgnoreCollision(own, remote), Is.True);
@@ -131,7 +133,7 @@ public sealed class Drive424PairTests
             }
         } finally { UnityEngine.Object.DestroyImmediate(staging); }
     }
-    [Test] public void RemoteMotorAudioUsesOnlyItsOwnAxlesAndStopsWhenStale()
+    [Test] public void RemoteAudioUsesOnlyItsOwnMotorsAndTiresAndStopsWhenStale()
     {
         var staging = new GameObject("Inactive audio source car"); staging.SetActive(false);
         try {
@@ -139,11 +141,17 @@ public sealed class Drive424PairTests
             var source = UnityEngine.Object.Instantiate(prefab, staging.transform);
             var ownMotor = source.GetComponentInChildren<MGUAudioUpdater>(true);
             bool ownEnabled = ownMotor.enabled;
+            var ownTire = source.GetComponentInChildren<VPTireAudio>(true);
+            Assert.That(ownTire.enabled, Is.True);
             using (var clone = new Drive424PairClone(source.GetComponent<Perrinn424CarController>(), Reference(new Vector3(0, 2, 12)))) {
                 var motor = clone.Root.GetComponentInChildren<MGUAudioUpdater>(true);
-                var gate = clone.Root.GetComponent<Drive424PairMotorAudio>();
+                var tire = clone.Root.GetComponentInChildren<VPTireAudio>(true);
+                var gate = clone.Root.GetComponent<Drive424PairAudio>();
                 Assert.That(motor, Is.Not.Null); Assert.That(gate, Is.Not.Null);
                 Assert.That(motor.enabled, Is.False, "No remote audio before a fresh snapshot");
+                Assert.That(tire.enabled, Is.False);
+                Assert.That(tire.tireSkidAudioClip, Is.SameAs(ownTire.tireSkidAudioClip));
+                Assert.That(clone.Root.GetComponentInChildren<VPAudio>(true), Is.Null);
                 foreach (var audio in clone.Root.GetComponentsInChildren<AudioSource>(true)) {
                     bool axle = audio == motor.frontMGU.audioSource || audio == motor.rearMGU.audioSource;
                     Assert.That(audio.enabled, Is.EqualTo(axle));
@@ -156,14 +164,72 @@ public sealed class Drive424PairTests
                     }
                 }
                 foreach (var listener in clone.Root.GetComponentsInChildren<AudioListener>(true)) Assert.That(listener.enabled, Is.False);
-                gate.SetFreshness(true); Assert.That(motor.enabled, Is.True);
-                gate.SetFreshness(false); Assert.That(motor.enabled, Is.False);
+                gate.SetFreshness(true);
+                Assert.That(motor.enabled, Is.True);
+                Assert.That(tire.enabled, Is.True);
+                gate.SetFreshness(false);
+                Assert.That(motor.enabled, Is.False);
+                Assert.That(tire.enabled, Is.False);
+                Assert.That(ownTire.enabled, Is.True);
                 foreach (var audio in clone.Root.GetComponentsInChildren<AudioSource>(true)) Assert.That(audio.isPlaying, Is.False);
                 Assert.That(ownMotor.enabled, Is.EqualTo(ownEnabled));
                 Assert.That(motor.frontMGU.audioSource, Is.Not.EqualTo(ownMotor.frontMGU.audioSource));
             }
         } finally { UnityEngine.Object.DestroyImmediate(staging); }
     }
+    [UnityTest, Timeout(30000)]
+    public IEnumerator RemoteTireEmittersFollowWheelSlipAndFadeWithDistance()
+    {
+        UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene,
+            UnityEditor.SceneManagement.NewSceneMode.Single);
+        yield return new EnterPlayMode();
+
+        var staging = new GameObject("Inactive tire audio source car");
+        staging.SetActive(false);
+        try {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
+            var source = UnityEngine.Object.Instantiate(prefab, staging.transform);
+            using (var clone = new Drive424PairClone(source.GetComponent<Perrinn424CarController>(), Reference(new Vector3(0, 2, 12)))) {
+                var gate = clone.Root.GetComponent<Drive424PairAudio>();
+                gate.enabled = false;
+                clone.Root.transform.SetParent(null, true);
+                float initializedAt = Time.fixedTime + Time.fixedDeltaTime;
+                while (Time.fixedTime < initializedAt) yield return null;
+
+                var tire = clone.Root.GetComponentInChildren<VPTireAudio>();
+                gate.SetFreshness(true);
+                Assert.That(clone.Car.wheelCount, Is.EqualTo(4));
+                for (int i = 0; i < clone.Car.wheelCount; i++) {
+                    var emitter = tire.GetAudioSource(i);
+                    Assert.That(emitter.transform.parent, Is.EqualTo(clone.Car.wheelState[i].wheelCol.transform));
+                    Assert.That(emitter.spatialBlend, Is.EqualTo(1));
+                    Assert.That(emitter.rolloffMode, Is.EqualTo(AudioRolloffMode.Custom));
+                    var curve = emitter.GetCustomCurve(AudioSourceCurveType.CustomRolloff);
+                    Assert.That(curve.Evaluate(.2f), Is.LessThan(curve.Evaluate(.02f)));
+                    Assert.That(curve.Evaluate(1f), Is.Zero.Within(.0001f));
+                }
+
+                var wheel = clone.Car.wheelState[0];
+                wheel.normalizedSlip = 5;
+                wheel.tireSlip = Vector2.right;
+                wheel.suspensionState.normalizedLoad = 1;
+                tire.FixedUpdateVehicle();
+                tire.FixedUpdateVehicle();
+                tire.UpdateVehicle();
+                var first = tire.GetAudioSource(0);
+                Assert.That(first.volume, Is.GreaterThan(0));
+                Assert.That(tire.GetAudioSource(1).volume, Is.Zero);
+
+                gate.SetFreshness(false);
+                yield return null;
+                Assert.That(first == null, Is.True, "A stale snapshot removes the wheel emitter");
+                gate.SetFreshness(true);
+                Assert.That(tire.GetAudioSource(0) != null, Is.True, "A fresh snapshot restores the wheel emitter");
+            }
+        } finally { UnityEngine.Object.DestroyImmediate(staging); }
+        yield return new ExitPlayMode();
+    }
+
     [TestCase("blue")]
     [TestCase("white")]
     public void ActualPairedCarHasIndependentPaintAndPhysicalNames(string colour)

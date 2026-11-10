@@ -1,18 +1,23 @@
+using System;
 using UnityEngine;
+using VehiclePhysics;
 using Perrinn424;
 
 namespace Perrinn.Drive424
 {
-    // The paired car already simulates its own MGU channels. Only its axle sounds
-    // are audible; it must never acquire a second listener or cockpit audio mix.
-    public sealed class Drive424PairMotorAudio : MonoBehaviour
+    // Use the paired car’s simulated motor and wheel states for exterior audio.
+    public sealed class Drive424PairAudio : MonoBehaviour
     {
         MGUAudioUpdater[] motors;
+        VPTireAudio[] tires;
         Drive424PairInput input;
 
-        public void Initialize(MGUAudioUpdater[] remoteMotors, Drive424PairInput remoteInput)
+        public void Initialize(MGUAudioUpdater[] remoteMotors, VPTireAudio[] remoteTires, Drive424PairInput remoteInput)
         {
             motors = remoteMotors;
+            // VPTireAudio creates its own 3D wheel emitters with the authored distance rolloff.
+            tires = Array.FindAll(remoteTires, tire => tire.enabled && tire.tireSkidAudioClip != null);
+            foreach (var tire in remoteTires) tire.enabled = false;
             input = remoteInput;
             foreach (var motor in motors)
             {
@@ -41,6 +46,8 @@ namespace Perrinn.Drive424
             if (motors == null) return;
             foreach (var motor in motors)
                 if (motor != null && motor.enabled != fresh) motor.enabled = fresh;
+            foreach (var tire in tires)
+                if (tire != null && tire.enabled != fresh) tire.enabled = fresh;
         }
 
         void OnDisable() => SetFreshness(false);
