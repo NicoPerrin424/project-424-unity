@@ -50,19 +50,51 @@ Focused checks: `python3 -B -m unittest test_pair_session test_driver_appearance
 
 ## Build and publish
 
-On a Mac with Unity 2021.3.45f2 and the matching platform build support:
+On a Mac with Unity 2021.3.45f2 and matching platform build support, select the smallest path that covers the changed inputs. Code in remote scenes still runs from the base; a code change needs a new base even when its source lives under a circuit folder. Scene/prefab bindings, colliders, audio and other serialized assets can also require content rebuilds. Use `full` when both code and content changed or the boundary is uncertain.
+
+| Path | Local preparation | Separate release work after validation |
+| --- | --- | --- |
+| `editor` | No packaged candidate | Affected Editor checks only; no simulation publication |
+| `settings` | Supported car settings and competition exports, once per selected circuit | Combine with verified compatible content, preview the publisher and review competition compatibility |
+| `content` | Selected circuit content for each selected platform; no player | Publish immutable content and activate compatible signed manifests; no installer/website rebuild for compatible changes |
+| `base` | One player per selected platform from an existing prepared snapshot; no circuit bundles | Validate all supported circuits, then package/sign matching installers |
+| `full` | One shared player per platform plus each selected circuit's content | Validate content and the shared player, then package/sign matching installers |
+
+Preview first; preparation runs only with `--execute`:
 
 ```sh
-python3 Tools/Drive424Release/build.py
-# Windows x64 output is separate from the Mac release:
-python3 Tools/Drive424Release/build.py --platform windows
-# Silverstone uses the same base and separately owned circuit content:
-python3 Tools/Drive424Release/build.py --track silverstone
-python3 Tools/Drive424Release/build.py --track silverstone --platform windows
-# Le Mans uses the master car/autopilot and its own track content:
-python3 Tools/Drive424Release/build.py --track le-mans
-python3 Tools/Drive424Release/build.py --track le-mans --platform windows
+# All three circuits, Mac and Windows. Builds the shared base only once per platform.
+python3 -B Tools/Drive424Release/prepare_release.py --path full --output /private/tmp/drive424-full-candidate
+# Repeat the reviewed command with --execute to create local candidates.
+
+# Only changed Silverstone content, on both platforms:
+python3 -B Tools/Drive424Release/prepare_release.py --path content --tracks silverstone --output /private/tmp/drive424-silverstone-candidate
+# Supported settings only; exports are platform independent:
+python3 -B Tools/Drive424Release/prepare_release.py --path settings --output /private/tmp/drive424-settings-candidate
+# Editor-only tools do not need packaged simulation builds:
+python3 -B Tools/Drive424Release/prepare_release.py --path editor
+
+# Code-only candidate from a reviewed prepared snapshot, without rebuilding bundles:
+python3 -B Tools/Drive424Release/prepare_release.py --path base --platforms macos --macos-workspace /private/tmp/drive424-prepared-mac --macos-runtime-data /path/to/compatible/StreamingAssets/aa --output /private/tmp/drive424-base-candidate
 ```
+
+`--platforms macos windows` and `--tracks nordschleife silverstone le-mans` are the defaults; supply a subset to narrow preparation. Full preparation first captures one source tree under `<output>/source`, including release tools, content layouts, shared runtime overlays and Le Mans geometry archives. Both platforms clone this same captured tree; every builder invocation uses its captured tools and never reads later checkout edits. It builds the first selected circuit with its player, then uses `--content-only` for the remaining circuits in the same platform workspace. The printed **packaging --build-root** is that platform's shared base; pass it to the existing Mac/Windows packager. Do not package a later content-only output or copy its missing Player directory over the shared base. Content candidates remain separate under `<output>/<platform>/<track>`. Base-only output is `<output>/<platform>/base`; settings exports are under `<output>/settings/<track>/Settings`.
+
+The candidate root must be a new direct `/private/tmp/drive424-*` directory. Preview creates nothing. Execution never replaces an existing candidate, installs a player, packages an installer, changes release pins, registers competitions, uploads, commits or deploys. `preparation.json` records the commands, completed count, frozen source identity and final snapshot verification. `<output>/source/.drive424-source.json` records SHA-256 hashes of the effective source files; each candidate’s `source-inputs.json` records the same identity and its verified initial platform copy. Capture compares live inputs before/after copying and rejects changes during capture before starting Unity. Live edits after capture are isolated from both platforms. The captured source is verified again after all builds. These are preparation records, not reusable test receipts or an automatic resume mechanism. Failure stops the plan without retries. There are at most six sequential builder invocations (three for settings, two for base), each limited to 25 minutes including preparation; Unity itself retains its 15-minute limit. Snapshot hashing is bounded per pass to 16,384 files, 16 GiB and three minutes; each APFS directory clone has a two-minute limit. Library is cloned once with the snapshot and reused as an import/build cache; it is excluded from the authoritative source identity. Cancellation/timeout terminates the owned builder process group, including Unity. Keep failed candidates for diagnosis and choose a new output directory for another attempt.
+
+Base-only preparation requires `--macos-workspace`/`--windows-workspace` for each selected platform. These are explicitly reviewed existing snapshots, not current-source synchronization. Optional `--macos-runtime-data`/`--windows-runtime-data` supply compatible same-platform Addressables startup files; without them, the prepared workspace must already contain those files. `--source` and `--unity` pass through to the builder. Full preparation captures the selected source together with tools/shared runtime overlays from the invoking checkout, preserving the existing builder’s input authority. Content/settings paths still use the invoking checkout and must keep it and their selected source stable for the whole run; base-only paths retain their explicitly reviewed workspace snapshots. Full/content/settings paths do not accept prepared-workspace overrides. Keep unfinished source work and running Editors intact.
+
+For settings-only delivery, retain the verified content catalog, bundles and ownership map from the compatible release, and replace only its reviewed settings/competition exports in a separate candidate copy before publisher preview. The settings-export directory alone is not a publishable content release. A new unsupported parameter or changed runtime application logic requires a compatible base; selecting `settings` cannot establish compatibility.
+
+The single-circuit builder remains available for diagnostics and existing integrations:
+
+```sh
+python3 -B Tools/Drive424Release/build.py --track silverstone --platform windows
+# Export without Addressables/player building:
+python3 -B Tools/Drive424Release/build.py --track silverstone --settings-only --output /private/tmp/drive424-settings-single
+```
+
+Focused tooling checks (no Unity or cloud calls): `python3 -B -m unittest test_prepare_release test_release` from `Tools/Drive424Release`. These verify selection, frozen source/overlay capture, isolation from live edits, corruption detection, one-base-per-platform sequencing, settings-only dispatch, failure/cancellation and existing native release behavior. Real candidate builds, all-circuit launch checks and physical Mac/Windows acceptance remain separate; this command does not replace them.
 
 A fresh temporary copy is the default. `--source <checkout>` selects another explicit source snapshot; tools/layouts stay with the invoking master checkout. Silverstone outputs are `Builds/Drive424/Silverstone` and `SilverstoneWindows`; Le Mans uses `LeMans` and `LeMansWindows`. Le Mans geometry archives are copied into the disposable workspace and restored before layout validation. Its competition definition is exported through the same workflow as every other configured circuit. Existing published releases remain unchanged until explicit content publication and registration. Car/settings schemas and native consent remain unchanged; compatible installers add the third circuit capability. `--refresh-layout` explicitly authors the selected Inspector layout in the disposable copy; retain the verified layout from BuildEvidence when source dependencies change. Silverstone uses retained per-circuit group/schema GUIDs from `silverstone-addressables.json`; shared car GUIDs stay unchanged. `--workspace /private/tmp/drive424-*` is for an explicitly prepared audit/build copy only and reuses that copy’s source snapshot, not later source edits. The process has a fifteen-minute deadline, checks at least 3 GiB free before building, and retains its log and outputs at `Builds/Drive424/Nordschleife/`. The base is about 219 MiB; split content is about 608 MiB (638 MB), within the same budget; the first migration needs replacement downloads. The initial dependency audit found 783 source dependencies, about 1.2 GB of sources, no missing dependencies or other-circuit content. `base-track-references.txt` reports shared MonoScript metadata separately from geometry; no Le Mans/Silverstone scene or track mesh is embedded in the base. Windows x64 builds use Mono and Direct3D 11 under Builds/Drive424/NordschleifeWindows; Mac retains Metal. Current-user Windows and universal Intel/Apple Silicon Mac installer tooling supports explicit installation and updates. Browser version checks use the packaged identity without native consent or cloud requests; Windows supports user-initiated native installation of verified PERRINN release-key signatures; Mac first installation and older launchers use an explicitly opened installer; release-key-enabled launchers accept verified updates from the page without a Finder step. Mac direct distribution uses free ad hoc signing without Developer ID or notarization, with an explicit `--allow-unnotarized` choice in the website publisher; no unpublished candidate is an active installer pin. Native confirmation/window helpers live alongside the connection; it has no dependency on the retired tiny-scene test project. `--base-only --workspace <prepared-copy>` recreates the startup scene using the current workspace’s imported player script, then builds an API-2 candidate under `BaseCandidate/Player` without rebuilding circuit content; retain the old base and promote that candidate only after validation. Base builds verify the saved startup scene and same-platform Addressables startup settings/catalog before and after building; Windows packaging rejects missing or incomplete startup data. For a copied base-only workspace, `--runtime-data <compatible-player-StreamingAssets/aa>` restores those small generated files without rebuilding circuit bundles. The new base marker declares all three supported circuit IDs and records the content API/settings schema and the managed assembly SHA-256; a mismatched base cannot install or launch the new release.
 

@@ -7,18 +7,21 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from frozen_source import read_manifest, verify_project_copy
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workspace', type=Path)
     parser.add_argument('--source', type=Path, help='Unity source checkout; release tools stay in this repository')
+    parser.add_argument('--snapshot-manifest', type=Path, help='Full-preparation frozen source manifest')
     parser.add_argument('--track', choices=['nordschleife','silverstone','le-mans'], default='nordschleife')
     parser.add_argument('--refresh-layout', action='store_true', help='Explicitly author the selected layout in the disposable copy')
     parser.add_argument('--platform', choices=['macos','windows'], default='macos')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--base-only', action='store_true')
     mode.add_argument('--content-only', action='store_true')
+    mode.add_argument('--settings-only', action='store_true', help='Export settings/competition without building content or a player')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--runtime-data', type=Path, help='Reuse StreamingAssets/aa from a compatible same-platform player for a base-only build')
     parser.add_argument('--unity', default='/Applications/Unity/Hub/Editor/2021.3.45f2/Unity.app/Contents/MacOS/Unity')
@@ -26,6 +29,11 @@ def main():
     if args.runtime_data and not args.base_only:parser.error('--runtime-data requires --base-only')
     tool = Path(__file__).resolve().parent
     source = (args.source or tool.parent.parent).resolve()
+    snapshot = None
+    if args.snapshot_manifest:
+        if args.snapshot_manifest.resolve().parent != source or tool != source/'Tools/Drive424Release':
+            parser.error('Frozen builds must use the captured source and captured release tools together.')
+        snapshot = read_manifest(args.snapshot_manifest.resolve())
     name = {'nordschleife':'Nordschleife','silverstone':'Silverstone','le-mans':'Le Mans'}[args.track]
     output = tool.parent.parent/'Builds/Drive424'/(name.replace(' ', '') + ('Windows' if args.platform == 'windows' else ''))
     if args.base_only: output = output/'BaseCandidate'
@@ -39,13 +47,25 @@ def main():
     workspace = args.workspace.resolve() if args.workspace else Path(tempfile.mkdtemp(prefix='drive424-release-', dir='/private/tmp'))
     if not str(workspace).startswith('/private/tmp/drive424-'):
         raise SystemExit('Use a disposable /private/tmp/drive424-* build workspace.')
-    if (workspace/'Assets').exists():
+    existing = (workspace/'Assets').exists()
+    if existing:
         if not (workspace/'Drive424Audit.txt').exists() and not (workspace/'.drive424-build-copy').exists():
             raise SystemExit('Refusing to alter a project that is not an owned build/audit copy.')
     else:
         workspace.mkdir(parents=True, exist_ok=True)
         for folder in ['Assets','Packages','ProjectSettings','Library']:
             subprocess.run(['/bin/cp','-cR',str(source/folder),str(workspace/folder)],check=True,timeout=120)
+    if snapshot:
+        stamp = workspace/'.drive424-frozen-source.json'
+        if existing:
+            verified = json.loads(stamp.read_text()) if stamp.is_file() else {}
+            if verified.get('snapshotId') != snapshot['id'] or verified.get('initialSourceCopyVerified') is not True:
+                raise SystemExit('Workspace belongs to a different frozen source snapshot.')
+        else:
+            verify_project_copy(workspace, snapshot)
+            stamp.write_text(json.dumps({'snapshotId': snapshot['id'], 'initialSourceCopyVerified': True})+'\n')
+        (output/'source-inputs.json').write_text(json.dumps({'snapshotId': snapshot['id'], 'source': str(source),
+            'workspace': str(workspace), 'initialSourceCopyVerified': True}, indent=2)+'\n')
     if (source/'Tools/LeMansGeometry').is_dir():
         shutil.copytree(source/'Tools/LeMansGeometry', workspace/'Tools/LeMansGeometry', dirs_exist_ok=True)
     (workspace/'.drive424-build-copy').write_text(str(source))
@@ -62,7 +82,7 @@ def main():
         if pair_defaults.stat().st_size>8192:raise SystemExit('Pair tuning exceeds its limit.')
         shutil.copy2(pair_defaults,pair_tuning)
     else:pair_tuning.unlink(missing_ok=True)
-    if not args.base_only:
+    if not args.base_only and not args.settings_only:
         identity = workspace/'Assets/AddressableAssetsData'
         if identity.exists(): shutil.rmtree(identity)
         shutil.copytree(tool/'Addressables', identity)
@@ -76,11 +96,19 @@ def main():
                     asset.write_text(text.replace('nordschleife',args.track))
     environment = dict(os.environ, DRIVE424_TRACK=args.track, DRIVE424_REFRESH_LAYOUT='yes' if args.refresh_layout else 'no', DRIVE424_BUILD_OUTPUT=str(output), DRIVE424_SETTINGS_OUTPUT=str(output/'Settings/car-settings.json'))
     if args.runtime_data:environment['DRIVE424_RUNTIME_DATA'] = str(args.runtime_data.resolve())
-    result = subprocess.run([args.unity,'-batchmode','-nographics','-projectPath',str(workspace),'-buildTarget','StandaloneWindows64' if args.platform == 'windows' else 'StandaloneOSX',
-        '-executeMethod','Drive424ReleaseBuilder.BuildBaseOnly' if args.base_only else 'Drive424ReleaseBuilder.BuildContentOnly' if args.content_only else 'Drive424ReleaseBuilder.Build','-quit','-logFile',str(output/'build.log')],env=environment,timeout=900)
+    method = ('Perrinn.Drive424.EditorTools.Drive424CarSettingsExporter.Export' if args.settings_only
+              else 'Drive424ReleaseBuilder.BuildBaseOnly' if args.base_only
+              else 'Drive424ReleaseBuilder.BuildContentOnly' if args.content_only
+              else 'Drive424ReleaseBuilder.Build')
+    result = subprocess.run([args.unity,'-batchmode','-nographics','-forgetProjectPath','-projectPath',str(workspace),'-buildTarget','StandaloneWindows64' if args.platform == 'windows' else 'StandaloneOSX',
+        '-executeMethod',method,'-quit','-logFile',str(output/'build.log')],env=environment,timeout=900)
     print('Unity build exit:', result.returncode, '; workspace:', workspace)
     if result.returncode:
-        raise SystemExit('Build failed; inspect Builds/Drive424/Nordschleife/build.log.')
+        raise SystemExit('Build failed; inspect ' + str(output/'build.log'))
+    if args.settings_only:
+        for name in ('car-settings.json', 'competition.json'):
+            print((output/'Settings'/name).read_text())
+        return
     if not args.base_only:
         evidence = output/'BuildEvidence'
         evidence.mkdir(exist_ok=True)
