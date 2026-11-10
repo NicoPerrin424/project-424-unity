@@ -1,0 +1,40 @@
+{
+  "reference": "https://www.youtube.com/watch?v=J2fR4bdrepQ",
+  "inputSha256": "cbb5972d8cb85bf0869787d1fe781b3411b4e61711242f4aa1ab3b95981cb937",
+  "method": "8192-sample Hann STFT, 75% overlap; strongest 550\u20131400 Hz ridge; 5-frame median; >30x band-median salience; 2\u201369 s; \u00b135 Hz harmonic bands.",
+  "limitations": "Rising/falling pitch is a proxy, not torque telemetry. Multiple sources, tyres, wind, room reflections and microphone processing remain mixed. The selected band cannot establish absolute motor RPM or shaft order.",
+  "groups": {
+    "risingPitch": {
+      "windows": 543,
+      "selectedRidgeHzP05P50P95": [
+        668.55,
+        1001.95,
+        1341.21
+      ],
+      "harmonicDbRelativeToFirst": [
+        0.0,
+        -15.1,
+        -18.45,
+        -18.7,
+        -26.52,
+        -30.15
+      ]
+    },
+    "fallingPitch": {
+      "windows": 456,
+      "selectedRidgeHzP05P50P95": [
+        673.83,
+        1013.67,
+        1335.94
+      ],
+      "harmonicDbRelativeToFirst": [
+        0.0,
+        -10.47,
+        -11.02,
+        -15.39,
+        -21.66,
+        -23.13
+      ]
+    }
+  }
+}
