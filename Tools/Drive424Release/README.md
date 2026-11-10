@@ -34,7 +34,7 @@ The graphics-only ghost, prediction modes and packaged-player/VR entry points ar
 
 ## Two-client paired driving
 
-Implemented in source; publication, installers and physical Mac/Windows acceptance are pending. The Windows admin selects the circuit and invited Team user on Drive 424. The Mac user presses Join there, then both use Drive. Press Q on the Mac for its normal Autopilot, with a compatible reference available. Use matching circuit/car settings on both platforms. The host keeps the authored start; the guest starts 12 m behind it after ground/clearance validation. The existing Editor input-clone experiment and its tuning controls are separate and unchanged.
+Compatible Mac and Windows packages support paired driving; physical two-machine acceptance remains pending. The Windows admin selects the circuit and invited Team user on Drive 424. The Mac user presses Join there, then both use Drive. Press Q on the Mac for its normal Autopilot, with a compatible reference available. Use matching circuit/car settings on both platforms. The host keeps the authored start; the guest starts 12 m behind it after ground/clearance validation. The existing Editor input-clone experiment and its tuning controls are separate and unchanged.
 
 Updated bases declare `pairSessionApi: 1`; the approved connection declares `pairProtocol: 1`. The existing launch action accepts a bounded account/circuit-bound admission, transferred once through an ephemeral loopback TCP handoff. Keys remain in memory, outside files, command arguments and logs. The child receives only a random handoff port/nonce in its environment and clears them before loading. Startup waits at most 120 seconds for the other driver; five seconds of established silence ends the pair while local driving remains available. Closing the browser does not revoke a ticket. Website admission, persistence and UDP protocol are owned by the [web data contract](https://github.com/PERRINN/client-web/blob/master/data-model.md#drive-424-two-client-session).
 
@@ -44,7 +44,7 @@ Cross-car collisions start disabled. They can be enabled at **any speed**, with 
 
 Reopening a player retains the ticket's slot/key/expiry and uses a newer admission-relative sequence. Source simulation-time rollback triggers bounded clone recreation: at most three creations/run, at least five seconds between them, and at most four spawn-clearance checks/second. A session lasts at most ten minutes. The pairing path does not mirror hidden physics history, synchronize deterministic lockstep or provide server physics.
 
-Focused checks: `python3 -B -m unittest test_pair_session test_driver_appearance test_reference test_laps test_release`; Unity EditMode filter `Drive424PairTests`. Use an owned isolated project copy while another Editor is tuning. Browser/admission and real loopback UDP checks live in the web repository. Release remains explicitly on hold; do not package/install/deploy this path merely because source/tests exist.
+Focused checks: `python3 -B -m unittest test_pair_session test_driver_appearance test_reference test_laps test_release`; Unity EditMode filter `Drive424PairTests`. Use an owned isolated project copy while another Editor is tuning. Browser/admission and real loopback UDP checks live in the web repository. Publish compatible bases and installers together with the signed circuit catalog; physical two-machine acceptance is a separate check.
 
 ## Build and publish
 

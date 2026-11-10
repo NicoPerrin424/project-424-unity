@@ -3,36 +3,36 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/silverstone/2ef1d303da29110538d3/StandaloneOSX",
-  "id": "2ef1d303da29110538d3",
+  "prefix": "drive-424/releases/silverstone/c6c63b5511cb094c95ce/StandaloneOSX",
+  "id": "c6c63b5511cb094c95ce",
   "track": "silverstone",
   "platform": "macos",
-  "version": 6,
+  "version": 7,
   "files": {
     "v1/catalog.json": {
-      "size": 132553,
-      "sha256": "a1dcec2e319edfdc91a1080c9388a828ad72d3f58444a57d2b051572188408c8",
-      "object": "drive-424/releases/session-424-silverstone/a1dcec2e319edfdc91a1080c9388a828ad72d3f58444a57d2b051572188408c8/StandaloneOSX/v1/catalog.json"
+      "size": 132525,
+      "sha256": "933b227714f3175294821f39239cb352a0da5830fc5e3f3503d740728b3642e2",
+      "object": "drive-424/releases/session-424-silverstone/933b227714f3175294821f39239cb352a0da5830fc5e3f3503d740728b3642e2/StandaloneOSX/v1/catalog.json"
     },
-    "v1/car-424-geometry_assets_all_2b02c7762c7efaae65b54339036734d7.bundle": {
-      "size": 18090033,
-      "sha256": "07bf524d332057ca0eee4d3a07167b6bafb0572c36c56f81dd86d5b4621b84fd",
-      "object": "drive-424/releases/car-424-geometry/07bf524d332057ca0eee4d3a07167b6bafb0572c36c56f81dd86d5b4621b84fd/StandaloneOSX/v1/car-424-geometry_assets_all_2b02c7762c7efaae65b54339036734d7.bundle"
+    "v1/car-424-geometry_assets_all_0f95c5ca91b1f396cfd9c21f2d4faaaf.bundle": {
+      "size": 18089507,
+      "sha256": "a880bcbca35042c39b46fef1afe705cd56bca9ae9ddb541abb02bac69c8d2977",
+      "object": "drive-424/releases/car-424-geometry/a880bcbca35042c39b46fef1afe705cd56bca9ae9ddb541abb02bac69c8d2977/StandaloneOSX/v1/car-424-geometry_assets_all_0f95c5ca91b1f396cfd9c21f2d4faaaf.bundle"
     },
     "v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle": {
       "size": 383468551,
       "sha256": "3bc6f18b7c56cb64be5f7a3deddced97848569e6c81e7bfc058a487781197730",
       "object": "drive-424/releases/car-424-textures/3bc6f18b7c56cb64be5f7a3deddced97848569e6c81e7bfc058a487781197730/StandaloneOSX/v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle"
     },
-    "v1/drive424-shared-shaders_unitybuiltinshaders_19f618d9fbbcb47cc14a322f6a7efda4.bundle": {
-      "size": 179920,
-      "sha256": "4030fac0ce0525bc4de734abaa6e467b3c274e1797b3a92a5de9d2771a7fe95c",
-      "object": "drive-424/releases/session-424-silverstone/4030fac0ce0525bc4de734abaa6e467b3c274e1797b3a92a5de9d2771a7fe95c/StandaloneOSX/v1/drive424-shared-shaders_unitybuiltinshaders_19f618d9fbbcb47cc14a322f6a7efda4.bundle"
+    "v1/drive424-shared-shaders_unitybuiltinshaders_9389cf9aeef33f59b4d8bbac5016fd37.bundle": {
+      "size": 180418,
+      "sha256": "d40092b10794d0ba3d9e735fde8bfdc992c71626203af3ab8d985bf503fa29fe",
+      "object": "drive-424/releases/session-424-silverstone/d40092b10794d0ba3d9e735fde8bfdc992c71626203af3ab8d985bf503fa29fe/StandaloneOSX/v1/drive424-shared-shaders_unitybuiltinshaders_9389cf9aeef33f59b4d8bbac5016fd37.bundle"
     },
-    "v1/session-424-silverstone_scenes_all_74b75bcadcb331b6a42c803d907f271c.bundle": {
-      "size": 4511067,
-      "sha256": "9021b55670b0cdb380293edcf7331257ad7a962de82ff4f2aced887c8a88eefe",
-      "object": "drive-424/releases/session-424-silverstone/9021b55670b0cdb380293edcf7331257ad7a962de82ff4f2aced887c8a88eefe/StandaloneOSX/v1/session-424-silverstone_scenes_all_74b75bcadcb331b6a42c803d907f271c.bundle"
+    "v1/session-424-silverstone_scenes_all_c17398649e953ceb4b113c92431ff4ae.bundle": {
+      "size": 4512814,
+      "sha256": "217e9e58ec9917adf5dd5ace6cf084a538d7307dc1225e4e0c226de673e51b07",
+      "object": "drive-424/releases/session-424-silverstone/217e9e58ec9917adf5dd5ace6cf084a538d7307dc1225e4e0c226de673e51b07/StandaloneOSX/v1/session-424-silverstone_scenes_all_c17398649e953ceb4b113c92431ff4ae.bundle"
     },
     "v1/silverstone-geometry_assets_all_5016180ee3e6f60e29b3157fc5994305.bundle": {
       "size": 39845103,
@@ -67,8 +67,8 @@
       "publishedAt": "2026-11-07T08:44:12.839Z"
     },
     "carModel": {
-      "id": "4b571d21417163dbab08cc943e609b006c8ce8c33fe77af26e9b11175d61af17",
-      "publishedAt": "2026-11-08T15:23:31.858Z"
+      "id": "0849febeb76c7e2804a8da223df69eeb7d5398a69eb429a2dca4e6b8bce08c2a",
+      "publishedAt": "2026-11-10T11:27:04.235Z"
     },
     "carSettings": {
       "id": "4aaa3ead93583e04502b17a608ba1ebfdb1cc529c0801a2f4347af14e8f0c269",

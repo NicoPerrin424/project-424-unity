@@ -11,7 +11,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2f96e1bc1c794cdba28a041536930d64, type: 3}
   m_Name: Le Mans Content Layout
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   layoutVersion: 1
   carId: 424
   trackId: le-mans
@@ -44,6 +44,7 @@ MonoBehaviour:
     - {fileID: 4800000, guid: 5a942a02cb2e498a83e1c46753cd82db, type: 3}
     - {fileID: 2100000, guid: 751b67865af9946008106cce1c25c19a, type: 2}
     - {fileID: 2100000, guid: 29b88c2f3adc64a37b2e28d6ba932c1b, type: 2}
+    - {fileID: 2100000, guid: 6d8ed6231231346d9bd78ab4faf529b5, type: 2}
     - {fileID: 2100000, guid: c7a1fc4c3919456cb44403e663aca2e7, type: 2}
     - {fileID: 2100000, guid: 6a23938a0fee0724281b874fffee099f, type: 2}
     - {fileID: 2100000, guid: d73d39ebd60831744989c4465d7fd610, type: 2}
