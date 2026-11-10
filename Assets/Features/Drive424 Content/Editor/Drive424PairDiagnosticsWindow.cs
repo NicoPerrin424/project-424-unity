@@ -16,6 +16,7 @@ namespace Perrinn.Drive424.Editor
         Drive424GhostEditorBridge bridge;
         Drive424PairRuntime session;
         Drive424PairRecorder recorder;
+        Drive424EditorPairAppearance appearance;
         string scene, status = "Press Play in the session circuit, then connect the paired account.", lastPath;
         bool ownsBackground, previousBackground;
         double nextDetect, nextPaint;
@@ -93,12 +94,15 @@ namespace Perrinn.Drive424.Editor
                         || admission.trackId != bridge.Track || car.gameObject.scene.path != scene || car.GetComponent<Drive424PairRuntime>() != null
                         || car.GetComponent<Rigidbody>().velocity.magnitude > .1f || car.GetComponent<Rigidbody>().angularVelocity.magnitude > .1f)
                         throw new InvalidOperationException();
+                    var presentation = JsonUtility.FromJson<Drive424EditorPairAppearance.Handoff>(Encoding.UTF8.GetString(bytes));
+                    appearance = new Drive424EditorPairAppearance(car.gameObject, presentation?.driverAppearance, admission.accountUid);
                     // The admission has already been issued for the signed-in participant by the normal website flow.
                     attaching = true; Drive424PairRuntime.Attach(car, admission); session = car.GetComponent<Drive424PairRuntime>();
                     accepted = true; StartCapture();
                 } catch {
                     if (attaching && session == null && car != null) session = car.GetComponent<Drive424PairRuntime>();
                     if (session != null) { DestroyImmediate(session); session = null; }
+                    appearance?.Dispose(); appearance = null;
                     status = "Session was not accepted. Keep the car stopped and check that the browser session matches this circuit.";
                 } finally { Array.Clear(bytes, 0, bytes.Length); bridge.Complete(accepted); }
             }
@@ -150,6 +154,7 @@ namespace Perrinn.Drive424.Editor
         {
             if (recorder != null) { recorder.Stop("editor-disconnected"); RememberCapture(); DestroyImmediate(recorder); recorder = null; }
             if (session != null) { DestroyImmediate(session); session = null; }
+            appearance?.Dispose(); appearance = null;
             bridge?.Dispose(); bridge = null;
             if (ownsBackground) { Application.runInBackground = previousBackground; ownsBackground = false; }
         }
