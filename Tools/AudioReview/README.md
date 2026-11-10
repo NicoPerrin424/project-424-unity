@@ -58,6 +58,12 @@ transform, spatial curves and mixer routing, with a matching cockpit low-pass fi
 after the generator. The DSP multiplies the incoming per-channel native signal
 rather than replacing it, preserving distance attenuation, panning, source gain and
 silence. Each temporary source stays attached to its original axle-source transform.
+The authored distance-dependent spatial-blend curve must never be replaced by a
+per-frame `spatialBlend` scalar assignment: that leaves a nearly 2D constant tone.
+For 2026, the exterior end of the blend becomes fully 3D and custom rolloff reaches
+zero at the source's authored maximum distance (110 m on the base car). Both motor
+and gear texture use this profile in every camera mode. Switching to 2025 restores
+the original authored curves, including their historical distant-volume floor.
 Disable restores the original source and destroys the temporary
 source and clip. The original motor component and settings references stay intact.
 The callback has bounded work per audio sample with no allocation, Unity API calls,
@@ -172,3 +178,17 @@ does not establish perceptual similarity or correct dynamic playback. Per-channe
 gain and silent-input regressions guard against bypassing native spatial controls. Compilation
 against the installed Unity/VPP assemblies and running its pure signal tests under
 Mono do not establish in-Editor playback, pause/re-enable or hot-reload correctness.
+
+## Paired-car powertrain audio
+
+The paired car retains its own `MGUAudioUpdater` and enables only its front/rear
+axle sources. Its existing local vehicle simulation supplies RPM/torque; no audio
+channel or protocol change is added. Copied runtime DSP children are removed before
+activation and regenerated for the remote car. Other-car axles are fully 3D and
+exclude the owner's cockpit low-pass filter. The clone never enables a camera or
+listener. `Drive424PairMotorAudio` gates playback using the existing 250 ms input
+freshness check, with one cached motor array per clone and no scene scans. Stale
+input, component disable and clone disposal stop both layers. There is at most one
+remote car in the current paired session: two additional DSP voices and at most
+two original gear-loop sources, sharing the existing clip. This adds powertrain
+audio only; other remote-car audio systems remain disabled.

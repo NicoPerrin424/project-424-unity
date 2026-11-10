@@ -27,6 +27,7 @@ namespace Perrinn424
             [NonSerialized] public AudioClip originalClip;
             [NonSerialized] public bool originalLoop;
             [NonSerialized] public float originalPitch, originalVolume;
+            [NonSerialized] public AnimationCurve originalRolloff, originalSpatialBlend;
 
             // Runtime
 
@@ -152,6 +153,9 @@ namespace Perrinn424
                 mgu.originalLoop = source.loop;
                 mgu.originalPitch = source.pitch;
                 mgu.originalVolume = source.volume;
+                mgu.originalRolloff = source.GetCustomCurve(AudioSourceCurveType.CustomRolloff);
+                mgu.originalSpatialBlend = source.GetCustomCurve(AudioSourceCurveType.SpatialBlend);
+                SetMotorDistanceCurves(source);
                 mgu.originalFilter = source.GetComponent<AudioLowPassFilter>();
                 int sampleRate = AudioSettings.outputSampleRate;
                 if (sampleRate < 8000) sampleRate = 48000;
@@ -181,7 +185,9 @@ namespace Perrinn424
             mgu.motorSound.SetDynamics(volumeResponse);
             mgu.motorSound.SetOperatingPoint(mgu.rpm, mgu.mechanical, mgu.fullLoadTorque, referenceRpmScale, referencePitchMultiplier);
             if (!mgu.voice.isActiveAndEnabled) { mgu.generatedSource.Stop(); return; }
-            mgu.generatedSource.spatialBlend = source.spatialBlend;
+            // Do not assign spatialBlend here: its setter replaces the copied
+            // distance-dependent SpatialBlend curve with a constant, leaving a
+            // non-attenuating 2D motor tone outside the cockpit.
             mgu.generatedSource.mute = source.mute;
             mgu.generatedSource.pitch = 1;
             mgu.voice.gain = Mathf.Clamp01(referenceVolume);
@@ -194,6 +200,30 @@ namespace Perrinn424
             mgu.generatedSource.volume = 1;
             if (!mgu.generatedSource.isPlaying) mgu.generatedSource.Play();
             UpdateLegacyAudio(mgu, MguMotorSoundSettings.ClampGearTexture(referenceGearTexture), volumeResponse);
+        }
+
+        // Keep the authored near-car mix, but remove the distant 2D component
+        // and the custom rolloff's permanent floor. Applied to both 2026 layers.
+        static void SetMotorDistanceCurves(AudioSource source)
+        {
+            var blend = source.GetCustomCurve(AudioSourceCurveType.SpatialBlend);
+            var keys = blend.keys;
+            if (keys.Length == 0) keys = new[] { new Keyframe(0, 1) };
+            var last = keys[keys.Length - 1];
+            last.value = 1; last.inTangent = last.outTangent = 0;
+            keys[keys.Length - 1] = last;
+            blend.keys = keys;
+            source.SetCustomCurve(AudioSourceCurveType.SpatialBlend, blend);
+            if (source.rolloffMode == AudioRolloffMode.Custom)
+            {
+                var rolloff = source.GetCustomCurve(AudioSourceCurveType.CustomRolloff);
+                var fading = new System.Collections.Generic.List<Keyframe>();
+                foreach (var key in rolloff.keys)
+                    if (key.time < 1) fading.Add(key);
+                fading.Add(new Keyframe(1, 0, 0, 0));
+                rolloff.keys = fading.ToArray();
+                source.SetCustomCurve(AudioSourceCurveType.CustomRolloff, rolloff);
+            }
         }
 
         static void CopySpatialSettings(AudioSource source, AudioSource target)
@@ -243,11 +273,14 @@ namespace Perrinn424
                 mgu.audioSource.loop = mgu.originalLoop;
                 mgu.audioSource.pitch = mgu.originalPitch;
                 mgu.audioSource.volume = mgu.originalVolume;
+                mgu.audioSource.SetCustomCurve(AudioSourceCurveType.CustomRolloff, mgu.originalRolloff);
+                mgu.audioSource.SetCustomCurve(AudioSourceCurveType.SpatialBlend, mgu.originalSpatialBlend);
             }
             Destroy(mgu.runtimeClip);
             mgu.runtimeClip = null;
             mgu.motorSound = null;
             mgu.originalClip = null;
+            mgu.originalRolloff = mgu.originalSpatialBlend = null;
         }
 
 

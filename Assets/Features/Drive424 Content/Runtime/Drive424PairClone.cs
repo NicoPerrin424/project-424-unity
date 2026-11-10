@@ -4,6 +4,7 @@ using UnityEngine;
 using VehiclePhysics;
 using VehiclePhysics.Timing;
 using Perrinn424.AutopilotSystem;
+using Perrinn424;
 using Object = UnityEngine.Object;
 
 namespace Perrinn.Drive424
@@ -23,7 +24,8 @@ namespace Perrinn.Drive424
             "VehiclePhysics.VPVisualEffects",
             "VehiclePhysics.VPTireFrictionModifier", "VehiclePhysics.VPTireFrictionMultiplier",
             "VehiclePhysics.VPTirePressureEmulator", "VehiclePhysics.Utility.AttachVisualElements",
-            "Perrinn424.Perrinn424GenericTelemetry", "Perrinn424MguTelemetry"
+            "Perrinn424.Perrinn424GenericTelemetry", "Perrinn424MguTelemetry",
+            "Perrinn424.MGUAudioUpdater"
         };
         public GameObject Root { get; private set; }
         public Perrinn424CarController Car { get; private set; }
@@ -50,6 +52,10 @@ namespace Perrinn.Drive424
                 Root.name = "Remote car — paired driving";
                 Root.SetActive(false);
                 RemoveRuntimePhysics(Root);
+                // A live source car may already contain generated DSP children.
+                // Recreate these from the clone's own MGU state after activation.
+                foreach (var voice in Root.GetComponentsInChildren<MguMotorVoice>(true))
+                    Object.DestroyImmediate(voice.gameObject);
                 var sourceBody = source.GetComponent<Rigidbody>();
                 Root.transform.SetPositionAndRotation(client.Latest.position, client.Latest.rotation);
                 // The owned cockpit list must never become a second screen-space HUD on the clone.
@@ -103,6 +109,9 @@ namespace Perrinn.Drive424
                 Input.Rear.PlanarForceLimitsEnabled = false;
                 foreach (var aero in Root.GetComponentsInChildren<Perrinn424Aerodynamics>(true))
                     aero.WakeAvailable = () => Input != null && Input.Fresh;
+                var motors = Root.GetComponentsInChildren<MGUAudioUpdater>(true);
+                var motorAudio = Root.AddComponent<Drive424PairMotorAudio>();
+                motorAudio.Initialize(motors, Input);
                 Root.transform.SetParent(source.transform.parent, true);
                 Root.SetActive(true);
                 Root.AddComponent<Drive424PairCollisions>().Configure(source, Car, Input);

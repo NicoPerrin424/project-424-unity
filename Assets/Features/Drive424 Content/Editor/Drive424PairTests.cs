@@ -6,6 +6,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
 using VehiclePhysics;
+using Perrinn424;
 using Perrinn.Drive424;
 
 public sealed class Drive424PairTests
@@ -91,7 +92,8 @@ public sealed class Drive424PairTests
                 Assert.That(clone.Root.transform.Find("Relative traffic"), Is.Null);
                 Assert.That(clone.Root.GetComponentsInChildren<MonoBehaviour>(true).Any(script => script != null
                     && !Drive424PairClone.Keeps(script.GetType()) && !(script is Drive424PairInput) && !(script is Drive424PairLapProgress)
-                    && !(script is Drive424DamperStepCorrection) && !(script is Drive424PairCollisions)), Is.False);
+                    && !(script is Drive424DamperStepCorrection) && !(script is Drive424PairCollisions)
+                    && !(script is Drive424PairMotorAudio)), Is.False);
                 foreach (var own in source.GetComponentsInChildren<Collider>(true))
                     foreach (var remote in clone.Root.GetComponentsInChildren<Collider>(true))
                         if (!own.isTrigger && !remote.isTrigger) Assert.That(Physics.GetIgnoreCollision(own, remote), Is.True);
@@ -99,6 +101,39 @@ public sealed class Drive424PairTests
                 Assert.That(clone.Input.Rear.PlanarIntegralLimit, Is.EqualTo(clone.Input.Front.PlanarIntegralLimit));
                 Assert.That(clone.Input.Front.PlanarForceLimitsEnabled, Is.False);
                 Assert.That(clone.Input.Rear.PlanarForceLimitsEnabled, Is.False);
+            }
+        } finally { UnityEngine.Object.DestroyImmediate(staging); }
+    }
+    [Test] public void RemoteMotorAudioUsesOnlyItsOwnAxlesAndStopsWhenStale()
+    {
+        var staging = new GameObject("Inactive audio source car"); staging.SetActive(false);
+        try {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
+            var source = UnityEngine.Object.Instantiate(prefab, staging.transform);
+            var ownMotor = source.GetComponentInChildren<MGUAudioUpdater>(true);
+            bool ownEnabled = ownMotor.enabled;
+            using (var clone = new Drive424PairClone(source.GetComponent<Perrinn424CarController>(), Reference(new Vector3(0, 2, 12)))) {
+                var motor = clone.Root.GetComponentInChildren<MGUAudioUpdater>(true);
+                var gate = clone.Root.GetComponent<Drive424PairMotorAudio>();
+                Assert.That(motor, Is.Not.Null); Assert.That(gate, Is.Not.Null);
+                Assert.That(motor.enabled, Is.False, "No remote audio before a fresh snapshot");
+                foreach (var audio in clone.Root.GetComponentsInChildren<AudioSource>(true)) {
+                    bool axle = audio == motor.frontMGU.audioSource || audio == motor.rearMGU.audioSource;
+                    Assert.That(audio.enabled, Is.EqualTo(axle));
+                    Assert.That(audio.playOnAwake, Is.False);
+                    if (axle) {
+                        Assert.That(audio.transform.IsChildOf(clone.Root.transform), Is.True);
+                        Assert.That(audio.spatialBlend, Is.EqualTo(1));
+                        var filter = audio.GetComponent<AudioLowPassFilter>();
+                        Assert.That(filter == null || !filter.enabled, Is.True, "Do not clone the owner's cockpit filter");
+                    }
+                }
+                foreach (var listener in clone.Root.GetComponentsInChildren<AudioListener>(true)) Assert.That(listener.enabled, Is.False);
+                gate.SetFreshness(true); Assert.That(motor.enabled, Is.True);
+                gate.SetFreshness(false); Assert.That(motor.enabled, Is.False);
+                foreach (var audio in clone.Root.GetComponentsInChildren<AudioSource>(true)) Assert.That(audio.isPlaying, Is.False);
+                Assert.That(ownMotor.enabled, Is.EqualTo(ownEnabled));
+                Assert.That(motor.frontMGU.audioSource, Is.Not.EqualTo(ownMotor.frontMGU.audioSource));
             }
         } finally { UnityEngine.Object.DestroyImmediate(staging); }
     }
