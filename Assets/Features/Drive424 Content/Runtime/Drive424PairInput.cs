@@ -12,6 +12,11 @@ namespace Perrinn.Drive424
         public PositionCorrector Front, Rear;
         Rigidbody body;
         double contactUntil;
+        public int ContactCount { get; private set; }
+        public int CollisionCount { get; private set; }
+        public Vector3 LastCollisionImpulse { get; private set; }
+        public bool ContactPaused => Drive424PairClient.Now < contactUntil;
+        public bool CorrectionActive { get; private set; }
         public bool Fresh => Client != null && Client.Running && Client.HasSnapshot && Drive424PairClient.Now - Client.ReceivedAt <= .25;
         public override void OnEnableVehicle()
         {
@@ -24,7 +29,8 @@ namespace Perrinn.Drive424
         {
             ApplyVehicleInput();
             if (!TryTarget(out var position, out var rotation, out var velocity, out var omega)
-                || Drive424PairClient.Now < contactUntil || Front == null || Rear == null) { Front?.Reset(); Rear?.Reset(); return; }
+                || Drive424PairClient.Now < contactUntil || Front == null || Rear == null) { CorrectionActive = false; Front?.Reset(); Rear?.Reset(); return; }
+            CorrectionActive = true;
             // Match the experiment: uncapped planar correction with independent axle histories. Never teleport through another car.
             Correct(Front, new Vector3(0, body.centerOfMass.y, 0), position, rotation, velocity, omega);
             Correct(Rear, new Vector3(0, body.centerOfMass.y, -3), position, rotation, velocity, omega);
@@ -65,8 +71,9 @@ namespace Perrinn.Drive424
         void OnCollisionStay(Collision collision) { Contact(collision); }
         void Contact(Collision collision)
         {
+            CollisionCount++; LastCollisionImpulse = collision.impulse;
             if (Owner != null && collision.collider.GetComponentInParent<Perrinn424CarController>() == Owner) {
-                contactUntil = Drive424PairClient.Now + .35;
+                ContactCount++; contactUntil = Drive424PairClient.Now + .35;
                 Front?.Reset(); Rear?.Reset();
             }
         }

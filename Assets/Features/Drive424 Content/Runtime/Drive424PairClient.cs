@@ -16,6 +16,11 @@ namespace Perrinn.Drive424
         UdpClient socket;
         uint sequence, remoteSequence;
         int sentCount;
+        public int SentCount => sentCount;
+        public int AcceptedCount { get; private set; }
+        public int RejectedCount { get; private set; }
+        public int DrainLimitHits { get; private set; }
+        public double LastReceiveGap { get; private set; }
         public uint ReferenceEpoch { get; private set; }
         double nextSend, lastReceive, lastSourceTime;
         public string Status { get; private set; } = "Waiting for the other driver…";
@@ -45,12 +50,16 @@ namespace Perrinn.Drive424
                 for (int i = 0; i < 8 && socket.Available > 0; i++) {
                     IPEndPoint peer = null; byte[] bytes = socket.Receive(ref peer);
                     if (!Drive424PairProtocol.Decode(bytes, key, admission.slot, out var state)
-                        || state.sequence <= remoteSequence) continue;
+                        || state.sequence <= remoteSequence) { RejectedCount++; continue; }
+                    AcceptedCount++;
+                    // Several queued datagrams drained in one Update must not erase the observed gap with zero.
+                    if (!HasSnapshot || now > ReceivedAt) LastReceiveGap = HasSnapshot ? now - ReceivedAt : 0;
                     if (HasSnapshot && state.sourceTime < lastSourceTime) { ReferenceEpoch++; Clock.Reset(); }
                     Clock.Observe(state, now); Prediction.Push(state);
                     remoteSequence = state.sequence; lastSourceTime = state.sourceTime;
                     Latest = state; ReceivedAt = lastReceive = now; HasSnapshot = true; Status = !state.timed ? "Other player needs a timing-compatible update" : "";
                 }
+                if (socket.Available > 0) DrainLimitHits++;
                 if (Time.timeScale <= 0 || now < nextSend) return;
                 nextSend = now + .05; // Never queue or catch up.
                 sequence = NextSequence(sequence, admission.SequenceOrigin, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());

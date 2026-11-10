@@ -18,6 +18,7 @@ namespace Perrinn.Drive424.Editor
         public string Nonce { get; private set; }
         public string Origin { get; }
         public string Track { get; }
+        public bool Paired { get; }
         volatile bool accepted;
         public bool Accepted => accepted;
         public bool Waiting => !lifetime.IsCancellationRequested && !Accepted;
@@ -28,11 +29,11 @@ namespace Perrinn.Drive424.Editor
         TaskCompletionSource<bool> decision;
         readonly HashSet<TcpClient> clients = new HashSet<TcpClient>();
         readonly SemaphoreSlim slots = new SemaphoreSlim(2, 2);
-        public Drive424GhostEditorBridge(string origin, string track, int port = Port)
+        public Drive424GhostEditorBridge(string origin, string track, int port = Port, bool paired = false)
         {
             if (origin != "https://perrinn.com" && origin != "http://localhost:4200") throw new ArgumentException("Unsupported website.");
             if (track != "nordschleife" && track != "silverstone" && track != "le-mans") throw new ArgumentException("Unsupported track.");
-            Origin = origin; Track = track;
+            Origin = origin; Track = track; Paired = paired;
             var bytes = new byte[32]; using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes);
             Nonce = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
             listener = new TcpListener(IPAddress.Loopback, port); listener.Start(2);
@@ -129,7 +130,7 @@ namespace Perrinn.Drive424.Editor
                 int count = await stream.ReadAsync(body, available, length - available, cancel); if (count == 0) return; available += count;
             }
             if (first[1] == "/status") {
-                await Reply(stream, Encoding.UTF8.GetString(body) == "{\"trackId\":\"" + Track + "\"}" ? 204 : 400, true, cancel); return;
+                await Reply(stream, Encoding.UTF8.GetString(body) == "{\"trackId\":\"" + Track + (Paired ? "\",\"mode\":\"pair\"}" : "\"}") ? 204 : 400, true, cancel); return;
             }
             var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             bool busy;

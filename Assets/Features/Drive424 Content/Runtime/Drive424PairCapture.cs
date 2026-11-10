@@ -1,0 +1,96 @@
+using System;
+using System.IO;
+using System.Text;
+using UnityEngine;
+
+namespace Perrinn.Drive424
+{
+    // Fixed arrays during driving; JSON serialization and disk IO happen only after recording stops.
+    public sealed class Drive424PairCapture
+    {
+        public const int MaximumSamples = 12000, MaximumEvents = 4096;
+        public const double MaximumSeconds = 600;
+        public const long MaximumBytes = 32 * 1024 * 1024;
+        [Serializable] public struct Sample
+        {
+            public string kind;
+            public double t, utcMs, receiveAgeMs, receiveGapMs, rttMs, clockOffsetMs, sourceTime, peerSentAt, poseAgeMs;
+            public uint peerSequence;
+            public float sourceRate;
+            public bool peerTimed;
+            public float maxFrameMs, predictionMs, trackingError, frontError, rearError, timeScale, fixedDelta;
+            public int frames, fixedSteps, maxFixedSteps, sent, received, rejected, drainLimitHits, gc0, gc1, gc2, contacts, collisionCallbacks;
+            public long managedBytes;
+            public bool snapshot, clockReady, predictionValid, clone, fresh, correcting, contactPaused, collisions;
+            public string collisionGate;
+            public Vector3 ownerPosition, ownerVelocity, clonePosition, cloneVelocity, referencePosition, referenceVelocity;
+            public Quaternion ownerRotation, cloneRotation, referenceRotation;
+            public Vector3 frontForce, rearForce, lastCollisionImpulse, ownerAngularVelocity, cloneAngularVelocity;
+        }
+        [Serializable] struct Event { public string kind, name; public double t; }
+        [Serializable] public sealed class Metadata
+        {
+            public string kind = "metadata";
+            public int schemaVersion = 1;
+            public string unity, appVersion, platform, track, scene, sourceRevision, pidSha256;
+            public bool editor, development;
+            public int slot, quality;
+            public float fixedDelta;
+        }
+        [Serializable] sealed class Footer
+        {
+            public string kind = "end", reason;
+            public int samples, events, writtenSamples, writtenEvents;
+            public bool complete;
+        }
+        readonly Sample[] samples;
+        readonly Event[] events;
+        readonly double start;
+        public int SampleCount { get; private set; }
+        public int EventCount { get; private set; }
+        public bool Recording { get; private set; } = true;
+        public string StopReason { get; private set; }
+        public Drive424PairCapture(double now, int sampleLimit = MaximumSamples, int eventLimit = MaximumEvents)
+        {
+            if (sampleLimit < 1 || sampleLimit > MaximumSamples || eventLimit < 1 || eventLimit > MaximumEvents) throw new ArgumentOutOfRangeException();
+            start = now; samples = new Sample[sampleLimit]; events = new Event[eventLimit];
+        }
+        public bool CheckTime(double now)
+        {
+            if (Recording && now - start >= MaximumSeconds) Stop("time-limit");
+            return Recording;
+        }
+        public void Add(Sample sample, double now)
+        {
+            if (!CheckTime(now)) return;
+            sample.kind = "sample"; sample.t = now - start; samples[SampleCount++] = sample;
+            if (SampleCount == samples.Length) Stop("sample-limit");
+        }
+        public void Mark(string name, double now)
+        {
+            if (!CheckTime(now)) return;
+            events[EventCount++] = new Event { kind = "event", name = name, t = now - start };
+            if (EventCount == events.Length) Stop("event-limit");
+        }
+        public void Stop(string reason) { if (!Recording) return; Recording = false; StopReason = reason; }
+        public void Write(string path, Metadata metadata)
+        {
+            if (Recording) throw new InvalidOperationException("Stop capture before exporting.");
+            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            using (var writer = new StreamWriter(stream, new UTF8Encoding(false))) {
+                long bytes = 0;
+                Action<string> line = value => { bytes += Encoding.UTF8.GetByteCount(value) + 1; writer.Write(value); writer.Write('\n'); };
+                line(JsonUtility.ToJson(metadata));
+                int s = 0, e = 0;
+                while (s < SampleCount || e < EventCount) {
+                    bool sample = s < SampleCount && (e == EventCount || samples[s].t <= events[e].t);
+                    string value = sample ? JsonUtility.ToJson(samples[s]) : JsonUtility.ToJson(events[e]);
+                    if (bytes + Encoding.UTF8.GetByteCount(value) + 1024 > MaximumBytes) break;
+                    line(value); if (sample) s++; else e++;
+                }
+                line(JsonUtility.ToJson(new Footer { reason = StopReason, samples = SampleCount, events = EventCount,
+                    writtenSamples = s, writtenEvents = e, complete = s == SampleCount && e == EventCount }));
+            }
+        }
+    }
+}

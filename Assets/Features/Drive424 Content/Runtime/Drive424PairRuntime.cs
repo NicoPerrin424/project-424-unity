@@ -22,6 +22,13 @@ namespace Perrinn.Drive424
         double nextSpawnCheck;
         bool previousBackground, stopped;
         string status = "";
+        public Perrinn424CarController Owner => owner;
+        public Drive424PairClient Client => client;
+        public Drive424PairClone Clone => clone;
+        public bool Running => !stopped && client != null && client.Running;
+        public string TrackId { get; private set; }
+        public int Slot { get; private set; }
+        public event Action<string> DiagnosticEvent;
         public static IEnumerator Receive(Action<Drive424PairAdmission> complete)
         {
             string portText = Environment.GetEnvironmentVariable("DRIVE424_PAIR_PORT");
@@ -65,7 +72,9 @@ namespace Perrinn.Drive424
         public static void Attach(Perrinn424CarController car, Drive424PairAdmission admission)
         {
             if (car == null || !admission.Valid) throw new InvalidOperationException("Driving session unavailable.");
+            if (car.GetComponent<Drive424PairRuntime>() != null) throw new InvalidOperationException("A paired session already exists on this car.");
             var component = car.gameObject.AddComponent<Drive424PairRuntime>();
+            component.TrackId = admission.trackId; component.Slot = admission.slot;
             component.owner = car; component.scene = car.gameObject.scene.handle;
             component.previousBackground = Application.runInBackground; Application.runInBackground = true;
             // Separate the two starting cars on the centreline. The host keeps the authored start.
@@ -85,7 +94,7 @@ namespace Perrinn.Drive424
             if (owner == null || owner.gameObject.scene.handle != scene || SceneManager.GetActiveScene().handle != scene) { StopPair(); return; }
             client?.Step(owner);
             if (client == null || !client.Running) { StopPair(); return; }
-            if (clone != null && client.ReferenceEpoch != referenceEpoch) { clone.Dispose(); clone = null; }
+            if (clone != null && client.ReferenceEpoch != referenceEpoch) { DiagnosticEvent?.Invoke("clone-source-time-reset"); clone.Dispose(); clone = null; }
             if (clone == null && client.HasSnapshot && Drive424PairClient.Now >= nextSpawnCheck) {
                 nextSpawnCheck = Drive424PairClient.Now + .25;
                 if (creations >= 3) { StopPair("Remote car reset too often; reopen the driving session"); return; }
@@ -95,14 +104,16 @@ namespace Perrinn.Drive424
                         creations++; clone = new Drive424PairClone(owner, client); referenceEpoch = client.ReferenceEpoch;
                         traffic.Register("remote-slot", clone.Root.transform, remoteDriver ?? new Drive424TrafficDriver { displayName = "Driver" },
                             () => !stopped && clone != null && clone.Input != null && clone.Input.Fresh);
+                        DiagnosticEvent?.Invoke("clone-created");
                         nextSpawnCheck = Drive424PairClient.Now + 5;
                     }
-                    catch { StopPair(); Debug.LogWarning("Remote car could not be created; local driving remains available."); }
+                    catch { DiagnosticEvent?.Invoke("clone-create-failed"); StopPair(); Debug.LogWarning("Remote car could not be created; local driving remains available."); }
                 }
             }
         }
         void StopPair(string reason = null) {
             if (stopped) return;
+            DiagnosticEvent?.Invoke("pair-stopped:" + (reason ?? client?.Status ?? "context-ended"));
             status = reason ?? client?.Status ?? "Driving session ended"; stopped = true;
             if (traffic) { traffic.Remove("remote-slot"); traffic.enabled = false; }
             clone?.Dispose(); clone = null; client?.Dispose(); client = null; Application.runInBackground = previousBackground;

@@ -60,6 +60,16 @@ public class Drive424GhostEditorBridgeTests
         } finally { UnityEngine.Object.DestroyImmediate(window); Application.runInBackground = original; }
     }
     [UnityTest]
+    public IEnumerator PairedStatusCannotBeMistakenForAnEchoConnection()
+    {
+        using (var bridge = new Drive424GhostEditorBridge("http://localhost:4200", "le-mans", 0, paired: true)) {
+            var wrong = Post(bridge, "/status", "{\"trackId\":\"le-mans\"}");
+            yield return Responsive(wrong); Assert.That(wrong.Result, Does.Contain("400"));
+            var right = Post(bridge, "/status", "{\"trackId\":\"le-mans\",\"mode\":\"pair\"}");
+            yield return Responsive(right); Assert.That(right.Result, Does.Contain("204"));
+        }
+    }
+    [UnityTest]
     public IEnumerator OverlappingAdmissionsCannotReplaceTheMainThreadDecision()
     {
         using (var bridge = new Drive424GhostEditorBridge("http://localhost:4200", "le-mans", 0)) {
