@@ -39,14 +39,16 @@ class PairSessionTests(unittest.TestCase):
         value = self.value()
         value['remoteDriver'] = dict(accountUid='other', displayName='Alex Driver', avatarUrl='https://storage.googleapis.com/project/photo.png')
         self.assertEqual(validate_pair(value, 'driver', 'le-mans')['remoteDriver']['displayName'], 'Alex Driver')
-        for patch in [dict(accountUid='driver'), dict(displayName='x'*101), dict(displayName='bad\nname'),
+        value['remoteDriver']['colourId'] = 'sage'
+        self.assertEqual(validate_pair(value, 'driver', 'le-mans')['remoteDriver']['colourId'], 'sage')
+        for patch in [dict(colourId='neon'), dict(colourId=None), dict(colourId=True), dict(accountUid='driver'), dict(displayName='x'*101), dict(displayName='bad\nname'),
                       dict(avatarUrl='https://localhost/photo'), dict(avatarUrl='http://storage.googleapis.com/a'), dict(extra='field')]:
             bad = dict(value, remoteDriver=dict(value['remoteDriver'], **patch))
             with self.subTest(patch=patch), self.assertRaises(ValueError): validate_pair(bad, 'driver', 'le-mans')
 
     def test_handoff_requires_exact_nonce_and_delivers_once_without_files_or_arguments(self):
         issued=int(time.time()*1000)
-        value=dict(self.value(), issuedAt=issued, expiresAt=issued+3600000);handoff=PairHandoff(value,'driver','le-mans')
+        value=dict(self.value(), issuedAt=issued, expiresAt=issued+3600000, remoteDriver=dict(accountUid='other', displayName='Alex', avatarUrl='', colourId='blue'));handoff=PairHandoff(value,'driver','le-mans')
         try:
             environment=handoff.environment()
             self.assertNotIn(value['ticket'],str(environment));self.assertNotIn(value['key'],str(environment))

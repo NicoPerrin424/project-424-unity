@@ -134,4 +134,40 @@ public sealed class Drive424PairTimingTests
         Assert.That(velocity.z, Is.EqualTo(50));
     }
 
+    [Test]
+    public void ReplacingBestTimingSampleCannotJumpPublishedClockOffset()
+    {
+        var clock = new Drive424PairClock();
+        for (uint n = 1; n <= 3; n++) Exchange(clock, n, 100 + n * .05, 0, .02, .02);
+        double previous = clock.Offset, previousTime = 100 + 3 * .05 + .06;
+        bool rawChanged = false;
+        for (uint n = 4; n <= 80; n++) {
+            double send = 100 + n * .05, received = send + .08;
+            Exchange(clock, n, send, .024, .03, .03);
+            Assert.That(clock.Ready, Is.True);
+            Assert.That(Math.Abs(clock.Offset - previous), Is.LessThanOrEqualTo(.002 * (received - previousTime) + .00000001));
+            if (Math.Abs(clock.RawOffset - .024) < .000001) {
+                rawChanged = true; Assert.That(clock.Offset, Is.LessThan(.01), "24 ms raw replacement must not move the target immediately");
+            }
+            previous = clock.Offset; previousTime = received;
+        }
+        Assert.That(rawChanged, Is.True);
+        Assert.That(clock.Offset, Is.GreaterThan(0));
+    }
+    [Test]
+    public void PredictionFailureDistinguishesExpiredAndFutureSamples()
+    {
+        var clock = new Drive424PairClock();
+        Drive424PairProtocol.State state = default;
+        for (uint n = 1; n <= 3; n++) state = Exchange(clock, n, 10 + n * .05, 500, .02, .02);
+        Assert.That(clock.TryAge(state, 10.5, out _, out var failure), Is.False);
+        Assert.That(failure, Is.EqualTo(Drive424PairPredictionFailure.AgeTooOld));
+        state.sentAt += 1;
+        Assert.That(clock.TryAge(state, 10.22, out _, out failure), Is.False);
+        Assert.That(failure, Is.EqualTo(Drive424PairPredictionFailure.AgeNegative));
+        clock.Reset(); Assert.That(clock.RawOffset, Is.Zero);
+        Assert.That(clock.TryAge(state, 10.22, out _, out failure), Is.False);
+        Assert.That(failure, Is.EqualTo(Drive424PairPredictionFailure.ClockNotReady));
+    }
+
 }

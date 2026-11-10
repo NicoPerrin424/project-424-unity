@@ -1149,7 +1149,8 @@ public sealed class Drive424InputCloneTests
                 var warning = clone.Root.GetComponent<Perrinn424CollisionWarningLights>();
                 Assert.That(warning, Is.Not.Null);
                 Assert.That(warning.enabled, Is.True);
-                Assert.That(warning.lamps.Length, Is.EqualTo(2));
+                Assert.That(warning.lamps.Length, Is.GreaterThan(0));
+                Assert.That(warning.lamps.Length, Is.EqualTo(car.GetComponent<Perrinn424CollisionWarningLights>().lamps.Length));
                 Assert.That(warning.lamps.All(lamp => lamp.transform.IsChildOf(clone.Root.transform)), Is.True);
                 Assert.That(clone.Root.GetComponentsInChildren<WheelColliderBehaviour>(true).Length, Is.EqualTo(4));
                 foreach (var script in clone.Root.GetComponentsInChildren<MonoBehaviour>(true))

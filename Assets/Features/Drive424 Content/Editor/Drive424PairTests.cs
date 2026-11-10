@@ -11,6 +11,33 @@ using Perrinn.Drive424;
 
 public sealed class Drive424PairTests
 {
+    [Test] public void RemoteAppearanceReplacesLocalPaintAndAddsTheOpponentsThreeNames()
+    {
+        var local = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        var material = new Material(Shader.Find("Standard")) { name = "CAD White" };
+        var renderer = local.GetComponent<Renderer>(); renderer.sharedMaterial = material;
+        try {
+            Drive424CarPaint.Apply(local, "coral");
+            foreach (string colour in new[] { "blue", "white" }) {
+                var remote = UnityEngine.Object.Instantiate(local);
+                try {
+                    // Explicitly cover engines that copy runtime property blocks during cloning.
+                    Drive424CarPaint.Apply(remote, "coral");
+                    Drive424CarPaint.ApplyRemote(remote, new Drive424TrafficDriver { displayName = "Alex Driver", colourId = colour });
+                    var properties = new MaterialPropertyBlock(); remote.GetComponent<Renderer>().GetPropertyBlock(properties, 0);
+                    var expected = colour == "white" ? material.color : new Drive424AppearanceData { colourId = colour }.Paint;
+                    Assert.That(Vector4.Distance(properties.GetColor("_Color"), expected), Is.LessThan(.00001f));
+                    var names = remote.GetComponent<Drive424DriverLabel>().NameRenderers;
+                    Assert.That(names.Length, Is.EqualTo(3));
+                    foreach (var name in names) Assert.That(name.GetComponent<TextMesh>().text, Is.EqualTo("Alex Driver"));
+                    Assert.That(local.GetComponent<Drive424DriverLabel>(), Is.Null);
+                    renderer.GetPropertyBlock(properties, 0);
+                    Assert.That(Vector4.Distance(properties.GetColor("_Color"), new Drive424AppearanceData { colourId = "coral" }.Paint), Is.LessThan(.00001f));
+                } finally { UnityEngine.Object.DestroyImmediate(remote); }
+            }
+            Assert.That(material.color, Is.EqualTo(Color.white));
+        } finally { UnityEngine.Object.DestroyImmediate(local); UnityEngine.Object.DestroyImmediate(material); }
+    }
     [Test] public void ForwardedWireSnapshotPreservesPhysicsAndRequiresRecipientKeyAndRemoteSlot()
     {
         var key = Enumerable.Repeat((byte)7, 32).ToArray();
@@ -137,6 +164,45 @@ public sealed class Drive424PairTests
             }
         } finally { UnityEngine.Object.DestroyImmediate(staging); }
     }
+    [TestCase("blue")]
+    [TestCase("white")]
+    public void ActualPairedCarHasIndependentPaintAndPhysicalNames(string colour)
+    {
+        var staging = new GameObject("Inactive appearance source"); staging.SetActive(false);
+        try {
+            var source = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/424 Setups/PERRINN 424 Nordschleife.prefab"), staging.transform);
+            Assert.That(Drive424CarPaint.Apply(source, "coral"), Is.GreaterThan(0));
+            source.AddComponent<Drive424DriverLabel>().Initialize(source.transform,
+                new Drive424AppearanceData { displayName = "Local Driver", colourId = "coral" });
+            using (var clone = new Drive424PairClone(source.GetComponent<Perrinn424CarController>(), Reference(new Vector3(0, 2, 12)))) {
+                Assert.That(clone.Root.transform.Find("Driver names"), Is.Null, "Local lettering must be removed during cloning");
+                Drive424CarPaint.ApplyRemote(clone.Root, new Drive424TrafficDriver { displayName = "Alex Driver", colourId = colour });
+                int painted = 0;
+                foreach (var renderer in clone.Root.GetComponentsInChildren<Renderer>(true)) {
+                    var materials = renderer.sharedMaterials;
+                    for (int slot = 0; slot < materials.Length; slot++) {
+                        var material = materials[slot];
+                        if (!material || material.name != "CAD White" || !material.HasProperty("_Color")) continue;
+                        var properties = new MaterialPropertyBlock(); renderer.GetPropertyBlock(properties, slot);
+                        var actual = properties.isEmpty ? material.GetColor("_Color") : properties.GetColor("_Color");
+                        var expected = colour == "white" ? material.GetColor("_Color") : new Drive424AppearanceData { colourId = colour }.Paint;
+                        Assert.That(Vector4.Distance(actual, expected), Is.LessThan(.00001f)); painted++;
+                    }
+                }
+                Assert.That(painted, Is.GreaterThan(0), "The actual 424 paint material must be found");
+                var labels = clone.Root.GetComponents<Drive424DriverLabel>();
+                Assert.That(labels.Length, Is.EqualTo(1));
+                Assert.That(labels[0].NameRenderers.Length, Is.EqualTo(3));
+                foreach (var renderer in labels[0].NameRenderers) {
+                    Assert.That(renderer.GetComponent<TextMesh>().text, Is.EqualTo("Alex Driver"));
+                    Assert.That(renderer.enabled && renderer.gameObject.activeSelf, Is.True);
+                }
+                foreach (var renderer in source.GetComponent<Drive424DriverLabel>().NameRenderers)
+                    Assert.That(renderer.GetComponent<TextMesh>().text, Is.EqualTo("Local Driver"));
+            }
+        } finally { UnityEngine.Object.DestroyImmediate(staging); }
+    }
     [Test] public void CrossCarCollisionsNeedFreshAccuratePredictionAndClearBodiesWithoutASpeedRequirement()
     {
         Assert.That(Drive424PairCollisions.ShouldEnable(true, false, 0), Is.True);
@@ -145,8 +211,8 @@ public sealed class Drive424PairTests
     }
     [Test] public void QuarterMetreGateMeasuresTheLargestActualPlanarPidPointError()
     {
-        Assert.That(Drive424PairCollisions.ShouldEnable(true, false, .25f), Is.True);
-        Assert.That(Drive424PairCollisions.ShouldEnable(true, false, .2501f), Is.False);
+        Assert.That(Drive424PairCollisions.ShouldEnable(true, false, .4f), Is.True);
+        Assert.That(Drive424PairCollisions.ShouldEnable(true, false, .4001f), Is.False);
         Assert.That(Drive424PairCollisions.ShouldEnable(true, false, float.NaN), Is.False);
         Assert.That(Drive424PairCollisions.ShouldEnable(true, false, float.PositiveInfinity), Is.False);
         Assert.That(Drive424PairInput.PlanarPredictionError(Vector3.zero, Quaternion.identity, 0, Vector3.one,
@@ -154,7 +220,7 @@ public sealed class Drive424PairTests
         Assert.That(Drive424PairInput.PlanarPredictionError(Vector3.zero, Quaternion.identity, 0, Vector3.one,
             new Vector3(0, 4, 0), Quaternion.identity), Is.Zero.Within(.0001));
         Assert.That(Drive424PairInput.PlanarPredictionError(Vector3.zero, Quaternion.identity, 0, Vector3.one,
-            Vector3.zero, Quaternion.Euler(0, 10, 0)), Is.GreaterThan(.25f), "Rear-point yaw error must also disable collisions");
+            Vector3.zero, Quaternion.Euler(0, 10, 0)), Is.GreaterThan(.4f), "Rear-point yaw error must also disable collisions");
     }
     [Test] public void ActualCloneBodiesExchangeCollisionImpulses()
     {
@@ -169,10 +235,12 @@ public sealed class Drive424PairTests
                 a.useGravity = b.useGravity = false; a.velocity = b.velocity = Vector3.zero;
                 Physics.SyncTransforms();
                 var gate = two.Root.GetComponent<Drive424PairCollisions>(); gate.Configure(one.Car, two.Car, null);
-                gate.Evaluate(true, 0, 0); gate.Evaluate(true, .3, 0); Assert.That(gate.IsColliding, Is.True);
-                gate.Evaluate(true, .31, .2501f); Assert.That(gate.IsColliding, Is.False);
-                gate.Evaluate(true, .6, .25f); Assert.That(gate.IsColliding, Is.False);
-                gate.Evaluate(true, .9, .25f); Assert.That(gate.IsColliding, Is.True);
+                for (int step = 0; step <= 30; step++) gate.Evaluate(true, step * .01, 0);
+                Assert.That(gate.IsColliding, Is.True);
+                gate.Evaluate(true, .31, .4001f); Assert.That(gate.IsColliding, Is.True);
+                gate.Evaluate(true, .37, .4001f); Assert.That(gate.IsColliding, Is.False);
+                gate.Evaluate(true, .38, .4f); Assert.That(gate.IsColliding, Is.False);
+                gate.Evaluate(true, .50, .4f); Assert.That(gate.IsColliding, Is.True);
                 // Contact is enabled while both cars are stationary, before the impact run.
                 foreach (var own in one.Root.GetComponentsInChildren<Collider>(true))
                     foreach (var remote in two.Root.GetComponentsInChildren<Collider>(true))

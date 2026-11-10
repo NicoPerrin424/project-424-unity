@@ -63,6 +63,10 @@ class CircuitTests(unittest.TestCase):
             self.assertEqual(call('approve',origin='https://attacker.example')[0],403)
             self.assertEqual(call('status')[0],401)
             status,pair=call('approve');self.assertEqual(status,200);token=pair['token']
+            self.assertEqual(pair['pairAppearanceProtocol'],0)
+            server.pair_appearance_api=True
+            status,updated=call('approve');self.assertEqual(status,200);token=updated['token']
+            self.assertEqual(updated['pairAppearanceProtocol'],1)
             self.assertEqual(call('status',token=token)[0],200)
             self.assertEqual(call('status',token=token,origin='https://www.perrinn.com')[0],401)
             self.assertEqual(call('content?file=0&offset=0',b'{}',token,kind='application/octet-stream')[0],200)

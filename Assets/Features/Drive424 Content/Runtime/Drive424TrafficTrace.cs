@@ -101,6 +101,6 @@ namespace Perrinn.Drive424
     [Serializable]
     public sealed class Drive424TrafficDriver
     {
-        public string accountUid, displayName, avatarUrl;
+        public string accountUid, displayName, avatarUrl, colourId;
     }
 }

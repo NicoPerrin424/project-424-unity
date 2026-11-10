@@ -103,19 +103,30 @@ namespace Perrinn424.AutopilotSystem
         // Axle correction measures and applies at the same physical point, including
         // angular velocity in D. Each corrector owns independent integral/PID history.
         public void CorrectPlanarAtPoint(Vector3 targetPosition, Vector3 targetVelocity, Vector3 localPoint)
+            => CorrectPlanarAtPoint(targetPosition, targetVelocity, localPoint, Time.fixedDeltaTime);
+
+        public void CorrectPlanarAtPoint(Vector3 targetPosition, Vector3 targetVelocity, Vector3 localPoint, float controlStep)
         {
             // Use the physics pose, never an interpolated/stale visual transform.
             ApplicationPosition = rb.position + rb.rotation * Vector3.Scale(localPoint, rb.transform.lossyScale);
             CorrectPlanarError(targetPosition - ApplicationPosition,
-                targetVelocity - rb.GetPointVelocity(ApplicationPosition), targetPosition);
+                targetVelocity - rb.GetPointVelocity(ApplicationPosition), targetPosition, controlStep);
         }
 
-        private void CorrectPlanarError(Vector3 displacement, Vector3 relativeVelocity, Vector3 targetPosition)
+        // Reapply the held world-space force at the current axle point each physics step.
+        public void HoldPlanarAtPoint(Vector3 localPoint)
+        {
+            if (!enabled || rb == null) return;
+            ApplicationPosition = rb.position + rb.rotation * Vector3.Scale(localPoint, rb.transform.lossyScale);
+            rb.AddForceAtPosition(Force, ApplicationPosition);
+        }
+
+        private void CorrectPlanarError(Vector3 displacement, Vector3 relativeVelocity, Vector3 targetPosition, float controlStep = -1)
         {
             Vector3 up = rb.rotation * Vector3.up;
             Vector3 error = Vector3.ProjectOnPlane(displacement, up);
             Error = error.magnitude;
-            float dt = Time.fixedDeltaTime;
+            float dt = controlStep < 0 ? Time.fixedDeltaTime : controlStep;
             if (!enabled || dt <= 0) {
                 ResetPlanarHistory();
                 Force = Vector3.zero;

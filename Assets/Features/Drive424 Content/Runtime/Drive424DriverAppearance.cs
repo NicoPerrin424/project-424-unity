@@ -36,6 +36,15 @@ namespace Perrinn.Drive424
 
     public static class Drive424CarPaint
     {
+        public static void ApplyRemote(GameObject car, Drive424TrafficDriver driver)
+        {
+            string colour = driver?.colourId;
+            if (!Drive424AppearanceData.ColourIds.Contains(colour)) colour = "white";
+            Apply(car, colour);
+            car.AddComponent<Drive424DriverLabel>().Initialize(car.transform,
+                new Drive424AppearanceData { displayName = driver?.displayName ?? "Driver", colourId = colour });
+        }
+
         // Only the explicitly authored paint material changes; shared material assets stay intact.
         public static int Apply(GameObject car, string colourId)
         {
@@ -48,9 +57,11 @@ namespace Perrinn.Drive424
                 {
                     var material = materials[i];
                     if (!material || material.name != "CAD White" || !material.HasProperty("_Color")) continue;
-                    if (colourId != "white") {
-                        var properties = new MaterialPropertyBlock(); renderer.GetPropertyBlock(properties, i);
-                        properties.SetColor("_Color", paint); renderer.SetPropertyBlock(properties, i);
+                    var properties = new MaterialPropertyBlock(); renderer.GetPropertyBlock(properties, i);
+                    // A cloned car can carry the local driver's paint override, including when the opponent chose white.
+                    if (colourId != "white" || !properties.isEmpty) {
+                        properties.SetColor("_Color", colourId == "white" ? material.GetColor("_Color") : paint);
+                        renderer.SetPropertyBlock(properties, i);
                     }
                     changed++;
                 }

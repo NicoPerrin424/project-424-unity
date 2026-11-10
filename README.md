@@ -29,6 +29,12 @@ One of the first tests in Monza:
 
 NOTE: Don't copy the repository folder to an existing Unity project. The simulation won't likely work.
 
+### Temporary test and build projects
+
+Keep only the main `project-424-unity` checkout in Unity Hub. Launch every disposable test, diagnostic or build copy directly with the Editor executable and include `-forgetProjectPath` on every invocation, including interactive previews and retries. This prevents Unity from saving the copy in launcher/Hub history; `-batchmode` alone does not express this requirement. Do not add temporary copies through Hub or pass `-useHub`/`-hubIPC` to their launches. `Tools/Drive424Release/build.py` includes the history-suppression flag automatically. Existing history entries still need to be removed separately; removing an entry does not delete the project files.
+
+Unity documents the option in its [test command-line reference](https://docs.unity.cn/Packages/com.unity.test-framework@1.1/manual/reference-command-line.html#forgetprojectpath).
+
 ## How to run the PERRINN 424 hypercar in autopilot
 
 1. Open the scene "Scenes/424 Nordschleife Scene".

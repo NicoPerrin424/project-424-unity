@@ -11,6 +11,10 @@ namespace Perrinn.Drive424
         readonly Sample[] samples = new Sample[32];
         int nextSample, count;
         uint acknowledged;
+        bool offsetInitialized;
+        double lastAdjustment;
+        public const double MaximumOffsetSlew = .002, OffsetSmoothingSeconds = 1;
+        public double RawOffset { get; private set; }
         public double RoundTrip { get; private set; }
         public double Offset { get; private set; } // Remote monotonic seconds minus local.
         public bool Ready { get; private set; }
@@ -31,28 +35,41 @@ namespace Perrinn.Drive424
         }
         void Select(double now)
         {
-            double minimum = double.PositiveInfinity; int valid = 0;
+            double minimum = double.PositiveInfinity, selectedOffset = 0, selectedRtt = 0; int valid = 0;
             for (int i = 0; i < count; i++) {
                 var sample = samples[i];
                 if (now - sample.received < 0 || now - sample.received > 2) continue;
                 valid++;
-                if (sample.rtt < minimum) { minimum = sample.rtt; Offset = sample.offset; RoundTrip = sample.rtt; }
+                if (sample.rtt < minimum) { minimum = sample.rtt; selectedOffset = sample.offset; selectedRtt = sample.rtt; }
             }
             Ready = valid >= 3;
+            if (valid > 0) { RawOffset = selectedOffset; RoundTrip = selectedRtt; }
+            if (!Ready) { offsetInitialized = false; lastAdjustment = now; return; }
+            if (!offsetInitialized) { Offset = RawOffset; offsetInitialized = true; lastAdjustment = now; return; }
+            double elapsed = Math.Max(0, Math.Min(.1, now - lastAdjustment));
+            lastAdjustment = Math.Max(lastAdjustment, now);
+            double adjustment = (RawOffset - Offset) * (1 - Math.Exp(-elapsed / OffsetSmoothingSeconds));
+            double limit = MaximumOffsetSlew * elapsed;
+            Offset += Math.Max(-limit, Math.Min(limit, adjustment));
         }
         public bool TryAge(Drive424PairProtocol.State state, double now, out float seconds)
+            => TryAge(state, now, out seconds, out _);
+        public bool TryAge(Drive424PairProtocol.State state, double now, out float seconds, out Drive424PairPredictionFailure failure)
         {
-            Select(now); seconds = 0;
-            if (!Ready || !state.timed) return false;
+            Select(now); seconds = 0; failure = Drive424PairPredictionFailure.None;
+            if (!Ready) { failure = Drive424PairPredictionFailure.ClockNotReady; return false; }
+            if (!state.timed) { failure = Drive424PairPredictionFailure.LegacySnapshot; return false; }
             double age = now - (state.sentAt - Offset) + state.poseAge;
-            // Clock/path uncertainty must never produce an unbounded or frozen prediction.
-            if (double.IsNaN(age) || double.IsInfinity(age) || age < -.002 || age > .15) return false;
+            if (double.IsNaN(age) || double.IsInfinity(age)) failure = Drive424PairPredictionFailure.AgeNonFinite;
+            else if (age < -.002) failure = Drive424PairPredictionFailure.AgeNegative;
+            else if (age > .15) failure = Drive424PairPredictionFailure.AgeTooOld;
+            if (failure != Drive424PairPredictionFailure.None) return false;
             seconds = (float)(Math.Max(0, age) * state.simulationRate); return true;
         }
         public void Reset()
         {
             Array.Clear(pending, 0, pending.Length); Array.Clear(samples, 0, samples.Length);
-            nextSample = count = 0; acknowledged = 0; Ready = false; Offset = RoundTrip = 0;
+            nextSample = count = 0; acknowledged = 0; Ready = offsetInitialized = false; Offset = RawOffset = RoundTrip = lastAdjustment = 0;
         }
     }
 }

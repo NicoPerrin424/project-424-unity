@@ -13,12 +13,24 @@ namespace Perrinn.Drive424
         public const long MaximumBytes = 32 * 1024 * 1024;
         [Serializable] public struct Sample
         {
-            public string kind;
+            public string kind, trackingMode, clockMode, controlRate, predictionFailure;
             public double t, utcMs, receiveAgeMs, receiveGapMs, rttMs, clockOffsetMs, sourceTime, peerSentAt, poseAgeMs;
-            public uint peerSequence;
+            public uint peerSequence, targetSequence, acceptedSequence;
+            public double rawClockOffsetMs, acceptedReceiptAgeMs;
+            public int expiryRefreshes, expiryFailures, freshReferenceRetries, freshReferenceRecoveries;
+            public int referenceSteer, referenceThrottle, referenceBrake, referenceGear, gateTransitions;
+            public bool referenceLift;
+            public double gateEnabledSeconds, gateErrorSeconds, gateSettlingSeconds, gateInvalidSeconds, gateStaleSeconds, gateOverlapSeconds;
+            public float collisionConfidence;
+            public bool collisionErrorGrace, collisionAgeGrace, collisionVisualSolid;
+            public float peakTrackingError, peakFrontForce, peakRearForce;
+            public Vector3 predictedPosition, predictedVelocity, predictedAngularVelocity, referenceAngularVelocity;
+            public Quaternion predictedRotation;
             public float sourceRate;
             public bool peerTimed;
             public float maxFrameMs, predictionMs, trackingError, frontError, rearError, timeScale, fixedDelta;
+            public int positionResets, controlUpdates;
+            public float controlStep;
             public int frames, fixedSteps, maxFixedSteps, sent, received, rejected, drainLimitHits, gc0, gc1, gc2, contacts, collisionCallbacks;
             public long managedBytes;
             public bool snapshot, clockReady, predictionValid, clone, fresh, correcting, contactPaused, collisions;
@@ -31,8 +43,9 @@ namespace Perrinn.Drive424
         [Serializable] public sealed class Metadata
         {
             public string kind = "metadata";
-            public int schemaVersion = 1;
-            public string unity, appVersion, platform, track, scene, sourceRevision, pidSha256;
+            public int schemaVersion = 2;
+            public string unity, appVersion, platform, track, scene, sourceRevision, pidSha256, trackingMode, clockMode, controlRate;
+            public float collisionThreshold, collisionErrorGraceMs, collisionAgeGraceMs;
             public bool editor, development;
             public int slot, quality;
             public float fixedDelta;

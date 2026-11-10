@@ -42,8 +42,10 @@ def validate_pair(value, owner, track, now=None):
             raise ValueError('Invalid driving session capability.')
     if 'remoteDriver' in value:
         driver = value['remoteDriver']
-        if not isinstance(driver, dict) or set(driver) != {'accountUid', 'displayName', 'avatarUrl'}:
+        if not isinstance(driver, dict) or set(driver) - {'colourId'} != {'accountUid', 'displayName', 'avatarUrl'}:
             raise ValueError('Invalid driver presentation.')
+        if 'colourId' in driver and driver['colourId'] not in ('white', 'silver', 'blue', 'teal', 'sage', 'gold', 'sand', 'coral', 'lilac'):
+            raise ValueError('Invalid driver colour.')
         uid, name, avatar = driver['accountUid'], driver['displayName'], driver['avatarUrl']
         from urllib.parse import urlsplit
         if not isinstance(uid, str) or not re.fullmatch('[A-Za-z0-9_-]{1,128}', uid) or uid == owner:

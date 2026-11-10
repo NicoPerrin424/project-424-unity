@@ -16,8 +16,8 @@ namespace Perrinn.Drive424.Editor
         public const float AxleSpacing = 3f;
         public Vector3 FrontLocalPoint => new Vector3(0, body.centerOfMass.y, 0);
         public Vector3 RearLocalPoint => new Vector3(0, body.centerOfMass.y, -AxleSpacing);
-        public const float MaxPredictionTime = .15f;
-        public const float PositionResetDistance = 2.5f;
+        public const float MaxPredictionTime = Drive424TrackingFilter.MaximumMotionInterval;
+        public const float PositionResetDistance = Drive424TrackingRecovery.PositionResetDistance;
         public bool predictTarget = true;
         public Vector3 EstimatedReferencePosition { get; private set; }
         public float EstimatedReferenceHeading { get; private set; }
@@ -193,28 +193,12 @@ namespace Perrinn.Drive424.Editor
         {
             if (positionCorrector == null) return;
             EnsureBody();
-            // Share settings only, never controller state. No serialized settings change.
-            RearCorrector.enabled = positionCorrector.enabled;
-            RearCorrector.PlanarForceLimitsEnabled = positionCorrector.PlanarForceLimitsEnabled;
-            RearCorrector.kp = positionCorrector.kp; RearCorrector.ki = positionCorrector.ki; RearCorrector.kd = positionCorrector.kd;
-            RearCorrector.maxForceP = positionCorrector.maxForceP; RearCorrector.maxForceD = positionCorrector.maxForceD;
-            RearCorrector.PlanarIntegralLimit = positionCorrector.PlanarIntegralLimit;
-            RearCorrector.max = positionCorrector.max; RearCorrector.mode = positionCorrector.mode;
-            // The wire supplies yaw only: retain the clone's current slope attitude.
-            Quaternion targetRotation = ReferenceRotation(targetHeading);
-            Vector3 omega = Vector3.up * (yawRate * Mathf.Deg2Rad);
-            CorrectAxle(positionCorrector, FrontLocalPoint, targetPosition, targetVelocity, targetRotation, omega);
-            CorrectAxle(RearCorrector, RearLocalPoint, targetPosition, targetVelocity, targetRotation, omega);
+            Drive424AxleTracking.Apply(body, transform.lossyScale, positionCorrector, RearCorrector,
+                new Drive424TrackingTarget { position = targetPosition, velocity = targetVelocity,
+                    rotation = ReferenceRotation(targetHeading), angularVelocity = Vector3.up * (yawRate * Mathf.Deg2Rad) });
             correcting = true;
         }
-        Quaternion ReferenceRotation(float heading) => Quaternion.AngleAxis(
-            Mathf.DeltaAngle(body.rotation.eulerAngles.y, heading), Vector3.up) * body.rotation;
-        void CorrectAxle(PositionCorrector corrector, Vector3 point, Vector3 position, Vector3 velocity,
-            Quaternion rotation, Vector3 omega)
-        {
-            Vector3 offset = rotation * Vector3.Scale(point, transform.lossyScale);
-            corrector.CorrectPlanarAtPoint(position + offset, velocity + Vector3.Cross(omega, offset), point);
-        }
+        Quaternion ReferenceRotation(float heading) => Drive424AxleTracking.HeadingRotation(body.rotation, heading);
         public override void ApplyVehicleInput()
         {
             Apply((Perrinn424CarController)vehicle, HasFreshSnapshot, Client == null ? default : Client.Latest);

@@ -13,6 +13,11 @@ namespace Perrinn.Drive424
         readonly byte[] key, ticket;
         public Drive424PairClock Clock { get; } = new Drive424PairClock();
         public Drive424PairPrediction Prediction { get; } = new Drive424PairPrediction();
+        public Drive424TrackingFilter Tracking { get; } = new Drive424TrackingFilter();
+        public Drive424PairProtocol.State TrackingState { get; private set; }
+        public double TrackingReceivedAt { get; private set; }
+        public Drive424PairTimeAnchor LatestTimeAnchor { get; private set; }
+        public Drive424PairTimeAnchor TrackingTimeAnchor { get; private set; }
         UdpClient socket;
         uint sequence, remoteSequence;
         int sentCount;
@@ -56,6 +61,10 @@ namespace Perrinn.Drive424
                     if (!HasSnapshot || now > ReceivedAt) LastReceiveGap = HasSnapshot ? now - ReceivedAt : 0;
                     if (HasSnapshot && state.sourceTime < lastSourceTime) { ReferenceEpoch++; Clock.Reset(); }
                     Clock.Observe(state, now); Prediction.Push(state);
+                    LatestTimeAnchor = Drive424PairPredictionTime.Capture(Clock, state, now, Time.fixedTimeAsDouble, Time.timeScale);
+                    if (Tracking.Push(Drive424TrackingReference.FromPair(state), state.sourceTime)) {
+                        TrackingState = state; TrackingReceivedAt = now; TrackingTimeAnchor = LatestTimeAnchor;
+                    }
                     remoteSequence = state.sequence; lastSourceTime = state.sourceTime;
                     Latest = state; ReceivedAt = lastReceive = now; HasSnapshot = true; Status = !state.timed ? "Other player needs a timing-compatible update" : "";
                 }
