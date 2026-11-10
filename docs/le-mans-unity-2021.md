@@ -84,6 +84,15 @@ The official vehicle's electric powertrain and graphics are retained.
 
 Timing gate placement is documented in [le-mans-timing.md](le-mans-timing.md).
 
+## Rendering
+
+Fixed opaque and cutout environment meshes opt into static batching. Movable track-limit
+markers, rigid bodies and transparent glass are excluded. A conservative material and
+planarity check removes shadow casting only from upward-facing planar road surfaces;
+they still receive shadows. Geometry, materials, scenery shadows and shared quality settings
+remain unchanged. `LeMansGraphicsOptimisation` applies the same policy when rebuilding scenes.
+Batching trades additional mesh memory for lower rendering overhead.
+
 ## Validation
 
 The `LeMans2021Tests` editor suite checks saved scene bindings, missing scripts,

@@ -500,6 +500,7 @@ namespace Perrinn424.EditorTools
             // 10. Dynamic Pit Limiter Boards with full PhysX collision ("bisa kesepak")
             AddPitLimiterBoards(envRoot.transform);
 
+            LeMansGraphicsOptimisation.Apply(envRoot);
             return envRoot;
         }
 
