@@ -8,7 +8,7 @@ namespace Perrinn424.EditorTools
 {
     public static class LeMansBuild
     {
-        [MenuItem("Perrinn 424/Le Mans/Build Player for Current Platform")]
+        [MenuItem("PERRINN 424/Circuits/Le Mans/Build player for current platform", priority = 120)]
         public static void BuildCurrentTarget()
         {
             LeMansGeometry.Restore();

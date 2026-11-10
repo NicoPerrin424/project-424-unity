@@ -23,7 +23,7 @@ namespace Perrinn424.LiveLink
             if (Application.isPlaying) Repaint();
         }
 
-        [MenuItem("PERRINN/Enable 424 Telemetry in Play Mode")]
+        [MenuItem("PERRINN 424/Telemetry/Enable in Play Mode", priority = 30)]
         static void EnableInPlayMode()
         {
             if (!Application.isPlaying) { Debug.LogWarning("Start Play Mode first, then enable 424 Telemetry."); return; }

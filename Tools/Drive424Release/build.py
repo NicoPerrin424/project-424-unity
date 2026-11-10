@@ -55,6 +55,13 @@ def main():
     manifest.write_text(json.dumps(packages, indent=2)+'\n')
     shutil.copytree(tool/'Unity', workspace/'Assets/Drive424Release', dirs_exist_ok=True)
     shutil.copytree(tool.parent.parent/'Assets/Features/Drive424 Content', workspace/'Assets/Features/Drive424 Content', dirs_exist_ok=True)
+    pair_tuning=workspace/'Assets/StreamingAssets/Drive424PairPid.json'
+    pair_defaults=source/'ProjectSettings/Drive424ClonePid.json'
+    pair_tuning.parent.mkdir(parents=True,exist_ok=True)
+    if pair_defaults.is_file():
+        if pair_defaults.stat().st_size>8192:raise SystemExit('Pair tuning exceeds its limit.')
+        shutil.copy2(pair_defaults,pair_tuning)
+    else:pair_tuning.unlink(missing_ok=True)
     if not args.base_only:
         identity = workspace/'Assets/AddressableAssetsData'
         if identity.exists(): shutil.rmtree(identity)

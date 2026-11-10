@@ -1,0 +1,18 @@
+{
+  "unity": "2021.3.45f2",
+  "total": 20,
+  "passed": 20,
+  "failed": 0,
+  "validated_in_disposable_current_clone_integration_copy": true,
+  "new_clones_attach_exactly_one_enabled_correction": true,
+  "source_car_changed": false,
+  "fixed_timestep_seconds": 0.002,
+  "solver_substeps_changed": false,
+  "coefficient_unchanged_at_500Hz": true,
+  "validated_source_sha256": {
+    "Assets/Features/Drive424 Content/Runtime/Drive424DamperStepCorrection.cs": "701cedd95a31d2abf235284382ab1f1ddd5f3401247d48dd9d3d4f1bfaf42afe",
+    "Assets/Features/Drive424 Content/Editor/Drive424PhysicsClone.cs": "043b727b6c8f8c9ce57f1debbd9ca3860c4be0ecf5ab4826815cebb17b2af432",
+    "Assets/Features/Drive424 Content/Editor/Drive424InputCloneTests.cs": "f96f34b185c4bb8a2161a862ed84defc3fc3262c9cb96c32bbf3f97d2ea854b8",
+    "Assets/Features/Drive424 Content/Editor/Drive424DamperStepCorrectionTests.cs": "38423cb777e5dbfd92af853f556e5b869514babfbb23aff036ff34012f981fd5"
+  }
+}

@@ -1,0 +1,118 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace Perrinn.Drive424
+{
+    public sealed class Drive424PairRuntime : MonoBehaviour
+    {
+        Perrinn424CarController owner;
+        Drive424PairClient client;
+        Drive424PairClone clone;
+        Drive424TrafficDisplay traffic;
+        Drive424TrafficDriver remoteDriver;
+        int scene, creations;
+        uint referenceEpoch;
+        double nextSpawnCheck;
+        bool previousBackground, stopped;
+        string status = "";
+        public static IEnumerator Receive(Action<Drive424PairAdmission> complete)
+        {
+            string portText = Environment.GetEnvironmentVariable("DRIVE424_PAIR_PORT");
+            string nonce = Environment.GetEnvironmentVariable("DRIVE424_PAIR_NONCE");
+            Environment.SetEnvironmentVariable("DRIVE424_PAIR_PORT", null); Environment.SetEnvironmentVariable("DRIVE424_PAIR_NONCE", null);
+            if (portText == null && nonce == null) { complete(null); yield break; }
+            if (!int.TryParse(portText, out int port) || port < 1 || port > 65535 || nonce == null
+                || !System.Text.RegularExpressions.Regex.IsMatch(nonce, "^[a-f0-9]{64}$")) throw new InvalidOperationException("Invalid driving session handoff.");
+            var request = Task.Run(() => {
+                double deadline = Drive424PairClient.Now + 10;
+                using (var socket = new TcpClient(AddressFamily.InterNetwork)) {
+                    var pending = socket.BeginConnect(IPAddress.Loopback, port, null, null);
+                    using (pending.AsyncWaitHandle) if (!pending.AsyncWaitHandle.WaitOne(5000)) throw new IOException("Session connection timed out.");
+                    socket.EndConnect(pending);
+                    using (var stream = socket.GetStream()) {
+                        stream.ReadTimeout = 5000; stream.WriteTimeout = 1000;
+                        byte[] proof = Encoding.ASCII.GetBytes(nonce + "\n"); stream.Write(proof, 0, proof.Length);
+                        byte[] size = Read(stream, 4, deadline); int length = IPAddress.NetworkToHostOrder(BitConverter.ToInt32(size, 0));
+                        if (length < 1 || length > 4096) throw new IOException("Invalid session size.");
+                        return Encoding.UTF8.GetString(Read(stream, length, deadline));
+                    }
+                }
+            });
+            while (!request.IsCompleted) yield return null;
+            if (request.IsFaulted || request.IsCanceled) throw new InvalidOperationException("Driving session handoff failed.");
+            var admission = JsonUtility.FromJson<Drive424PairAdmission>(request.Result);
+            if (admission == null || !admission.Valid) throw new InvalidOperationException("Driving session expired.");
+            complete(admission);
+        }
+        static byte[] Read(NetworkStream stream, int length, double deadline)
+        {
+            byte[] bytes = new byte[length]; int offset = 0;
+            while (offset < length) {
+                double remaining = deadline - Drive424PairClient.Now;
+                if (remaining <= 0) throw new TimeoutException();
+                stream.ReadTimeout = Math.Max(1, (int)(remaining * 1000));
+                int count = stream.Read(bytes, offset, length - offset); if (count <= 0) throw new EndOfStreamException(); offset += count;
+            }
+            return bytes;
+        }
+        public static void Attach(Perrinn424CarController car, Drive424PairAdmission admission)
+        {
+            if (car == null || !admission.Valid) throw new InvalidOperationException("Driving session unavailable.");
+            var component = car.gameObject.AddComponent<Drive424PairRuntime>();
+            component.owner = car; component.scene = car.gameObject.scene.handle;
+            component.previousBackground = Application.runInBackground; Application.runInBackground = true;
+            // Separate the two starting cars on the centreline. The host keeps the authored start.
+            if (admission.slot == 1) {
+                var body = car.GetComponent<Rigidbody>(); Vector3 start = body.position - body.rotation * Vector3.forward * 12;
+                if (!Drive424PairClone.ClearSpawn(car, start, body.rotation, true)) throw new InvalidOperationException("The second starting position is blocked.");
+                car.Reposition(start, body.rotation); body.velocity = Vector3.zero; body.angularVelocity = Vector3.zero;
+            }
+            component.remoteDriver = admission.remoteDriver;
+            component.traffic = car.gameObject.AddComponent<Drive424TrafficDisplay>();
+            component.traffic.Initialize(car.transform);
+            component.client = new Drive424PairClient(admission);
+        }
+        void Update()
+        {
+            if (stopped) return;
+            if (owner == null || owner.gameObject.scene.handle != scene || SceneManager.GetActiveScene().handle != scene) { StopPair(); return; }
+            client?.Step(owner);
+            if (client == null || !client.Running) { StopPair(); return; }
+            if (clone != null && client.ReferenceEpoch != referenceEpoch) { clone.Dispose(); clone = null; }
+            if (clone == null && client.HasSnapshot && Drive424PairClient.Now >= nextSpawnCheck) {
+                nextSpawnCheck = Drive424PairClient.Now + .25;
+                if (creations >= 3) { StopPair("Remote car reset too often; reopen the driving session"); return; }
+                var latest = client.Latest;
+                if (Drive424PairClone.ClearSpawn(owner, latest.position, latest.rotation, false)) {
+                    try {
+                        creations++; clone = new Drive424PairClone(owner, client); referenceEpoch = client.ReferenceEpoch;
+                        traffic.Register("remote-slot", clone.Root.transform, remoteDriver ?? new Drive424TrafficDriver { displayName = "Driver" },
+                            () => !stopped && clone != null && clone.Input != null && clone.Input.Fresh);
+                        nextSpawnCheck = Drive424PairClient.Now + 5;
+                    }
+                    catch { StopPair(); Debug.LogWarning("Remote car could not be created; local driving remains available."); }
+                }
+            }
+        }
+        void StopPair(string reason = null) {
+            if (stopped) return;
+            status = reason ?? client?.Status ?? "Driving session ended"; stopped = true;
+            if (traffic) { traffic.Remove("remote-slot"); traffic.enabled = false; }
+            clone?.Dispose(); clone = null; client?.Dispose(); client = null; Application.runInBackground = previousBackground;
+        }
+        void OnGUI() {
+            string message = stopped ? status : client?.Status;
+            if (!stopped && client != null && client.HasSnapshot && clone == null) message = "Waiting for space for the other car…";
+            if (!string.IsNullOrEmpty(message)) GUI.Label(new Rect(16, 16, 320, 28), message);
+        }
+        void OnDisable() { StopPair(); }
+        void OnDestroy() { StopPair(); if (traffic) Destroy(traffic); }
+    }
+}

@@ -1,0 +1,12 @@
+{
+  "status": "provisional research screening only",
+  "brake_relative_error": 0.01,
+  "steering_position_rmse_m": 0.05,
+  "height_rmse_m": 0.002,
+  "orientation_rmse_deg": 0.2,
+  "load_rmse_relative": 0.05,
+  "entry_speed_difference_mps": 0.1,
+  "entry_speed_difference_relative": 0.005,
+  "no_new_parked_oscillation": true,
+  "not_physical_ground_truth": true
+}

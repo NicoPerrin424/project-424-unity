@@ -59,7 +59,7 @@ namespace Perrinn424.LiveLink
             AssemblyReloadEvents.beforeAssemblyReload += Dispose;
             EditorApplication.quitting += Dispose;
         }
-        [MenuItem("PERRINN/Copy 424 Telemetry Editor pairing token")]
+        [MenuItem("PERRINN 424/Telemetry/Copy Editor pairing token", priority = 31)]
         static void CopyToken() { EditorGUIUtility.systemCopyBuffer = Token; }
         static void Dispose() { server?.Dispose(); server = null; authenticated = observed = 0; }
         static void Update()

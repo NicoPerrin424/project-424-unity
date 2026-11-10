@@ -1,0 +1,53 @@
+import base64
+import json
+import socket
+import struct
+import time
+import unittest
+from pair_session import PairHandoff, validate_pair
+
+class PairSessionTests(unittest.TestCase):
+    def value(self):
+        return dict(version=1, protocol='D4P1', accountUid='driver', sessionId='a'*32, slot=1,
+            trackId='le-mans', host='34.153.161.55', port=42486, expiresAt=int(time.time()*1000)+60000,
+            ticket=base64.b64encode(b't'*128).decode(), key=base64.b64encode(b'k'*32).decode())
+
+    def test_only_bound_account_circuit_endpoint_and_fresh_bounded_capabilities(self):
+        self.assertEqual(validate_pair(self.value(),'driver','le-mans')['slot'],1)
+        for patch in [{'accountUid':'other'}, {'trackId':'silverstone'}, {'host':'127.0.0.1'}, {'port':1},
+                      {'expiresAt':0}, {'expiresAt':int(time.time()*1000)+700000}, {'key':'bad'},
+                      {'ticket':'A'*2000}, {'version':True}, {'slot':True}, {'sessionId':12}, {'extra':'field'}]:
+            value=self.value();value.update(patch)
+            with self.subTest(patch=patch),self.assertRaises(ValueError):validate_pair(value,'driver','le-mans')
+
+    def test_optional_driver_presentation_is_bounded_and_never_an_admission_field(self):
+        value = self.value()
+        value['remoteDriver'] = dict(accountUid='other', displayName='Alex Driver', avatarUrl='https://storage.googleapis.com/project/photo.png')
+        self.assertEqual(validate_pair(value, 'driver', 'le-mans')['remoteDriver']['displayName'], 'Alex Driver')
+        for patch in [dict(accountUid='driver'), dict(displayName='x'*101), dict(displayName='bad\nname'),
+                      dict(avatarUrl='https://localhost/photo'), dict(avatarUrl='http://storage.googleapis.com/a'), dict(extra='field')]:
+            bad = dict(value, remoteDriver=dict(value['remoteDriver'], **patch))
+            with self.subTest(patch=patch), self.assertRaises(ValueError): validate_pair(bad, 'driver', 'le-mans')
+
+    def test_handoff_requires_exact_nonce_and_delivers_once_without_files_or_arguments(self):
+        value=self.value();handoff=PairHandoff(value,'driver','le-mans')
+        try:
+            environment=handoff.environment()
+            self.assertNotIn(value['ticket'],str(environment));self.assertNotIn(value['key'],str(environment))
+            with socket.create_connection(('127.0.0.1',handoff.port),timeout=1) as client:
+                client.sendall(b'x'*64+b'\n');self.assertEqual(client.recv(1),b'')
+            with socket.create_connection(('127.0.0.1',handoff.port),timeout=1) as client:
+                client.sendall((environment['DRIVE424_PAIR_NONCE']+'\n').encode())
+                reader=client.makefile('rb');length=struct.unpack('!I',reader.read(4))[0]
+                self.assertLessEqual(length,4096);self.assertEqual(json.loads(reader.read(length)),value)
+            handoff.thread.join(timeout=1)
+            self.assertTrue(handoff.delivered);self.assertEqual(handoff.payload,b'')
+            with self.assertRaises(OSError):socket.create_connection(('127.0.0.1',handoff.port),timeout=.2)
+        finally:handoff.close()
+        self.assertFalse(handoff.thread.is_alive());self.assertEqual(handoff.nonce,'')
+
+    def test_cancel_closes_idle_handoff_and_erases_capabilities(self):
+        handoff=PairHandoff(self.value(),'driver','le-mans');handoff.close()
+        self.assertFalse(handoff.thread.is_alive());self.assertEqual(handoff.payload,b'');self.assertFalse(handoff.delivered)
+
+if __name__=='__main__':unittest.main()

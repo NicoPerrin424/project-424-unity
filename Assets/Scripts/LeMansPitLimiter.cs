@@ -30,6 +30,8 @@ namespace Perrinn424
         [Tooltip("When set by Autopilot Manager, manual/auto detection is overridden")]
         public bool managerOverride = false;
 
+        public bool AllowLocalInput { get; set; } = true;
+
         public void ToggleLimiter()
         {
             managerOverride = false;
@@ -117,7 +119,7 @@ namespace Perrinn424
             m_wasInPitLane = m_inPitLane;
 
             // Keep the official input provider unchanged; P controls this track adapter.
-            if (UnityInput.GetKeyDown(UnityKey.P)) ToggleLimiter();
+            if (AllowLocalInput && UnityInput.GetKeyDown(UnityKey.P)) ToggleLimiter();
 
             ApplyLimiter();
         }

@@ -46,7 +46,17 @@ public class Perrinn424RegenPower : VehicleBehaviour
 		}
 
 
-	void BeginLap ()
+	public bool LapStarted => m_lapStarted;
+	public bool UsesIndependentLapEvents { get; private set; }
+	public void UseIndependentLapEvents (bool started)
+		{
+		if (m_lapTimer != null) m_lapTimer.onBeginLap -= BeginLap;
+		m_lapTimer = null;
+		UsesIndependentLapEvents = true;
+		m_lapStarted = started;
+		}
+
+	public void BeginLap ()
 		{
 		m_lapStarted = true;
 		}
@@ -55,6 +65,7 @@ public class Perrinn424RegenPower : VehicleBehaviour
 	public override void OnEnableVehicle()
 		{
 		m_vehicle = vehicle as Perrinn424CarController;
+		if (UsesIndependentLapEvents) return;
 
 		m_lapTimer = FindObjectOfType<LapTimer>();
 		if (m_lapTimer != null)

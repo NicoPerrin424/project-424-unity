@@ -25,7 +25,7 @@ namespace Perrinn424.EditorTools
         const int LabelFontSize = 32;
         static readonly Color LabelColour = new Color32(167, 176, 184, 255);
 
-        [MenuItem("PERRINN/Update HUD from approved layout")]
+        [MenuItem("PERRINN 424/Development/HUD/Update from approved layout", priority = 200)]
         public static void Build()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Exit Play Mode before updating saved HUD assets.");
@@ -115,21 +115,6 @@ namespace Perrinn424.EditorTools
                 PrefabUtility.SaveAsPrefabAsset(root, DisplayPath);
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
-        }
-
-        [MenuItem("PERRINN/Update HUD reference column")]
-        public static void UpdateReferenceColumn()
-        {
-            if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Exit Play Mode before updating saved HUD assets.");
-            var root = PrefabUtility.LoadPrefabContents(DisplayPath);
-            try
-            {
-                ConfigureReferenceColumn(root.GetComponentInChildren<OnboardHudDisplay>(true));
-                PrefabUtility.SaveAsPrefabAsset(root, DisplayPath);
-            }
-            finally { PrefabUtility.UnloadPrefabContents(root); }
-            AssetDatabase.SaveAssets();
-            Validate();
         }
 
         static void ConfigureReferenceColumn(OnboardHudDisplay hud)
@@ -242,7 +227,7 @@ namespace Perrinn424.EditorTools
             go.GetComponent<MeshRenderer>().receiveShadows = false;
         }
 
-        [MenuItem("PERRINN/Validate HUD")]
+        [MenuItem("PERRINN 424/Development/HUD/Validate", priority = 201)]
         public static void Validate()
         {
             var report = new List<string>();

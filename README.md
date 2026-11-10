@@ -37,6 +37,12 @@ NOTE: Don't copy the repository folder to an existing Unity project. The simulat
 
 All other features work normally: telemetry (T), cameras (C), time scale... (see left-bottom section of the UI for the feature list)
 
+## Aerodynamic tow
+
+Active physics cars automatically contribute a straight, tapered wake through `Perrinn424Aerodynamics`. It fades over an approximate 60 m bumper gap, sideways, vertically and below 25 m/s; no wake is generated at or below 10 m/s. Overlapping wakes combine with diminishing returns, bounded at 20% drag reduction, 15% front downforce loss and 10% rear loss. These are initial tuning values in `AeroWake.cs`, not measured 424 wake data. Existing force telemetry includes the effect; `WakeStrength` exposes its runtime strength. Single-car aerodynamics remain unchanged.
+
+The registry supports at most 32 active cars (an excess car is excluded with a warning), with no per-step scene searches, allocations or extra network messages. Pair and Editor clones use their existing 250 ms freshness checks; invalid sources fade out over a 0.2 s response time, and disabling a car clears its wake state. The model does not simulate wake curvature, turbulence, or benefits to the leading car. EditMode filter `AeroWakeTests` covers geometry, multiple wakes, lifecycle and Play Mode force integration; run the affected `Drive424PairTests` and `Drive424InputCloneTests` alongside it. Real two-client driving and calibration remain separate acceptance checks.
+
 ## Le Mans
 
 Open `Assets/Scenes/424 Le Mans Scene.unity` in Unity 2021.3.45f2. Geometry restores automatically from the committed lossless archives. Manual driving, the shared master autopilot, timing and map are described in [Le Mans](docs/le-mans-unity-2021.md).
@@ -61,7 +67,11 @@ Body collisions at 20 km/h or above temporarily apply a 0.4 powertrain limiter f
 The mini dash shows the collision warning and countdown; renewed or sustained body contact
 at those speeds restarts it. Slower contact keeps normal collision physics without starting
 or refreshing the penalty. Slowing down after a qualifying collision does not cancel its countdown.
-This speed threshold applies to the shared car on every circuit.
+This speed threshold applies to the shared car on every circuit. Two red strips on the rear-wing endplate trailing edges flash together at 4 Hz
+(125 ms on, 125 ms off) while the collision restriction is active. The lights and controller
+belong to the shared base car prefab; the flash phase pauses with the simulation. Outside a collision
+restriction, both strips show steady red when processed brake input exceeds the controller's
+brake-pressure threshold (normally 3%). The collision flash takes priority over braking.
 Non-blocking Le Mans track-limit markers also trigger the same penalty when touching the body.
 The body box starts at Onshape Z = 125 mm to provide additional kerb clearance.
 Stricter track-segment and reverse restrictions remain effective. The countdown pauses with
@@ -86,6 +96,8 @@ remains available and both parts refit automatically at 5 km/h.
 Reset simulation closes the menu and reloads the circuit from the start.
 On monitors, **Backspace** is the existing Restart Simulation shortcut.
 
+Paired Drive 424 sessions can show a compact relative-traffic list on monitors and in the VR cockpit. It refreshes at 1 Hz and has two slots ahead (negative seconds) and two behind (positive seconds). The current two-car transport supplies one opponent. Gaps estimate separation at the shared reference lap's pace, including the finish-line crossing; they are not arrival predictions or race positions. Stale cars disappear and unavailable projections show Gap unavailable. The compatible website/launcher supplies the other paired account's name and thumbnail once at launch, with initials if a photo cannot load. This requires rebuilt native software and the corresponding website release; monitor/headset placement acceptance is still pending.
+
 ## Triples or multi-monitor settings
 
 After building the project, launch the executable with these command-line options:
@@ -95,6 +107,8 @@ After building the project, launch the executable with these command-line option
 Change the values according to the combined resolution of your displays.
 
 ## Development guidelines
+
+The **PERRINN 424** Editor menu groups project tools into **Simulation** (physics clone experiment and driver preview), **Telemetry** (live connection, pairing, imports and diagnostics), **Content** (exports and layouts), **Circuits** (Le Mans/Silverstone tools), and **Development** (car validation, collisions and HUD authoring).
 
 Writing code and components for the Project 424 should follow these rules:
 

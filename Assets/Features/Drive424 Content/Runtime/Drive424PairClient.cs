@@ -1,0 +1,91 @@
+using System;
+using System.Net;
+using System.Net.Sockets;
+using UnityEngine;
+using VehiclePhysics;
+
+namespace Perrinn.Drive424
+{
+    // Fixed 20 Hz, bounded draining and one latest remote snapshot. No Firebase or logs.
+    public sealed class Drive424PairClient : IDisposable
+    {
+        readonly Drive424PairAdmission admission;
+        readonly byte[] key, ticket;
+        UdpClient socket;
+        uint sequence, remoteSequence;
+        int sentCount;
+        public uint ReferenceEpoch { get; private set; }
+        double nextSend, lastReceive, lastSourceTime;
+        public string Status { get; private set; } = "Waiting for the other driver…";
+        public bool Running => socket != null;
+        public bool HasSnapshot { get; private set; }
+        public Drive424PairProtocol.State Latest { get; private set; }
+        public double ReceivedAt { get; private set; }
+        public static double Now => (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
+        public Drive424PairClient(Drive424PairAdmission value)
+        {
+            if (value == null || !value.Valid) throw new InvalidOperationException("Driving session expired.");
+            admission = value; key = Convert.FromBase64String(value.key); ticket = Convert.FromBase64String(value.ticket);
+            if (key.Length != 32 || ticket.Length < 40 || ticket.Length > 896) throw new InvalidOperationException("Invalid driving session.");
+            socket = new UdpClient(AddressFamily.InterNetwork);
+            socket.Client.ReceiveBufferSize = 16384; socket.Client.SendBufferSize = 8192;
+            socket.Connect(IPAddress.Parse(value.host), value.port);
+            value.key = null; value.ticket = null;
+            lastReceive = Now;
+        }
+        public void Step(Perrinn424CarController car)
+        {
+            if (!Running) return;
+            double now = Now;
+            if (!admission.Valid || sentCount >= 12000) { Status = "Driving session expired"; Dispose(); return; }
+            if (now - lastReceive > (HasSnapshot ? 5 : 120)) { Status = "Other driver disconnected"; Dispose(); return; }
+            try {
+                for (int i = 0; i < 8 && socket.Available > 0; i++) {
+                    IPEndPoint peer = null; byte[] bytes = socket.Receive(ref peer);
+                    if (!Drive424PairProtocol.Decode(bytes, key, admission.slot, out var state)
+                        || state.sequence <= remoteSequence) continue;
+                    if (HasSnapshot && state.sourceTime < lastSourceTime) ReferenceEpoch++;
+                    remoteSequence = state.sequence; lastSourceTime = state.sourceTime;
+                    Latest = state; ReceivedAt = lastReceive = now; HasSnapshot = true; Status = "";
+                }
+                if (Time.timeScale <= 0 || now < nextSend) return;
+                nextSend = now + .05; // Never queue or catch up.
+                sequence = NextSequence(sequence, admission.expiresAt - 600000, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                sentCount++;
+                var stateToSend = Capture(car); stateToSend.sequence = sequence;
+                stateToSend.sentAt = now; stateToSend.sourceTime = Time.fixedTimeAsDouble; stateToSend.slot = admission.slot;
+                byte[] packet = Drive424PairProtocol.Encode(stateToSend, ticket, key);
+                socket.Send(packet, packet.Length);
+            } catch (SocketException) { Status = "Driving connection unavailable"; Dispose(); }
+              catch (ObjectDisposedException) { Dispose(); }
+        }
+        public static uint NextSequence(uint previous, long issuedAt, long utcNow) =>
+            (uint)Math.Max(previous + 1L, Math.Max(1L, utcNow - issuedAt + 1));
+        public static Drive424PairProtocol.State Capture(Perrinn424CarController car)
+        {
+            var body = car.GetComponent<Rigidbody>();
+            var input = car.data.Get(Channel.Input);
+            return new Drive424PairProtocol.State {
+                steer = (short)Mathf.RoundToInt(Mathf.Clamp(car.steerAngle / (car.steering.steeringWheelRange * .5f), -1, 1) * 10000),
+                throttle = (ushort)Mathf.RoundToInt(Mathf.Clamp01(car.throttlePosition) * 10000),
+                brake = (ushort)Mathf.RoundToInt(Mathf.Clamp01(car.brakePosition) * 10000),
+                gear = (short)Mathf.Clamp(car.gear + 1, 0, 2), lift = input[InputData.Retarder] != 0,
+                position = body.position, rotation = body.rotation, velocity = body.velocity, angularVelocity = body.angularVelocity
+            };
+        }
+        public void Dispose()
+        {
+            var current = socket; socket = null;
+            if (current == null) return;
+            try {
+                if (sentCount < 12000) {
+                    var state = Latest; state.sequence = ++sequence; state.slot = admission.slot;
+                    state.rotation = Quaternion.identity; state.sentAt = Now; state.sourceTime = Time.fixedTimeAsDouble;
+                    var stop = Drive424PairProtocol.Encode(state, ticket, key, 2); current.Send(stop, stop.Length);
+                }
+            } catch (SocketException) { }
+            finally { current.Close(); Array.Clear(key, 0, key.Length); Array.Clear(ticket, 0, ticket.Length); }
+            HasSnapshot = false;
+        }
+    }
+}

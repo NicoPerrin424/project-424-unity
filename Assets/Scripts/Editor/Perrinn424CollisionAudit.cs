@@ -29,7 +29,7 @@ namespace Perrinn424.EditorTools
             public List<Part> parts = new List<Part>();
         }
 
-        [MenuItem("PERRINN/Audit car collision boundary")]
+        [MenuItem("PERRINN 424/Development/Car/Collisions/Audit boundary", priority = 180)]
         public static void Export()
         {
             const string prefab = "Assets/424 Setups/PERRINN 424 Nordschleife.prefab";

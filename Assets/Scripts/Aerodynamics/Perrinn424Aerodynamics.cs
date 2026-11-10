@@ -1,6 +1,7 @@
 using UnityEngine;
 using VehiclePhysics;
 using System;
+using System.Collections.Generic;
 using Perrinn424.AerodynamicsSystem;
 
 
@@ -102,6 +103,53 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 
 	Atmosphere atmosphere = new Atmosphere();
 	float DRStime = 0;
+
+	// Runtime-only wake state. Clones supply their existing network freshness check.
+	public Func<bool> WakeAvailable { get; set; }
+	public float WakeStrength { get; private set; }
+	static readonly List<Perrinn424Aerodynamics> wakeCars = new List<Perrinn424Aerodynamics>(AeroWake.MaximumCars);
+	Rigidbody wakeBody;
+
+	[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+	static void ResetWakeCars() { wakeCars.Clear(); }
+
+	void RegisterWake()
+	{
+		WakeStrength = 0;
+		wakeBody = vehicle.cachedRigidbody;
+		if (wakeCars.Contains(this)) return;
+		if (wakeCars.Count >= AeroWake.MaximumCars) {
+			Debug.LogWarning("Aerodynamic wake supports at most 32 active cars; this car is excluded.", this);
+			return;
+		}
+		wakeCars.Add(this);
+	}
+
+	public override void OnDisableVehicle()
+	{
+		wakeCars.Remove(this);
+		WakeStrength = 0;
+		wakeBody = null;
+	}
+
+	float CalculateWake(float step)
+	{
+		float combined = 0;
+		if (wakeBody != null && wakeCars.Contains(this) && (WakeAvailable == null || WakeAvailable())) {
+			Vector3 position = wakeBody.worldCenterOfMass;
+			Vector3 forward = wakeBody.rotation * Vector3.forward;
+			for (int i = 0; i < wakeCars.Count; i++) {
+				var leader = wakeCars[i];
+				if (leader == null || leader == this || leader.wakeBody == null || leader.wakeBody == wakeBody
+					|| leader.vehicle.paused || (leader.WakeAvailable != null && !leader.WakeAvailable())) continue;
+				float strength = AeroWake.Strength(position, forward, wakeBody.velocity,
+					leader.wakeBody.worldCenterOfMass, leader.wakeBody.rotation, leader.wakeBody.velocity);
+				combined = AeroWake.Combine(combined, strength);
+			}
+		}
+		WakeStrength = AeroWake.Smooth(WakeStrength, combined, step);
+		return WakeStrength;
+	}
 
 	// Function Name: noDRSSegment
 	// Check if car is inside a no DRS activation zone
@@ -211,6 +259,7 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 
 	public override void OnEnableVehicle() {
 		flapAngle = frontFlapStaticAngle;
+		RegisterWake();
 	}
 
 
@@ -255,6 +304,10 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 		customData[Perrinn424Data.DrsPosition] = Mathf.RoundToInt(DRS * 1000);
 
 		float dynamicPressure = CalculateDynamicPressure();
+		float wake = CalculateWake(Time.fixedDeltaTime);
+		float frontPressure = dynamicPressure * (1 - AeroWake.FrontLoss * wake);
+		float rearPressure = dynamicPressure * (1 - AeroWake.RearLoss * wake);
+		float dragPressure = dynamicPressure * (1 - AeroWake.DragReduction * wake);
 		rho = (float)atmosphere.Density;
 
 		// Setting vehicle parameters for the aero model
@@ -272,7 +325,7 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 
 
 		// Calculating front flap deflection due to aeroelasticity
-		flapForce = (frontFlapSCz0 + frontFlapSCz_perDeg * flapAngle) * dynamicPressure;
+		flapForce = (frontFlapSCz0 + frontFlapSCz_perDeg * flapAngle) * frontPressure;
 		flapDeflection = Mathf.Max(frontFlapDeflectionMax, Mathf.Max(0, flapForce - frontFlapDeflectionPreload) * frontFlapDeflectionStiffness);
 		float flapAngleDesired = Mathf.Clamp(frontFlapStaticAngle + flapDeflection + DRS * frontFlapDRSAngle, -15, 15);
 		
@@ -283,27 +336,27 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 		if (front.applicationPoint != null)
 		{
 			SCzFront = CalcAeroCoeff(front, heave, pitch, yawAngle, steeringAngle, rollAngle, DRS, flapAngle);
-			Vector3 VEC_SCzFront = -SCzFront * dynamicPressure * front.applicationPoint.up;
+			Vector3 VEC_SCzFront = -SCzFront * frontPressure * front.applicationPoint.up;
 			rb.AddForceAtPosition(VEC_SCzFront, front.applicationPoint.position);
 		}
 
 		if (rear.applicationPoint != null)
 		{
 			SCzRear = CalcAeroCoeff(rear, heave, pitch, yawAngle, steeringAngle, rollAngle, DRS, flapAngle);
-			Vector3 VEC_SCzRear = -SCzRear * dynamicPressure * rear.applicationPoint.up;
+			Vector3 VEC_SCzRear = -SCzRear * rearPressure * rear.applicationPoint.up;
 			rb.AddForceAtPosition(VEC_SCzRear, rear.applicationPoint.position);
 		}
 
 		if (drag.applicationPoint != null)
 		{
 			SCx = CalcAeroCoeff(drag, heave, pitch, yawAngle, steeringAngle, rollAngle, DRS, flapAngle);
-			Vector3 VEC_SCx = -SCx * dynamicPressure * drag.applicationPoint.forward;
+			Vector3 VEC_SCx = -SCx * dragPressure * drag.applicationPoint.forward;
 			rb.AddForceAtPosition(VEC_SCx, drag.applicationPoint.position);
 		}
 
-		downforceFront = SCzFront * dynamicPressure;
-		downforceRear  = SCzRear  * dynamicPressure;
-		dragForce      = SCx      * dynamicPressure;
+		downforceFront = SCzFront * frontPressure;
+		downforceRear  = SCzRear  * rearPressure;
+		dragForce      = SCx      * dragPressure;
 		aeroBal	= downforceFront / (downforceFront + downforceRear) * 100;
 	}
 

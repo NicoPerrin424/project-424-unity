@@ -21,7 +21,7 @@ namespace Perrinn424.EditorTools
     {
         public const string PlayableScenePath = "Assets/Scenes/424 Le Mans Scene.unity";
 
-        [MenuItem("Perrinn 424/Le Mans/Rebuild Scenes from Official Car")]
+        [MenuItem("PERRINN 424/Circuits/Le Mans/Rebuild scenes from official car", priority = 101)]
         public static void RebuildScenes()
         {
             if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -32,7 +32,7 @@ namespace Perrinn424.EditorTools
             Setup();
         }
 
-        [MenuItem("Perrinn 424/Setup Le Mans Scenes")]
+        [MenuItem("PERRINN 424/Circuits/Le Mans/Set up existing scenes", priority = 100)]
         public static void Setup()
         {
             SetupLocationScene();
@@ -925,7 +925,7 @@ namespace Perrinn424.EditorTools
             EditorSceneManager.MarkSceneDirty(component.gameObject.scene);
         }
 
-        [MenuItem("Perrinn 424/Le Mans/Spawn Car Before Ford Chicanes", priority = 200)]
+        [MenuItem("PERRINN 424/Circuits/Le Mans/Spawn car/Before Ford chicanes", priority = 140)]
         public static void SpawnCarBeforeFordChicanes()
         {
             var car = GameObject.Find("PERRINN 424 Le Mans");
@@ -1006,7 +1006,7 @@ namespace Perrinn424.EditorTools
             Debug.Log("[LeMans] Car placed on the racing trajectory before both Ford chicanes, stationary and facing forwards.");
         }
 
-        [MenuItem("Perrinn 424/Le Mans/Spawn Car on Start Grid", priority = 201)]
+        [MenuItem("PERRINN 424/Circuits/Le Mans/Spawn car/Start grid", priority = 141)]
         public static void SpawnCarOnStartGrid()
         {
             GameObject car = GameObject.Find("PERRINN 424 Le Mans");
@@ -1055,7 +1055,7 @@ namespace Perrinn424.EditorTools
             }
         }
 
-        [MenuItem("Perrinn 424/Le Mans/Spawn Car in Pit Box", priority = 202)]
+        [MenuItem("PERRINN 424/Circuits/Le Mans/Spawn car/Pit box", priority = 142)]
         public static void SpawnCarInPitBox()
         {
             GameObject car = GameObject.Find("PERRINN 424 Le Mans");

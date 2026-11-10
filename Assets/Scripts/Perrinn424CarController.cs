@@ -10,6 +10,7 @@
 using UnityEngine;
 using EdyCommonTools;
 using VehiclePhysics;
+using Perrinn424;
 
 
 // Assignments of the custom channel for the 424 in the data bus
@@ -158,6 +159,7 @@ public class Perrinn424CarController : VehicleBase
 	int m_gear;
 	float m_understeerAngle;
 	bool m_drivingStarted;
+	readonly Perrinn424PedalGearToggle m_pedalGearToggle = new Perrinn424PedalGearToggle();
 
 	GroundTracker m_groundTracker = new GroundTracker();
 
@@ -367,6 +369,7 @@ public class Perrinn424CarController : VehicleBase
 		m_prevGearMode = (int)Gearbox.AutomaticGear.D;
 		data.Set(Channel.Input, InputData.AutomaticGear, m_gearMode);
 		m_drivingStarted = false;
+		m_pedalGearToggle.Reset();
 		}
 
 
@@ -494,6 +497,7 @@ public class Perrinn424CarController : VehicleBase
 			// Assume driving not started so disabling autopilot engages brakes
 
 			m_drivingStarted = false;
+			m_pedalGearToggle.Reset();
 			}
 		else
 			{
@@ -503,6 +507,13 @@ public class Perrinn424CarController : VehicleBase
 			float brakePosition = Mathf.Clamp01(inputData[InputData.Brake] / 10000.0f);
 			float steerPosition = Mathf.Clamp(inputData[InputData.Steer] / 10000.0f, -1.0f, 1.0f);
 			int automaticGearInput = inputData[InputData.AutomaticGear];
+
+			// Only raw driver braking can arm the pedal gesture, never the startup hold.
+			int direction = Mathf.Clamp(automaticGearInput, (int)Gearbox.AutomaticGear.R,
+				(int)Gearbox.AutomaticGear.D) - (int)Gearbox.AutomaticGear.N;
+			bool suppressThrottle = m_pedalGearToggle.Update(throttlePosition,
+				brakePosition > brakePressureThreshold, speed, ref direction);
+			automaticGearInput = direction + (int)Gearbox.AutomaticGear.N;
 
 			// Car automatically applies brakes on startup until any pedal is pressed beyond 10%.
 			// 50% brakes is more than enough to stop the car in place.
@@ -538,6 +549,7 @@ public class Perrinn424CarController : VehicleBase
 
 			// Throttle: apply speed limit / cruise control
 			throttlePosition = SpeedControl.GetThrottle(speedControl, inputData, data.Get(Channel.Vehicle));
+			if (suppressThrottle) throttlePosition = 0.0f;
 
 			m_throttlePosition = throttlePosition;
 			m_brakePosition = brakePosition;

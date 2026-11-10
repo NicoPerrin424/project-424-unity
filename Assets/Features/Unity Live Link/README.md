@@ -4,7 +4,7 @@ Local, bidirectional WebSocket connection between a running PERRINN 424 car and 
 
 ## Start with Autopilot from the web app
 
-Keep this project open in Unity with the intended driving scene loaded. Once after installing/recompiling the Editor controller, choose **PERRINN → Copy 424 Telemetry Editor pairing token**. Paste that token into 424 Telemetry and choose **Start simulation**. Pairing is remembered in this browser; later starts need only that button. The connection panel shows Start/Stop simulation and Open saved session. The pairing form appears after requesting Start simulation when the Editor is detected and no valid pairing is saved. It stays hidden while the Editor is unavailable. Rejected Editor authentication clears the saved token; temporary presence-check failures retain it for automatic reuse when Unity returns. Start simulation handles the runtime telemetry connection automatically.
+Keep this project open in Unity with the intended driving scene loaded. Once after installing/recompiling the Editor controller, choose **PERRINN 424 → Telemetry → Copy Editor pairing token**. Paste that token into 424 Telemetry and choose **Start simulation**. Pairing is remembered in this browser; later starts need only that button. The connection panel shows Start/Stop simulation and Open saved session. The pairing form appears after requesting Start simulation when the Editor is detected and no valid pairing is saved. It stays hidden while the Editor is unavailable. Rejected Editor authentication clears the saved token; temporary presence-check failures retain it for automatic reuse when Unity returns. Start simulation handles the runtime telemetry connection automatically.
 
 Start simulation stays disabled until this project's Editor controller answers an `editorProbe` with `editorAvailable`. The app checks every three seconds and displays Editor availability. This origin-restricted, unauthenticated presence response contains no credentials or simulation data and grants no control; starting still requires pairing.
 
@@ -17,7 +17,7 @@ Start request IDs and selected-car identity survive Unity domain reloads through
 ## Run in the Editor
 
 1. Open a driving scene with a `Perrinn424CarController` and enter Play Mode.
-2. Choose **PERRINN → Enable 424 Telemetry in Play Mode**. If multiple cars exist, select the intended car first. The menu adds a temporary component to the running car; it does not modify the saved scene.
+2. Choose **PERRINN 424 → Telemetry → Enable in Play Mode**. If multiple cars exist, select the intended car first. The menu adds a temporary component to the running car; it does not modify the saved scene.
 3. Copy the session pairing token from the car's **424 Telemetry** inspector or its small on-screen panel.
 4. In the sibling `client-web` project, run `npm start`, then open `http://localhost:4200/424-telemetry` in Chrome. Paste the token and connect. Grant Chrome local-network access if requested.
 5. Configure the two test rows in Session before starting an app-controlled simulation. Each row selects a parameter with an offset in its physical unit or a dimensionless gain. A reply confirms the applied value and the first dynamics frame that can use it.
@@ -162,7 +162,7 @@ At lap 3 completion Unity captures the final timing event, pauses the car and se
 
 New app-started runs apply `telemetry-fast-v1` before the first dynamics row: reviewed Unity telemetry displays, camera/Cinemachine controls, dashboards/UI and audio work are disabled temporarily, VSync/frame limiting is removed, and rendering is reduced to every eighth frame. Vehicle physics, Autopilot, timing and telemetry providers retain their normal settings and the 2 ms physics timestep. Manual Play Mode and already-running sessions are unaffected. Startup failure and Play Mode exit restore original settings; the profile survives assembly reload.
 
-The runtime component audit is saved as `performance.json` beside the recording and is available from PERRINN → Copy 424 simulation performance audit. No new browser controls or diagnostic blocks are added. See [PERFORMANCE_AUDIT.md](PERFORMANCE_AUDIT.md) for audited dependencies, exclusions and measurement instructions. `python3 Tools/UnityLiveLinkTests/analyze-performance.py BASELINE OPTIMIZED` compares actual recorded speed without browser/network receipt timing.
+The runtime component audit is saved as `performance.json` beside the recording and is available from PERRINN 424 → Telemetry → Copy simulation performance audit. No new browser controls or diagnostic blocks are added. See [PERFORMANCE_AUDIT.md](PERFORMANCE_AUDIT.md) for audited dependencies, exclusions and measurement instructions. `python3 Tools/UnityLiveLinkTests/analyze-performance.py BASELINE OPTIMIZED` compares actual recorded speed without browser/network receipt timing.
 
 ### Trajectory error and ride-height scatter
 

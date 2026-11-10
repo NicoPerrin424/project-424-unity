@@ -1,0 +1,128 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Serialization;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using VehiclePhysics;
+using Perrinn.Drive424;
+
+public sealed class Drive424PairTests
+{
+    [Test] public void ForwardedWireSnapshotPreservesPhysicsAndRequiresRecipientKeyAndRemoteSlot()
+    {
+        var key = Enumerable.Repeat((byte)7, 32).ToArray();
+        var state = new Drive424PairProtocol.State { sequence = 12, slot = 1, sourceTime = 2.5, sentAt = 3,
+            steer = -1234, throttle = 6543, gear = 2, position = new Vector3(1, 2, 3), rotation = Quaternion.Euler(4, 20, 3),
+            velocity = new Vector3(5, 6, 7), angularVelocity = new Vector3(.1f, .2f, .3f) };
+        var input = Drive424PairProtocol.Encode(state, new byte[128], key);
+        var forwarded = new byte[128]; Array.Copy(input, forwarded, 96);
+        forwarded[4] = 1; forwarded[5] = forwarded[6] = 0; Drive424PairProtocol.Sign(forwarded, key);
+        Assert.That(Drive424PairProtocol.Decode(forwarded, key, 0, out var result), Is.True);
+        Assert.That(result.position, Is.EqualTo(state.position)); Assert.That(result.velocity, Is.EqualTo(state.velocity));
+        Assert.That(result.angularVelocity, Is.EqualTo(state.angularVelocity)); Assert.That(result.sourceTime, Is.EqualTo(2.5));
+        Assert.That(result.steer, Is.EqualTo(-1234)); Assert.That(result.throttle, Is.EqualTo(6543));
+        Assert.That(Drive424PairProtocol.Decode(forwarded, new byte[32], 0, out result), Is.False);
+        Assert.That(Drive424PairProtocol.Decode(forwarded, key, 1, out result), Is.False);
+        forwarded[72] ^= 1; Assert.That(Drive424PairProtocol.Decode(forwarded, key, 0, out result), Is.False);
+    }
+    [Test] public void RelaunchContinuesSequenceInsteadOfReplayingTheOldPlayer()
+    {
+        uint old = Drive424PairClient.NextSequence(0, 1000000, 1000050);
+        old = Drive424PairClient.NextSequence(old, 1000000, 1000100);
+        uint reopened = Drive424PairClient.NextSequence(0, 1000000, 1001000);
+        Assert.That(reopened, Is.GreaterThan(old));
+        Assert.That(Drive424PairClient.NextSequence(reopened, 1000000, 1001000), Is.GreaterThan(reopened));
+    }
+    [Test] public void RemoteCommandsAreProcessedOnceAndStaleControlsBrakeWithoutChangingPose()
+    {
+        var root = new GameObject("Inactive paired input"); root.SetActive(false);
+        try {
+            var body = root.AddComponent<Rigidbody>(); var car = root.AddComponent<Perrinn424CarController>();
+            car.steering.steeringWheelRange = 360; Vector3 initial = body.position;
+            var state = new Drive424PairProtocol.State { steer = 1000, throttle = 6200, gear = 2, lift = true };
+            Drive424PairInput.Apply(car, true, state);
+            var custom = car.data.Get(Channel.Custom); var input = car.data.Get(Channel.Input);
+            Assert.That(custom[Perrinn424Data.InputSteerAngle], Is.EqualTo(180000));
+            Assert.That(custom[Perrinn424Data.InputThrottlePosition], Is.EqualTo(6200));
+            Assert.That(input[InputData.AutomaticGear], Is.EqualTo((int)Gearbox.AutomaticGear.D));
+            Drive424PairInput.Apply(car, false, state);
+            Assert.That(input[InputData.Brake], Is.EqualTo(10000)); Assert.That(input[InputData.Throttle], Is.Zero);
+            Assert.That(input[InputData.AutomaticGear], Is.EqualTo((int)Gearbox.AutomaticGear.N)); Assert.That(body.position, Is.EqualTo(initial));
+        } finally { UnityEngine.Object.DestroyImmediate(root); }
+    }
+    static Drive424PairClient Reference(Vector3 position)
+    {
+        var client = (Drive424PairClient)FormatterServices.GetUninitializedObject(typeof(Drive424PairClient));
+        typeof(Drive424PairClient).GetField("<Latest>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(client,
+            new Drive424PairProtocol.State { position = position, rotation = Quaternion.identity });
+        return client;
+    }
+    [Test] public void CloneStripsLocalDevicesAndStartsWithCrossCarCollisionDisabled()
+    {
+        var staging = new GameObject("Inactive paired source"); staging.SetActive(false);
+        try {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
+            var source = UnityEngine.Object.Instantiate(prefab, staging.transform);
+            new GameObject("Relative traffic", typeof(RectTransform), typeof(Canvas)).transform.SetParent(source.transform);
+            using (var clone = new Drive424PairClone(source.GetComponent<Perrinn424CarController>(), Reference(new Vector3(0, 2, 12)))) {
+                Assert.That(clone.Root.transform.Find("Relative traffic"), Is.Null);
+                Assert.That(clone.Root.GetComponentsInChildren<MonoBehaviour>(true).Any(script => script != null
+                    && !Drive424PairClone.Keeps(script.GetType()) && !(script is Drive424PairInput) && !(script is Drive424PairLapProgress)
+                    && !(script is Drive424DamperStepCorrection) && !(script is Drive424PairCollisions)), Is.False);
+                foreach (var own in source.GetComponentsInChildren<Collider>(true))
+                    foreach (var remote in clone.Root.GetComponentsInChildren<Collider>(true))
+                        if (!own.isTrigger && !remote.isTrigger) Assert.That(Physics.GetIgnoreCollision(own, remote), Is.True);
+                Assert.That(clone.Root.GetComponent<Rigidbody>().position, Is.EqualTo(new Vector3(0, 2, 12)));
+                Assert.That(clone.Input.Rear.PlanarIntegralLimit, Is.EqualTo(clone.Input.Front.PlanarIntegralLimit));
+            }
+        } finally { UnityEngine.Object.DestroyImmediate(staging); }
+    }
+    [Test] public void CrossCarCollisionsNeedFreshAccuratePredictionAndClearBodiesWithoutASpeedRequirement()
+    {
+        Assert.That(Drive424PairCollisions.ShouldEnable(true, false, 0), Is.True);
+        Assert.That(Drive424PairCollisions.ShouldEnable(false, false, 0), Is.False);
+        Assert.That(Drive424PairCollisions.ShouldEnable(true, true, 0), Is.False);
+    }
+    [Test] public void QuarterMetreGateMeasuresTheLargestActualPlanarPidPointError()
+    {
+        Assert.That(Drive424PairCollisions.ShouldEnable(true, false, .25f), Is.True);
+        Assert.That(Drive424PairCollisions.ShouldEnable(true, false, .2501f), Is.False);
+        Assert.That(Drive424PairCollisions.ShouldEnable(true, false, float.NaN), Is.False);
+        Assert.That(Drive424PairCollisions.ShouldEnable(true, false, float.PositiveInfinity), Is.False);
+        Assert.That(Drive424PairInput.PlanarPredictionError(Vector3.zero, Quaternion.identity, 0, Vector3.one,
+            new Vector3(.26f, 4, 0), Quaternion.identity), Is.EqualTo(.26f).Within(.0001));
+        Assert.That(Drive424PairInput.PlanarPredictionError(Vector3.zero, Quaternion.identity, 0, Vector3.one,
+            new Vector3(0, 4, 0), Quaternion.identity), Is.Zero.Within(.0001));
+        Assert.That(Drive424PairInput.PlanarPredictionError(Vector3.zero, Quaternion.identity, 0, Vector3.one,
+            Vector3.zero, Quaternion.Euler(0, 10, 0)), Is.GreaterThan(.25f), "Rear-point yaw error must also disable collisions");
+    }
+    [Test] public void ActualCloneBodiesExchangeCollisionImpulses()
+    {
+        bool automatic = Physics.autoSimulation; Physics.autoSimulation = false;
+        var staging = new GameObject("Inactive collision source"); staging.SetActive(false);
+        try {
+            var source = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab"), staging.transform);
+            using (var one = new Drive424PairClone(source.GetComponent<Perrinn424CarController>(), Reference(new Vector3(-3, 100, 0))))
+            using (var two = new Drive424PairClone(source.GetComponent<Perrinn424CarController>(), Reference(new Vector3(3, 100, 0)))) {
+                one.Root.transform.SetParent(null, true); two.Root.transform.SetParent(null, true);
+                var a = one.Root.GetComponent<Rigidbody>(); var b = two.Root.GetComponent<Rigidbody>();
+                a.useGravity = b.useGravity = false; a.velocity = b.velocity = Vector3.zero;
+                Physics.SyncTransforms();
+                var gate = two.Root.GetComponent<Drive424PairCollisions>(); gate.Configure(one.Car, two.Car, null);
+                gate.Evaluate(true, 0, 0); gate.Evaluate(true, .3, 0); Assert.That(gate.IsColliding, Is.True);
+                gate.Evaluate(true, .31, .2501f); Assert.That(gate.IsColliding, Is.False);
+                gate.Evaluate(true, .6, .25f); Assert.That(gate.IsColliding, Is.False);
+                gate.Evaluate(true, .9, .25f); Assert.That(gate.IsColliding, Is.True);
+                // Contact is enabled while both cars are stationary, before the impact run.
+                foreach (var own in one.Root.GetComponentsInChildren<Collider>(true))
+                    foreach (var remote in two.Root.GetComponentsInChildren<Collider>(true))
+                        if (!own.isTrigger && !remote.isTrigger) Assert.That(Physics.GetIgnoreCollision(own, remote), Is.False);
+                a.velocity = Vector3.right * 20; b.velocity = Vector3.left * 20;
+                for (int step = 0; step < 60; step++) Physics.Simulate(.004f);
+                Assert.That(a.velocity.x, Is.LessThan(19f)); Assert.That(b.velocity.x, Is.GreaterThan(-19f));
+            }
+        } finally { Physics.autoSimulation = automatic; UnityEngine.Object.DestroyImmediate(staging); }
+    }
+}

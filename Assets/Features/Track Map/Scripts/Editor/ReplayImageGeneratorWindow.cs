@@ -21,7 +21,7 @@ namespace Perrinn424.TrackMapSystem.Editor
         private bool invertZ;
         private bool doublePixel;
 
-        [MenuItem("Tools/Vehicle Physics/Replay Image Generator")]
+        [MenuItem("PERRINN 424/Telemetry/Generate replay image", priority = 52)]
         static void Init()
         {
             // Get existing open window or if none, make a new one:

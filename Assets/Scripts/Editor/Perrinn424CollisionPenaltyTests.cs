@@ -26,6 +26,96 @@ public class Perrinn424CollisionPenaltyTests
     }.Where(File.Exists).ToArray();
 
     [Test]
+    public void RearLightsAreInheritedBrakeSteadilyAndPrioritizeTheCollisionWarning()
+    {
+        foreach (string path in new[] { "Assets/424 Setups/PERRINN 424 base.prefab", "Assets/424 Setups/PERRINN 424 Nordschleife.prefab" })
+        {
+            var car = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                var warning = car.GetComponent<Perrinn424CollisionWarningLights>();
+                var penalty = car.GetComponent<Perrinn424CollisionPenalty>();
+                Assert.That(warning, Is.Not.Null);
+                Assert.That(warning.lamps.Length, Is.EqualTo(2));
+                var group = car.transform.Find("Collision warning lights");
+                Assert.That(group.GetComponentsInChildren<Collider>(true), Is.Empty);
+                foreach (var lamp in warning.lamps)
+                {
+                    Assert.That(lamp, Is.Not.Null);
+                    Assert.That(lamp.transform.IsChildOf(group), Is.True);
+                    Assert.That(lamp.gameObject.layer, Is.EqualTo(car.layer));
+                    Assert.That(lamp.enabled, Is.False, "Saved prefab must start with lights off.");
+                    Assert.That(lamp.sharedMaterial.shader.name, Is.EqualTo("Unlit/Color"));
+                    Assert.That(Mathf.Abs(lamp.transform.localPosition.x), Is.EqualTo(.946f).Within(.0001f));
+                    Assert.That(lamp.transform.localPosition.z, Is.LessThan(-3.9699f));
+                    Assert.That(lamp.GetComponentInParent<LODGroup>(), Is.Null, "Warning must remain visible beyond body LOD changes.");
+                }
+                var type = typeof(Perrinn424CollisionWarningLights);
+                Action<string> lifecycle = name => type.GetMethod(name, Private).Invoke(warning, null);
+                Action<double> refresh = time => type.GetMethod("Refresh", Private).Invoke(warning, new object[] { time });
+                Action<bool> check = expected => {
+                    foreach (var lamp in warning.lamps) Assert.That(lamp.enabled, Is.EqualTo(expected));
+                };
+                var expires = typeof(Perrinn424CollisionPenalty).GetField("m_expiresAt", Private);
+                lifecycle("OnEnable");
+                refresh(10); check(false);
+                expires.SetValue(penalty, Time.time + 5);
+                foreach (double elapsed in new[] { 0, .124, .125, .249, .25, .374, .375, .499, .5 })
+                {
+                    refresh(10 + elapsed);
+                    check(elapsed % .25 < .125);
+                }
+                refresh(10.5); check(true); // Pausing keeps the same simulation-time phase.
+                refresh(10.5); check(true);
+                expires.SetValue(penalty, Time.time + 5); // Renewed contact must not restart the cadence.
+                refresh(10.625); check(false);
+                penalty.limiter = 1;
+                refresh(11); check(false);
+                penalty.limiter = .4f;
+                refresh(11); check(true);
+                penalty.enabled = false;
+                refresh(11.01); check(false);
+                penalty.enabled = true;
+                expires.SetValue(penalty, Time.time + 5);
+                refresh(12); check(true);
+                lifecycle("OnDisable"); check(false);
+                lifecycle("OnEnable");
+                refresh(13); check(true);
+                expires.SetValue(penalty, 0f);
+                refresh(13.01); check(false);
+
+                var controller = car.GetComponent<Perrinn424CarController>();
+                var brakePosition = typeof(Perrinn424CarController).GetField("m_brakePosition", Private);
+                brakePosition.SetValue(controller, controller.brakePressureThreshold);
+                refresh(20); check(false);
+                brakePosition.SetValue(controller, controller.brakePressureThreshold + .001f);
+                refresh(20.01); check(true);
+                refresh(20.125); check(true); // Ordinary braking stays steady across flash boundaries.
+                brakePosition.SetValue(controller, 0f);
+                refresh(20.25); check(false);
+                brakePosition.SetValue(controller, .5f);
+                expires.SetValue(penalty, Time.time + 5);
+                refresh(21); check(true);
+                refresh(21.125); check(false); // Braking must not fill the collision warning's off phase.
+                refresh(21.25); check(true);
+                expires.SetValue(penalty, 0f);
+                refresh(21.375); check(true); // Expiry restores steady brake lights without an off frame.
+                expires.SetValue(penalty, Time.time + 5);
+                penalty.enabled = false;
+                refresh(22); check(true); // Disabling the penalty leaves brake lights available.
+                penalty.enabled = true;
+                expires.SetValue(penalty, 0f);
+                lifecycle("OnDisable"); check(false);
+                lifecycle("OnEnable");
+                refresh(23); check(true);
+                brakePosition.SetValue(controller, 0f);
+                refresh(23.01); check(false);
+            }
+            finally { PrefabUtility.UnloadPrefabContents(car); }
+        }
+    }
+
+    [Test]
     public void SharedPrefabsHaveTheApprovedPenaltyAndCompleteDashStates()
     {
         foreach (string path in new[] { "Assets/424 Setups/PERRINN 424 base.prefab", "Assets/424 Setups/PERRINN 424 Nordschleife.prefab" })

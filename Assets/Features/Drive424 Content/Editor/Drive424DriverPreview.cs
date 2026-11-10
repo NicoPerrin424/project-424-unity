@@ -12,7 +12,7 @@ namespace Perrinn424.EditorTools
     public static class Drive424DriverPreview
     {
         const string Setting = "Perrinn424.DriverNamePreview";
-        const string Menu = "PERRINN/Drive 424/Show placeholder driver name";
+        const string Menu = "PERRINN 424/Simulation/Show placeholder driver name";
         static Drive424DriverLabel preview;
         static bool Enabled => SessionState.GetBool(Setting, true);
 
@@ -26,14 +26,14 @@ namespace Perrinn424.EditorTools
             EditorApplication.delayCall += Attach;
         }
 
-        [MenuItem(Menu)]
+        [MenuItem(Menu, priority = 12)]
         static void Toggle()
         {
             SessionState.SetBool(Setting, !Enabled);
             if (!Enabled && preview) UnityEngine.Object.DestroyImmediate(preview);
             if (Enabled) Attach();
         }
-        [MenuItem(Menu, true)]
+        [MenuItem(Menu, true, 12)]
         static bool Validate() { UnityEditor.Menu.SetChecked(Menu, Enabled); return true; }
 
         static void Attach()

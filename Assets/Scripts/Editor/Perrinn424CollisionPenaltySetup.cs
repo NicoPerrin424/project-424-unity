@@ -11,7 +11,7 @@ namespace Perrinn424.EditorTools
         const string BasePath = "Assets/424 Setups/PERRINN 424 base.prefab";
         const string DashPath = "Assets/Features/Onboard Displays/Mini Dash Display.prefab";
 
-        [MenuItem("PERRINN/Configure collision penalty")]
+        [MenuItem("PERRINN 424/Development/Car/Collisions/Configure penalty", priority = 184)]
         public static void Apply()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)

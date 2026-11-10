@@ -19,7 +19,7 @@ public static class SilverstoneCircuitTools
     public const string ScenePath = "Assets/Scenes/424 Silverstone Scene.unity";
     public const string LapPath = "Assets/Replays/2026-02-15 19.23.01 UTC 01.29.190 ideal_autopilot.asset";
 
-    [MenuItem("PERRINN/Silverstone/Repair scene bindings")]
+    [MenuItem("PERRINN 424/Circuits/Silverstone/Repair scene bindings", priority = 100)]
     public static void Repair()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)

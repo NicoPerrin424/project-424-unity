@@ -1,0 +1,30 @@
+{
+  "Assets/424 Setups/PERRINN 424 Nordschleife.prefab": {
+    "sha256": "a74ce06ff184ae431deefcc50a8080b010072a42a30436d18cdf197a2f5c1760",
+    "bytes": 32562
+  },
+  "Assets/424 Setups/PERRINN 424 base.prefab": {
+    "sha256": "f47dc83487072030810470305e45c17a28b3b85ba097e391f18fd48ed8567e34",
+    "bytes": 359070
+  },
+  "Assets/Vehicle Physics Pro/Sdk/VehiclePhysics.dll": {
+    "sha256": "7560f9358b87f5644533d139a48bea29296e4006efd2ad986d0d52c8d2a7fcf3",
+    "bytes": 1013760
+  },
+  "ProjectSettings/TimeManager.asset": {
+    "sha256": "ad0592b3cff2da91cceb54a5eafa5eff247af4049fdb4da0b7367a0b64cc83eb",
+    "bytes": 203
+  },
+  "ProjectSettings/DynamicsManager.asset": {
+    "sha256": "40d21b9123cbeb04407c35036d2b547a57d72d245cc22145a654b235ab20a099",
+    "bytes": 1323
+  },
+  "ProjectSettings/ProjectVersion.txt": {
+    "sha256": "cb3a2aa2e05774062ad6af0de9885f1744384a829d9ffc8fa3665b220ef2a044",
+    "bytes": 85
+  },
+  "Assets/Scenes/424 Silverstone Scene.unity": {
+    "sha256": "ff02315216c96d7e55a9e842174d18876fd7309beeaab058be211001b16e6338",
+    "bytes": 172547
+  }
+}

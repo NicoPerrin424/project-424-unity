@@ -1,0 +1,14 @@
+{
+  "unity": "2021.3.45f2",
+  "test_fixture": "Drive424DamperStepCorrectionTests",
+  "total": 17,
+  "passed": 17,
+  "failed": 0,
+  "component_sha256": "1bd2859affb54c0a7bf70c4820bdca601d756493e607252e80a4accd8de97124",
+  "validated_in_disposable_copy": true,
+  "main_timestep_changed": false,
+  "automatically_attached": false,
+  "enabled_by_default": false,
+  "study_source_head": "dd55a464809f466201bce7c80b7840a99f8f277e",
+  "full_raw_archive_in_source_repository": false
+}

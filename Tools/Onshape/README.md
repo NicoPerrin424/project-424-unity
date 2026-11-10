@@ -137,7 +137,7 @@ removal through K or the public setters is blocked. Disabling the
 controller also restores both parts. It is listed in the main shortcut
 UI; H remains VR recenter.
 
-Run **PERRINN → Validate production car** in Unity 2021.3.45f2 after a model update.
+Run **PERRINN 424 → Development → Car → Validate production car** in Unity 2021.3.45f2 after a model update.
 It checks production prefab/scene references, both LODs, materials, vehicle layers,
 eye position, flap hinges, hatch operation and Classic branding initialization.
 The shared base retains existing physics/controller settings, colliders and wheel
@@ -350,19 +350,18 @@ refresh when that recording changes. The date is shown in UTC as `yyyy-MM-dd`.
 FPS uses the existing unscaled-time frame counter. Missing values display dashes.
 No sample values are saved into the HUD.
 
-In Unity 2021.3.45f2 and 6000.6.7f1, **PERRINN → Validate HUD** checks mesh dimensions, face
+In Unity 2021.3.45f2 and 6000.6.7f1, **PERRINN 424 → Development → HUD → Validate** checks mesh dimensions, face
 placement, numeric alignment, data/camera/material bindings, inherited scenes
 and complete/partial ideal lap formatting, plus reference-column order, alignment
 and valid/missing metadata formatting, plus track timer resolution in each scene.
-**Update HUD reference column** updates
-only that column in the saved UI prefab. Isolated Nordschleife Play Mode checks
+Isolated Nordschleife Play Mode checks
 matched the three input/temperature readouts to live telemetry, checked live FPS,
 changed and restored the reference recording, and verified every text field renders.
 Play Mode regression checks use the actual track-owned timer and simulated gate
 callbacks to complete two laps, checking partial sectors, the first complete lap,
 improved best sectors, late timer availability and automatic display refresh.
 All four detail rows render on one line. The reports and live HUD image are kept locally in
-`Private/Onshape/HUD-review`. **Update HUD from approved layout** regenerates
+`Private/Onshape/HUD-review`. **PERRINN 424 → Development → HUD → Update from approved layout** regenerates
 the saved assets from the reviewed dimensions and layout; it replaces custom
 edits within that HUD UI. It does not change the mini dash or physics.
 

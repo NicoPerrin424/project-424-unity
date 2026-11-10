@@ -32,7 +32,7 @@ namespace Perrinn424.PerformanceBenchmarkSystem.Editor
 
 
 
-        [MenuItem("Perrinn424/Performance Benchmark CSV Importer", priority = 2)]
+        [MenuItem("PERRINN 424/Telemetry/Import/Performance benchmark CSV", priority = 51)]
         public static void ShowWindow()
         {
             PerformanceBenchmarkImporter window = (PerformanceBenchmarkImporter)EditorWindow.GetWindow(typeof(PerformanceBenchmarkImporter));

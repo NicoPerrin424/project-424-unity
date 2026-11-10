@@ -1,0 +1,23 @@
+{
+  "discovery": {
+    "cases": 144,
+    "json_bytes": 50762938,
+    "complete": true
+  },
+  "confirm": {
+    "cases": 256,
+    "json_bytes": 115104556,
+    "complete": true
+  },
+  "performance": {
+    "cases": 48,
+    "json_bytes": 75209079,
+    "complete": true
+  },
+  "total_raw_cases": 448,
+  "unsupported_evaluations": 0,
+  "invalid_raw_cases": 2,
+  "correction_sha256": "6674155700bb97cf78c6edefef093ba8f0531afadf360b6ed52b4e2ad511521c",
+  "measured_native_steps": 1467000,
+  "main_project_not_written_by_this_work": true
+}

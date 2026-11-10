@@ -9,7 +9,7 @@ namespace Perrinn.Drive424.EditorTools
     {
         public const string AssetPath = "Assets/Features/Drive424 Content/424 Car Settings.asset";
 
-        [MenuItem("PERRINN/Drive 424/Export Car Settings")]
+        [MenuItem("PERRINN 424/Content/Export car settings", priority = 60)]
         public static void Export()
         {
             var settings = AssetDatabase.LoadAssetAtPath<Drive424CarSettings>(AssetPath);

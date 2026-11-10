@@ -18,7 +18,7 @@ namespace Perrinn424.EditorTools
             "Assets/Hardware Integrations/Dynisma/Scenes/03 424 Dynisma Cave Nordschleife Standalone.unity"
         };
 
-        [MenuItem("PERRINN/Validate production car")]
+        [MenuItem("PERRINN 424/Development/Car/Validate production car", priority = 160)]
         public static void Run()
         {
             if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;

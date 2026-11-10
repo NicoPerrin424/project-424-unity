@@ -1,0 +1,35 @@
+#if UNITY_EDITOR
+using UnityEngine;
+using VehiclePhysics;
+public sealed class CloneDamperIntegrationProbe : VehicleBehaviour {
+ public string mode="v2";public int unsupported,clamped;public float maxReferenceRatio;
+ public override int GetUpdateOrder()=>100;
+ public static bool Coefficient(float d,float mass,float h,bool legacy,out float value,out bool clipped) {
+  value=d;clipped=false;
+  if(!(!float.IsNaN(d)&&!float.IsInfinity(d))||!(!float.IsNaN(mass)&&!float.IsInfinity(mass))||d<0||mass<=0)return false;
+  if(h<=.0020001f)return true;
+  if(Mathf.Abs(h-.004f)>.0000001f)return false;
+  float r=d*.002f/mass,q=1-r;
+  if(legacy){clipped=q<0;q=Mathf.Clamp01(q);}
+  else if(r>=2)return false; // Reference explicit decay is outside its stable single-mass domain.
+  value=mass/h*(1-q*q);return value>=0&&(!float.IsNaN(value)&&!float.IsInfinity(value));
+ }
+ public override void UpdateVehicleSuspension(){
+  foreach(var ws in vehicle.wheelState){
+   var wheel=ws.wheelCol as VPKinematicWheelCollider;if(wheel==null){unsupported++;continue;}
+   float d=ws.suspensionState.damperRate,mass=wheel.unsprungMass;
+   if(mass>0)maxReferenceRatio=Mathf.Max(maxReferenceRatio,d*.002f/mass);
+   float value;bool clipped;
+   if(Coefficient(d,mass,Time.fixedDeltaTime,mode=="v1",out value,out clipped))ws.suspensionState.damperRate=value;else unsupported++;
+   if(clipped)clamped++;
+  }
+ }
+ public static void CheckMath(){
+  float v;bool c;
+  if(!Coefficient(6000,40,.004f,false,out v,out c)||Mathf.Abs(v-5100)>.02f)throw new System.Exception("Damper decay check 6000");
+  if(!Coefficient(20000,40,.004f,false,out v,out c)||Mathf.Abs(v-10000)>.02f)throw new System.Exception("Damper decay check 20000");
+  if(!Coefficient(30000,40,.004f,false,out v,out c)||Mathf.Abs(v-7500)>.02f)throw new System.Exception("Sign-reversing reference decay check");
+  if(Coefficient(40000,40,.004f,false,out v,out c)||Coefficient(1000,0,.004f,false,out v,out c))throw new System.Exception("Unsupported-domain check");
+ }
+}
+#endif

@@ -17,7 +17,7 @@ namespace Perrinn424.EditorTools
         public static readonly Vector3 Center = new Vector3(0, .548f, -1.2725f);
         public static readonly Vector3 Size = new Vector3(1.9f, .846f, 4.945f);
 
-        [MenuItem("PERRINN/Apply approved car collision box")]
+        [MenuItem("PERRINN 424/Development/Car/Collisions/Apply approved box", priority = 181)]
         public static void Apply()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -48,7 +48,7 @@ namespace Perrinn424.EditorTools
             Validate();
         }
 
-        [MenuItem("PERRINN/Validate car collision box")]
+        [MenuItem("PERRINN 424/Development/Car/Collisions/Validate box", priority = 182)]
         public static void Validate()
         {
             foreach (string path in new[] { BasePath, CarPath })
@@ -90,7 +90,7 @@ namespace Perrinn424.EditorTools
             if (contact != expected) throw new InvalidOperationException("Unexpected body contact at " + point);
         }
 
-        [MenuItem("PERRINN/Render car collision box")]
+        [MenuItem("PERRINN 424/Development/Car/Collisions/Render box", priority = 183)]
         public static void Render()
         {
             string output = Environment.GetEnvironmentVariable("DRIVE424_COLLISION_REVIEW");

@@ -145,7 +145,7 @@ namespace Perrinn424.LiveLink
             SessionState.SetString(Key + "snapshot", "");
             snapshot = null; reportWritten = false;
         }
-        [MenuItem("PERRINN/Copy 424 simulation performance audit")]
+        [MenuItem("PERRINN 424/Telemetry/Copy simulation performance audit", priority = 32)]
         static void CopyAudit()
         {
             EditorGUIUtility.systemCopyBuffer = snapshot != null ? JsonUtility.ToJson(snapshot, true) :

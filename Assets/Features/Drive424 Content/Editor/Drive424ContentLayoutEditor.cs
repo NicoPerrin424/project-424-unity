@@ -34,7 +34,7 @@ namespace Perrinn.Drive424.EditorTools
             return null;
         }
 
-        [MenuItem("PERRINN/Drive 424/Validate Content Layout")]
+        [MenuItem("PERRINN 424/Content/Layouts/Validate", priority = 81)]
         public static void ValidateAuthored()
         {
             Validate(AssetDatabase.LoadAssetAtPath<Drive424ContentLayout>(AssetPath));
@@ -86,7 +86,7 @@ namespace Perrinn.Drive424.EditorTools
         }
 
         // Explicit authoring action, never run implicitly by the release builder.
-        [MenuItem("PERRINN/Drive 424/Create or Refresh Content Layout")]
+        [MenuItem("PERRINN 424/Content/Layouts/Create or refresh", priority = 80)]
         public static void Refresh()
         {
             var layout = AssetDatabase.LoadAssetAtPath<Drive424ContentLayout>(AssetPath);

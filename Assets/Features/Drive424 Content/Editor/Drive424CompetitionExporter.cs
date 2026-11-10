@@ -13,7 +13,7 @@ namespace Perrinn.Drive424.EditorTools
     {
         [Serializable] sealed class Definitions { public Drive424Competition[] circuits; }
 
-        [MenuItem("PERRINN/Drive 424/Export Competition Definition")]
+        [MenuItem("PERRINN 424/Content/Export competition definition", priority = 61)]
         public static void Export()
         {
             string track = Environment.GetEnvironmentVariable("DRIVE424_TRACK") ?? "nordschleife";

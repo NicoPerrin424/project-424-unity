@@ -36,7 +36,7 @@ public static class SilverstoneBroadcastDraft
  };
  static readonly float[] Anchors={428.251f,663.046f,900f,1050f,1300f,1959.649f,2092.373f,2520.2f,3072.291f,3620.04f,3711.564f,3853.215f,4022.811f,4149.143f,5033.156f,5498.49f,5545.611f,5712.313f};
  static readonly string[] Titles={"Abbey","Farm","Village","The Loop","Aintree","Brooklands","Luffield","Woodcote","Copse","Maggotts approach","Maggotts","Becketts","Chapel","Hangar straight","Stowe","Vale","Club","Hamilton straight"};
- [MenuItem("PERRINN/Silverstone/Author broadcast cameras")]
+ [MenuItem("PERRINN 424/Circuits/Silverstone/Author broadcast cameras", priority = 102)]
  public static void Author()
  {
   if (EditorApplication.isPlayingOrWillChangePlaymode || BuildPipeline.isBuildingPlayer)

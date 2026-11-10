@@ -1,0 +1,122 @@
+"""One-use, memory-only handoff to the owned player. Never logs capabilities."""
+import base64
+import hmac
+import json
+import math
+import os
+import re
+import secrets
+import socket
+import struct
+import threading
+import time
+
+
+def validate_pair(value, owner, track, now=None):
+    now = time.time() * 1000 if now is None else now
+    fields = {'version', 'protocol', 'accountUid', 'sessionId', 'slot', 'trackId', 'host', 'port', 'expiresAt', 'ticket', 'key'}
+    if not isinstance(value, dict) or set(value) - {'remoteDriver'} != fields:
+        raise ValueError('Invalid driving session.')
+    if type(value['version']) is not int or value['version'] != 1 or value['protocol'] != 'D4P1' or value['accountUid'] != owner or not owner:
+        raise ValueError('Driving session account mismatch.')
+    if value['trackId'] != track or track not in ('nordschleife', 'silverstone', 'le-mans') or not isinstance(value['sessionId'],str) or not re.fullmatch('[a-f0-9]{32}', value['sessionId']):
+        raise ValueError('Driving session circuit mismatch.')
+    if type(value['slot']) is not int or value['slot'] not in (0, 1) or value['host'] != '34.153.161.55' or type(value['port']) is not int or value['port'] != 42486:
+        raise ValueError('Invalid driving session endpoint.')
+    expiry = value['expiresAt']
+    if type(expiry) is not int or not math.isfinite(expiry) or not now < expiry <= now + 600000:
+        raise ValueError('Driving session expired.')
+    for name, maximum in [('key', 32), ('ticket', 896)]:
+        text = value[name]
+        if not isinstance(text, str) or len(text) > 1200:
+            raise ValueError('Invalid driving session capability.')
+        try:
+            raw = base64.b64decode(text, validate=True)
+        except (ValueError, TypeError):
+            raise ValueError('Invalid driving session capability.') from None
+        if base64.b64encode(raw).decode() != text or (len(raw) != 32 if name == 'key' else not 40 <= len(raw) <= maximum):
+            raise ValueError('Invalid driving session capability.')
+    if 'remoteDriver' in value:
+        driver = value['remoteDriver']
+        if not isinstance(driver, dict) or set(driver) != {'accountUid', 'displayName', 'avatarUrl'}:
+            raise ValueError('Invalid driver presentation.')
+        uid, name, avatar = driver['accountUid'], driver['displayName'], driver['avatarUrl']
+        from urllib.parse import urlsplit
+        if not isinstance(uid, str) or not re.fullmatch('[A-Za-z0-9_-]{1,128}', uid) or uid == owner:
+            raise ValueError('Invalid driver presentation.')
+        if not isinstance(name, str) or not 1 <= len(name) <= 100 or any(ord(c) < 32 or 127 <= ord(c) <= 159 or c in '\u2028\u2029' for c in name):
+            raise ValueError('Invalid driver presentation.')
+        if not isinstance(avatar, str) or len(avatar) > 2048:
+            raise ValueError('Invalid driver avatar.')
+        if avatar:
+            url = urlsplit(avatar)
+            if url.scheme != 'https' or url.hostname not in ('firebasestorage.googleapis.com', 'storage.googleapis.com') or url.port or url.username or url.password:
+                raise ValueError('Invalid driver avatar.')
+    return dict(value)
+
+
+class PairHandoff:
+    def __init__(self, value, owner, track):
+        self.payload = json.dumps(validate_pair(value, owner, track), separators=(',', ':')).encode()
+        if len(self.payload) > 4096:
+            raise ValueError('Driving session exceeds its limit.')
+        self.nonce = secrets.token_hex(32)
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.socket.bind(('127.0.0.1', 0))
+        self.socket.listen(1)
+        self.socket.settimeout(.25)
+        self.port = self.socket.getsockname()[1]
+        self.stopped = threading.Event()
+        self.delivered = False
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def environment(self):
+        return dict(os.environ, DRIVE424_PAIR_PORT=str(self.port), DRIVE424_PAIR_NONCE=self.nonce)
+
+    def _serve(self):
+        deadline = time.monotonic() + 180
+        try:
+            for _ in range(16):
+                while not self.stopped.is_set() and time.monotonic() < deadline:
+                    try:
+                        connection, _ = self.socket.accept()
+                        break
+                    except socket.timeout:
+                        continue
+                else:
+                    return
+                with connection:
+                    connection.settimeout(1)
+                    try:
+                        request = bytearray()
+                        header_deadline = min(deadline, time.monotonic() + 1)
+                        while len(request) < 65:
+                            remaining = header_deadline - time.monotonic()
+                            if self.stopped.is_set() or remaining <= 0:return
+                            connection.settimeout(remaining)
+                            chunk = connection.recv(65 - len(request))
+                            if not chunk:
+                                break
+                            request.extend(chunk)
+                        if self.stopped.is_set():return
+                        if not hmac.compare_digest(bytes(request), (self.nonce + '\n').encode()):
+                            continue
+                        connection.sendall(struct.pack('!I', len(self.payload)) + self.payload)
+                        self.delivered = True
+                        return
+                    except OSError:
+                        continue
+        except OSError:
+            pass
+        finally:
+            self.payload = b''
+            self.socket.close()
+
+    def close(self):
+        self.stopped.set()
+        self.socket.close()
+        if self.thread is not threading.current_thread():
+            self.thread.join(timeout=1.5)
+        self.payload = b''
+        self.nonce = ''

@@ -32,6 +32,7 @@ namespace Perrinn.Drive424
         bool referenceLoaded;
         Perrinn424.AutopilotSystem.RecordedLap sessionReference;
         string referenceHash;
+        Drive424PairAdmission pairAdmission;
 
         IEnumerator Start()
         {
@@ -53,7 +54,9 @@ namespace Perrinn.Drive424
 
         IEnumerator Open()
         {
+            yield return Drive424PairRuntime.Receive(value => pairAdmission = value);
             track = Argument("-drive424Track") ?? "nordschleife";
+            if (pairAdmission != null && pairAdmission.trackId != track) throw new InvalidOperationException("Driving session circuit mismatch.");
             if (track != "nordschleife" && track != "silverstone" && track != "le-mans") throw new InvalidOperationException("Unsupported circuit.");
             sceneName = track == "le-mans" ? "424 Le Mans Scene" : track == "silverstone" ? "424 Silverstone Scene" : "424 Nordschleife Scene";
             string path = Argument("-drive424Catalog"), expected = Argument("-drive424CatalogSha256");
@@ -145,6 +148,10 @@ namespace Perrinn.Drive424
                 referenceLoaded = reference != null;
                 referenceHash = referenceLoaded ? Argument("-drive424ReferenceSha256") : null;
             }
+            if (pairAdmission != null) {
+                if (configuredCars.Length != 1 || pairAdmission.accountUid != Drive424LapSession.Current?.accountUid) throw new InvalidOperationException("Driving session account mismatch.");
+                Drive424PairRuntime.Attach(configuredCars[0], pairAdmission);
+            }
             Time.timeScale = 1;
             loaded = true;
             WriteResult(true, vehicles, active.name);
@@ -214,7 +221,7 @@ namespace Perrinn.Drive424
         {
             if (string.IsNullOrEmpty(resultPath)) return;
             string temporary = resultPath + ".tmp";
-            File.WriteAllText(temporary, JsonUtility.ToJson(new Result { track = track, success = success, vehicles = vehicles, scene = scene, version = ReleaseVersion(), contentApi = 2, settingsVersion = carSettings == null ? 0 : carSettings.settingsVersion, reverseGearLimiter = observedReverseLimiter, referenceLoaded = referenceLoaded, referenceHash = referenceHash, driverAppearanceHash = driverAppearance == null ? null : Argument("-drive424AppearanceSha256") }));
+            File.WriteAllText(temporary, JsonUtility.ToJson(new Result { pairSessionId = pairAdmission?.sessionId, track = track, success = success, vehicles = vehicles, scene = scene, version = ReleaseVersion(), contentApi = 2, settingsVersion = carSettings == null ? 0 : carSettings.settingsVersion, reverseGearLimiter = observedReverseLimiter, referenceLoaded = referenceLoaded, referenceHash = referenceHash, driverAppearanceHash = driverAppearance == null ? null : Argument("-drive424AppearanceSha256") }));
             if (File.Exists(resultPath)) File.Delete(resultPath);
             File.Move(temporary, resultPath);
         }
@@ -273,6 +280,6 @@ namespace Perrinn.Drive424
             int value;
             return int.TryParse(Argument("-drive424ReleaseVersion"), out value) && value > 0 ? value : 1;
         }
-        [Serializable] sealed class Result { public bool success, referenceLoaded; public int vehicles, version, contentApi, settingsVersion; public float reverseGearLimiter; public string scene, track, referenceHash, driverAppearanceHash; }
+        [Serializable] sealed class Result { public bool success, referenceLoaded; public int vehicles, version, contentApi, settingsVersion; public float reverseGearLimiter; public string scene, track, referenceHash, driverAppearanceHash, pairSessionId; }
     }
 }

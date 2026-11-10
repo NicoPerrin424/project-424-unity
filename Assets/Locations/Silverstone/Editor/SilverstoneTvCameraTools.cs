@@ -13,7 +13,7 @@ using Object = UnityEngine.Object;
 public static class SilverstoneTvCameraTools
 {
     const string PrefabPath = "Assets/Locations/Silverstone/Prefabs/Silverstone TV Cameras.prefab";
-    [MenuItem("PERRINN/Silverstone/Repair TV cameras")]
+    [MenuItem("PERRINN 424/Circuits/Silverstone/Repair TV cameras", priority = 101)]
     public static void Repair()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)

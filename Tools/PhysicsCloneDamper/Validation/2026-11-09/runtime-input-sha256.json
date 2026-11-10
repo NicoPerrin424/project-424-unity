@@ -1,0 +1,38 @@
+{
+  "Assets/Scripts/Perrinn424CarController.cs": {
+    "snapshot_sha256": "e6da759364cc37595b6541feb0be0bedc395ea984264f61426156faa2a5e9c77",
+    "main_sha256_at_finish": "e6da759364cc37595b6541feb0be0bedc395ea984264f61426156faa2a5e9c77"
+  },
+  "Assets/Scripts/Perrinn424ActivePowerBalance.cs": {
+    "snapshot_sha256": "1f0a4db81791972e59ec8ee815ed4013d5513165d50934b14574000e313114b4",
+    "main_sha256_at_finish": "1f0a4db81791972e59ec8ee815ed4013d5513165d50934b14574000e313114b4"
+  },
+  "Assets/Scripts/Perrinn424RegenPower.cs": {
+    "snapshot_sha256": "b0a203bf2d009f834d57b710ab301f63f3881cb2c1f225160d9e501717191d01",
+    "main_sha256_at_finish": "dbd67299a1a1ca5c48d60608052579afd1644e83491a0ba0fd14cd80cfc62a2d"
+  },
+  "Assets/Scripts/Perrinn424SpeedLimiter.cs": {
+    "snapshot_sha256": "c5f20662efccb623467f7bb95f189e0f2e305aef7d6683577daaab033d902583",
+    "main_sha256_at_finish": "c5f20662efccb623467f7bb95f189e0f2e305aef7d6683577daaab033d902583"
+  },
+  "Assets/Scripts/LeMansPitLimiter.cs": {
+    "snapshot_sha256": "14a07eb62867b6cdfd2a6a88cd41f42d7852be2ab743848390e8efcf96b79e6e",
+    "main_sha256_at_finish": "489b9da4d1ac58ea7268219831b4e65f2433939db52b27a310cc9e63eee54528"
+  },
+  "Assets/Scripts/Aerodynamics/Perrinn424Aerodynamics.cs": {
+    "snapshot_sha256": "e10c5bb12bc51f062a997ba51ae1c266676b98fae9fc6a82d03611bd8cbb0f7c",
+    "main_sha256_at_finish": "e10c5bb12bc51f062a997ba51ae1c266676b98fae9fc6a82d03611bd8cbb0f7c"
+  },
+  "Assets/Scripts/Perrinn424Underfloor.cs": {
+    "snapshot_sha256": "c60999e3174334b820fa05aff197edc2a191d8b4551c9541992c7a6257394f43",
+    "main_sha256_at_finish": "c60999e3174334b820fa05aff197edc2a191d8b4551c9541992c7a6257394f43"
+  },
+  "Assets/Scripts/Perrinn424CollisionPenalty.cs": {
+    "snapshot_sha256": "dc7d2d5a863b84d20d86f8d8c6e3c14318082cbdc382d7c00a31646cf0a318d3",
+    "main_sha256_at_finish": "dc7d2d5a863b84d20d86f8d8c6e3c14318082cbdc382d7c00a31646cf0a318d3"
+  },
+  "Assets/Features/Battery/Battery.cs": {
+    "snapshot_sha256": "c8f5f46755f04274888364ea10df0084ffe75ec4b08a98596fb9a14618f2c5de",
+    "main_sha256_at_finish": "c8f5f46755f04274888364ea10df0084ffe75ec4b08a98596fb9a14618f2c5de"
+  }
+}

@@ -54,7 +54,7 @@ namespace Perrinn424.EditorTools
         }
 
         // Also usable in CI with -executeMethod, before building the project.
-        [MenuItem("Perrinn 424/Le Mans/Restore and Verify Geometry")]
+        [MenuItem("PERRINN 424/Circuits/Le Mans/Restore and verify geometry", priority = 102)]
         public static void Restore()
         {
             string root = ProjectRoot();
