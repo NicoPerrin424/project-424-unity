@@ -97,6 +97,8 @@ public sealed class Drive424PairTests
                         if (!own.isTrigger && !remote.isTrigger) Assert.That(Physics.GetIgnoreCollision(own, remote), Is.True);
                 Assert.That(clone.Root.GetComponent<Rigidbody>().position, Is.EqualTo(new Vector3(0, 2, 12)));
                 Assert.That(clone.Input.Rear.PlanarIntegralLimit, Is.EqualTo(clone.Input.Front.PlanarIntegralLimit));
+                Assert.That(clone.Input.Front.PlanarForceLimitsEnabled, Is.False);
+                Assert.That(clone.Input.Rear.PlanarForceLimitsEnabled, Is.False);
             }
         } finally { UnityEngine.Object.DestroyImmediate(staging); }
     }

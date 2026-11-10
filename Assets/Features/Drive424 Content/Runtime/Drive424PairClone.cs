@@ -41,6 +41,7 @@ namespace Perrinn.Drive424
             // Copy serialized tuning, never car one's live PID history or rigidbody.
             var corrector = JsonUtility.FromJson<PositionCorrector>(JsonUtility.ToJson(autopilot.lateralCorrector));
             Drive424PairTuning.Apply(corrector);
+            corrector.PlanarForceLimitsEnabled = false;
             // Instantiate into an inactive hierarchy: no cloned OnEnable, device
             // registration, recorder or hardware output can run before stripping.
             var staging = new GameObject("Input clone staging"); staging.SetActive(false);
@@ -99,6 +100,7 @@ namespace Perrinn.Drive424
                 Input = Root.AddComponent<Drive424PairInput>(); Input.Client = client; Input.Owner = source; Input.Front = corrector;
                 Input.Rear = JsonUtility.FromJson<PositionCorrector>(JsonUtility.ToJson(corrector));
                 Input.Rear.PlanarIntegralLimit = corrector.PlanarIntegralLimit;
+                Input.Rear.PlanarForceLimitsEnabled = false;
                 foreach (var aero in Root.GetComponentsInChildren<Perrinn424Aerodynamics>(true))
                     aero.WakeAvailable = () => Input != null && Input.Fresh;
                 Root.transform.SetParent(source.transform.parent, true);

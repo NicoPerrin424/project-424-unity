@@ -23,31 +23,27 @@ namespace Perrinn.Drive424
         void BeforeBlocks()
         {
             ApplyVehicleInput();
-            if (!TryTarget(out var reference, out var position, out var rotation)
+            if (!TryTarget(out var position, out var rotation, out var velocity, out var omega)
                 || Drive424PairClient.Now < contactUntil || Front == null || Rear == null) { Front?.Reset(); Rear?.Reset(); return; }
-            // All ordinary reconciliation uses bounded forces. Never teleport through another car.
-            Correct(Front, new Vector3(0, body.centerOfMass.y, 0), position, rotation, reference);
-            Correct(Rear, new Vector3(0, body.centerOfMass.y, -3), position, rotation, reference);
+            // Match the experiment: uncapped planar correction with independent axle histories. Never teleport through another car.
+            Correct(Front, new Vector3(0, body.centerOfMass.y, 0), position, rotation, velocity, omega);
+            Correct(Rear, new Vector3(0, body.centerOfMass.y, -3), position, rotation, velocity, omega);
         }
-        bool TryTarget(out Drive424PairProtocol.State reference, out Vector3 position, out Quaternion rotation)
+        bool TryTarget(out Vector3 position, out Quaternion rotation, out Vector3 velocity, out Vector3 omega)
         {
-            reference = default; position = default; rotation = Quaternion.identity;
+            position = velocity = omega = default; rotation = Quaternion.identity;
             if (!Fresh) return false;
             if (body == null) body = GetComponent<Rigidbody>();
             if (body == null) return false;
-            float age = (float)(Drive424PairClient.Now - Client.ReceivedAt);
-            if (age < 0 || age > .15f) return false;
-            reference = Client.Latest;
-            position = reference.position + reference.velocity * age;
-            float angle = reference.angularVelocity.magnitude * age * Mathf.Rad2Deg;
-            rotation = reference.angularVelocity.sqrMagnitude > .000001f
-                ? Quaternion.AngleAxis(angle, reference.angularVelocity.normalized) * reference.rotation : reference.rotation;
+            var reference = Client.Latest;
+            if (!Client.Clock.TryAge(reference, Drive424PairClient.Now, out var predictionSeconds)) return false;
+            Client.Prediction.Predict(predictionSeconds, out position, out rotation, out velocity, out omega);
             return true;
         }
         // Same target, scale, Rigidbody pose and planar projection as CorrectPlanarAtPoint.
         public float PredictionError {
             get {
-                if (!TryTarget(out var reference, out var position, out var rotation)) return float.PositiveInfinity;
+                if (!TryTarget(out var position, out var rotation, out _, out _)) return float.PositiveInfinity;
                 return PlanarPredictionError(body.position, body.rotation, body.centerOfMass.y, transform.lossyScale, position, rotation);
             }
         }
@@ -60,10 +56,10 @@ namespace Perrinn.Drive424
             Vector3 rearError = target + targetRotation * rear - current - currentRotation * rear;
             return Mathf.Max(Vector3.ProjectOnPlane(frontError, up).magnitude, Vector3.ProjectOnPlane(rearError, up).magnitude);
         }
-        void Correct(PositionCorrector corrector, Vector3 point, Vector3 position, Quaternion rotation, Drive424PairProtocol.State reference)
+        void Correct(PositionCorrector corrector, Vector3 point, Vector3 position, Quaternion rotation, Vector3 velocity, Vector3 omega)
         {
             Vector3 offset = rotation * Vector3.Scale(point, transform.lossyScale);
-            corrector.CorrectPlanarAtPoint(position + offset, reference.velocity + Vector3.Cross(reference.angularVelocity, offset), point);
+            corrector.CorrectPlanarAtPoint(position + offset, velocity + Vector3.Cross(omega, offset), point);
         }
         void OnCollisionEnter(Collision collision) { Contact(collision); }
         void OnCollisionStay(Collision collision) { Contact(collision); }

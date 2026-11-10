@@ -36,7 +36,7 @@ public class Perrinn424CollisionPenaltyTests
                 var warning = car.GetComponent<Perrinn424CollisionWarningLights>();
                 var penalty = car.GetComponent<Perrinn424CollisionPenalty>();
                 Assert.That(warning, Is.Not.Null);
-                Assert.That(warning.lamps.Length, Is.EqualTo(2));
+                Assert.That(warning.lamps.Length, Is.EqualTo(3));
                 var group = car.transform.Find("Collision warning lights");
                 Assert.That(group.GetComponentsInChildren<Collider>(true), Is.Empty);
                 foreach (var lamp in warning.lamps)
@@ -46,8 +46,16 @@ public class Perrinn424CollisionPenaltyTests
                     Assert.That(lamp.gameObject.layer, Is.EqualTo(car.layer));
                     Assert.That(lamp.enabled, Is.False, "Saved prefab must start with lights off.");
                     Assert.That(lamp.sharedMaterial.shader.name, Is.EqualTo("Unlit/Color"));
-                    Assert.That(Mathf.Abs(lamp.transform.localPosition.x), Is.EqualTo(.946f).Within(.0001f));
-                    Assert.That(lamp.transform.localPosition.z, Is.LessThan(-3.9699f));
+                    if (lamp.name == "Centre crash-box LEDs") {
+                        Assert.That(lamp.transform.localPosition.x, Is.Zero);
+                        Assert.That(Quaternion.Angle(lamp.transform.localRotation, Quaternion.identity), Is.LessThan(.001f), "The centre lamp must face straight backwards without tilt.");
+                        Assert.That(lamp.transform.localScale.x, Is.EqualTo(.15f).Within(.0001));
+                        Assert.That(lamp.transform.localScale.y, Is.EqualTo(.05f).Within(.0001));
+                        Assert.That(lamp.transform.localPosition.z, Is.InRange(-3.63f, -3.61f));
+                    } else {
+                        Assert.That(Mathf.Abs(lamp.transform.localPosition.x), Is.EqualTo(.946f).Within(.0001f));
+                        Assert.That(lamp.transform.localPosition.z, Is.LessThan(-3.9699f));
+                    }
                     Assert.That(lamp.GetComponentInParent<LODGroup>(), Is.Null, "Warning must remain visible beyond body LOD changes.");
                 }
                 var type = typeof(Perrinn424CollisionWarningLights);

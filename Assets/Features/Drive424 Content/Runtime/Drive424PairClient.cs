@@ -11,6 +11,8 @@ namespace Perrinn.Drive424
     {
         readonly Drive424PairAdmission admission;
         readonly byte[] key, ticket;
+        public Drive424PairClock Clock { get; } = new Drive424PairClock();
+        public Drive424PairPrediction Prediction { get; } = new Drive424PairPrediction();
         UdpClient socket;
         uint sequence, remoteSequence;
         int sentCount;
@@ -44,17 +46,23 @@ namespace Perrinn.Drive424
                     IPEndPoint peer = null; byte[] bytes = socket.Receive(ref peer);
                     if (!Drive424PairProtocol.Decode(bytes, key, admission.slot, out var state)
                         || state.sequence <= remoteSequence) continue;
-                    if (HasSnapshot && state.sourceTime < lastSourceTime) ReferenceEpoch++;
+                    if (HasSnapshot && state.sourceTime < lastSourceTime) { ReferenceEpoch++; Clock.Reset(); }
+                    Clock.Observe(state, now); Prediction.Push(state);
                     remoteSequence = state.sequence; lastSourceTime = state.sourceTime;
-                    Latest = state; ReceivedAt = lastReceive = now; HasSnapshot = true; Status = "";
+                    Latest = state; ReceivedAt = lastReceive = now; HasSnapshot = true; Status = !state.timed ? "Other player needs a timing-compatible update" : "";
                 }
                 if (Time.timeScale <= 0 || now < nextSend) return;
                 nextSend = now + .05; // Never queue or catch up.
                 sequence = NextSequence(sequence, admission.SequenceOrigin, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 sentCount++;
                 var stateToSend = Capture(car); stateToSend.sequence = sequence;
+                stateToSend.timed = true; stateToSend.ackSequence = HasSnapshot ? Latest.sequence : 0;
+                stateToSend.ackReceivedAt = HasSnapshot ? ReceivedAt : 0;
+                stateToSend.poseAge = Math.Max(0, Math.Min(.25, (Time.timeAsDouble - Time.fixedTimeAsDouble) / Time.timeScale));
+                stateToSend.simulationRate = Mathf.Clamp(Time.timeScale, .001f, 2);
                 stateToSend.sentAt = now; stateToSend.sourceTime = Time.fixedTimeAsDouble; stateToSend.slot = admission.slot;
                 byte[] packet = Drive424PairProtocol.Encode(stateToSend, ticket, key);
+                Clock.Record(sequence, now);
                 socket.Send(packet, packet.Length);
             } catch (SocketException) { Status = "Driving connection unavailable"; Dispose(); }
               catch (ObjectDisposedException) { Dispose(); }

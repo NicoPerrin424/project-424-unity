@@ -1,0 +1,137 @@
+using System;
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+using Perrinn.Drive424;
+
+public sealed class Drive424PairTimingTests
+{
+    static Drive424PairProtocol.State Exchange(Drive424PairClock clock, uint sequence, double send, double offset, double outbound, double inbound, double dwell = .02)
+    {
+        clock.Record(sequence, send);
+        var state = new Drive424PairProtocol.State { timed = true, ackSequence = sequence,
+            ackReceivedAt = send + outbound + offset, sentAt = send + outbound + offset + dwell,
+            simulationRate = 1, rotation = Quaternion.identity };
+        Assert.That(clock.Observe(state, send + outbound + dwell + inbound), Is.True);
+        return state;
+    }
+    [TestCase(10000)] [TestCase(-10000)]
+    public void IndependentClocksMeasureTransitWithoutCountingPeerDwell(double offset)
+    {
+        var clock = new Drive424PairClock();
+        Drive424PairProtocol.State state = default;
+        for (uint i = 1; i <= 3; i++) state = Exchange(clock, i, 100 + i * .05, offset, .025, .025, .04);
+        Assert.That(clock.Ready, Is.True);
+        Assert.That(clock.Offset, Is.EqualTo(offset).Within(1e-8));
+        Assert.That(clock.RoundTrip, Is.EqualTo(.05).Within(1e-8));
+        state.poseAge = .004;
+        Assert.That(clock.TryAge(state, 100 + 3 * .05 + .025 + .04 + .025, out var age), Is.True);
+        Assert.That(age, Is.EqualTo(.029).Within(1e-6));
+    }
+    [Test]
+    public void QueueJitterDoesNotReplaceTheBestClockSampleAndSilenceExpiresIt()
+    {
+        var clock = new Drive424PairClock();
+        for (uint i = 1; i <= 3; i++) Exchange(clock, i, 20 + i * .05, 500, .02, .02);
+        var delayed = Exchange(clock, 4, 20.2, 500, .02, .08);
+        Assert.That(clock.Offset, Is.EqualTo(500).Within(1e-8));
+        Assert.That(clock.TryAge(delayed, 20.32, out var age), Is.True);
+        Assert.That(age, Is.EqualTo(.08).Within(1e-6));
+        Assert.That(clock.TryAge(delayed, 20.5, out age), Is.False, "Do not pull toward a prediction capped in the past");
+        Assert.That(clock.TryAge(delayed, 23, out age), Is.False);
+        Assert.That(clock.Ready, Is.False);
+        clock.Reset(); Assert.That(clock.Ready, Is.False);
+    }
+    [Test]
+    public void UnknownDuplicateReplayedAndImpossibleAcknowledgementsCannotSetTheClock()
+    {
+        var clock = new Drive424PairClock();
+        var state = new Drive424PairProtocol.State { timed = true, ackSequence = 12, ackReceivedAt = 500, sentAt = 500.02 };
+        Assert.That(clock.Observe(state, 1), Is.False);
+        clock.Record(12, 1); state.ackReceivedAt = 500.03;
+        Assert.That(clock.Observe(state, 1.1), Is.False);
+        state = Exchange(clock, 13, 1.1, 500, .02, .02);
+        Assert.That(clock.Observe(state, 1.2), Is.False);
+        Assert.That(clock.Ready, Is.False);
+        state.ackSequence = 12; Assert.That(clock.Observe(state, 1.2), Is.False);
+    }
+    [Test]
+    public void TimingExtensionIsAuthenticatedAndLegacyPacketsRemainDecodable()
+    {
+        var key = Enumerable.Repeat((byte)8, 32).ToArray();
+        foreach (bool timed in new[] { false, true }) {
+            var state = new Drive424PairProtocol.State { timed = timed, sequence = 2, slot = 1, rotation = Quaternion.identity,
+                simulationRate = .5f, ackSequence = 1, ackReceivedAt = 100, sentAt = 100.04, poseAge = .004 };
+            var packet = Drive424PairProtocol.Encode(state, new byte[0], key, 1);
+            Assert.That(packet.Length, Is.EqualTo((timed ? Drive424PairProtocol.TimedHeader : Drive424PairProtocol.Header) + 32));
+            Assert.That(Drive424PairProtocol.Decode(packet, key, 0, out var result), Is.True);
+            Assert.That(result.timed, Is.EqualTo(timed));
+            if (timed) {
+                Assert.That(result.ackReceivedAt, Is.EqualTo(100));
+                packet[100] ^= 1; Assert.That(Drive424PairProtocol.Decode(packet, key, 0, out result), Is.False);
+            }
+        }
+    }
+    [Test]
+    public void AccelerationPredictionAdvancesPositionAndVelocityToTheSameInstant()
+    {
+        var predictor = new Drive424PairPrediction();
+        for (uint i = 1; i <= 3; i++) {
+            float t = i * .05f;
+            predictor.Push(new Drive424PairProtocol.State { sequence = i, sourceTime = t,
+                position = Vector3.forward * (60 * t - 5 * t * t), velocity = Vector3.forward * (60 - 10 * t),
+                rotation = Quaternion.identity });
+        }
+        predictor.Predict(.05f, out var position, out var rotation, out var velocity, out var omega);
+        Assert.That(position.z, Is.EqualTo(11.8f).Within(.0001));
+        Assert.That(velocity.z, Is.EqualTo(58).Within(.0001));
+        Assert.That(rotation, Is.EqualTo(Quaternion.identity));
+    }
+    [Test]
+    public void TwoIndependentClientsStayAlignedUnderDelayJitterAndLoss()
+    {
+        var clocks = new[] { new Drive424PairClock(), new Drive424PairClock() };
+        var predictors = new[] { new Drive424PairPrediction(), new Drive424PairPrediction() };
+        double[] offsets = { 6000, -6000 };
+        for (uint i = 1; i <= 100; i++) {
+            double send = 100 + i * .05;
+            for (int client = 0; client < 2; client++) {
+                if (i % 7 == 0) continue; // Lost packet, no retry.
+                double inbound = .025 + (i % 5 == 0 ? .035 : 0);
+                var state = Exchange(clocks[client], i, send, offsets[client], .025, inbound);
+                double sourceInstant = send + .025 + .02;
+                float t = (float)(sourceInstant - 100);
+                state.sequence = i; state.sourceTime = t;
+                state.position = Vector3.forward * (60 * t - 2 * t * t + client * 12);
+                state.velocity = Vector3.forward * (60 - 4 * t);
+                predictors[client].Push(state);
+                if (i < 4) continue;
+                Assert.That(clocks[client].TryAge(state, sourceInstant + inbound, out var age), Is.True);
+                predictors[client].Predict(age, out var position, out var rotation, out var velocity, out var omega);
+                float now = t + (float)inbound;
+                Assert.That(Mathf.Abs(position.z - (60 * now - 2 * now * now + client * 12)), Is.LessThan(.001f));
+                // Receipt-only extrapolation misses at least one metre at this pace.
+                Assert.That(Mathf.Abs(state.position.z - position.z), Is.GreaterThan(.9f));
+            }
+        }
+    }
+    [Test]
+    public void SlowMotionScalesTheSourceAgeAndRelocationDoesNotCreateAcceleration()
+    {
+        var clock = new Drive424PairClock();
+        Drive424PairProtocol.State state = default;
+        for (uint i = 1; i <= 3; i++) state = Exchange(clock, i, 10 + i * .05, 1000, .02, .02);
+        state.simulationRate = .5f; state.poseAge = .004;
+        Assert.That(clock.TryAge(state, 10.21, out var age), Is.True);
+        Assert.That(age, Is.EqualTo(.012).Within(.000001));
+        var predictor = new Drive424PairPrediction();
+        state.sequence = 1; state.sourceTime = 1; state.position = Vector3.zero; state.velocity = Vector3.forward;
+        predictor.Push(state);
+        state.sequence = 2; state.sourceTime = 1.05; state.position = Vector3.forward * 100; state.velocity = Vector3.forward * 50;
+        predictor.Push(state);
+        predictor.Predict(.1f, out var position, out _, out var velocity, out _);
+        Assert.That(position.z, Is.EqualTo(105).Within(.0001));
+        Assert.That(velocity.z, Is.EqualTo(50));
+    }
+
+}

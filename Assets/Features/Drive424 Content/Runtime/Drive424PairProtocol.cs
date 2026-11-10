@@ -25,10 +25,13 @@ namespace Perrinn.Drive424
     }
     public static class Drive424PairProtocol
     {
-        public const int Header = 96, Mac = 32;
+        public const int Header = 96, TimedHeader = 120, Mac = 32;
         public struct State
         {
-            public uint sequence;
+            public uint sequence, ackSequence;
+            public bool timed;
+            public double ackReceivedAt, poseAge;
+            public float simulationRate;
             public double sentAt, sourceTime;
             public short steer, gear;
             public ushort throttle, brake;
@@ -39,15 +42,18 @@ namespace Perrinn.Drive424
         }
         public static byte[] Encode(State state, byte[] ticket, byte[] key, byte direction = 0)
         {
-            var bytes = new byte[Header + ticket.Length + Mac];
+            int header = state.timed ? TimedHeader : Header;
+            var bytes = new byte[header + ticket.Length + Mac];
             using (var writer = new BinaryWriter(new MemoryStream(bytes))) {
                 writer.Write(new byte[] { 68, 52, 80, 49 }); writer.Write(direction); writer.Write((ushort)ticket.Length);
                 writer.Write(state.sequence); writer.Write(state.sentAt); writer.Write(state.steer);
                 writer.Write(state.throttle); writer.Write(state.brake); writer.Write(state.gear); writer.Write(state.lift);
                 Write(writer, state.position); writer.Write(Mathf.DeltaAngle(0, state.rotation.eulerAngles.y));
-                writer.Write((byte)state.slot); writer.Write(new byte[3]); writer.Write(state.sourceTime);
+                writer.Write((byte)state.slot); writer.Write((byte)(state.timed ? 1 : 0)); writer.Write(new byte[2]); writer.Write(state.sourceTime);
                 writer.Write(state.rotation.x); writer.Write(state.rotation.y); writer.Write(state.rotation.z); writer.Write(state.rotation.w);
-                Write(writer, state.velocity); Write(writer, state.angularVelocity); writer.Write(ticket);
+                Write(writer, state.velocity); Write(writer, state.angularVelocity);
+                if (state.timed) { writer.Write(state.ackSequence); writer.Write(state.ackReceivedAt); writer.Write(state.poseAge); writer.Write(state.simulationRate); }
+                writer.Write(ticket);
             }
             Sign(bytes, key); return bytes;
         }
@@ -60,10 +66,10 @@ namespace Perrinn.Drive424
         public static bool Decode(byte[] bytes, byte[] key, int ownSlot, out State state)
         {
             state = default;
-            if (bytes == null || bytes.Length != Header + Mac || bytes[0] != 68 || bytes[1] != 52 || bytes[2] != 80 || bytes[3] != 49
-                || bytes[4] != 1 || bytes[5] != 0 || bytes[6] != 0 || bytes[44] != 1 - ownSlot || bytes[45] != 0 || bytes[46] != 0 || bytes[47] != 0) return false;
-            byte[] expected; using (var hmac = new HMACSHA256(key)) expected = hmac.ComputeHash(bytes, 0, Header);
-            int difference = 0; for (int i = 0; i < Mac; i++) difference |= expected[i] ^ bytes[Header + i];
+            if (bytes == null || (bytes.Length != Header + Mac && bytes.Length != TimedHeader + Mac) || bytes[0] != 68 || bytes[1] != 52 || bytes[2] != 80 || bytes[3] != 49
+                || bytes[4] != 1 || bytes[5] != 0 || bytes[6] != 0 || bytes[44] != 1 - ownSlot || bytes[45] > 1 || bytes.Length != (bytes[45] == 1 ? TimedHeader : Header) + Mac || bytes[46] != 0 || bytes[47] != 0) return false;
+            byte[] expected; using (var hmac = new HMACSHA256(key)) expected = hmac.ComputeHash(bytes, 0, bytes.Length - Mac);
+            int difference = 0; for (int i = 0; i < Mac; i++) difference |= expected[i] ^ bytes[bytes.Length - Mac + i];
             if (difference != 0) return false;
             using (var reader = new BinaryReader(new MemoryStream(bytes))) {
                 reader.BaseStream.Position = 7; state.sequence = reader.ReadUInt32(); state.sentAt = reader.ReadDouble();
@@ -72,7 +78,13 @@ namespace Perrinn.Drive424
                 reader.ReadSingle(); state.slot = reader.ReadByte(); reader.ReadBytes(3); state.sourceTime = reader.ReadDouble();
                 state.rotation = new Quaternion(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
                 state.velocity = Read(reader); state.angularVelocity = Read(reader);
+                state.timed = bytes[45] == 1;
+                if (state.timed) { state.ackSequence = reader.ReadUInt32(); state.ackReceivedAt = reader.ReadDouble(); state.poseAge = reader.ReadDouble(); state.simulationRate = reader.ReadSingle(); }
             }
+            if (state.timed && (!Finite(state.ackReceivedAt) || state.ackReceivedAt < 0
+                || (state.ackSequence == 0) != (state.ackReceivedAt == 0)
+                || !Finite(state.poseAge) || state.poseAge < 0 || state.poseAge > .25
+                || !Finite(state.simulationRate) || state.simulationRate <= 0 || state.simulationRate > 2)) return false;
             if (!Finite(state.sentAt) || !Finite(state.sourceTime) || state.sentAt < 0 || state.sourceTime < 0 || state.sequence == 0
                 || Math.Abs((int)state.steer) > 10000 || state.throttle > 10000 || state.brake > 10000 || state.gear < 0 || state.gear > 2
                 || !Finite(state.position) || !Finite(state.velocity) || !Finite(state.angularVelocity)

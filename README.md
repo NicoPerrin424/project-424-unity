@@ -67,10 +67,10 @@ Body collisions at 20 km/h or above temporarily apply a 0.4 powertrain limiter f
 The mini dash shows the collision warning and countdown; renewed or sustained body contact
 at those speeds restarts it. Slower contact keeps normal collision physics without starting
 or refreshing the penalty. Slowing down after a qualifying collision does not cancel its countdown.
-This speed threshold applies to the shared car on every circuit. Two red strips on the rear-wing endplate trailing edges flash together at 4 Hz
+This speed threshold applies to the shared car on every circuit. Two red strips on the rear-wing endplate trailing edges and a 150 × 50 mm recessed centre crash-box lamp flash together at 4 Hz
 (125 ms on, 125 ms off) while the collision restriction is active. The lights and controller
 belong to the shared base car prefab; the flash phase pauses with the simulation. Outside a collision
-restriction, both strips show steady red when processed brake input exceeds the controller's
+restriction, all three lamps show steady red when processed brake input exceeds the controller's
 brake-pressure threshold (normally 3%). The collision flash takes priority over braking.
 Non-blocking Le Mans track-limit markers also trigger the same penalty when touching the body.
 The body box starts at Onshape Z = 125 mm to provide additional kerb clearance.
