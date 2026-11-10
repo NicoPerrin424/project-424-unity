@@ -15,7 +15,7 @@ import time
 def validate_pair(value, owner, track, now=None):
     now = time.time() * 1000 if now is None else now
     fields = {'version', 'protocol', 'accountUid', 'sessionId', 'slot', 'trackId', 'host', 'port', 'expiresAt', 'ticket', 'key'}
-    if not isinstance(value, dict) or set(value) - {'remoteDriver'} != fields:
+    if not isinstance(value, dict) or set(value) - {'remoteDriver', 'issuedAt'} != fields:
         raise ValueError('Invalid driving session.')
     if type(value['version']) is not int or value['version'] != 1 or value['protocol'] != 'D4P1' or value['accountUid'] != owner or not owner:
         raise ValueError('Driving session account mismatch.')
@@ -24,8 +24,12 @@ def validate_pair(value, owner, track, now=None):
     if type(value['slot']) is not int or value['slot'] not in (0, 1) or value['host'] != '34.153.161.55' or type(value['port']) is not int or value['port'] != 42486:
         raise ValueError('Invalid driving session endpoint.')
     expiry = value['expiresAt']
-    if type(expiry) is not int or not math.isfinite(expiry) or not now < expiry <= now + 600000:
+    if type(expiry) is not int or not math.isfinite(expiry) or not now < expiry <= now + 3600000:
         raise ValueError('Driving session expired.')
+    issued = value.get('issuedAt')
+    if ('issuedAt' not in value and expiry > now + 600000) or ('issuedAt' in value and (
+            type(issued) is not int or issued > now + 5000 or expiry - issued != 3600000)):
+        raise ValueError('Invalid driving session issue time.')
     for name, maximum in [('key', 32), ('ticket', 896)]:
         text = value[name]
         if not isinstance(text, str) or len(text) > 1200:

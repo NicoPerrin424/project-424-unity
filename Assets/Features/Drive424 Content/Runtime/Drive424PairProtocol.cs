@@ -11,13 +11,17 @@ namespace Perrinn.Drive424
         public int version, port, slot;
         public Drive424TrafficDriver remoteDriver;
         public string protocol, accountUid, sessionId, trackId, host, ticket, key;
-        public long expiresAt;
+        public const long Lifetime = 3600000, LegacyLifetime = 600000;
+        public long expiresAt, issuedAt;
+        public long SequenceOrigin => issuedAt == 0 ? expiresAt - LegacyLifetime : issuedAt;
         public bool Valid => version == 1 && protocol == "D4P1" && (slot == 0 || slot == 1)
             && host == "34.153.161.55" && port == 42486 && !string.IsNullOrEmpty(accountUid)
             && sessionId != null && System.Text.RegularExpressions.Regex.IsMatch(sessionId, "^[a-f0-9]{32}$")
             && (trackId == "nordschleife" || trackId == "silverstone" || trackId == "le-mans")
             && expiresAt > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-            && expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 600000;
+            && expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + Lifetime
+            && (issuedAt == 0 ? expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + LegacyLifetime
+                : issuedAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5000 && expiresAt - issuedAt == Lifetime);
     }
     public static class Drive424PairProtocol
     {

@@ -37,7 +37,7 @@ namespace Perrinn.Drive424
         {
             if (!Running) return;
             double now = Now;
-            if (!admission.Valid || sentCount >= 12000) { Status = "Driving session expired"; Dispose(); return; }
+            if (!admission.Valid || sentCount >= 72000) { Status = "Driving session expired"; Dispose(); return; }
             if (now - lastReceive > (HasSnapshot ? 5 : 120)) { Status = "Other driver disconnected"; Dispose(); return; }
             try {
                 for (int i = 0; i < 8 && socket.Available > 0; i++) {
@@ -50,7 +50,7 @@ namespace Perrinn.Drive424
                 }
                 if (Time.timeScale <= 0 || now < nextSend) return;
                 nextSend = now + .05; // Never queue or catch up.
-                sequence = NextSequence(sequence, admission.expiresAt - 600000, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                sequence = NextSequence(sequence, admission.SequenceOrigin, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 sentCount++;
                 var stateToSend = Capture(car); stateToSend.sequence = sequence;
                 stateToSend.sentAt = now; stateToSend.sourceTime = Time.fixedTimeAsDouble; stateToSend.slot = admission.slot;
@@ -78,7 +78,7 @@ namespace Perrinn.Drive424
             var current = socket; socket = null;
             if (current == null) return;
             try {
-                if (sentCount < 12000) {
+                if (sentCount < 72000) {
                     var state = Latest; state.sequence = ++sequence; state.slot = admission.slot;
                     state.rotation = Quaternion.identity; state.sentAt = Now; state.sourceTime = Time.fixedTimeAsDouble;
                     var stop = Drive424PairProtocol.Encode(state, ticket, key, 2); current.Send(stop, stop.Length);

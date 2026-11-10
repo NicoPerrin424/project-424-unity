@@ -20,6 +20,21 @@ class PairSessionTests(unittest.TestCase):
             value=self.value();value.update(patch)
             with self.subTest(patch=patch),self.assertRaises(ValueError):validate_pair(value,'driver','le-mans')
 
+    def test_one_hour_issue_time_survives_handoff_validation_and_legacy_remains_bounded(self):
+        now = 1800000000000
+        value = dict(self.value(), issuedAt=now, expiresAt=now+3600000)
+        self.assertEqual(validate_pair(value, 'driver', 'le-mans', now), value)
+        self.assertEqual(validate_pair(value, 'driver', 'le-mans', now+3599999), value)
+        for patch in [dict(issuedAt=None), dict(issuedAt=True), dict(issuedAt=now+1),
+                      dict(expiresAt=now+3600001)]:
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                validate_pair(dict(value, **patch), 'driver', 'le-mans', now)
+        with self.assertRaises(ValueError): validate_pair(value, 'driver', 'le-mans', now+3600000)
+        del value['issuedAt']
+        with self.assertRaises(ValueError): validate_pair(value, 'driver', 'le-mans', now)
+        value['expiresAt'] = now+600000
+        self.assertEqual(validate_pair(value, 'driver', 'le-mans', now), value)
+
     def test_optional_driver_presentation_is_bounded_and_never_an_admission_field(self):
         value = self.value()
         value['remoteDriver'] = dict(accountUid='other', displayName='Alex Driver', avatarUrl='https://storage.googleapis.com/project/photo.png')
@@ -30,7 +45,8 @@ class PairSessionTests(unittest.TestCase):
             with self.subTest(patch=patch), self.assertRaises(ValueError): validate_pair(bad, 'driver', 'le-mans')
 
     def test_handoff_requires_exact_nonce_and_delivers_once_without_files_or_arguments(self):
-        value=self.value();handoff=PairHandoff(value,'driver','le-mans')
+        issued=int(time.time()*1000)
+        value=dict(self.value(), issuedAt=issued, expiresAt=issued+3600000);handoff=PairHandoff(value,'driver','le-mans')
         try:
             environment=handoff.environment()
             self.assertNotIn(value['ticket'],str(environment));self.assertNotIn(value['key'],str(environment))
