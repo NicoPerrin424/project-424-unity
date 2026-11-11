@@ -4,7 +4,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using EdyCommonTools;
 using UnityEngine;
+using VehiclePhysics.UI;
+using VersionCompatibility;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.SceneManagement;
@@ -21,7 +24,11 @@ namespace Perrinn.Drive424
         const string ContentRoot = "http://127.0.0.1:42485/content/";
         readonly List<UnityWebRequest> requests = new List<UnityWebRequest>();
         string resultPath, message = "Opening simulation…", track, sceneName;
-        bool loaded, failed;
+        bool loaded, restarting, failed;
+        IResourceLocation selectedScene;
+        UnityKey restartHotkey;
+        Drive424PairRuntime pairRuntime;
+        Drive424PairClient restartingConnection;
         string loadingStage = "Preparing simulation…";
         float loadingProgress = -1;
         GUIStyle loadingTitleStyle, loadingStageStyle;
@@ -97,7 +104,7 @@ namespace Perrinn.Drive424
             IList<IResourceLocation> locations;
             if (!catalog.Result.Locate(track + "-v1", typeof(SceneInstance), out locations) || locations.Count != 1)
                 throw new InvalidOperationException("The verified catalog must select exactly one driving scene.");
-            var selectedScene = locations[0];
+            selectedScene = locations[0];
             Addressables.Release(catalog);
             // Resolve from this exact verified catalog; the embedded base catalog can be older.
             var size = Addressables.GetDownloadSizeAsync(selectedScene);
@@ -107,33 +114,6 @@ namespace Perrinn.Drive424
             // The approved local connection serves only complete, hash-verified installed files.
             var download = Addressables.DownloadDependenciesAsync(new[] { selectedScene }, false);
             yield return Wait(download, 180, "Preparing car and circuit…"); Check(download); Addressables.Release(download);
-            SceneManager.sceneLoaded += ApplyCarSettings;
-            var scene = Addressables.LoadSceneAsync(selectedScene, LoadSceneMode.Single);
-            yield return Wait(scene, 120, "Loading circuit…"); Check(scene);
-            loadingStage = "Getting ready to drive…";
-            loadingProgress = -1;
-            yield return null;
-            yield return null;
-            var active = scene.Result.Scene;
-            SceneManager.SetActiveScene(active);
-            // A downloaded scene replaces the empty bootstrap skybox; refresh its ambient probe.
-            if (RenderSettings.skybox && RenderSettings.ambientMode == UnityEngine.Rendering.AmbientMode.Skybox)
-                DynamicGI.UpdateEnvironment();
-            int vehicles = FindObjectsOfType<MonoBehaviour>().Count(item => item && item.GetType().Name == "Perrinn424CarController");
-            if (active.name != sceneName || vehicles < 1) throw new InvalidOperationException("The selected driving scene did not initialize.");
-            var configuredCars = FindObjectsOfType<Perrinn424CarController>();
-            if (driverAppearance != null) {
-                if (configuredCars.Length != 1) throw new InvalidOperationException("Driver appearance requires one owned car.");
-                var car = configuredCars[0].gameObject;
-                if (Drive424CarPaint.Apply(car, driverAppearance.colourId) == 0) throw new InvalidOperationException("The car paint material is unavailable.");
-                car.AddComponent<Drive424DriverLabel>().Initialize(car.transform, driverAppearance);
-            }
-
-            observedReverseLimiter = configuredCars.Length > 0 ? configuredCars[0].reverseGearLimiter : -1;
-            if (configuredCars.Any(car => Math.Abs(car.reverseGearLimiter - carSettings.reverseGearLimiter) > 0.000001f))
-                throw new InvalidOperationException("A vehicle replaced the required car settings.");
-            if (appliedVehicles != vehicles || Math.Abs(observedReverseLimiter - carSettings.reverseGearLimiter) > 0.000001f)
-                throw new InvalidOperationException("Car settings were not applied to the driving vehicle.");
             if (Drive424LapSession.Current?.competition != null)
             {
                 Perrinn424.AutopilotSystem.RecordedLap reference = null;
@@ -144,18 +124,15 @@ namespace Perrinn.Drive424
                     catch (Exception) { Debug.LogWarning("Compatible reference unavailable; human driving remains available."); }
                 }
                 sessionReference = reference;
-                ApplySessionReference();
                 referenceLoaded = reference != null;
                 referenceHash = referenceLoaded ? Argument("-drive424ReferenceSha256") : null;
             }
-            if (pairAdmission != null) {
-                if (configuredCars.Length != 1 || pairAdmission.accountUid != Drive424LapSession.Current?.accountUid) throw new InvalidOperationException("Driving session account mismatch.");
-                Drive424PairRuntime.Attach(configuredCars[0], pairAdmission);
-            }
-            Time.timeScale = 1;
+            SceneManager.sceneLoaded += PrepareCircuit;
+            yield return LoadCircuit();
+            VRDrivingActions.ReloadPackagedCircuit = RestartCircuit;
             loaded = true;
-            WriteResult(true, vehicles, active.name);
-            Debug.Log("DRIVE424_" + track.ToUpperInvariant() + "_OPENED vehicles=" + vehicles);
+            WriteResult(true, appliedVehicles, sceneName);
+            Debug.Log("DRIVE424_" + track.ToUpperInvariant() + "_OPENED vehicles=" + appliedVehicles);
             if (Argument("-drive424VerifyVisuals") == "yes") {
                 yield return Drive424VisualVerification.Run(Path.Combine(Path.GetDirectoryName(resultPath), "VisualProof"));
                 Application.Quit(0);
@@ -163,17 +140,84 @@ namespace Perrinn.Drive424
             if (Argument("-drive424Verify") == "yes") Application.Quit(0);
         }
 
-        void ApplyCarSettings(Scene scene, LoadSceneMode mode)
+        void Update()
+        {
+            if (loaded && !restarting && !failed && restartHotkey != UnityKey.None && UnityInput.GetKeyDown(restartHotkey))
+                RestartCircuit();
+        }
+
+        void RestartCircuit()
+        {
+            if (!loaded || restarting || failed) return;
+            restarting = true;
+            message = "Restarting simulation…";
+            Time.timeScale = 0;
+            if (pairRuntime != null) restartingConnection = pairRuntime.DetachForReset();
+            StartCoroutine(Guard(LoadCircuit()));
+        }
+
+        IEnumerator LoadCircuit()
+        {
+            appliedVehicles = 0;
+            var previousScene = SceneManager.GetActiveScene();
+            var scene = Addressables.LoadSceneAsync(selectedScene, LoadSceneMode.Single);
+            yield return Wait(scene, 120, "Loading circuit…"); Check(scene);
+            loadingStage = "Getting ready to drive…";
+            loadingProgress = -1;
+            yield return null;
+            yield return null;
+            var active = scene.Result.Scene;
+            if (!active.IsValid() || !active.isLoaded || active == previousScene || active.name != sceneName)
+                throw new InvalidOperationException("The selected driving scene did not initialize.");
+            SceneManager.SetActiveScene(active);
+            // A downloaded scene replaces the empty bootstrap skybox; refresh its ambient probe.
+            if (RenderSettings.skybox && RenderSettings.ambientMode == UnityEngine.Rendering.AmbientMode.Skybox)
+                DynamicGI.UpdateEnvironment();
+            var configuredCars = FindObjectsOfType<Perrinn424CarController>();
+            if (configuredCars.Length == 0) throw new InvalidOperationException("The selected driving scene did not initialize.");
+            if (driverAppearance != null) {
+                if (configuredCars.Length != 1) throw new InvalidOperationException("Driver appearance requires one owned car.");
+                var car = configuredCars[0].gameObject;
+                if (Drive424CarPaint.Apply(car, driverAppearance.colourId) == 0) throw new InvalidOperationException("The car paint material is unavailable.");
+                car.AddComponent<Drive424DriverLabel>().Initialize(car.transform, driverAppearance);
+            }
+
+            observedReverseLimiter = configuredCars[0].reverseGearLimiter;
+            if (configuredCars.Any(car => Math.Abs(car.reverseGearLimiter - carSettings.reverseGearLimiter) > 0.000001f))
+                throw new InvalidOperationException("A vehicle replaced the required car settings.");
+            if (appliedVehicles != configuredCars.Length || Math.Abs(observedReverseLimiter - carSettings.reverseGearLimiter) > 0.000001f)
+                throw new InvalidOperationException("Car settings were not applied to the driving vehicle.");
+            if (Drive424LapSession.Current?.competition != null) ApplySessionReference();
+            if (pairAdmission != null && (!restarting || restartingConnection != null))
+            {
+                if (configuredCars.Length != 1 || pairAdmission.accountUid != Drive424LapSession.Current?.accountUid)
+                    throw new InvalidOperationException("Driving session account mismatch.");
+                var car = configuredCars[0];
+                if (restarting)
+                {
+                    Drive424PairRuntime.AttachAfterReset(car, pairAdmission, restartingConnection);
+                    restartingConnection = null;
+                }
+                else Drive424PairRuntime.Attach(car, pairAdmission);
+                pairRuntime = car.GetComponent<Drive424PairRuntime>();
+            }
+            Time.timeScale = 1;
+            restarting = false;
+        }
+
+        void PrepareCircuit(Scene scene, LoadSceneMode mode)
         {
             if (scene.name != sceneName) return;
+            // The authored shortcut normally reloads by build index. The packaged player owns this scene.
+            var shortcut = FindObjectOfType<SceneReload>();
+            restartHotkey = shortcut != null && shortcut.isActiveAndEnabled ? shortcut.hotkey : UnityKey.None;
+            if (shortcut != null) shortcut.enabled = false;
             foreach (var car in FindObjectsOfType<Perrinn424CarController>())
             {
                 carSettings.Apply(car);
                 observedReverseLimiter = car.reverseGearLimiter;
                 appliedVehicles++;
             }
-            // Circuit restarts retain the launch-selected setup and compatible reference.
-            if (loaded && Drive424LapSession.Current?.competition != null) ApplySessionReference();
         }
 
         void ApplySessionReference()
@@ -211,7 +255,18 @@ namespace Perrinn.Drive424
             {
                 var current = stack.Peek(); bool next = false; object value = null; Exception error = null;
                 try { next = current.MoveNext(); if (next) value = current.Current; } catch (Exception exception) { error = exception; }
-                if (error != null) { failed = true; message = error.Message; Debug.LogError(message); WriteResult(false, 0, ""); Abort(); if (Application.isBatchMode) Application.Quit(1); yield break; }
+                if (error != null)
+                {
+                    failed = true;
+                    message = error.Message;
+                    Debug.LogError(message);
+                    restartingConnection?.Dispose();
+                    restartingConnection = null;
+                    if (!loaded) WriteResult(false, 0, "");
+                    Abort();
+                    if (Application.isBatchMode) Application.Quit(1);
+                    yield break;
+                }
                 if (!next) { stack.Pop(); continue; }
                 var child = value as IEnumerator;
                 if (child != null) stack.Push(child); else yield return value;
@@ -226,10 +281,16 @@ namespace Perrinn.Drive424
             File.Move(temporary, resultPath);
         }
         void Abort() { foreach (var request in requests) { try { request.Abort(); } catch (Exception) {} } }
-        void OnDestroy() { SceneManager.sceneLoaded -= ApplyCarSettings; if (!loaded) Abort(); }
+        void OnDestroy()
+        {
+            SceneManager.sceneLoaded -= PrepareCircuit;
+            if (VRDrivingActions.ReloadPackagedCircuit == RestartCircuit) VRDrivingActions.ReloadPackagedCircuit = null;
+            restartingConnection?.Dispose();
+            if (!loaded || restarting) Abort();
+        }
         void OnGUI()
         {
-            if (loaded || Application.isBatchMode) return;
+            if ((loaded && !restarting) || Application.isBatchMode) return;
             if (loadingTitleStyle == null)
             {
                 loadingTitleStyle = new GUIStyle(GUI.skin.label) {

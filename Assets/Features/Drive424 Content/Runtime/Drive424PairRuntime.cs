@@ -91,6 +91,16 @@ namespace Perrinn.Drive424
         public static void Attach(Perrinn424CarController car, Drive424PairAdmission admission, Drive424PairTrackingMode trackingMode = Drive424PairTrackingMode.CloneTracking)
         {
             if (car == null || !admission.Valid) throw new InvalidOperationException("Driving session unavailable.");
+            Attach(car, admission, trackingMode, null);
+        }
+
+        internal static void AttachAfterReset(Perrinn424CarController car, Drive424PairAdmission admission, Drive424PairClient connection)
+        {
+            Attach(car, admission, Drive424PairTrackingMode.CloneTracking, connection);
+        }
+
+        static void Attach(Perrinn424CarController car, Drive424PairAdmission admission, Drive424PairTrackingMode trackingMode, Drive424PairClient connection)
+        {
             if (car.GetComponent<Drive424PairRuntime>() != null) throw new InvalidOperationException("A paired session already exists on this car.");
             var component = car.gameObject.AddComponent<Drive424PairRuntime>();
             component.TrackId = admission.trackId; component.Slot = admission.slot; component.TrackingMode = trackingMode;
@@ -105,7 +115,16 @@ namespace Perrinn.Drive424
             component.remoteDriver = admission.remoteDriver;
             component.traffic = car.gameObject.AddComponent<Drive424TrafficDisplay>();
             component.traffic.Initialize(car.transform);
-            component.client = new Drive424PairClient(admission);
+            component.client = connection ?? new Drive424PairClient(admission);
+        }
+
+        internal Drive424PairClient DetachForReset()
+        {
+            if (!Running) return null;
+            var connection = client;
+            client = null;
+            StopPair();
+            return connection;
         }
         void Update()
         {

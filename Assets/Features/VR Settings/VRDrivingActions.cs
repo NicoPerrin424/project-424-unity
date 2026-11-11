@@ -11,6 +11,8 @@ namespace VehiclePhysics.UI
     // Session-local actions use the same vehicle APIs as the driving controls.
     internal sealed class VRDrivingActions
     {
+        internal static Action ReloadPackagedCircuit;
+
         readonly VehicleBase car;
         readonly BaseAutopilot autopilot;
         readonly Perrinn424CadHatch hatch;
@@ -91,13 +93,18 @@ namespace VehiclePhysics.UI
 
         public static void ResetSimulation()
         {
+            if (ReloadPackagedCircuit != null)
+            {
+                ReloadPackagedCircuit();
+                return;
+            }
+
             var scene = SceneManager.GetActiveScene();
 #if UNITY_EDITOR
             // Editor driving scenes need not be enabled in Build Settings.
             UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(scene.path,
                 new LoadSceneParameters(LoadSceneMode.Single));
 #else
-            // Bundled circuit scenes have no Build Settings index.
             SceneManager.LoadScene(scene.path, LoadSceneMode.Single);
 #endif
         }

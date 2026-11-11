@@ -67,7 +67,7 @@ public sealed class Drive424PairTests
         Assert.That(reopened, Is.GreaterThan(old));
         Assert.That(Drive424PairClient.NextSequence(reopened, 1000000, 1001000), Is.GreaterThan(reopened));
     }
-    [Test] public void EstablishedPlayerRecreatesRemoteCarAfterDisconnectWithoutRelaunching()
+    [Test] public void EstablishedPlayerRecreatesRemoteCarAndKeepsItsConnectionAcrossLocalReset()
     {
         const BindingFlags instanceFields = BindingFlags.Instance | BindingFlags.NonPublic;
         var staging = new GameObject("Inactive paired source"); staging.SetActive(false);
@@ -86,7 +86,7 @@ public sealed class Drive424PairTests
             var source = UnityEngine.Object.Instantiate(prefab, staging.transform);
             Drive424PairRuntime.Attach(source.GetComponent<Perrinn424CarController>(), admission);
             var runtime = source.GetComponent<Drive424PairRuntime>();
-            var client = runtime.Client;
+            using var client = runtime.Client;
             var update = typeof(Drive424PairRuntime).GetMethod("Update", instanceFields);
             var lastReceive = typeof(Drive424PairClient).GetField("lastReceive", instanceFields);
             var socketField = typeof(Drive424PairClient).GetField("socket", instanceFields);
@@ -133,6 +133,25 @@ public sealed class Drive424PairTests
                 Assert.That(runtime.Clone.Root.GetComponent<Rigidbody>().position, Is.EqualTo(spawn));
                 Assert.That(client.TrackingState.sourceTime, Is.EqualTo(1));
                 Assert.That(runtime.Clone.Root.GetComponent<Drive424PairCollisions>().IsColliding, Is.False);
+
+                int sentBeforeReset = client.SentCount;
+                var detached = (Drive424PairClient)typeof(Drive424PairRuntime)
+                    .GetMethod("DetachForReset", instanceFields).Invoke(runtime, null);
+                Assert.That(runtime.Running, Is.False);
+                Assert.That(runtime.Clone, Is.Null);
+                Assert.That(detached, Is.SameAs(client));
+                UnityEngine.Object.DestroyImmediate(source);
+                Assert.That(client.Running, Is.True);
+
+                source = UnityEngine.Object.Instantiate(prefab, staging.transform);
+                typeof(Drive424PairRuntime).GetMethod("AttachAfterReset", BindingFlags.Static | BindingFlags.NonPublic)
+                    .Invoke(null, new object[] { source.GetComponent<Perrinn424CarController>(), admission, detached });
+                runtime = source.GetComponent<Drive424PairRuntime>();
+                Assert.That(runtime.Running, Is.True);
+                Assert.That(runtime.Client, Is.SameAs(client));
+                Assert.That(client.SentCount, Is.EqualTo(sentBeforeReset));
+                Deliver(9, 1.05);
+                Assert.That(runtime.Clone, Is.Not.Null);
 
                 admission.expiresAt = now - 1;
                 update.Invoke(runtime, null);
