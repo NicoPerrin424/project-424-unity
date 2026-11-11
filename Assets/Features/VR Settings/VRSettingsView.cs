@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Perrinn.Drive424;
 using Perrinn424.CameraSystem;
 using UnityEngine;
 using UnityEngine.Events;
@@ -26,6 +27,11 @@ namespace VehiclePhysics.UI
         readonly Font font;
         readonly float worldScale;
         readonly Canvas inputCanvas;
+        readonly RectTransform trafficMount;
+        Drive424TrafficDisplay traffic;
+        const int LauncherLeft = 412;
+        const int LauncherWidth = 180;
+        const int CameraChoicesTop = 396;
         readonly Dictionary<Transform, Button[]> pages = new Dictionary<Transform, Button[]>();
         static readonly Color Background = new Color32(14, 20, 25, 255);
         static readonly Color ButtonColor = new Color32(39, 53, 62, 255);
@@ -60,18 +66,20 @@ namespace VehiclePhysics.UI
             // the desktop EventSystem at the locked OS cursor position.
             ui.GetComponent<CanvasGroup>().blocksRaycasts = false;
 
-            launcher = Rect(ui.transform, "Launcher", 0, 0, 180, 64).gameObject;
+            launcher = Rect(ui.transform, "Launcher", 0, 0, LauncherWidth, 64).gameObject;
             var launchRect = (RectTransform)launcher.transform;
             launchRect.anchorMin = launchRect.anchorMax = new Vector2(.5f, .5f);
-            launchRect.anchoredPosition = new Vector2(280, -190);
-            Button(launcher.transform, "Menu", 0, 0, 180, 64, open);
-            cameraChoices = Rect(launcher.transform, "Autopilot cameras", 0, -396, 180, 372).gameObject;
+            launchRect.anchoredPosition = new Vector2(LauncherLeft, -190);
+            Button(launcher.transform, "Menu", 0, 0, LauncherWidth, 64, open);
+            trafficMount = Rect(launcher.transform, "Relative times", LauncherWidth - Drive424TrafficDisplay.PanelWidth,
+                -Drive424TrafficDisplay.PanelHeight - 12, Drive424TrafficDisplay.PanelWidth, Drive424TrafficDisplay.PanelHeight);
+            cameraChoices = Rect(launcher.transform, "Autopilot cameras", 0, -CameraChoicesTop, LauncherWidth, 372).gameObject;
             int cameraIndex = 0;
             foreach (var mode in CameraController.SelectableModes)
             {
                 var choice = mode;
                 cameraButtons.Add(mode, Button(cameraChoices.transform, CameraName(mode),
-                    0, cameraIndex * 64, 180, 52, () => selectCamera(choice)));
+                    0, cameraIndex * 64, LauncherWidth, 52, () => selectCamera(choice)));
                 cameraIndex++;
             }
             cameraChoices.SetActive(false);
@@ -189,7 +197,8 @@ namespace VehiclePhysics.UI
                 height = 2 * distance / Mathf.Max(Mathf.Abs(left.m11), Mathf.Abs(right.m11));
                 width = 2 * distance / Mathf.Max(Mathf.Abs(left.m00), Mathf.Abs(right.m00));
             }
-            return Mathf.Min(.0013f, height * .8f / 850, width * .85f / 820);
+            float launcherFit = width * .95f / (2 * (LauncherLeft + LauncherWidth));
+            return Mathf.Min(.0013f, height * .8f / 850, launcherFit);
         }
 
         public Transform Page
@@ -219,6 +228,16 @@ namespace VehiclePhysics.UI
         {
             exitConfirmation.SetActive(show);
             home.SetActive(!show);
+        }
+
+        public void BindTraffic(Drive424TrafficDisplay display)
+        {
+            if (ReferenceEquals(traffic, display)) return;
+            if (traffic) traffic.SetVrPresentation(null, null);
+            traffic = display;
+            if (traffic) traffic.SetVrPresentation(trafficMount, material);
+            ((RectTransform)cameraChoices.transform).anchoredPosition =
+                new Vector2(0, CameraChoicesTop + (traffic ? Drive424TrafficDisplay.PanelHeight : 0));
         }
 
         public void RefreshActions(VRDrivingActions actions, Button hovered)
@@ -447,6 +466,7 @@ namespace VehiclePhysics.UI
 
         public void Dispose()
         {
+            BindTraffic(null);
             if (anchor != null) UnityEngine.Object.Destroy(anchor.gameObject);
             UnityEngine.Object.Destroy(material);
             UnityEngine.Object.Destroy(white);

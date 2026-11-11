@@ -5,7 +5,6 @@ using Perrinn424.AutopilotSystem;
 using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.UI;
-using UnityEngine.XR;
 
 namespace Perrinn.Drive424
 {
@@ -13,6 +12,8 @@ namespace Perrinn.Drive424
     public sealed class Drive424TrafficDisplay : MonoBehaviour
     {
         const int MaxCars = 64;
+        internal const int PanelWidth = 300;
+        internal const int PanelHeight = 212;
         sealed class Car {
             public Transform Pose;
             public Drive424TrafficDriver Driver;
@@ -34,6 +35,7 @@ namespace Perrinn.Drive424
         RecordedLap reference;
         Drive424TrafficTrace trace;
         Canvas canvas;
+        RectTransform panel;
         float nextRefresh;
         bool vr;
         public void Initialize(Transform drivingCar) {
@@ -61,11 +63,12 @@ namespace Perrinn.Drive424
             // Hide stale entries immediately; calculation/text changes stay at 1 Hz.
             bool fresh = false;
             foreach (var car in cars.Values) if (car.Pose && car.Fresh != null && car.Fresh()) { fresh = true; break; }
-            canvas.enabled = fresh && Time.timeScale > 0;
+            bool visible = fresh && Time.timeScale > 0;
+            canvas.enabled = visible && !vr;
+            panel.gameObject.SetActive(visible);
             for (int i = 0; i < rows.Length; i++)
                 if (rowIds[i] != null && (!cars.TryGetValue(rowIds[i], out var shown) || !shown.Pose || shown.Fresh == null || !shown.Fresh())) rows[i].SetActive(false);
-            if (!canvas.enabled) return;
-            if (vr != XRSettings.isDeviceActive) Place();
+            if (!visible) return;
             if (Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + 1; // Never catch up missed refreshes.
             var current = autopilot ? autopilot.recordedLap : null;
@@ -101,18 +104,26 @@ namespace Perrinn.Drive424
             // No ordering is invented when the reference/projection is unavailable.
             status.text = unavailable > 0 ? "Gap unavailable" : "";
             status.gameObject.SetActive(unavailable > 0);
+            if (vr) LayoutVrRows();
         }
         Text status;
         void Build() {
             var root = new GameObject("Relative traffic", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             root.transform.SetParent(owner, false);
             canvas = root.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 5;
             canvas.enabled = false;
+            var scaler = root.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.matchWidthOrHeight = .5f;
+            var content = new GameObject("Traffic list", typeof(RectTransform));
+            panel = (RectTransform)content.transform;
+            content.SetActive(false);
             for (int i = 0; i < 4; i++) {
-                float y = i * 38 + (i >= 2 ? 12 : 0);
                 var row = new GameObject("Traffic row " + i, typeof(RectTransform), typeof(Image));
-                row.transform.SetParent(root.transform, false); rows[i] = row;
-                Rect((RectTransform)row.transform, 0, y, 300, 36);
+                row.transform.SetParent(panel, false); rows[i] = row;
                 var background = row.GetComponent<Image>(); background.color = new Color(.035f, .04f, .045f, .86f); background.raycastTarget = false;
                 var photo = new GameObject("Avatar", typeof(RectTransform), typeof(RawImage)); photo.transform.SetParent(row.transform, false);
                 Rect((RectTransform)photo.transform, 6, 4, 28, 28); photos[i] = photo.GetComponent<RawImage>(); photos[i].raycastTarget = false;
@@ -121,30 +132,41 @@ namespace Perrinn.Drive424
                 gaps[i] = Label(row.transform, "Gap", 210, 0, 82, 36, 19, TextAnchor.MiddleRight);
                 row.SetActive(false);
             }
-            status = Label(root.transform, "Unavailable", 0, 0, 300, 36, 17, TextAnchor.MiddleCenter);
+            status = Label(panel, "Unavailable", 0, 0, PanelWidth, 36, 17, TextAnchor.MiddleCenter);
             status.gameObject.SetActive(false);
-            Place();
+            SetVrPresentation(null, null);
         }
-        void Place() {
-            vr = XRSettings.isDeviceActive;
-            var rect = (RectTransform)canvas.transform;
+        internal void SetVrPresentation(RectTransform mount, Material material) {
+            if (!panel || !canvas) return;
+            vr = mount != null;
+            panel.SetParent(vr ? mount : canvas.transform, false);
+            panel.localRotation = Quaternion.identity;
+            panel.localScale = Vector3.one;
+            panel.anchorMin = Vector2.zero;
+            panel.anchorMax = Vector2.one;
+            panel.pivot = new Vector2(0, 1);
+            panel.sizeDelta = Vector2.zero;
+            panel.anchoredPosition3D = Vector3.zero;
+            foreach (var graphic in panel.GetComponentsInChildren<Graphic>(true))
+                graphic.material = material;
+            canvas.enabled = !vr && panel.gameObject.activeSelf;
             if (vr) {
-                canvas.renderMode = RenderMode.WorldSpace;
-                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
-                rect.sizeDelta = new Vector2(300, 212);
-                rect.localPosition = new Vector3(-.34f, .91f, -.65f);
-                rect.localRotation = Quaternion.Euler(12, 0, 0);
-                rect.localScale = Vector3.one * .0007f;
-            } else {
-                canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.sortingOrder = 5;
-                var scaler = canvas.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-                scaler.referenceResolution = new Vector2(1920, 1080); scaler.matchWidthOrHeight = .5f;
-                // Child anchors use the top-left corner; leave the existing bottom HUD clear.
+                LayoutVrRows();
+                return;
             }
-            for (int i = 0; i < rows.Length; i++) {
-                Rect((RectTransform)rows[i].transform, vr ? 0 : 20, (vr ? 0 : 140) + i * 38 + (i >= 2 ? 12 : 0), 300, 36);
+            for (int i = 0; i < rows.Length; i++)
+                Rect((RectTransform)rows[i].transform, 20, 140 + i * 38 + (i >= 2 ? 12 : 0), PanelWidth, 36);
+            Rect((RectTransform)status.transform, 20, 316, PanelWidth, 36);
+        }
+        void LayoutVrRows() {
+            float y = PanelHeight - 36;
+            Rect((RectTransform)status.transform, 0, y, PanelWidth, 36);
+            if (status.gameObject.activeSelf) y -= 38;
+            for (int i = rows.Length - 1; i >= 0; i--) {
+                if (!rows[i].activeSelf) continue;
+                Rect((RectTransform)rows[i].transform, 0, y, PanelWidth, 36);
+                y -= 38;
             }
-            Rect((RectTransform)status.transform, vr ? 0 : 20, (vr ? 0 : 140) + 176, 300, 36);
         }
         static Text Label(Transform parent, string name, float x, float y, float w, float h, int size, TextAnchor alignment) {
             var go = new GameObject(name, typeof(RectTransform), typeof(Text)); go.transform.SetParent(parent, false);
@@ -220,10 +242,13 @@ namespace Perrinn.Drive424
         void OnDisable() {
             if (avatarRequest != null) { avatarRequest.Abort(); avatarRequest.Dispose(); avatarRequest = null; }
             StopAllCoroutines(); if (canvas) canvas.enabled = false;
+            if (panel) panel.gameObject.SetActive(false);
         }
         void OnDestroy() {
             foreach (var avatar in avatarCache.Values) if (avatar) Destroy(avatar);
-            avatarCache.Clear(); avatarAttempts.Clear(); cars.Clear(); if (canvas) Destroy(canvas.gameObject);
+            avatarCache.Clear(); avatarAttempts.Clear(); cars.Clear();
+            if (vr && panel) Destroy(panel.gameObject);
+            if (canvas) Destroy(canvas.gameObject);
         }
     }
 }

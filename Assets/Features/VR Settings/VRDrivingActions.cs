@@ -1,4 +1,5 @@
 using System;
+using Perrinn.Drive424;
 using Perrinn424;
 using Perrinn424.CameraSystem;
 using Perrinn424.AutopilotSystem;
@@ -40,6 +41,8 @@ namespace VehiclePhysics.UI
         }
 
         public bool CarAvailable => car != null && car.isActiveAndEnabled;
+        public Drive424TrafficDisplay TrafficDisplay => CarAvailable && car.TryGetComponent<Drive424TrafficDisplay>(out var display)
+            && display.isActiveAndEnabled ? display : null;
         public bool AutopilotAvailable => CarAvailable && autopilot != null && autopilot.isActiveAndEnabled && autopilot.HasReference;
         public bool AutopilotOn => AutopilotAvailable && autopilot.IsOn;
         public bool HatchAvailable => CarAvailable && hatch != null && hatch.isActiveAndEnabled;

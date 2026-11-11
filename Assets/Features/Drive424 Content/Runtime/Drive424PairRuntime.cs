@@ -31,6 +31,14 @@ namespace Perrinn.Drive424
         public Drive424PairTrackingMode TrackingMode { get; private set; } = Drive424PairTrackingMode.CloneTracking;
         public Drive424PairClockMode ClockMode { get; private set; } = Drive424PairClockMode.PhysicsStepTime;
         public Drive424PairControlRate ControlRate { get; private set; } = Drive424PairControlRate.Hz50;
+        public bool ContactPauseEnabled { get; private set; } = true;
+        public void SetContactPauseEnabled(bool enabled)
+        {
+            if (ContactPauseEnabled == enabled) return;
+            ContactPauseEnabled = enabled;
+            clone?.Input.SetContactPauseEnabled(enabled);
+            DiagnosticEvent?.Invoke(enabled ? "contact-pause:on" : "contact-pause:off");
+        }
         public void SetControlRate(Drive424PairControlRate rate)
         {
             Drive424PairControlCadence.Hertz(rate);
@@ -126,6 +134,7 @@ namespace Perrinn.Drive424
                         creations++; clone = new Drive424PairClone(owner, client); referenceEpoch = client.ReferenceEpoch;
                         clone.Input.SetTrackingOptions(TrackingMode, ClockMode);
                         clone.Input.SetControlRate(ControlRate);
+                        clone.Input.SetContactPauseEnabled(ContactPauseEnabled);
                         Drive424CarPaint.ApplyRemote(clone.Root, remoteDriver);
                         traffic.Register("remote-slot", clone.Root.transform, remoteDriver ?? new Drive424TrafficDriver { displayName = "Driver" },
                             () => !stopped && clone != null && clone.Input != null && clone.Input.Fresh);

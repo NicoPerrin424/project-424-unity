@@ -6,6 +6,7 @@ namespace VehiclePhysics.UI
     // Mouse and controller presses share the same explicit click targets.
     public sealed class VRSettingsPointer
     {
+        const float MaxGuideDistance = 3f;
         public Button Hovered { get; private set; }
         Button pressed;
 
@@ -44,21 +45,35 @@ namespace VehiclePhysics.UI
         // and Unity's screen-space mouse module. Call only for the frontmost page.
         public static Button Pick(Transform page, Button[] buttons, Ray ray, out Vector3 point)
         {
-            point = ray.GetPoint(1.35f);
-            if (page == null || !page.gameObject.activeInHierarchy) return null;
-            var plane = new Plane(page.forward, page.position);
-            if (!plane.Raycast(ray, out float distance)) return null;
-            point = ray.GetPoint(distance);
+            point = ray.GetPoint(MaxGuideDistance);
+            if (!TryPageDistance(page, ray, out float distance)) return null;
+            Vector3 intersection = ray.GetPoint(distance);
             // Iterate back to front so overlapping buttons respect visual order.
             for (int i = buttons.Length - 1; i >= 0; --i)
             {
                 var button = buttons[i];
                 if (!button.IsActive() || !button.IsInteractable()) continue;
                 var rect = (RectTransform)button.transform;
-                var local = rect.InverseTransformPoint(point);
-                if (rect.rect.Contains(new Vector2(local.x, local.y))) return button;
+                var local = rect.InverseTransformPoint(intersection);
+                if (!rect.rect.Contains(new Vector2(local.x, local.y))) continue;
+                point = intersection;
+                return button;
             }
+            point = ray.GetPoint(Mathf.Min(distance, MaxGuideDistance));
             return null;
+        }
+
+        internal static Vector3 GuidePoint(Transform page, Ray ray)
+        {
+            return ray.GetPoint(TryPageDistance(page, ray, out float distance)
+                ? Mathf.Min(distance, MaxGuideDistance) : MaxGuideDistance);
+        }
+
+        static bool TryPageDistance(Transform page, Ray ray, out float distance)
+        {
+            distance = 0;
+            return page != null && page.gameObject.activeInHierarchy
+                && new Plane(page.forward, page.position).Raycast(ray, out distance);
         }
     }
 

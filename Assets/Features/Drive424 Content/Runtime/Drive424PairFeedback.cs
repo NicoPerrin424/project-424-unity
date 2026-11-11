@@ -29,6 +29,7 @@ namespace Perrinn.Drive424
         static readonly string[] ModeLabels = { "Clone tracking", "Original prediction", "Full attitude", "Original multiplayer" };
         static readonly string[] ClockLabels = { "Network time", "Physics-step time" };
         static readonly string[] RateLabels = { "Physics step", "100 Hz", "50 Hz", "25 Hz" };
+        static readonly string[] ContactPauseLabels = { "Off", "On" };
         int next, count;
         double nextSample;
         GUIStyle text, small;
@@ -63,11 +64,12 @@ namespace Perrinn.Drive424
             var matrix = GUI.matrix; var color = GUI.color; int depth = GUI.depth;
             try {
                 float scale = Mathf.Min(Mathf.Clamp(Screen.height / 900f, .8f, 2), Screen.width / 390f);
+                scale = Mathf.Min(scale, Screen.height / 412f);
                 if (scale <= 0) return;
                 GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1)); GUI.depth = -10000;
                 float x = Screen.width / scale - 378, y = 48;
                 GUI.color = new Color(.035f, .045f, .06f, .94f);
-                GUI.DrawTexture(new Rect(x, y, 366, 332), Texture2D.whiteTexture); GUI.color = Color.white;
+                GUI.DrawTexture(new Rect(x, y, 366, 356), Texture2D.whiteTexture); GUI.color = Color.white;
                 var input = Session.Clone?.Input;
                 var gate = Session.Clone?.Root?.GetComponent<Drive424PairCollisions>();
                 float error = gate == null ? float.PositiveInfinity : gate.LastPredictionError;
@@ -83,7 +85,11 @@ namespace Perrinn.Drive424
                 if (clock != (int)Session.ClockMode) Session.SetTrackingOptions(Session.TrackingMode, (Drive424PairClockMode)clock);
                 int rate = GUI.SelectionGrid(new Rect(x + 12, y + 166, 340, 24), (int)Session.ControlRate, RateLabels, 4);
                 if (rate != (int)Session.ControlRate) Session.SetControlRate((Drive424PairControlRate)rate);
-                Rect graph = new Rect(x + 45, y + 208, 305, 100);
+                GUI.Label(new Rect(x + 12, y + 196, 215, 24), "Contact correction pause (350 ms)", small);
+                int pause = Session.ContactPauseEnabled ? 1 : 0;
+                int chosenPause = GUI.SelectionGrid(new Rect(x + 232, y + 196, 120, 24), pause, ContactPauseLabels, 2);
+                if (chosenPause != pause) Session.SetContactPauseEnabled(chosenPause == 1);
+                Rect graph = new Rect(x + 45, y + 232, 305, 100);
                 double now = Drive424PairClient.Now;
                 if (graphTexture == null) {
                     graphTexture = new Texture2D(GraphWidth, GraphHeight, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
@@ -94,7 +100,7 @@ namespace Perrinn.Drive424
                 GUI.Label(new Rect(x + 7, graph.y + (1 - Drive424PairCollisions.MaximumPredictionError / .5f) * graph.height - 8, 40, 20), Drive424PairCollisions.MaximumPredictionError.ToString("F2", CultureInfo.InvariantCulture), small);
                 GUI.Label(new Rect(x + 7, graph.y + 88, 40, 20), "0", small);
                 GUI.color = Color.white;
-                GUI.Label(new Rect(x + 45, y + 308, 305, 20), "10 s · orange: range · red: invalid", small);
+                GUI.Label(new Rect(x + 45, y + 332, 305, 20), "10 s · orange: range · red: invalid", small);
             } finally { GUI.matrix = matrix; GUI.color = color; GUI.depth = depth; }
         }
         void PaintGraph(double now)

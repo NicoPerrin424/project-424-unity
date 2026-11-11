@@ -15,6 +15,29 @@ using Perrinn.Drive424;
 
 public sealed class Drive424PairTests
 {
+    [Test] public void DisablingContactPauseCancelsTheActiveHold()
+    {
+        var root = new GameObject("Inactive paired input");
+        root.SetActive(false);
+        try {
+            root.AddComponent<Rigidbody>();
+            root.AddComponent<Perrinn424CarController>();
+            var input = root.AddComponent<Drive424PairInput>();
+            Assert.That(input.ContactPauseEnabled, Is.True);
+            typeof(Drive424PairInput).GetField("contactUntil", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(input, Drive424PairClient.Now + 10);
+            Assert.That(input.ContactPaused, Is.True);
+
+            input.SetContactPauseEnabled(false);
+            Assert.That(input.ContactPauseEnabled, Is.False);
+            Assert.That(input.ContactPaused, Is.False);
+
+            input.SetContactPauseEnabled(true);
+            Assert.That(input.ContactPauseEnabled, Is.True);
+            Assert.That(input.ContactPaused, Is.False);
+        } finally { UnityEngine.Object.DestroyImmediate(root); }
+    }
+
     [Test] public void RemoteAppearanceReplacesLocalPaintAndAddsTheOpponentsThreeNames()
     {
         var local = GameObject.CreatePrimitive(PrimitiveType.Cube);

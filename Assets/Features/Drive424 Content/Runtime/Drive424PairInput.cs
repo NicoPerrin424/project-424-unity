@@ -60,7 +60,13 @@ namespace Perrinn.Drive424
         public int ContactCount { get; private set; }
         public int CollisionCount { get; private set; }
         public Vector3 LastCollisionImpulse { get; private set; }
+        public bool ContactPauseEnabled { get; private set; } = true;
         public bool ContactPaused => Drive424PairClient.Now < contactUntil;
+        public void SetContactPauseEnabled(bool enabled)
+        {
+            ContactPauseEnabled = enabled;
+            if (!enabled) contactUntil = 0;
+        }
         public bool CorrectionActive { get; private set; }
         public bool Fresh => Client != null && Client.Running && Client.HasSnapshot && Drive424PairClient.Now - Client.ReceivedAt <= .25;
         public override void OnEnableVehicle()
@@ -203,7 +209,9 @@ namespace Perrinn.Drive424
         {
             CollisionCount++; LastCollisionImpulse = collision.impulse;
             if (Owner != null && collision.collider.GetComponentInParent<Perrinn424CarController>() == Owner) {
-                ContactCount++; contactUntil = Drive424PairClient.Now + .35;
+                ContactCount++;
+                if (!ContactPauseEnabled) return;
+                contactUntil = Drive424PairClient.Now + .35;
                 Front?.Reset(); Rear?.Reset();
             }
         }

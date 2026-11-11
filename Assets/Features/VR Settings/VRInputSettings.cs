@@ -77,6 +77,7 @@ namespace VehiclePhysics.UI
                 else ResumeDriving();
             }
             actions.RefreshCameraAccess();
+            view.BindTraffic(actions.TrafficDisplay);
             view.RefreshActions(actions, pointer.Hovered);
             view.Show(settingsOpen, handler.isSetupOpen, !dismissedPrompt && !handler.hasSavedSetup);
         }
@@ -101,8 +102,9 @@ namespace VehiclePhysics.UI
                 mousePosition.x = Mathf.Clamp(mousePosition.x, .02f, .98f);
                 mousePosition.y = Mathf.Clamp(mousePosition.y, .02f, .98f);
             }
-            bool mouse = Time.unscaledTime - lastMouseTime < 2.5f;
             bool controller = controllers.Poll(vrCamera, out Ray controllerRay, out bool controllerDown, out bool controllerUp);
+            if (controllerDown) lastMouseTime = float.NegativeInfinity;
+            bool mouse = Time.unscaledTime - lastMouseTime < 2.5f;
             int source = mouse ? 1 : controller ? 2 : 0;
             if (source != pointerSource || (source == 2 && controllers.Changed))
             {
@@ -116,12 +118,17 @@ namespace VehiclePhysics.UI
                 controllers.ShowRay(false, default, default);
                 return;
             }
-            var ray = mouse ? MouseRay(vrCamera, mousePosition) : controllerRay;
-            ProcessPointer(ray, mouse ? down : controllerDown, mouse ? up : controllerUp);
-            controllers.ShowRay(!mouse && controller && view.cursor.gameObject.activeSelf, ray, view.cursor.transform.position);
-            view.cursor.mouse = mouse;
-            view.cursor.SetVerticesDirty();
-            if (!mouse) mousePosition = Vector2.one * .5f;
+            if (mouse)
+            {
+                view.cursor.mouse = true;
+                ProcessPointer(MouseRay(vrCamera, mousePosition), down, up);
+                controllers.ShowRay(controller, controllerRay, controller ? VRSettingsPointer.GuidePoint(view.Page, controllerRay) : default);
+            }
+            else
+            {
+                ProcessControllerPointer(controllerRay, controllerDown, controllerUp);
+                mousePosition = Vector2.one * .5f;
+            }
         }
 
         static Ray MouseRay(Camera camera, Vector2 position)
@@ -139,13 +146,20 @@ namespace VehiclePhysics.UI
             return new Ray(camera.transform.position, camera.transform.TransformDirection(new Vector3(x, y, 1)));
         }
 
+        internal void ProcessControllerPointer(Ray ray, bool down, bool up)
+        {
+            view.cursor.mouse = false;
+            ProcessPointer(ray, down, up);
+            controllers.ShowRay(true, ray, view.cursor.transform.position);
+        }
+
         // Kept separate from hardware polling for deterministic interaction tests.
         internal void ProcessPointer(Ray ray, bool down, bool up)
         {
             view.RefreshButtons(pointer.Hovered);
             var target = VRSettingsPointer.Pick(view.Page, view.Buttons, ray, out Vector3 point);
             pointer.Step(target, down, up);
-            view.cursor.gameObject.SetActive(target != null);
+            view.cursor.gameObject.SetActive(target != null || !view.cursor.mouse);
             view.cursor.transform.parent.SetPositionAndRotation(point - ray.direction * .005f, view.anchor.rotation);
             view.cursor.SetVerticesDirty();
             if (!view.firstUse.activeSelf) dismissedPrompt = true;

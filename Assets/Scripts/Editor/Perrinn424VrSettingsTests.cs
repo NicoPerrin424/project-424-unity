@@ -294,6 +294,8 @@ public class Perrinn424VrSettingsTests
             Assert.That(manager.users.Count, Is.Zero, "The hidden clone must not register a user.");
             var anchor = GameObject.Find("VR Menu Anchor").transform;
             var launch = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Menu");
+            var launcher = (RectTransform)launch.transform.parent;
+            Assert.That(launcher.anchoredPosition.x, Is.GreaterThan(280), "Keep the driving controls nearer the right A-pillar.");
             Vector3 originalLauncher = launch.transform.position;
             camera.transform.rotation = Quaternion.Euler(0, 25, 0);
             Assert.That(launch.transform.position, Is.EqualTo(originalLauncher), "Head turns must not move the controller target.");
@@ -311,10 +313,19 @@ public class Perrinn424VrSettingsTests
                 Assert.That(home.GetComponentsInChildren<Button>().Single(b => b.name == action).IsInteractable(), Is.False,
                     "Unavailable vehicle actions must not be clickable.");
             Capture(camera, "settings-home");
+            var cursor = anchor.GetComponentInChildren<VRSettingsCursor>(true);
+            var besideMenu = new Ray(camera.transform.position + camera.transform.right * .2f,
+                (camera.transform.forward + camera.transform.right * .7f).normalized);
+            Invoke(vr, "ProcessControllerPointer", besideMenu, false, false);
+            var beam = GameObject.Find("VR Controller Pointer").GetComponent<LineRenderer>();
+            Assert.That(beam.enabled, Is.True);
+            Assert.That(cursor.gameObject.activeSelf, Is.True);
+            Assert.That(beam.GetPosition(0), Is.EqualTo(besideMenu.origin));
+            Assert.That(beam.GetPosition(1), Is.EqualTo(cursor.transform.position));
             var away = new Ray(camera.transform.position, -camera.transform.forward);
-            Invoke(vr, "ProcessPointer", away, false, false);
-            Assert.That(anchor.GetComponentInChildren<VRSettingsCursor>(true).gameObject.activeSelf, Is.False,
-                "There must be no persistent gaze marker while driving or pointing away.");
+            Invoke(vr, "ProcessControllerPointer", away, false, false);
+            Assert.That(beam.enabled, Is.True);
+            Assert.That(Vector3.Distance(away.origin, beam.GetPosition(1)), Is.LessThanOrEqualTo(3f));
             int recenterClicks = 0;
             reset.onClick.AddListener(() => recenterClicks++);
             Invoke(vr, "ProcessPointer", RayTo(camera, reset), true, false);
@@ -322,7 +333,7 @@ public class Perrinn424VrSettingsTests
             Assert.That(camera.transform.Find("VR Recenter Guide"), Is.Null);
             Invoke(vr, "ProcessPointer", RayTo(camera, reset), false, false);
             Assert.That(recenterClicks, Is.Zero, "Holding must not repeat an action.");
-            Invoke(vr, "ProcessPointer", away, false, true);
+            Invoke(vr, "ProcessControllerPointer", besideMenu, false, true);
             Assert.That(recenterClicks, Is.Zero, "Releasing away cancels a normal button click.");
             Click(vr, camera, reset);
             Assert.That(recenterClicks, Is.EqualTo(1), "One click invokes the recenter action once.");
@@ -332,6 +343,8 @@ public class Perrinn424VrSettingsTests
             Assert.That(recenterClicks, Is.EqualTo(1), "An extra release must not repeat recentering.");
             Invoke(vr, "ProcessPointer", RayTo(camera, reset), true, false);
             Invoke(vr, "OnApplicationFocus", false);
+            Assert.That(beam.enabled, Is.False);
+            Assert.That(cursor.gameObject.activeSelf, Is.False);
             Invoke(vr, "ProcessPointer", RayTo(camera, reset), false, true);
             Assert.That(recenterClicks, Is.EqualTo(1), "Losing focus cancels a pending click.");
             var controls = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings");
