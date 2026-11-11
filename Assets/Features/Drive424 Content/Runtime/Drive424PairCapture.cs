@@ -33,7 +33,8 @@ namespace Perrinn.Drive424
             public float controlStep;
             public int frames, fixedSteps, maxFixedSteps, sent, received, rejected, drainLimitHits, gc0, gc1, gc2, contacts, collisionCallbacks;
             public long managedBytes;
-            public bool snapshot, clockReady, predictionValid, clone, fresh, correcting, contactPaused, collisions;
+            public bool snapshot, clockReady, predictionValid, clone, fresh, correcting, collisions;
+            public bool contactPaused; // Retained as false for existing capture readers.
             public string collisionGate;
             public Vector3 ownerPosition, ownerVelocity, clonePosition, cloneVelocity, referencePosition, referenceVelocity;
             public Quaternion ownerRotation, cloneRotation, referenceRotation;

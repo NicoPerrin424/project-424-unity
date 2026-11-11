@@ -134,7 +134,6 @@ namespace Perrinn.Drive424.Editor
             try {
                 if (recorder == null) recorder = car.gameObject.AddComponent<Drive424PairRecorder>();
                 recorder.Begin(session, OutputDirectory, SourceFingerprint(), PidHash());
-                recorder.Mark(session.ContactPauseEnabled ? "contact-pause:on" : "contact-pause:off");
                 var feedback = car.GetComponent<Drive424PairFeedback>();
                 if (feedback == null) feedback = car.gameObject.AddComponent<Drive424PairFeedback>();
                 feedback.Session = session; feedback.Recorder = recorder;

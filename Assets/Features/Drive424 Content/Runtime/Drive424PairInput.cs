@@ -51,7 +51,6 @@ namespace Perrinn.Drive424
             ResetTrackingControl(); return true;
         }
         Rigidbody body;
-        double contactUntil;
         readonly Drive424TrackingRecovery recovery = new Drive424TrackingRecovery();
         uint recoverySequence;
         public int PositionResetCount { get; private set; }
@@ -60,13 +59,6 @@ namespace Perrinn.Drive424
         public int ContactCount { get; private set; }
         public int CollisionCount { get; private set; }
         public Vector3 LastCollisionImpulse { get; private set; }
-        public bool ContactPauseEnabled { get; private set; } = true;
-        public bool ContactPaused => Drive424PairClient.Now < contactUntil;
-        public void SetContactPauseEnabled(bool enabled)
-        {
-            ContactPauseEnabled = enabled;
-            if (!enabled) contactUntil = 0;
-        }
         public bool CorrectionActive { get; private set; }
         public bool Fresh => Client != null && Client.Running && Client.HasSnapshot && Drive424PairClient.Now - Client.ReceivedAt <= .25;
         public override void OnEnableVehicle()
@@ -104,7 +96,6 @@ namespace Perrinn.Drive424
                 ExpiryRefreshes++; // An exceptional early control tick, with actual elapsed PID time.
             }
             if (!cadence.Tick(ControlRate, simulationTime, physicsStep, out float controlStep, expired || earlyRetry)) {
-                if (ContactPaused) { CorrectionActive = false; Front?.Reset(); Rear?.Reset(); return; }
                 if (CorrectionActive && Front != null && Rear != null) Drive424AxleTracking.Hold(body, Front, Rear);
                 return;
             }
@@ -119,9 +110,9 @@ namespace Perrinn.Drive424
             uint sequence = Client == null ? 0 : Client.Tracking.Reference.sequence;
             bool newRecoveryReference = valid && sequence != recoverySequence;
             if (newRecoveryReference) recoverySequence = sequence;
-            bool recovering = RecoverPosition(valid && !ContactPaused, newRecoveryReference,
+            bool recovering = RecoverPosition(valid, newRecoveryReference,
                 Client == null ? 0 : Client.Tracking.SimulationTime, target);
-            if (!valid || recovering || ContactPaused || Front == null || Rear == null) {
+            if (!valid || recovering || Front == null || Rear == null) {
                 CorrectionActive = false; Front?.Reset(); Rear?.Reset(); return;
             }
             CorrectionActive = true;
@@ -208,12 +199,7 @@ namespace Perrinn.Drive424
         void Contact(Collision collision)
         {
             CollisionCount++; LastCollisionImpulse = collision.impulse;
-            if (Owner != null && collision.collider.GetComponentInParent<Perrinn424CarController>() == Owner) {
-                ContactCount++;
-                if (!ContactPauseEnabled) return;
-                contactUntil = Drive424PairClient.Now + .35;
-                Front?.Reset(); Rear?.Reset();
-            }
+            if (Owner != null && collision.collider.GetComponentInParent<Perrinn424CarController>() == Owner) ContactCount++;
         }
         public static void Apply(Perrinn424CarController car, bool fresh, Drive424PairProtocol.State state)
         {

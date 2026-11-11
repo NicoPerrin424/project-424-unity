@@ -143,7 +143,7 @@ namespace Perrinn.Drive424
                 expiryRefreshes = input?.ExpiryRefreshes ?? 0, expiryFailures = input?.ExpiryFailures ?? 0,
                 freshReferenceRetries = input?.FreshReferenceRetries ?? 0, freshReferenceRecoveries = input?.FreshReferenceRecoveries ?? 0,
                 positionResets = input?.PositionResetCount ?? 0,
-                contactPaused = input != null && input.ContactPaused, contacts = input?.ContactCount ?? 0, collisionCallbacks = input?.CollisionCount ?? 0,
+                contacts = input?.ContactCount ?? 0, collisionCallbacks = input?.CollisionCount ?? 0,
                 lastCollisionImpulse = input == null ? Vector3.zero : input.LastCollisionImpulse,
                 trackingError = input == null ? -1 : Finite(input.PredictionError),
                 frontError = input?.Front == null ? -1 : Finite(input.Front.Error), rearError = input?.Rear == null ? -1 : Finite(input.Rear.Error),
