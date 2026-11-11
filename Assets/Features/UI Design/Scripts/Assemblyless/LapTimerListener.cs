@@ -14,6 +14,8 @@ namespace Perrinn424.UI
             lapTimer = FindObjectOfType<LapTimer>();
             if (lapTimer != null)
             {
+                // The serialized count is available even when the timer's OnEnable runs after the HUD's.
+                lapTimeTable.SetTrackSectorCount(lapTimer.sectors);
                 lapTimer.onSector += OnSector;
             }
         }

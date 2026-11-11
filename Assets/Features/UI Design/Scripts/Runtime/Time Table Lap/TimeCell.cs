@@ -14,6 +14,14 @@ namespace Perrinn424.UI
         [SerializeField]
         public TimeFormatter timeFormatter;
 
+        public int FontSize => text.fontSize;
+
+        public void SetWidth(float width, int fontSize)
+        {
+            ((RectTransform)transform).SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+            text.fontSize = fontSize;
+        }
+
         public void SetTime(float seconds)
         {
             SetText(timeFormatter.ToString(seconds));

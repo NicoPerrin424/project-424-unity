@@ -1,5 +1,4 @@
 ﻿using Perrinn424.Utilities;
-using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -26,7 +25,7 @@ namespace Perrinn424.UI
         [SerializeField]
         private ScrollRect scrollRect = default;
 
-        [SerializeField]
+        [SerializeField, Min(1), Tooltip("Sector count for standalone tables without a track timer.")]
         private int sectorCount = 3;
 
         [SerializeField]
@@ -34,18 +33,52 @@ namespace Perrinn424.UI
 
         private List<LapRow> m_uiRowList;
         private Utilities.LapTimeTable m_timeTable;
+        private int? trackSectorCount;
+        private int activeSectorCount;
+        private float layoutWidth;
+
+        private float AvailableWidth => rowParent is RectTransform content ? content.rect.width : 0f;
 
         public Utilities.LapTimeTable timeTable => m_timeTable;
 
         private void OnEnable()
         {
-            CleanTable();
+            ResetTable(trackSectorCount ?? sectorCount);
+        }
 
-            m_timeTable = new Utilities.LapTimeTable(sectorCount);
+        public void SetTrackSectorCount(int count)
+        {
+            trackSectorCount = count;
+            if (isActiveAndEnabled && m_timeTable != null && activeSectorCount != count)
+                ResetTable(count);
+        }
+
+        private void ResetTable(int count)
+        {
+            CleanTable();
+            activeSectorCount = count;
+            m_timeTable = new Utilities.LapTimeTable(count);
             m_uiRowList = new List<LapRow>();
             if (lapUIPrefab != null)
                 lapUIPrefab.gameObject.SetActive(false);
+
+            layoutWidth = AvailableWidth;
+            idealLapRow.SetSectorCount(count);
+            idealLapRow.FitColumns(layoutWidth);
             RefreshIdealLap();
+            idealLapRow.gameObject.SetActive(true);
+        }
+
+        private void LateUpdate()
+        {
+            float width = AvailableWidth;
+            if (Mathf.Approximately(width, layoutWidth))
+                return;
+
+            layoutWidth = width;
+            idealLapRow.FitColumns(width);
+            foreach (var row in m_uiRowList)
+                row.FitColumns(width);
         }
 
         private void CleanTable()
@@ -54,7 +87,8 @@ namespace Perrinn424.UI
             {
                 foreach (LapRow row in m_uiRowList)
                 {
-                    GameObject.Destroy(row.gameObject);
+                    row.gameObject.SetActive(false);
+                    Destroy(row.gameObject);
                 }
             }
         }
@@ -63,8 +97,6 @@ namespace Perrinn424.UI
         {
             LapTime newLap = new LapTime(sectors);
             m_timeTable.AddLap(newLap);
-
-            AddRow();
 
             Refresh();
         }
@@ -91,20 +123,25 @@ namespace Perrinn424.UI
 
             LapRow currentRow = m_uiRowList[currentLapIndex];
             currentRow.Refresh(currentSector, sectorRollingTime, normalFormat);
-            currentRow.Refresh(sectorCount, lapRollingTime, normalFormat);
+            currentRow.Refresh(activeSectorCount, lapRollingTime, normalFormat);
         }
 
         private void AddRow()
         {
             LapRow newLapUI = Instantiate(lapUIPrefab, rowParent);
             m_uiRowList.Add(newLapUI);
-            newLapUI.Refresh($"Lap {m_uiRowList.Count}", normalFormat, new LapTime(sectorCount), normalFormat);
+            newLapUI.SetSectorCount(activeSectorCount);
+            newLapUI.FitColumns(layoutWidth);
+            newLapUI.Refresh($"Lap {m_uiRowList.Count}", normalFormat, new LapTime(activeSectorCount), normalFormat);
             newLapUI.gameObject.SetActive(true);
             newLapUI.gameObject.name = $"Lap {m_uiRowList.Count}";
         }
 
         private void Refresh()
         {
+            if (lapUIPrefab != null && m_uiRowList.Count < m_timeTable.LapCount)
+                AddRow();
+
             RefreshTimes();
             RefreshIdealLap();
 
