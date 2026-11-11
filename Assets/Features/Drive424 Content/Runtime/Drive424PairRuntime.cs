@@ -113,8 +113,11 @@ namespace Perrinn.Drive424
             if (owner == null || owner.gameObject.scene.handle != scene || SceneManager.GetActiveScene().handle != scene) { StopPair(); return; }
             client?.Step(owner);
             if (client == null || !client.Running) { StopPair(); return; }
-            if (clone != null && client.ReferenceEpoch != referenceEpoch) { DiagnosticEvent?.Invoke("clone-source-time-reset"); clone.Dispose(); clone = null; }
-            if (clone == null && client.HasSnapshot && Drive424PairClient.Now >= nextSpawnCheck) {
+            if (clone != null && client.ReferenceEpoch != referenceEpoch) {
+                RemoveClone();
+                DiagnosticEvent?.Invoke(client.HasSnapshot ? "clone-reference-reset" : "clone-remote-disconnected");
+            }
+            if (clone == null && client.HasFreshSnapshot && Drive424PairClient.Now >= nextSpawnCheck) {
                 nextSpawnCheck = Drive424PairClient.Now + .25;
                 if (creations >= 3) { StopPair("Remote car reset too often; reopen the driving session"); return; }
                 var latest = client.Latest;
@@ -133,16 +136,21 @@ namespace Perrinn.Drive424
                 }
             }
         }
+        void RemoveClone() {
+            if (traffic) traffic.Remove("remote-slot");
+            clone?.Dispose(); clone = null;
+        }
         void StopPair(string reason = null) {
             if (stopped) return;
             DiagnosticEvent?.Invoke("pair-stopped:" + (reason ?? client?.Status ?? "context-ended"));
             status = reason ?? client?.Status ?? "Driving session ended"; stopped = true;
-            if (traffic) { traffic.Remove("remote-slot"); traffic.enabled = false; }
-            clone?.Dispose(); clone = null; client?.Dispose(); client = null; Application.runInBackground = previousBackground;
+            RemoveClone();
+            if (traffic) traffic.enabled = false;
+            client?.Dispose(); client = null; Application.runInBackground = previousBackground;
         }
         void OnGUI() {
             string message = stopped ? status : client?.Status;
-            if (!stopped && client != null && client.HasSnapshot && clone == null) message = "Waiting for space for the other car…";
+            if (!stopped && client != null && client.HasFreshSnapshot && clone == null) message = "Waiting for space for the other car…";
             if (!string.IsNullOrEmpty(message)) GUI.Label(new Rect(16, 16, 320, 28), message);
         }
         void OnDisable() { StopPair(); }

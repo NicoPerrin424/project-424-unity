@@ -1,6 +1,8 @@
 using System;
 using System.Collections;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.Serialization;
 using NUnit.Framework;
@@ -64,6 +66,84 @@ public sealed class Drive424PairTests
         uint reopened = Drive424PairClient.NextSequence(0, 1000000, 1001000);
         Assert.That(reopened, Is.GreaterThan(old));
         Assert.That(Drive424PairClient.NextSequence(reopened, 1000000, 1001000), Is.GreaterThan(reopened));
+    }
+    [Test] public void EstablishedPlayerRecreatesRemoteCarAfterDisconnectWithoutRelaunching()
+    {
+        const BindingFlags instanceFields = BindingFlags.Instance | BindingFlags.NonPublic;
+        var staging = new GameObject("Inactive paired source"); staging.SetActive(false);
+        var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        var spawn = new Vector3(60, 1, 60);
+        ground.transform.position = new Vector3(spawn.x, 0, spawn.z);
+        var key = new byte[32];
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var admission = new Drive424PairAdmission { version = 1, protocol = "D4P1", slot = 0,
+            accountUid = "driver", sessionId = new string('a', 32), trackId = "nordschleife",
+            host = "34.153.161.55", port = 42486, issuedAt = now, expiresAt = now + Drive424PairAdmission.Lifetime,
+            key = Convert.ToBase64String(key), ticket = Convert.ToBase64String(new byte[128]) };
+        bool previousBackground = Application.runInBackground;
+        try {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
+            var source = UnityEngine.Object.Instantiate(prefab, staging.transform);
+            Drive424PairRuntime.Attach(source.GetComponent<Perrinn424CarController>(), admission);
+            var runtime = source.GetComponent<Drive424PairRuntime>();
+            var client = runtime.Client;
+            var update = typeof(Drive424PairRuntime).GetMethod("Update", instanceFields);
+            var lastReceive = typeof(Drive424PairClient).GetField("lastReceive", instanceFields);
+            var socketField = typeof(Drive424PairClient).GetField("socket", instanceFields);
+            using (var relay = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)))
+            {
+                var socket = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+                ((UdpClient)socketField.GetValue(client)).Dispose();
+                socketField.SetValue(client, socket);
+                socket.Connect((IPEndPoint)relay.Client.LocalEndPoint);
+                var destination = (IPEndPoint)socket.Client.LocalEndPoint;
+                void Deliver(uint sequence, double sourceTime) {
+                    var state = new Drive424PairProtocol.State { slot = 1, sequence = sequence, sourceTime = sourceTime,
+                        sentAt = sourceTime, rotation = Quaternion.identity, position = spawn, timed = true, simulationRate = 1 };
+                    var packet = Drive424PairProtocol.Encode(state, Array.Empty<byte>(), key, 1);
+                    relay.Send(packet, packet.Length, destination);
+                    Assert.That(System.Threading.SpinWait.SpinUntil(() => socket.Available > 0, 1000), Is.True);
+                    update.Invoke(runtime, null);
+                }
+
+                Physics.SyncTransforms();
+                Deliver(7, 50);
+                var first = runtime.Clone;
+                Assert.That(first, Is.Not.Null);
+
+                lastReceive.SetValue(client, Drive424PairClient.Now - 6);
+                typeof(Drive424PairClient).GetField("nextSend", instanceFields).SetValue(client, 0d);
+                int sentBefore = client.SentCount;
+                update.Invoke(runtime, null);
+                Assert.That(runtime.Running, Is.True);
+                Assert.That(runtime.Clone, Is.Null);
+                Assert.That(first.Root, Is.Null);
+                Assert.That(client.Tracking.HasReference, Is.False);
+                Assert.That(client.SentCount, Is.EqualTo(sentBefore + 1));
+
+                lastReceive.SetValue(client, Drive424PairClient.Now - 121);
+                typeof(Drive424PairRuntime).GetField("nextSpawnCheck", instanceFields).SetValue(runtime, 0d);
+                Deliver(7, 50);
+                Assert.That(runtime.Running, Is.True);
+                Assert.That(runtime.Clone, Is.Null, "A replay cannot recreate the remote car");
+
+                Deliver(8, 1);
+                Assert.That(runtime.Clone, Is.Not.Null);
+                Assert.That(runtime.Clone, Is.Not.SameAs(first));
+                Assert.That(runtime.Clone.Root.GetComponent<Rigidbody>().position, Is.EqualTo(spawn));
+                Assert.That(client.TrackingState.sourceTime, Is.EqualTo(1));
+                Assert.That(runtime.Clone.Root.GetComponent<Drive424PairCollisions>().IsColliding, Is.False);
+
+                admission.expiresAt = now - 1;
+                update.Invoke(runtime, null);
+                Assert.That(runtime.Running, Is.False);
+                Assert.That(runtime.Clone, Is.Null);
+            }
+        } finally {
+            UnityEngine.Object.DestroyImmediate(staging);
+            UnityEngine.Object.DestroyImmediate(ground);
+            Application.runInBackground = previousBackground;
+        }
     }
     [Test] public void OneHourAndLegacyAdmissionsPreserveTheirSequenceOrigins()
     {

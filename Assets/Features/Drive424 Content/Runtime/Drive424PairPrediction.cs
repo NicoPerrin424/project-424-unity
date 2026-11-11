@@ -8,6 +8,12 @@ namespace Perrinn.Drive424
         Drive424PairProtocol.State latest;
         Vector3 acceleration, angularAcceleration;
         bool hasReference;
+        public void Reset()
+        {
+            latest = default;
+            acceleration = angularAcceleration = Vector3.zero;
+            hasReference = false;
+        }
         public void Push(Drive424PairProtocol.State state)
         {
             if (hasReference && state.sequence == latest.sequence) return;

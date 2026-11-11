@@ -31,6 +31,7 @@ namespace Perrinn.Drive424
         public string Status { get; private set; } = "Waiting for the other driver…";
         public bool Running => socket != null;
         public bool HasSnapshot { get; private set; }
+        public bool HasFreshSnapshot => HasSnapshot && Now - ReceivedAt <= .25;
         public Drive424PairProtocol.State Latest { get; private set; }
         public double ReceivedAt { get; private set; }
         public static double Now => (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
@@ -50,7 +51,11 @@ namespace Perrinn.Drive424
             if (!Running) return;
             double now = Now;
             if (!admission.Valid || sentCount >= 72000) { Status = "Driving session expired"; Dispose(); return; }
-            if (now - lastReceive > (HasSnapshot ? 5 : 120)) { Status = "Other driver disconnected"; Dispose(); return; }
+            if (remoteSequence == 0 && now - lastReceive > 120) { Status = "Other driver disconnected"; Dispose(); return; }
+            if (HasSnapshot && now - lastReceive > 5) {
+                ResetRemoteReference();
+                Status = "Waiting for the other driver…";
+            }
             try {
                 for (int i = 0; i < 8 && socket.Available > 0; i++) {
                     IPEndPoint peer = null; byte[] bytes = socket.Receive(ref peer);
@@ -58,8 +63,8 @@ namespace Perrinn.Drive424
                         || state.sequence <= remoteSequence) { RejectedCount++; continue; }
                     AcceptedCount++;
                     // Several queued datagrams drained in one Update must not erase the observed gap with zero.
-                    if (!HasSnapshot || now > ReceivedAt) LastReceiveGap = HasSnapshot ? now - ReceivedAt : 0;
-                    if (HasSnapshot && state.sourceTime < lastSourceTime) { ReferenceEpoch++; Clock.Reset(); }
+                    if (now > lastReceive) LastReceiveGap = remoteSequence == 0 ? 0 : now - lastReceive;
+                    if (HasSnapshot && state.sourceTime < lastSourceTime) ResetRemoteReference();
                     Clock.Observe(state, now); Prediction.Push(state);
                     LatestTimeAnchor = Drive424PairPredictionTime.Capture(Clock, state, now, Time.fixedTimeAsDouble, Time.timeScale);
                     if (Tracking.Push(Drive424TrackingReference.FromPair(state), state.sourceTime)) {
@@ -84,6 +89,17 @@ namespace Perrinn.Drive424
                 socket.Send(packet, packet.Length);
             } catch (SocketException) { Status = "Driving connection unavailable"; Dispose(); }
               catch (ObjectDisposedException) { Dispose(); }
+        }
+        void ResetRemoteReference()
+        {
+            ReferenceEpoch++;
+            HasSnapshot = false;
+            Latest = TrackingState = default;
+            LatestTimeAnchor = TrackingTimeAnchor = default;
+            ReceivedAt = TrackingReceivedAt = 0;
+            Clock.Reset();
+            Prediction.Reset();
+            Tracking.Reset();
         }
         public static uint NextSequence(uint previous, long issuedAt, long utcNow) =>
             (uint)Math.Max(previous + 1L, Math.Max(1L, utcNow - issuedAt + 1));
