@@ -501,6 +501,26 @@ namespace Perrinn424.EditorTools
             AddPitLimiterBoards(envRoot.transform);
 
             LeMansGraphicsOptimisation.Apply(envRoot);
+            var trackLimitPrefabs = new[] {
+                "Dunlop Curve Track Limit Markers",
+                "Dunlop Chicane Track Limit Markers",
+                "Tertre Rouge Track Limit Markers",
+                "Forza Chicane Entry Track Limit Marker",
+                "Forza Chicane Exit Track Limit Markers",
+                "Michelin Chicane Entry Track Limit Marker",
+                "Michelin Chicane Exit Track Limit Markers",
+                "Late Lap Left Apex Track Limit Markers",
+                "Late Lap Right Runoff Track Limit Markers",
+                "First Ford Chicane Apex Track Limit Markers",
+                "Final Ford Chicane Apex Track Limit Markers"
+            };
+            foreach (var prefabName in trackLimitPrefabs)
+            {
+                var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(
+                    $"Assets/Locations/Le Mans/Prefabs/{prefabName}.prefab");
+                if (prefab != null)
+                    PrefabUtility.InstantiatePrefab(prefab, envRoot.transform);
+            }
             return envRoot;
         }
 

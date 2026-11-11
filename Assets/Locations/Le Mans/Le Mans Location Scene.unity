@@ -122,6 +122,231 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
+--- !u!1001 &9803022
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    m_TransformParent: {fileID: 1843603109}
+    m_Modifications:
+    - target: {fileID: 72403693064809128, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+        type: 3}
+      propertyPath: m_Name
+      value: Dunlop Curve Track Limit Markers
+      objectReference: {fileID: 0}
+    - target: {fileID: 4839029021604307262, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+        type: 3}
+      propertyPath: m_RootOrder
+      value: 11
+      objectReference: {fileID: 0}
+    - target: {fileID: 4839029021604307262, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+        type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -39.41884
+      objectReference: {fileID: 0}
+    - target: {fileID: 4839029021604307262, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+        type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 21.90349
+      objectReference: {fileID: 0}
+    - target: {fileID: 4839029021604307262, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+        type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 1696.57
+      objectReference: {fileID: 0}
+    - target: {fileID: 4839029021604307262, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+        type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4839029021604307262, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+        type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4839029021604307262, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+        type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4839029021604307262, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+        type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4839029021604307262, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4839029021604307262, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4839029021604307262, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: b2d7fda87a5314cc2bc9efa0e913daa6, type: 3}
+--- !u!4 &9803023 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4839029021604307262, guid: b2d7fda87a5314cc2bc9efa0e913daa6,
+    type: 3}
+  m_PrefabInstance: {fileID: 9803022}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &61910154
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    m_TransformParent: {fileID: 1843603109}
+    m_Modifications:
+    - target: {fileID: 3316700038827881768, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+        type: 3}
+      propertyPath: m_Name
+      value: Tertre Rouge Track Limit Markers
+      objectReference: {fileID: 0}
+    - target: {fileID: 3828802802357861976, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+        type: 3}
+      propertyPath: m_RootOrder
+      value: 13
+      objectReference: {fileID: 0}
+    - target: {fileID: 3828802802357861976, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+        type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 891.0342
+      objectReference: {fileID: 0}
+    - target: {fileID: 3828802802357861976, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+        type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 22.318295
+      objectReference: {fileID: 0}
+    - target: {fileID: 3828802802357861976, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+        type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 2349.209
+      objectReference: {fileID: 0}
+    - target: {fileID: 3828802802357861976, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+        type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3828802802357861976, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+        type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3828802802357861976, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+        type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3828802802357861976, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+        type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3828802802357861976, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3828802802357861976, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3828802802357861976, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 99fc8c6ac1bcc4d1c9032166845941f2, type: 3}
+--- !u!4 &61910155 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3828802802357861976, guid: 99fc8c6ac1bcc4d1c9032166845941f2,
+    type: 3}
+  m_PrefabInstance: {fileID: 61910154}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &380034948
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    m_TransformParent: {fileID: 1843603109}
+    m_Modifications:
+    - target: {fileID: 359696609550100344, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+        type: 3}
+      propertyPath: m_Name
+      value: Michelin Chicane Entry Track Limit Marker
+      objectReference: {fileID: 0}
+    - target: {fileID: 8183983647303316522, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+        type: 3}
+      propertyPath: m_RootOrder
+      value: 16
+      objectReference: {fileID: 0}
+    - target: {fileID: 8183983647303316522, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+        type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 2266.139
+      objectReference: {fileID: 0}
+    - target: {fileID: 8183983647303316522, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+        type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 8.054472
+      objectReference: {fileID: 0}
+    - target: {fileID: 8183983647303316522, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+        type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -1411.826
+      objectReference: {fileID: 0}
+    - target: {fileID: 8183983647303316522, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+        type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.37945625
+      objectReference: {fileID: 0}
+    - target: {fileID: 8183983647303316522, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+        type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8183983647303316522, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+        type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0.9252097
+      objectReference: {fileID: 0}
+    - target: {fileID: 8183983647303316522, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+        type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8183983647303316522, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8183983647303316522, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8183983647303316522, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: d04d0f40f812a444fbaa0d59e4d45c4a, type: 3}
+--- !u!4 &380034949 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8183983647303316522, guid: d04d0f40f812a444fbaa0d59e4d45c4a,
+    type: 3}
+  m_PrefabInstance: {fileID: 380034948}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &438125397
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -304,6 +529,81 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 9a8101a0bc112233445566778899aa10, type: 3}
+--- !u!1001 &605805459
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    m_TransformParent: {fileID: 1843603109}
+    m_Modifications:
+    - target: {fileID: 457576597240508105, guid: 6cf4f3ae0a463482a96be25d04a49195,
+        type: 3}
+      propertyPath: m_Name
+      value: Late Lap Right Runoff Track Limit Markers
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536209156952235695, guid: 6cf4f3ae0a463482a96be25d04a49195,
+        type: 3}
+      propertyPath: m_RootOrder
+      value: 19
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536209156952235695, guid: 6cf4f3ae0a463482a96be25d04a49195,
+        type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 7.782295
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536209156952235695, guid: 6cf4f3ae0a463482a96be25d04a49195,
+        type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.23373
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536209156952235695, guid: 6cf4f3ae0a463482a96be25d04a49195,
+        type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 26.050999
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536209156952235695, guid: 6cf4f3ae0a463482a96be25d04a49195,
+        type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536209156952235695, guid: 6cf4f3ae0a463482a96be25d04a49195,
+        type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536209156952235695, guid: 6cf4f3ae0a463482a96be25d04a49195,
+        type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536209156952235695, guid: 6cf4f3ae0a463482a96be25d04a49195,
+        type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536209156952235695, guid: 6cf4f3ae0a463482a96be25d04a49195,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536209156952235695, guid: 6cf4f3ae0a463482a96be25d04a49195,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3536209156952235695, guid: 6cf4f3ae0a463482a96be25d04a49195,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 6cf4f3ae0a463482a96be25d04a49195, type: 3}
+--- !u!4 &605805460 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3536209156952235695, guid: 6cf4f3ae0a463482a96be25d04a49195,
+    type: 3}
+  m_PrefabInstance: {fileID: 605805459}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &859467199
 GameObject:
   m_ObjectHideFlags: 0
@@ -482,6 +782,156 @@ Transform:
   m_Father: {fileID: 0}
   m_RootOrder: 0
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &929102516
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    m_TransformParent: {fileID: 1843603109}
+    m_Modifications:
+    - target: {fileID: 65240684500729544, guid: 3cc14235a90d244cab7cc734348cdc9e,
+        type: 3}
+      propertyPath: m_RootOrder
+      value: 15
+      objectReference: {fileID: 0}
+    - target: {fileID: 65240684500729544, guid: 3cc14235a90d244cab7cc734348cdc9e,
+        type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 1754.777
+      objectReference: {fileID: 0}
+    - target: {fileID: 65240684500729544, guid: 3cc14235a90d244cab7cc734348cdc9e,
+        type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 3.02
+      objectReference: {fileID: 0}
+    - target: {fileID: 65240684500729544, guid: 3cc14235a90d244cab7cc734348cdc9e,
+        type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 296.352
+      objectReference: {fileID: 0}
+    - target: {fileID: 65240684500729544, guid: 3cc14235a90d244cab7cc734348cdc9e,
+        type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 65240684500729544, guid: 3cc14235a90d244cab7cc734348cdc9e,
+        type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 65240684500729544, guid: 3cc14235a90d244cab7cc734348cdc9e,
+        type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 65240684500729544, guid: 3cc14235a90d244cab7cc734348cdc9e,
+        type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 65240684500729544, guid: 3cc14235a90d244cab7cc734348cdc9e,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 65240684500729544, guid: 3cc14235a90d244cab7cc734348cdc9e,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 65240684500729544, guid: 3cc14235a90d244cab7cc734348cdc9e,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9208670215893245998, guid: 3cc14235a90d244cab7cc734348cdc9e,
+        type: 3}
+      propertyPath: m_Name
+      value: Forza Chicane Exit Track Limit Markers
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 3cc14235a90d244cab7cc734348cdc9e, type: 3}
+--- !u!4 &929102517 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 65240684500729544, guid: 3cc14235a90d244cab7cc734348cdc9e,
+    type: 3}
+  m_PrefabInstance: {fileID: 929102516}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1132624160
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    m_TransformParent: {fileID: 1843603109}
+    m_Modifications:
+    - target: {fileID: 305103366820979550, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+        type: 3}
+      propertyPath: m_Name
+      value: Michelin Chicane Exit Track Limit Markers
+      objectReference: {fileID: 0}
+    - target: {fileID: 5508778431839013472, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+        type: 3}
+      propertyPath: m_RootOrder
+      value: 17
+      objectReference: {fileID: 0}
+    - target: {fileID: 5508778431839013472, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+        type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 2308.94
+      objectReference: {fileID: 0}
+    - target: {fileID: 5508778431839013472, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+        type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 10.42
+      objectReference: {fileID: 0}
+    - target: {fileID: 5508778431839013472, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+        type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -1556.403
+      objectReference: {fileID: 0}
+    - target: {fileID: 5508778431839013472, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+        type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5508778431839013472, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+        type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5508778431839013472, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+        type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5508778431839013472, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+        type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5508778431839013472, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5508778431839013472, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5508778431839013472, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 67e1a1c38e9dc453195b3be4dfbd7985, type: 3}
+--- !u!4 &1132624161 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 5508778431839013472, guid: 67e1a1c38e9dc453195b3be4dfbd7985,
+    type: 3}
+  m_PrefabInstance: {fileID: 1132624160}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1140220502
 GameObject:
   m_ObjectHideFlags: 0
@@ -516,6 +966,81 @@ Transform:
   m_Father: {fileID: 1843603109}
   m_RootOrder: 10
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1202339431
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    m_TransformParent: {fileID: 1843603109}
+    m_Modifications:
+    - target: {fileID: 2939535031952490066, guid: ed5f28d13394c45249ff40438673cd34,
+        type: 3}
+      propertyPath: m_RootOrder
+      value: 21
+      objectReference: {fileID: 0}
+    - target: {fileID: 2939535031952490066, guid: ed5f28d13394c45249ff40438673cd34,
+        type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -188.176
+      objectReference: {fileID: 0}
+    - target: {fileID: 2939535031952490066, guid: ed5f28d13394c45249ff40438673cd34,
+        type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 5.15
+      objectReference: {fileID: 0}
+    - target: {fileID: 2939535031952490066, guid: ed5f28d13394c45249ff40438673cd34,
+        type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 886.927
+      objectReference: {fileID: 0}
+    - target: {fileID: 2939535031952490066, guid: ed5f28d13394c45249ff40438673cd34,
+        type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2939535031952490066, guid: ed5f28d13394c45249ff40438673cd34,
+        type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2939535031952490066, guid: ed5f28d13394c45249ff40438673cd34,
+        type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2939535031952490066, guid: ed5f28d13394c45249ff40438673cd34,
+        type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2939535031952490066, guid: ed5f28d13394c45249ff40438673cd34,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2939535031952490066, guid: ed5f28d13394c45249ff40438673cd34,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2939535031952490066, guid: ed5f28d13394c45249ff40438673cd34,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5062408664555772349, guid: ed5f28d13394c45249ff40438673cd34,
+        type: 3}
+      propertyPath: m_Name
+      value: Final Ford Chicane Apex Track Limit Markers
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: ed5f28d13394c45249ff40438673cd34, type: 3}
+--- !u!4 &1202339432 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 2939535031952490066, guid: ed5f28d13394c45249ff40438673cd34,
+    type: 3}
+  m_PrefabInstance: {fileID: 1202339431}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1258361193
 GameObject:
   m_ObjectHideFlags: 0
@@ -554,6 +1079,81 @@ Transform:
   m_Father: {fileID: 0}
   m_RootOrder: 4
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1576915215
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    m_TransformParent: {fileID: 1843603109}
+    m_Modifications:
+    - target: {fileID: 4790959955937573278, guid: da053dbddf4b14790a24f86636f8c42a,
+        type: 3}
+      propertyPath: m_RootOrder
+      value: 12
+      objectReference: {fileID: 0}
+    - target: {fileID: 4790959955937573278, guid: da053dbddf4b14790a24f86636f8c42a,
+        type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 109.141495
+      objectReference: {fileID: 0}
+    - target: {fileID: 4790959955937573278, guid: da053dbddf4b14790a24f86636f8c42a,
+        type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 32.87361
+      objectReference: {fileID: 0}
+    - target: {fileID: 4790959955937573278, guid: da053dbddf4b14790a24f86636f8c42a,
+        type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 1851.4954
+      objectReference: {fileID: 0}
+    - target: {fileID: 4790959955937573278, guid: da053dbddf4b14790a24f86636f8c42a,
+        type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4790959955937573278, guid: da053dbddf4b14790a24f86636f8c42a,
+        type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4790959955937573278, guid: da053dbddf4b14790a24f86636f8c42a,
+        type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4790959955937573278, guid: da053dbddf4b14790a24f86636f8c42a,
+        type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4790959955937573278, guid: da053dbddf4b14790a24f86636f8c42a,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4790959955937573278, guid: da053dbddf4b14790a24f86636f8c42a,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4790959955937573278, guid: da053dbddf4b14790a24f86636f8c42a,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5544218783009377056, guid: da053dbddf4b14790a24f86636f8c42a,
+        type: 3}
+      propertyPath: m_Name
+      value: Dunlop Chicane Track Limit Markers
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: da053dbddf4b14790a24f86636f8c42a, type: 3}
+--- !u!4 &1576915216 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 4790959955937573278, guid: da053dbddf4b14790a24f86636f8c42a,
+    type: 3}
+  m_PrefabInstance: {fileID: 1576915215}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &1620282578
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -736,6 +1336,156 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 74df7611a79a434883ec512a4f972489, type: 3}
+--- !u!1001 &1739071102
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    m_TransformParent: {fileID: 1843603109}
+    m_Modifications:
+    - target: {fileID: 4702357591741398911, guid: bc4c21899232445ecbc6684dc518c1f6,
+        type: 3}
+      propertyPath: m_Name
+      value: First Ford Chicane Apex Track Limit Markers
+      objectReference: {fileID: 0}
+    - target: {fileID: 6182596885986809093, guid: bc4c21899232445ecbc6684dc518c1f6,
+        type: 3}
+      propertyPath: m_RootOrder
+      value: 20
+      objectReference: {fileID: 0}
+    - target: {fileID: 6182596885986809093, guid: bc4c21899232445ecbc6684dc518c1f6,
+        type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -134.40808
+      objectReference: {fileID: 0}
+    - target: {fileID: 6182596885986809093, guid: bc4c21899232445ecbc6684dc518c1f6,
+        type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 4.478245
+      objectReference: {fileID: 0}
+    - target: {fileID: 6182596885986809093, guid: bc4c21899232445ecbc6684dc518c1f6,
+        type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 766.4087
+      objectReference: {fileID: 0}
+    - target: {fileID: 6182596885986809093, guid: bc4c21899232445ecbc6684dc518c1f6,
+        type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 6182596885986809093, guid: bc4c21899232445ecbc6684dc518c1f6,
+        type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6182596885986809093, guid: bc4c21899232445ecbc6684dc518c1f6,
+        type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6182596885986809093, guid: bc4c21899232445ecbc6684dc518c1f6,
+        type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6182596885986809093, guid: bc4c21899232445ecbc6684dc518c1f6,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6182596885986809093, guid: bc4c21899232445ecbc6684dc518c1f6,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6182596885986809093, guid: bc4c21899232445ecbc6684dc518c1f6,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: bc4c21899232445ecbc6684dc518c1f6, type: 3}
+--- !u!4 &1739071103 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6182596885986809093, guid: bc4c21899232445ecbc6684dc518c1f6,
+    type: 3}
+  m_PrefabInstance: {fileID: 1739071102}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1831465247
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    m_TransformParent: {fileID: 1843603109}
+    m_Modifications:
+    - target: {fileID: 3464978233706269489, guid: c6d0c0a1da756465a8b608522c8362f7,
+        type: 3}
+      propertyPath: m_RootOrder
+      value: 14
+      objectReference: {fileID: 0}
+    - target: {fileID: 3464978233706269489, guid: c6d0c0a1da756465a8b608522c8362f7,
+        type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 1712.3
+      objectReference: {fileID: 0}
+    - target: {fileID: 3464978233706269489, guid: c6d0c0a1da756465a8b608522c8362f7,
+        type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 2.8270519
+      objectReference: {fileID: 0}
+    - target: {fileID: 3464978233706269489, guid: c6d0c0a1da756465a8b608522c8362f7,
+        type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 444.5
+      objectReference: {fileID: 0}
+    - target: {fileID: 3464978233706269489, guid: c6d0c0a1da756465a8b608522c8362f7,
+        type: 3}
+      propertyPath: m_LocalRotation.w
+      value: -0.00000004371139
+      objectReference: {fileID: 0}
+    - target: {fileID: 3464978233706269489, guid: c6d0c0a1da756465a8b608522c8362f7,
+        type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3464978233706269489, guid: c6d0c0a1da756465a8b608522c8362f7,
+        type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3464978233706269489, guid: c6d0c0a1da756465a8b608522c8362f7,
+        type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3464978233706269489, guid: c6d0c0a1da756465a8b608522c8362f7,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3464978233706269489, guid: c6d0c0a1da756465a8b608522c8362f7,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3464978233706269489, guid: c6d0c0a1da756465a8b608522c8362f7,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3599162725365379833, guid: c6d0c0a1da756465a8b608522c8362f7,
+        type: 3}
+      propertyPath: m_Name
+      value: Forza Chicane Entry Track Limit Marker
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: c6d0c0a1da756465a8b608522c8362f7, type: 3}
+--- !u!4 &1831465248 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 3464978233706269489, guid: c6d0c0a1da756465a8b608522c8362f7,
+    type: 3}
+  m_PrefabInstance: {fileID: 1831465247}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1843603108
 GameObject:
   m_ObjectHideFlags: 0
@@ -775,6 +1525,17 @@ Transform:
   - {fileID: 3394878696868964863}
   - {fileID: 2368171269414713539}
   - {fileID: 1140220503}
+  - {fileID: 9803023}
+  - {fileID: 1576915216}
+  - {fileID: 61910155}
+  - {fileID: 1831465248}
+  - {fileID: 929102517}
+  - {fileID: 380034949}
+  - {fileID: 1132624161}
+  - {fileID: 2135326612}
+  - {fileID: 605805460}
+  - {fileID: 1739071103}
+  - {fileID: 1202339432}
   m_Father: {fileID: 0}
   m_RootOrder: 5
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -948,6 +1709,81 @@ Rigidbody:
   m_Interpolate: 1
   m_Constraints: 0
   m_CollisionDetection: 2
+--- !u!1001 &2135326611
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    m_TransformParent: {fileID: 1843603109}
+    m_Modifications:
+    - target: {fileID: 4028631249214565788, guid: 60d50239a6b9f4514bf85a27400fb874,
+        type: 3}
+      propertyPath: m_Name
+      value: Late Lap Left Apex Track Limit Markers
+      objectReference: {fileID: 0}
+    - target: {fileID: 8854090813504564857, guid: 60d50239a6b9f4514bf85a27400fb874,
+        type: 3}
+      propertyPath: m_RootOrder
+      value: 18
+      objectReference: {fileID: 0}
+    - target: {fileID: 8854090813504564857, guid: 60d50239a6b9f4514bf85a27400fb874,
+        type: 3}
+      propertyPath: m_LocalPosition.x
+      value: -3.126
+      objectReference: {fileID: 0}
+    - target: {fileID: 8854090813504564857, guid: 60d50239a6b9f4514bf85a27400fb874,
+        type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.7
+      objectReference: {fileID: 0}
+    - target: {fileID: 8854090813504564857, guid: 60d50239a6b9f4514bf85a27400fb874,
+        type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -67.919
+      objectReference: {fileID: 0}
+    - target: {fileID: 8854090813504564857, guid: 60d50239a6b9f4514bf85a27400fb874,
+        type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 8854090813504564857, guid: 60d50239a6b9f4514bf85a27400fb874,
+        type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8854090813504564857, guid: 60d50239a6b9f4514bf85a27400fb874,
+        type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8854090813504564857, guid: 60d50239a6b9f4514bf85a27400fb874,
+        type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8854090813504564857, guid: 60d50239a6b9f4514bf85a27400fb874,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8854090813504564857, guid: 60d50239a6b9f4514bf85a27400fb874,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 8854090813504564857, guid: 60d50239a6b9f4514bf85a27400fb874,
+        type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 60d50239a6b9f4514bf85a27400fb874, type: 3}
+--- !u!4 &2135326612 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 8854090813504564857, guid: 60d50239a6b9f4514bf85a27400fb874,
+    type: 3}
+  m_PrefabInstance: {fileID: 2135326611}
+  m_PrefabAsset: {fileID: 0}
 --- !u!4 &2225061594644662
 Transform:
   m_ObjectHideFlags: 0
