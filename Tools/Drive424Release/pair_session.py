@@ -24,11 +24,11 @@ def validate_pair(value, owner, track, now=None):
     if type(value['slot']) is not int or value['slot'] not in (0, 1) or value['host'] != '34.153.161.55' or type(value['port']) is not int or value['port'] != 42486:
         raise ValueError('Invalid driving session endpoint.')
     expiry = value['expiresAt']
-    if type(expiry) is not int or not math.isfinite(expiry) or not now < expiry <= now + 3600000:
+    if type(expiry) is not int or not math.isfinite(expiry) or not now < expiry <= now + 28800000:
         raise ValueError('Driving session expired.')
     issued = value.get('issuedAt')
     if ('issuedAt' not in value and expiry > now + 600000) or ('issuedAt' in value and (
-            type(issued) is not int or issued > now + 5000 or expiry - issued != 3600000)):
+            type(issued) is not int or issued > now + 5000 or expiry - issued not in (3600000, 28800000))):
         raise ValueError('Invalid driving session issue time.')
     for name, maximum in [('key', 32), ('ticket', 896)]:
         text = value[name]

@@ -20,16 +20,18 @@ class PairSessionTests(unittest.TestCase):
             value=self.value();value.update(patch)
             with self.subTest(patch=patch),self.assertRaises(ValueError):validate_pair(value,'driver','le-mans')
 
-    def test_one_hour_issue_time_survives_handoff_validation_and_legacy_remains_bounded(self):
+    def test_eight_hour_issue_time_survives_handoff_validation_and_legacy_remains_bounded(self):
         now = 1800000000000
-        value = dict(self.value(), issuedAt=now, expiresAt=now+3600000)
+        value = dict(self.value(), issuedAt=now, expiresAt=now+28800000)
         self.assertEqual(validate_pair(value, 'driver', 'le-mans', now), value)
-        self.assertEqual(validate_pair(value, 'driver', 'le-mans', now+3599999), value)
+        self.assertEqual(validate_pair(value, 'driver', 'le-mans', now+28799999), value)
+        one_hour = dict(value, expiresAt=now+3600000)
+        self.assertEqual(validate_pair(one_hour, 'driver', 'le-mans', now), one_hour)
         for patch in [dict(issuedAt=None), dict(issuedAt=True), dict(issuedAt=now+1),
-                      dict(expiresAt=now+3600001)]:
+                      dict(expiresAt=now+28800001)]:
             with self.subTest(patch=patch), self.assertRaises(ValueError):
                 validate_pair(dict(value, **patch), 'driver', 'le-mans', now)
-        with self.assertRaises(ValueError): validate_pair(value, 'driver', 'le-mans', now+3600000)
+        with self.assertRaises(ValueError): validate_pair(value, 'driver', 'le-mans', now+28800000)
         del value['issuedAt']
         with self.assertRaises(ValueError): validate_pair(value, 'driver', 'le-mans', now)
         value['expiresAt'] = now+600000
@@ -48,7 +50,7 @@ class PairSessionTests(unittest.TestCase):
 
     def test_handoff_requires_exact_nonce_and_delivers_once_without_files_or_arguments(self):
         issued=int(time.time()*1000)
-        value=dict(self.value(), issuedAt=issued, expiresAt=issued+3600000, remoteDriver=dict(accountUid='other', displayName='Alex', avatarUrl='', colourId='blue'));handoff=PairHandoff(value,'driver','le-mans')
+        value=dict(self.value(), issuedAt=issued, expiresAt=issued+28800000, remoteDriver=dict(accountUid='other', displayName='Alex', avatarUrl='', colourId='blue'));handoff=PairHandoff(value,'driver','le-mans')
         try:
             environment=handoff.environment()
             self.assertNotIn(value['ticket'],str(environment));self.assertNotIn(value['key'],str(environment))

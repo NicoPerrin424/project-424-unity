@@ -91,8 +91,17 @@ def main():
     subprocess.run([str(app/'Contents/MacOS/Drive424Launcher'),'--self-check'],check=True,timeout=30)
     # A distinct installer identity prevents Launch Services from routing an update
     # into an already-running connection with the same application identity.
+    # Resolve the executing bundle even when older installer images are mounted.
     script=output/'installer.applescript'
-    script.write_text('on run\n  set launcherPath to POSIX path of (path to me) & "Contents/Resources/Payload/Drive 424.app/Contents/MacOS/Drive424Launcher"\n  do shell script quoted form of launcherPath\nend run\n')
+    script.write_text(
+        'use framework "Foundation"\n'
+        'use scripting additions\n'
+        'on run\n'
+        "  set bundlePath to (current application's NSBundle's mainBundle()'s bundlePath()) as text\n"
+        '  set launcherPath to bundlePath & "/Contents/Resources/Payload/Drive 424.app/Contents/MacOS/Drive424Launcher"\n'
+        '  do shell script quoted form of launcherPath\n'
+        'end run\n'
+    )
     installer=image_root/'Install Drive 424.app'
     subprocess.run(['/usr/bin/osacompile','-o',str(installer),str(script)],check=True,timeout=30)
     installer_info=installer/'Contents/Info.plist'

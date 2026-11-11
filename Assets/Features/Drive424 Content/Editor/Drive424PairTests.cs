@@ -168,23 +168,28 @@ public sealed class Drive424PairTests
             Application.runInBackground = previousBackground;
         }
     }
-    [Test] public void OneHourAndLegacyAdmissionsPreserveTheirSequenceOrigins()
+    [Test] public void EightHourAndLegacyAdmissionsPreserveTheirSequenceOriginsAndPacketBudgets()
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var admission = new Drive424PairAdmission { version = 1, protocol = "D4P1", slot = 0,
             accountUid = "driver", sessionId = new string('a', 32), trackId = "le-mans",
-            host = "34.153.161.55", port = 42486, issuedAt = now, expiresAt = now + 3600000 };
+            host = "34.153.161.55", port = 42486, issuedAt = now, expiresAt = now + 28800000 };
         Assert.That(admission.Valid, Is.True);
         Assert.That(admission.SequenceOrigin, Is.EqualTo(now));
-        uint before = Drive424PairClient.NextSequence(0, admission.SequenceOrigin, now + 1800000);
-        uint reopened = Drive424PairClient.NextSequence(0, admission.SequenceOrigin, now + 1800100);
+        Assert.That(admission.PacketBudget, Is.EqualTo(576000));
+        uint before = Drive424PairClient.NextSequence(0, admission.SequenceOrigin, now + 14400000);
+        uint reopened = Drive424PairClient.NextSequence(0, admission.SequenceOrigin, now + 14400100);
         Assert.That(reopened, Is.GreaterThan(before));
+        admission.expiresAt = now + 3600000;
+        Assert.That(admission.Valid, Is.True);
+        Assert.That(admission.PacketBudget, Is.EqualTo(72000));
         admission.issuedAt = 0;
         Assert.That(admission.Valid, Is.False, "An hour-long handoff must include its issue time");
         admission.expiresAt = now + 600000;
         Assert.That(admission.Valid, Is.True);
         Assert.That(admission.SequenceOrigin, Is.EqualTo(now));
-        admission.issuedAt = now; admission.expiresAt = now + 3600001;
+        Assert.That(admission.PacketBudget, Is.EqualTo(12000));
+        admission.issuedAt = now; admission.expiresAt = now + 28800001;
         Assert.That(admission.Valid, Is.False);
         admission.expiresAt = now - 1;
         Assert.That(admission.Valid, Is.False);
