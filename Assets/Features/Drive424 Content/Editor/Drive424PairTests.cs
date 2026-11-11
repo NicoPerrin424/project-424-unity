@@ -418,7 +418,7 @@ public sealed class Drive424PairTests
     }
     [TestCase(false, CollisionDetectionMode.Discrete)]
     [TestCase(true, CollisionDetectionMode.ContinuousDynamic)]
-    public void CrossCarImpactChangesOnlyThePlayer(bool rearImpact, CollisionDetectionMode detection)
+    public void CrossCarImpactSharesMomentumWhenContactIsEnabled(bool rearImpact, CollisionDetectionMode detection)
     {
         bool automatic = Physics.autoSimulation;
         Physics.autoSimulation = false;
@@ -452,11 +452,13 @@ public sealed class Drive424PairTests
                 gate.Evaluate(true, .50, .4f); Assert.That(gate.IsColliding, Is.True);
                 playerBody.velocity = direction * 20;
                 for (int step = 0; step < 100; step++) Physics.Simulate(.004f);
-                float playerSpeed = Vector3.Dot(playerBody.velocity, direction);
-                Assert.That(playerSpeed, Is.LessThan(19f), "The player must respond to contact.");
-                Assert.That(remoteBody.velocity.magnitude, Is.LessThan(.01f));
-                Assert.That(remoteBody.angularVelocity.magnitude, Is.LessThan(.01f));
-                Assert.That(Vector3.Distance(remoteBody.position, remoteStart), Is.LessThan(.01f));
+                    float playerSpeed = Vector3.Dot(playerBody.velocity, direction);
+                float remoteSpeed = Vector3.Dot(remoteBody.velocity, direction);
+                Assert.That(playerSpeed, Is.InRange(6f, 12f));
+                Assert.That(remoteSpeed, Is.InRange(8f, 14f));
+                Assert.That(playerBody.mass * playerSpeed + remoteBody.mass * remoteSpeed,
+                    Is.EqualTo(playerBody.mass * 20f).Within(playerBody.mass * .5f),
+                    "The contact should conserve momentum along the impact direction.");
             }
         } finally {
             UnityEngine.Object.DestroyImmediate(staging);

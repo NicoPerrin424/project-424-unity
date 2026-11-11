@@ -124,7 +124,7 @@ namespace Perrinn.Drive424.Editor
                         liveSession = Drive424LiveRuntime.Attach(car, admission, driver.displayName, driver.colourId, null);
                         if (!liveSession.Running) throw new InvalidOperationException();
                         accepted = true;
-                        liveRecorder = new Drive424LiveTimingRecorder(liveSession.Connection, OutputDirectory, Drive424PairClient.Now);
+                        liveRecorder = new Drive424LiveTimingRecorder(liveSession, OutputDirectory, Drive424PairClient.Now);
                         lastPath = null;
                         status = "Recording Live Session receiver timing.";
                     } else {

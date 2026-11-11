@@ -24,6 +24,14 @@ namespace Perrinn.Drive424
         bool previousBackground, stopped;
         public bool Running => !stopped && connection?.Running == true;
         public Drive424LiveConnection Connection => connection;
+#if UNITY_EDITOR
+        public bool TryGetLocalCollisionAvailability(int slot, out bool enabled)
+        {
+            var gate = remotes[slot]?.Clone?.Input?.Collisions;
+            enabled = gate != null && gate.IsColliding;
+            return gate != null;
+        }
+#endif
         static string Key(int slot) => "live-" + slot;
 
         public static Drive424LiveRuntime Attach(Perrinn424CarController car, Drive424PairAdmission admission,

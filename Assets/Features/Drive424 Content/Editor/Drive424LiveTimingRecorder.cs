@@ -12,6 +12,8 @@ namespace Perrinn.Drive424.Editor
     {
         public const int MaximumSeconds = 300;
         public const int MaximumSnapshots = MaximumSeconds * 20 * (Drive424LiveConnection.Capacity - 1);
+        const int CoverageSamplesPerSecond = 4;
+        const int MaximumCoverageRows = (MaximumSeconds * CoverageSamplesPerSecond + 2) * (Drive424LiveConnection.Capacity - 1);
 
         [Serializable] struct Metadata
         {
@@ -25,13 +27,26 @@ namespace Perrinn.Drive424.Editor
             public uint sequence, epoch;
             public double peerSentAt, processedAtMs, pollGapMs, poseAgeMs;
         }
+        [Serializable] struct Coverage
+        {
+            public string kind;
+            public int slot;
+            public double processedAtMs, physicsSeconds, cloneSeconds, collisionEnabledSeconds;
+        }
         [Serializable] struct Footer
         {
             public string kind, reason;
-            public int snapshots;
+            public int snapshots, coverageRows;
         }
 
+        readonly Drive424LiveRuntime session;
         readonly Drive424LiveConnection connection;
+        readonly Drive424LiveCollisionProbe probe;
+        readonly double[] cloneSeconds = new double[Drive424LiveConnection.Capacity];
+        readonly double[] enabledSeconds = new double[Drive424LiveConnection.Capacity];
+        readonly Coverage[] coverage = new Coverage[MaximumCoverageRows];
+        double physicsSeconds, nextCoverage;
+        int coverageCount;
         readonly string directory;
         readonly double start;
         Snapshot[] pending = new Snapshot[MaximumSnapshots];
@@ -42,9 +57,12 @@ namespace Perrinn.Drive424.Editor
         public string SavedPath => Finished ? saving.GetAwaiter().GetResult() : null;
         public int Count => count;
 
-        public Drive424LiveTimingRecorder(Drive424LiveConnection connection, string directory, double start)
+        public Drive424LiveTimingRecorder(Drive424LiveRuntime session, string directory, double start)
         {
-            this.connection = connection;
+            this.session = session;
+            connection = session.Connection;
+            probe = session.gameObject.AddComponent<Drive424LiveCollisionProbe>();
+            probe.Sample = ObserveCoverage;
             this.directory = directory;
             this.start = start;
             for (int slot = 0; slot < Drive424LiveConnection.Capacity; slot++)
@@ -63,6 +81,34 @@ namespace Perrinn.Drive424.Editor
             if (count == MaximumSnapshots) Stop("snapshot-limit");
         }
 
+        void ObserveCoverage(double now, float stepSeconds)
+        {
+            if (!Recording || session == null || !session.Running) return;
+            if (now - start >= MaximumSeconds) { Stop("time-limit"); return; }
+            physicsSeconds += stepSeconds;
+            for (int slot = 0; slot < Drive424LiveConnection.Capacity; slot++) {
+                if (!session.TryGetLocalCollisionAvailability(slot, out bool enabled)) continue;
+                cloneSeconds[slot] += stepSeconds;
+                if (enabled) enabledSeconds[slot] += stepSeconds;
+            }
+            if (now >= nextCoverage) {
+                AddCoverage(now);
+                nextCoverage = now + 1.0 / CoverageSamplesPerSecond;
+            }
+        }
+
+        void AddCoverage(double now)
+        {
+            for (int slot = 0; slot < Drive424LiveConnection.Capacity; slot++) {
+                if (connection.Peer(slot) == null) continue;
+                coverage[coverageCount++] = new Coverage {
+                    kind = "collisionCoverage", slot = slot, processedAtMs = Milliseconds(now - start),
+                    physicsSeconds = Math.Round(physicsSeconds, 6), cloneSeconds = Math.Round(cloneSeconds[slot], 6),
+                    collisionEnabledSeconds = Math.Round(enabledSeconds[slot], 6)
+                };
+            }
+        }
+
         public void CheckTime(double now)
         {
             if (Recording && now - start >= MaximumSeconds) Stop("time-limit");
@@ -74,17 +120,22 @@ namespace Perrinn.Drive424.Editor
             for (int slot = 0; slot < Drive424LiveConnection.Capacity; slot++)
                 if (connection.Peer(slot) is Drive424PairClient peer) peer.SnapshotProcessed -= Observe;
 
+            if (probe != null) {
+                probe.Sample = null;
+                UnityEngine.Object.Destroy(probe);
+            }
+            AddCoverage(Drive424PairClient.Now);
             var snapshots = pending;
             pending = null;
-            int length = count;
-            saving = Task.Run(() => WriteCapture(directory, snapshots, length, reason));
+            int length = count, rows = coverageCount;
+            saving = Task.Run(() => WriteCapture(directory, snapshots, length, coverage, rows, reason));
         }
 
         public void WaitForSave() => saving?.Wait(2000);
 
         static double Milliseconds(double seconds) => Math.Round(seconds * 1000, 3);
 
-        static string WriteCapture(string directory, Snapshot[] snapshots, int length, string reason)
+        static string WriteCapture(string directory, Snapshot[] snapshots, int length, Coverage[] coverage, int rows, string reason)
         {
             string temporary = null;
             try {
@@ -94,9 +145,10 @@ namespace Perrinn.Drive424.Editor
                 temporary = path + ".tmp";
                 using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 using (var writer = new StreamWriter(stream, new UTF8Encoding(false))) {
-                    writer.WriteLine(JsonUtility.ToJson(new Metadata { kind = "metadata", schemaVersion = 1, protocol = "D4S1", controlHz = 50 }));
+                    writer.WriteLine(JsonUtility.ToJson(new Metadata { kind = "metadata", schemaVersion = 2, protocol = "D4S1", controlHz = 50 }));
                     for (int i = 0; i < length; i++) writer.WriteLine(JsonUtility.ToJson(snapshots[i]));
-                    writer.WriteLine(JsonUtility.ToJson(new Footer { kind = "end", snapshots = length, reason = reason }));
+                    for (int i = 0; i < rows; i++) writer.WriteLine(JsonUtility.ToJson(coverage[i]));
+                    writer.WriteLine(JsonUtility.ToJson(new Footer { kind = "end", snapshots = length, coverageRows = rows, reason = reason }));
                 }
                 File.Move(temporary, path);
                 return path;
