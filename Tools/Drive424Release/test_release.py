@@ -64,6 +64,9 @@ class CircuitTests(unittest.TestCase):
             self.assertEqual(call('status')[0],401)
             status,pair=call('approve');self.assertEqual(status,200);token=pair['token']
             self.assertEqual(pair['pairAppearanceProtocol'],0)
+            self.assertEqual(pair['pairTimingCaptureProtocol'],0)
+            server.pair_timing_capture_api=True
+            self.assertEqual(call('approve')[1]['pairTimingCaptureProtocol'],1)
             server.pair_appearance_api=True
             status,updated=call('approve');self.assertEqual(status,200);token=updated['token']
             self.assertEqual(updated['pairAppearanceProtocol'],1)

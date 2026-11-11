@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build selected circuit content and a minimal base from a temporary copy of the real project."""
 import argparse
+import base64
 import json
 import os
 from pathlib import Path
@@ -75,6 +76,21 @@ def main():
     manifest.write_text(json.dumps(packages, indent=2)+'\n')
     shutil.copytree(tool/'Unity', workspace/'Assets/Drive424Release', dirs_exist_ok=True)
     shutil.copytree(tool.parent.parent/'Assets/Features/Drive424 Content', workspace/'Assets/Features/Drive424 Content', dirs_exist_ok=True)
+    timing_key = tool/'timing-capture-public-key.json'
+    timing_asset = workspace/'Assets/Resources/Drive424TimingCapturePublicKey.json'
+    if args.platform == 'windows' and timing_key.is_file():
+        if timing_key.stat().st_size > 1024:
+            raise SystemExit('Oversized timing capture public key.')
+        value = json.loads(timing_key.read_text())
+        if not isinstance(value, dict) or set(value) != {'modulus', 'exponent'} or value['exponent'] != 'AQAB':
+            raise SystemExit('Invalid timing capture public key.')
+        modulus = base64.b64decode(value['modulus'], validate=True)
+        if len(modulus) != 256 or modulus[0] < 128 or base64.b64encode(modulus).decode() != value['modulus']:
+            raise SystemExit('Timing capture requires its dedicated RSA-2048 public key.')
+        timing_asset.parent.mkdir(parents=True, exist_ok=True)
+        timing_asset.write_text(json.dumps(value))
+    else:
+        timing_asset.unlink(missing_ok=True)
     pair_tuning=workspace/'Assets/StreamingAssets/Drive424PairPid.json'
     pair_defaults=source/'ProjectSettings/Drive424ClonePid.json'
     pair_tuning.parent.mkdir(parents=True,exist_ok=True)

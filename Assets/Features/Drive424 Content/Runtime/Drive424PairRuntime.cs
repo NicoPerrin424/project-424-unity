@@ -115,7 +115,17 @@ namespace Perrinn.Drive424
             component.remoteDriver = admission.remoteDriver;
             component.traffic = car.gameObject.AddComponent<Drive424TrafficDisplay>();
             component.traffic.Initialize(car.transform);
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            var captureKey = string.IsNullOrEmpty(admission.timingCaptureGrant) ? null
+                : Resources.Load<TextAsset>("Drive424TimingCapturePublicKey");
+            long captureDeadline = captureKey == null ? 0 : Drive424TimingCapture.VerifyGrant(
+                admission, captureKey.text, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+#endif
             component.client = connection ?? new Drive424PairClient(admission);
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+            if (captureDeadline > 0 && connection == null && !Application.isBatchMode)
+                car.gameObject.AddComponent<Drive424TimingCapture>().Configure(component, captureDeadline);
+#endif
         }
 
         internal Drive424PairClient DetachForReset()
