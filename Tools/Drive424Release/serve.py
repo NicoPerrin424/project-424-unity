@@ -19,7 +19,7 @@ from urllib.parse import parse_qs,urlsplit
 from release_store import ReleaseStore,CHUNK
 from native_consent import ORIGINS, command as consent_command
 from browser_approval import BrowserApproval, ORIGINS as REMEMBER_ORIGINS, fingerprint
-from native_window import close_window, foreground
+from native_window import foreground
 from launcher_version import launcher_id
 from content_selection import ContentSelection, MAX_SELECTION
 from driver_appearance import appearance_arguments, validate_appearance, MAX_APPEARANCE
@@ -69,10 +69,7 @@ class Connection(ThreadingHTTPServer):
         self.session_api=locals().get('base',{}).get('liveSessionApi')==1
         self.pair_api=locals().get('base',{}).get('pairSessionApi')==1
         self.pair_appearance_api=self.pair_api and locals().get('base',{}).get('pairAppearanceApi')==1
-        self.pair_timing_capture_api=self.platform=='windows' and self.pair_api and locals().get('base',{}).get('pairTimingCaptureApi')==1
         self.reference_loaded=None
-        self.live_timing_capture_api=self.platform=='windows' and self.session_api and locals().get('base',{}).get('liveTimingCaptureApi')==1
-        self.timing_capture_launch=False
         try:self.launcher_id=launcher_id(self.root,self.platform,marker)
         except (OSError,ValueError):self.launcher_id=None
         self.lock=threading.Lock();self.closing=threading.Event()
@@ -177,14 +174,7 @@ class Connection(ThreadingHTTPServer):
         # The browser never supplies a PID, path or process name.
         if self.running() and (self.active_track or 'nordschleife')!=track:raise ValueError('Another circuit is running.')
         app=self.app
-        if self.timing_capture_launch and app and app.poll() is None:
-            try:
-                close_window(app.pid)
-                app.wait(timeout=2)
-            except (OSError,subprocess.TimeoutExpired):
-                pass
         self.stop(app)
-        self.timing_capture_launch=False
         self.app=None
         self.active_track=None
         self.reference_loaded=None
@@ -206,9 +196,6 @@ class Connection(ThreadingHTTPServer):
             validate_pair(pair,owner,track)
             if pair['protocol']=='D4S1' and not getattr(self,'session_api',False):
                 raise ValueError('Update Drive 424 for live sessions.')
-            timing_supported = self.live_timing_capture_api if pair['protocol']=='D4S1' else self.pair_timing_capture_api
-            if 'timingCaptureGrant' in pair and not timing_supported:
-                pair = {name: value for name, value in pair.items() if name != 'timingCaptureGrant'}
         if appearance is not None:
             if not self.appearance_api:raise ValueError('Update Drive 424 to use driver appearance.')
             validate_appearance(appearance,owner)
@@ -251,7 +238,6 @@ class Connection(ThreadingHTTPServer):
                 self.app=subprocess.Popen([str(self.player),'-drive424Catalog',str(catalog),'-drive424CatalogSha256',expected,
                     '-drive424Track',track,*settings_arguments,*session_arguments,*reference_arguments,*presentation_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT,**({'env':handoff.environment()} if handoff else {}))
             self.active_track=track;self.active_store=store
-            self.timing_capture_launch=pair is not None and 'timingCaptureGrant' in pair
             self.pending=self.app
             self.wait(handler,self.app,180,until=result)
             if not result.exists():raise ValueError('The circuit could not be opened. Try again.')
@@ -358,7 +344,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path=='/api/approve':
                     status,error=server.approve(self,origin,body)
                     if error:return self.respond(status,{'error':error},origin)
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'pairTimingCaptureProtocol':1 if server.pair_timing_capture_api else 0,'liveTimingCaptureProtocol':1 if server.live_timing_capture_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/releases':
                     if server.running() or server.updater.expected is not None or set(body)!={'manifests'}:raise ValueError('Close the simulation before selecting content.')

@@ -10,7 +10,7 @@ namespace Perrinn.Drive424
     {
         public int version, port, slot;
         public Drive424TrafficDriver remoteDriver;
-        public string protocol, accountUid, sessionId, trackId, host, ticket, key, timingCaptureGrant, leaseId;
+        public string protocol, accountUid, sessionId, trackId, host, ticket, key, leaseId;
         public const long Lifetime = 28800000, OneHourLifetime = 3600000, LegacyLifetime = 600000;
         public long expiresAt, issuedAt;
         public long SequenceOrigin => issuedAt == 0 ? expiresAt - LegacyLifetime : issuedAt;

@@ -27,7 +27,6 @@ namespace Perrinn.Drive424
         int sent;
         double nextSend, lastAuthority, lastPoll;
         public bool Running => socket != null;
-        public event Action<uint, double> SnapshotSent;
         public Drive424PairClient Peer(int slot) => peers[slot];
         public Drive424TrafficDriver Driver(int slot) => drivers[slot];
 
@@ -161,7 +160,6 @@ namespace Perrinn.Drive424
             }
             Drive424PairProtocol.Sign(packet, key);
             socket.Send(packet, packet.Length);
-            if (!stop) SnapshotSent?.Invoke(sequence, now);
         }
 
         public void Dispose()

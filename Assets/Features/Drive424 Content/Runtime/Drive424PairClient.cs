@@ -30,7 +30,6 @@ namespace Perrinn.Drive424
         public uint ReferenceEpoch { get; private set; }
         double nextSend, lastReceive, lastSourceTime, lastPoll;
         public event Action<Drive424PairProtocol.State, double, double, uint> SnapshotProcessed;
-        public event Action<uint, double> SnapshotSent;
         public string Status { get; private set; } = "Waiting for the other driver…";
         public bool Running => peerOnly || socket != null;
         public bool HasSnapshot { get; private set; }
@@ -81,7 +80,6 @@ namespace Perrinn.Drive424
                 byte[] packet = Drive424PairProtocol.Encode(stateToSend, ticket, key);
                 Clock.Record(sequence, now);
                 socket.Send(packet, packet.Length);
-                SnapshotSent?.Invoke(stateToSend.sequence, stateToSend.sentAt);
             } catch (SocketException) { Status = "Driving connection unavailable"; Dispose(); }
               catch (ObjectDisposedException) { Dispose(); }
         }
