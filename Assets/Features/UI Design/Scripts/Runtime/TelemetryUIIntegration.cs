@@ -1,4 +1,3 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.XR;
@@ -22,12 +21,12 @@ namespace Perrinn424.UI
         public VPTelemetryDisplay telemetryDisplay;
         public VPTelemetryTools telemetryTools;
 
-        public Mode mode;
+        public Mode mode = Mode.Off;
         public float slimRatio = 1.0f;
         public float wideRatio = 2.5f;
         public int minHeightForThickLines = 1000;
 
-        private bool initialized = false;
+        private bool channelListPositionInitialized;
         private bool vrEnabled = false;
         private Mode preVrMode;
 
@@ -63,7 +62,6 @@ namespace Perrinn424.UI
             screenCoordinatesUtility.RectTransformDimensionsChanged += UpdateTelemetryDimensions;
             modes.Current = mode;
             SetMode(modes.Current);
-            StartCoroutine(DoDeferredInit());
         }
 
         protected override void OnDisable()
@@ -72,21 +70,13 @@ namespace Perrinn424.UI
             SetTelemetryProperties(false, false, 0f);
         }
 
-        private IEnumerator DoDeferredInit()
+        private void LateUpdate()
         {
-            if (initialized)
-                yield break;
-
-            while (telemetryTools.vehicle == null || !telemetryTools.vehicle.initialized)
-                yield return null;
-
-            telemetryTools.showChannelList = true;
-            yield return new WaitForEndOfFrame();
-            yield return new WaitForEndOfFrame();
-            UpdateTelemetryDimensions(screenCoordinatesUtility.Rect);
-            telemetryTools.showChannelList = mode == Mode.ChannelList;
-
-            initialized = true;
+            if (mode == Mode.ChannelList && !channelListPositionInitialized && telemetryTools.channelListRect.width > 0f)
+            {
+                UpdateTelemetryDimensions(screenCoordinatesUtility.Rect);
+                channelListPositionInitialized = true;
+            }
         }
 
         private void UpdateTelemetryDimensions(Rect screenCoordinates)
@@ -105,7 +95,7 @@ namespace Perrinn424.UI
         protected override void OnCanvasHierarchyChanged()
         {
             if (isActiveAndEnabled)
-                telemetryDisplay.showDisplay = Canvas.isActiveAndEnabled;
+                telemetryDisplay.showDisplay = Canvas.isActiveAndEnabled && (mode == Mode.Slim || mode == Mode.Wide);
         }
 
         private void Update()

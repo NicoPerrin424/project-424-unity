@@ -872,7 +872,7 @@ MonoBehaviour:
   screenCoordinatesUtility: {fileID: 3231079508994774719}
   telemetryDisplay: {fileID: 0}
   telemetryTools: {fileID: 0}
-  mode: 0
+  mode: 3
   slimRatio: 1
   wideRatio: 2.3
   minHeightForThickLines: 1000
