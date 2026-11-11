@@ -4671,6 +4671,8 @@ MonoBehaviour:
   - {fileID: 8420199836440278876}
   - {fileID: 1083525593715353505}
   - {fileID: 2483877715949788955}
+  rearViewPivot: {fileID: 2435107791508900412}
+  rearViewMirror: {fileID: 2147922034655488716}
 --- !u!114 &8671232185016553812
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5736,6 +5738,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8886308967449097916}
   - component: {fileID: 2046324823240469174}
+  - component: {fileID: 2147922034655488716}
   m_Layer: 8
   m_Name: Onboard Camera
   m_TagString: Untagged
@@ -5801,6 +5804,18 @@ Camera:
   m_OcclusionCulling: 1
   m_StereoConvergence: 10
   m_StereoSeparation: 0.022
+--- !u!114 &2147922034655488716
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5523994937070400970}
+  m_Enabled: 0
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 960ac5f3efe44b708bc8313eb4283356, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
 --- !u!1 &5623230517779080224
 GameObject:
   m_ObjectHideFlags: 0

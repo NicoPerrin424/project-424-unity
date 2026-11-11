@@ -13,6 +13,12 @@ namespace Perrinn424.CameraSystem
         [SerializeField]
         private Transform[] pivots;
 
+        [SerializeField]
+        private Transform rearViewPivot;
+
+        [SerializeField]
+        private RearViewMirror rearViewMirror;
+
         private void OnEnable()
         {
             iterator = new CircularIterator<Transform>(pivots);
@@ -32,6 +38,8 @@ namespace Perrinn424.CameraSystem
         private void MoveCamera(Transform pivot)
         {
             onboardCamera.transform.SetParent(pivot, false);
+            if (rearViewMirror != null)
+                rearViewMirror.enabled = pivot == rearViewPivot;
         }
     }
 }
