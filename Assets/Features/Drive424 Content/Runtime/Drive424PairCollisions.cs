@@ -7,20 +7,20 @@ namespace Perrinn.Drive424
     public sealed class Drive424PairCollisions : MonoBehaviour
     {
         public const float MaximumPredictionError = .4f;
+        const double CollisionIndicatorHold = .3;
         Collider[] owned, remote;
         Rigidbody ownedBody, remoteBody;
         Drive424PairInput input;
         bool configured;
-        Drive424PairVisibility visibility;
         readonly Drive424CollisionConfidence confidence = new Drive424CollisionConfidence();
         double nextBoundsCheck;
+        double collisionIndicatorUntil;
         public float Confidence => confidence.Fraction;
         public bool InErrorGrace => IsColliding && confidence.InErrorGrace;
         public bool InAgeGrace => confidence.InAgeGrace;
         public bool IsColliding { get; private set; }
-        public bool VisuallySolid { get; private set; }
-        public static bool RetainSolidAppearance(bool wasSolid, bool colliding, float confidence) =>
-            colliding || (wasSolid && confidence >= 1 - .000001f);
+        public bool ShowCollisionDisabled(double now) =>
+            configured && (!IsColliding || now < collisionIndicatorUntil);
         public float LastPredictionError { get; private set; }
         public enum GateReason { Unconfigured, Stale, PredictionInvalid, TrackingError, Settling, Overlap, BoundsUnavailable, Enabled }
         public GateReason Reason { get; private set; }
@@ -34,19 +34,12 @@ namespace Perrinn.Drive424
         public void Configure(Perrinn424CarController owner, Perrinn424CarController other, Drive424PairInput controls)
         {
             if (configured) SetCollisions(true);
-            visibility?.Dispose(); visibility = new Drive424PairVisibility(other.gameObject);
             owned = owner.GetComponentsInChildren<Collider>(true); remote = other.GetComponentsInChildren<Collider>(true);
             if (owned.Length > 128 || remote.Length > 128) throw new InvalidOperationException("Car collider budget exceeded.");
             ownedBody = owner.GetComponent<Rigidbody>(); remoteBody = other.GetComponent<Rigidbody>(); input = controls;
             if (controls != null) controls.Collisions = this;
-            configured = true; SetGate(GateReason.Stale, Blocker.Stale); IsColliding = true; confidence.Reset(); SetCollisions(false, initializing: true); VisuallySolid = false; visibility.SetSolid(false);
+            configured = true; SetGate(GateReason.Stale, Blocker.Stale); IsColliding = true; confidence.Reset(); SetCollisions(false, initializing: true);
         }
-        void LateUpdate()
-        {
-            VisuallySolid = RetainSolidAppearance(VisuallySolid, IsColliding, Confidence);
-            visibility?.SetSolid(VisuallySolid);
-        }
-        void OnDestroy() { visibility?.Dispose(); visibility = null; }
         void FixedUpdate()
         {
             // Paired controls evaluate the gate on their selected control tick.
@@ -109,6 +102,7 @@ namespace Perrinn.Drive424
             foreach (var a in owned) foreach (var b in remote)
                 if (a != null && b != null && !a.isTrigger && !b.isTrigger) Physics.IgnoreCollision(a, b, !enabled);
             IsColliding = enabled;
+            if (enabled) collisionIndicatorUntil = Time.unscaledTimeAsDouble + CollisionIndicatorHold;
             if (!enabled && !initializing) ContactDisabled?.Invoke(CurrentBlocker, GatePredictionFailure);
         }
     }

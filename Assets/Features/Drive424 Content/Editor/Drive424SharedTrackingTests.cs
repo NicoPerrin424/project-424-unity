@@ -207,19 +207,32 @@ public class Drive424SharedTrackingTests
     {
         var owner = new GameObject("Recovery collision owner"); owner.SetActive(false);
         var remote = new GameObject("Recovery collision clone"); remote.SetActive(false);
+        var material = new Material(Shader.Find("Standard"));
         try {
+            var renderer = remote.AddComponent<MeshRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             owner.AddComponent<Rigidbody>(); remote.AddComponent<Rigidbody>();
             owner.AddComponent<BoxCollider>(); remote.AddComponent<BoxCollider>();
             var a = owner.AddComponent<Perrinn424CarController>(); var b = remote.AddComponent<Perrinn424CarController>();
             var input = remote.AddComponent<Drive424PairInput>();
             var collisions = remote.AddComponent<Drive424PairCollisions>(); collisions.Configure(a, b, input);
+            Assert.That(collisions.ShowCollisionDisabled(Time.unscaledTimeAsDouble), Is.True);
+            Assert.That(renderer.sharedMaterial, Is.SameAs(material));
+            Assert.That(renderer.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.On));
             // Active colliders are required for the bounds checks; controllers remain disabled.
             a.enabled = b.enabled = false; input.enabled = collisions.enabled = false;
             owner.transform.position = Vector3.left * 20;
             owner.SetActive(true); remote.SetActive(true); Physics.SyncTransforms();
             for (int n = 0; n <= 3; n++) collisions.Evaluate(true, 1 + n * .1, .1f);
             Assert.That(collisions.IsColliding, Is.True);
+            double enabledAt = Time.unscaledTimeAsDouble;
+            Assert.That(collisions.ShowCollisionDisabled(enabledAt + .29), Is.True);
+            Assert.That(collisions.ShowCollisionDisabled(enabledAt + .31), Is.False);
             collisions.SuspendForRecovery();
+            Assert.That(collisions.ShowCollisionDisabled(enabledAt + 1), Is.True);
+            Assert.That(renderer.sharedMaterial, Is.SameAs(material));
+            Assert.That(renderer.shadowCastingMode, Is.EqualTo(UnityEngine.Rendering.ShadowCastingMode.On));
             Assert.That(collisions.IsColliding, Is.False);
             Assert.That(Physics.GetIgnoreCollision(owner.GetComponent<BoxCollider>(), remote.GetComponent<BoxCollider>()), Is.True);
             for (int n = 0; n <= 2; n++) collisions.Evaluate(true, 2 + n * .1, .1f);
@@ -229,7 +242,11 @@ public class Drive424SharedTrackingTests
             Assert.That(collisions.Reason, Is.EqualTo(Drive424PairCollisions.GateReason.Overlap));
             remote.transform.position = Vector3.zero; Physics.SyncTransforms(); collisions.Evaluate(true, 2.4, .1f);
             Assert.That(collisions.IsColliding, Is.True);
-        } finally { UnityEngine.Object.DestroyImmediate(remote); UnityEngine.Object.DestroyImmediate(owner); }
+        } finally {
+            UnityEngine.Object.DestroyImmediate(remote);
+            UnityEngine.Object.DestroyImmediate(owner);
+            UnityEngine.Object.DestroyImmediate(material);
+        }
     }
 
     [Test]
@@ -275,30 +292,6 @@ public class Drive424SharedTrackingTests
             Assert.Throws<ArgumentOutOfRangeException>(() => input.SetTrackingOptions((Drive424PairTrackingMode)99, input.ClockMode));
         } finally { UnityEngine.Object.DestroyImmediate(go); }
     }
-    [Test]
-    public void GhostMaterialsPreservePaintAndRestoreOriginalMaterialsWithoutChangingAssets()
-    {
-        var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        var original = new Material(Shader.Find("Standard")); original.color = Color.blue;
-        var renderer = go.GetComponent<Renderer>(); renderer.sharedMaterial = original;
-        var paint = new MaterialPropertyBlock(); paint.SetColor("_Color", Color.red); renderer.SetPropertyBlock(paint, 0);
-        try {
-            using (var visible = new Drive424PairVisibility(go)) {
-                visible.SetSolid(false); var ghost = renderer.sharedMaterial;
-                Assert.That(ghost, Is.Not.SameAs(original));
-                Assert.That(ghost.shader.name, Is.EqualTo("PERRINN/Paired Car Ghost"));
-                Assert.That(UnityEditor.ShaderUtil.ShaderHasError(ghost.shader), Is.False);
-                Assert.That(ghost.GetFloat("_CollisionOpacity"), Is.EqualTo(.55f).Within(.001));
-                Assert.That(ghost.renderQueue, Is.EqualTo(3000)); Assert.That(original.color, Is.EqualTo(Color.blue));
-                renderer.GetPropertyBlock(paint, 0); Assert.That(paint.GetColor("_Color"), Is.EqualTo(Color.red));
-                visible.SetSolid(false); Assert.That(renderer.sharedMaterial, Is.SameAs(ghost));
-                visible.SetSolid(true); Assert.That(renderer.sharedMaterial, Is.SameAs(original));
-                visible.SetSolid(false);
-            }
-            Assert.That(renderer.sharedMaterial, Is.SameAs(original));
-        } finally { UnityEngine.Object.DestroyImmediate(go); UnityEngine.Object.DestroyImmediate(original); }
-    }
-
     [Test]
     public void CollisionConfidenceKeepsContactAndConfidenceDuringBriefErrorNoise()
     {
@@ -534,15 +527,6 @@ public class Drive424SharedTrackingTests
             Assert.That(input.ClockMode, Is.EqualTo(session.ClockMode));
             Assert.That(input.ControlRate, Is.EqualTo(session.ControlRate));
         } finally { UnityEngine.Object.DestroyImmediate(go); }
-    }
-    [Test]
-    public void SolidAppearanceSurvivesRetainedConfidenceButDoesNotHideConfidenceLossOrInitialSettling()
-    {
-        Assert.That(Drive424PairCollisions.RetainSolidAppearance(true, false, 1), Is.True);
-        Assert.That(Drive424PairCollisions.RetainSolidAppearance(true, false, .99f), Is.False);
-        Assert.That(Drive424PairCollisions.RetainSolidAppearance(false, false, 1), Is.False);
-        Assert.That(Drive424PairCollisions.RetainSolidAppearance(false, true, 1), Is.True);
-        Assert.That(Drive424PairCollisions.RetainSolidAppearance(true, false, 0), Is.False);
     }
 
 }
