@@ -2327,7 +2327,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   bodyCollider: {fileID: 4843268469804251317}
   limiter: 0.4
-  durationSeconds: 5
+  durationSeconds: 3
 --- !u!114 &1725680887902401391
 MonoBehaviour:
   m_ObjectHideFlags: 0

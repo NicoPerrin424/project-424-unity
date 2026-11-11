@@ -69,7 +69,7 @@ Drive 424 packages Nordschleife and Silverstone as downloadable content for a sh
 4. The car starts in **D** (drive), with the startup brake applied until either pedal is pressed beyond 10%.
 5. Drive!
 
-Body collisions at 20 km/h or above temporarily apply a 0.4 powertrain limiter for five seconds.
+Body collisions at 20 km/h or above temporarily apply a 0.4 powertrain limiter for three seconds.
 The mini dash shows the collision warning and countdown; renewed or sustained body contact
 at those speeds restarts it. Slower contact keeps normal collision physics without starting
 or refreshing the penalty. Slowing down after a qualifying collision does not cancel its countdown.

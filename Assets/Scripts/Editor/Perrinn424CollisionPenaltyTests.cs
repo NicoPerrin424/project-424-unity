@@ -67,7 +67,7 @@ public class Perrinn424CollisionPenaltyTests
                 var expires = typeof(Perrinn424CollisionPenalty).GetField("m_expiresAt", Private);
                 lifecycle("OnEnable");
                 refresh(10); check(false);
-                expires.SetValue(penalty, Time.time + 5);
+                expires.SetValue(penalty, Time.time + penalty.durationSeconds);
                 foreach (double elapsed in new[] { 0, .124, .125, .249, .25, .374, .375, .499, .5 })
                 {
                     refresh(10 + elapsed);
@@ -75,7 +75,7 @@ public class Perrinn424CollisionPenaltyTests
                 }
                 refresh(10.5); check(true); // Pausing keeps the same simulation-time phase.
                 refresh(10.5); check(true);
-                expires.SetValue(penalty, Time.time + 5); // Renewed contact must not restart the cadence.
+                expires.SetValue(penalty, Time.time + penalty.durationSeconds); // Renewed contact must not restart the cadence.
                 refresh(10.625); check(false);
                 penalty.limiter = 1;
                 refresh(11); check(false);
@@ -84,7 +84,7 @@ public class Perrinn424CollisionPenaltyTests
                 penalty.enabled = false;
                 refresh(11.01); check(false);
                 penalty.enabled = true;
-                expires.SetValue(penalty, Time.time + 5);
+                expires.SetValue(penalty, Time.time + penalty.durationSeconds);
                 refresh(12); check(true);
                 lifecycle("OnDisable"); check(false);
                 lifecycle("OnEnable");
@@ -102,13 +102,13 @@ public class Perrinn424CollisionPenaltyTests
                 brakePosition.SetValue(controller, 0f);
                 refresh(20.25); check(false);
                 brakePosition.SetValue(controller, .5f);
-                expires.SetValue(penalty, Time.time + 5);
+                expires.SetValue(penalty, Time.time + penalty.durationSeconds);
                 refresh(21); check(true);
                 refresh(21.125); check(false); // Braking must not fill the collision warning's off phase.
                 refresh(21.25); check(true);
                 expires.SetValue(penalty, 0f);
                 refresh(21.375); check(true); // Expiry restores steady brake lights without an off frame.
-                expires.SetValue(penalty, Time.time + 5);
+                expires.SetValue(penalty, Time.time + penalty.durationSeconds);
                 penalty.enabled = false;
                 refresh(22); check(true); // Disabling the penalty leaves brake lights available.
                 penalty.enabled = true;
@@ -134,7 +134,7 @@ public class Perrinn424CollisionPenaltyTests
                 var penalty = root.GetComponent<Perrinn424CollisionPenalty>();
                 Assert.That(penalty, Is.Not.Null);
                 Assert.That(penalty.limiter, Is.EqualTo(.4f));
-                Assert.That(penalty.durationSeconds, Is.EqualTo(5));
+                Assert.That(penalty.durationSeconds, Is.EqualTo(3));
                 Assert.That(penalty.bodyCollider, Is.EqualTo(root.transform.Find("Collider").GetComponent<BoxCollider>()));
                 var dash = root.GetComponentInChildren<DashboardDisplay>(true);
                 Assert.That(dash.normalDisplay.activeSelf, Is.True);
@@ -249,7 +249,7 @@ public class Perrinn424CollisionPenaltyTests
                 rigidbody.velocity = direction * threshold;
                 penalty.FixedUpdateVehicle();
                 penalty.RegisterBodyContact(penalty.bodyCollider);
-                Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f), "Contact at 20 km/h must start a penalty in every direction.");
+                Assert.That(penalty.RemainingSeconds, Is.InRange(2.8f, 3f), "Contact at 20 km/h must start a penalty in every direction.");
                 penalty.enabled = false;
                 penalty.enabled = true;
             }
@@ -266,7 +266,7 @@ public class Perrinn424CollisionPenaltyTests
             Physics.SyncTransforms();
             for (int i = 0; i < 10 && penalty.RemainingSeconds == 0; i++) yield return NextPhysicsStep();
             yield return null;
-            Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f));
+            Assert.That(penalty.RemainingSeconds, Is.InRange(2.8f, 3f));
             Assert.That(markerCollider.enabled, Is.False, "The marker handler must process the real trigger contact.");
             Assert.That(solidContacts, Is.Zero, "A pass-through marker must not produce a solid contact/impulse.");
             CheckPowertrains(car, .4f);
@@ -280,16 +280,16 @@ public class Perrinn424CollisionPenaltyTests
             // An ordinary static solid collider produces real PhysX callbacks, with no track marker.
             wall = CreateWall(car);
             for (int i = 0; i < 10 && penalty.RemainingSeconds == 0; i++) yield return NextPhysicsStep();
-            Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f));
+            Assert.That(penalty.RemainingSeconds, Is.InRange(2.8f, 3f));
             yield return null;
             CheckPowertrains(car, .4f);
             Assert.That(car.throttlePosition, Is.EqualTo(.8f).Within(.001f));
             Assert.That(dash.collisionDisplay.activeSelf, Is.True);
             Assert.That(dash.normalDisplay.activeSelf, Is.False);
-            Assert.That(dash.collisionCountdown.text, Is.EqualTo("5 s"));
+            Assert.That(dash.collisionCountdown.text, Is.EqualTo("3 s"));
             // Capture the initial warning once: headless EditMode does not repaint
             // Game View continuously. Countdown, pause and expiry are asserted below.
-            if (scene == Scenes[0]) Capture(dash, "collision-5-seconds");
+            if (scene == Scenes[0]) Capture(dash, "collision-3-seconds");
 
             // Repeated segment updates must never relax the collision limit, or a stricter segment.
             segmentLimiter = .2f;
@@ -308,18 +308,18 @@ public class Perrinn424CollisionPenaltyTests
             // Slowing down must not clear a valid penalty or keep refreshing it.
             contactSpeed = 19f / 3.6f;
             yield return SimulatedSeconds(1.1f);
-            Assert.That(penalty.RemainingSeconds, Is.InRange(3.5f, 4.2f), "Low-speed contact must not refresh an existing penalty.");
+            Assert.That(penalty.RemainingSeconds, Is.InRange(1.5f, 2.2f), "Low-speed contact must not refresh an existing penalty.");
             Assert.That(dash.collisionDisplay.activeSelf, Is.True);
             CheckPowertrains(car, .4f);
             contactSpeed = 30f / 3.6f;
-            yield return SimulatedSeconds(5.25f);
-            Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f), "Sustained body contact refreshes the penalty.");
+            yield return SimulatedSeconds(3.25f);
+            Assert.That(penalty.RemainingSeconds, Is.InRange(2.8f, 3f), "Sustained body contact refreshes the penalty.");
             Object.Destroy(wall);
             wall = null;
-            yield return SimulatedSeconds(2.1f);
-            Assert.That(penalty.RemainingSeconds, Is.InRange(2.5f, 3.0f));
+            yield return SimulatedSeconds(1.1f);
+            Assert.That(penalty.RemainingSeconds, Is.InRange(1.5f, 2f));
             yield return null;
-            Assert.That(dash.collisionCountdown.text, Is.EqualTo("3 s"));
+            Assert.That(dash.collisionCountdown.text, Is.EqualTo("2 s"));
 
             Time.timeScale = 0;
             float paused = penalty.RemainingSeconds;
@@ -329,7 +329,7 @@ public class Perrinn424CollisionPenaltyTests
             wall = CreateWall(car);
             yield return NextPhysicsStep();
             yield return NextPhysicsStep();
-            Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f), "A new collision restarts five seconds.");
+            Assert.That(penalty.RemainingSeconds, Is.InRange(2.8f, 3f), "A new collision restarts three seconds.");
 
             penalty.enabled = false;
             yield return NextPhysicsStep();
@@ -339,12 +339,12 @@ public class Perrinn424CollisionPenaltyTests
             penalty.enabled = true;
             yield return NextPhysicsStep();
             yield return NextPhysicsStep();
-            Assert.That(penalty.RemainingSeconds, Is.GreaterThan(4.8f));
+            Assert.That(penalty.RemainingSeconds, Is.InRange(2.8f, 3f));
             Assert.That(car.onRawCollision.GetInvocationList().Count(action => ReferenceEquals(action.Target, penalty)), Is.EqualTo(1));
 
             Object.Destroy(wall);
             wall = null;
-            yield return SimulatedSeconds(5.15f);
+            yield return SimulatedSeconds(3.15f);
             yield return null;
             Assert.That(penalty.RemainingSeconds, Is.Zero);
             CheckPowertrains(car, .8f);

@@ -11,7 +11,7 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
 
     public BoxCollider bodyCollider;
     [Range(0, 1)] public float limiter = .4f;
-    [Min(0)] public float durationSeconds = 5f;
+    [Min(0)] public float durationSeconds = 3f;
 
     public float RemainingSeconds => isActiveAndEnabled ? Mathf.Max(0, m_expiresAt - Time.time) : 0;
     public float Limiter => RemainingSeconds > 0 ? Mathf.Clamp01(limiter) : 1f;
