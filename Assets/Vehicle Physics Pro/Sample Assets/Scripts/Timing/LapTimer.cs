@@ -47,6 +47,7 @@ public class LapTimer : MonoBehaviour
 
 	// Current lap and sector times for visual purposes
 
+	public bool hasStarted => m_trackStartTime > 0.0f;
 	public float currentLapTime => Time.time - m_trackStartTime;
 	public float currentSectorTime => Time.time - m_sectorStartTime;
 

@@ -41,7 +41,7 @@ Unity documents the option in its [test command-line reference](https://docs.uni
 2. Play the scene. The car is at the starting point.
 3. Press **Q** to enable the autopilot.
 
-All other features work normally: telemetry (T), cameras (C), time scale... (see left-bottom section of the UI for the feature list)
+Press **C** to change the driving camera and **T** to cycle desktop telemetry. Select **Menu** in the upper right or press **M** to open the desktop menu, then select **Driving guide** for setup steps and keyboard shortcuts. The cockpit HUD shows the rear-view feed. The desktop and VR lap lists show the live clock, the three most recent laps and an ideal lap from the best valid sectors of completed laps. In either view, open **Menu → Lap times** for the full session history and sector splits.
 
 ## Aerodynamic tow
 
@@ -84,7 +84,7 @@ Stricter track-segment and reverse restrictions remain effective. The countdown 
 the simulation, and the normal display returns when it expires.
 
 In VR, **Menu** opens the paused driving menu: Back to driving, Autopilot on/off,
-Re-center VR headset position, Hatch & headrest off/on, Reset simulation, Settings and Exit driving. The menu
+Re-center VR headset position, Hatch & headrest off/on, Reset simulation, Settings, Driving guide and Exit driving. The menu
 stays level in the world, with a highlighted Back to driving action. While autopilot
 is on and the menu is closed, a vertical camera column beside Menu offers Cockpit,
 Follow, Orbit, Fixed orbit, TV and Physics through the same controller pointer.
@@ -95,14 +95,14 @@ reapplying centering during normal head movement or tracking recovery. Recenter
 runs once when selecting Re-center VR headset position or pressing H, using the
 current comfortable position and heading. Holding or releasing H does not repeat it.
 Only heading is recentered; head tilt remains natural and the world stays level.
-Settings saves wheel/pedal assignments and returns to the menu; the I shortcut still opens input settings
+Desktop and VR share the same controls layout and saved assignments. Settings returns to the menu, and the I shortcut opens input settings
 directly. Exit driving asks for confirmation. One click removes both the hatch
 and headrest; the next restores both. Removal is available below 5 km/h; driving
 remains available and both parts refit automatically at 5 km/h.
 Reset simulation closes the menu and reloads the circuit from the start.
 On monitors, **Backspace** is the existing Restart Simulation shortcut.
 
-Paired Drive 424 sessions can show a compact relative-traffic list on monitors and in the VR cockpit. It refreshes at 1 Hz and has two slots ahead (negative seconds) and two behind (positive seconds). The current two-car transport supplies one opponent. Gaps estimate separation at the shared reference lap's pace, including the finish-line crossing; they are not arrival predictions or race positions. Stale cars disappear and unavailable projections show Gap unavailable. The compatible website/launcher supplies the other paired account's name and thumbnail once at launch, with initials if a photo cannot load. This requires rebuilt native software and the corresponding website release; monitor/headset placement acceptance is still pending.
+Multiplayer Drive 424 sessions show relative times below the driver’s lap list on the left, with Menu on the right, on monitors and in VR. It refreshes at 1 Hz and has two slots ahead (negative seconds) and two behind (positive seconds). Paired sessions supply one opponent. Gaps estimate separation at the shared reference lap's pace, including the finish-line crossing; they are not arrival predictions or race positions. Stale cars disappear and unavailable projections show Gap unavailable. The compatible website/launcher supplies the other paired account's name and thumbnail once at launch, with initials if a photo cannot load. This requires rebuilt native software and the corresponding website release; monitor/headset placement acceptance is still pending.
 
 ## Triples or multi-monitor settings
 

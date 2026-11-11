@@ -85,12 +85,28 @@ public class Perrinn424VrDrivingMenuTests
             Assert.That(list.GetComponentsInChildren<Graphic>(true).Any(graphic => graphic.raycastTarget), Is.False);
             var mount = (RectTransform)list.parent;
             var cameraChoicesRect = (RectTransform)shortcuts;
-            Assert.That(mount.parent, Is.SameAs(menuRect.parent));
+            var summary = (RectTransform)mount.parent.Find("Lap summary");
+            Assert.That(summary, Is.Not.Null);
             Assert.That(list.localPosition.z + mount.localPosition.z, Is.EqualTo(menuRect.localPosition.z));
             Assert.That(list.rect.size, Is.EqualTo(mount.rect.size));
-            Assert.That(mount.anchoredPosition.x + list.rect.width, Is.EqualTo(menuRect.anchoredPosition.x + menuRect.rect.width));
-            Assert.That(mount.anchoredPosition.y - list.rect.height - menuRect.anchoredPosition.y, Is.GreaterThan(8));
-            Assert.That(cameraChoicesRect.anchoredPosition.y - cameraChoicesRect.rect.height - mount.anchoredPosition.y, Is.GreaterThan(8));
+            Assert.That(mount.anchoredPosition.x, Is.EqualTo(summary.anchoredPosition.x));
+            Assert.That(summary.anchoredPosition.y - summary.rect.height - mount.anchoredPosition.y, Is.GreaterThan(8));
+            var pillarCorners = new Vector3[4];
+            summary.GetWorldCorners(pillarCorners);
+            Assert.That(camera.WorldToViewportPoint(pillarCorners[2]).x, Is.LessThan(.28f),
+                "The right edge of the lap summary must stay out of the central driving view.");
+            var view = typeof(VRInputSettings).GetField("view", Private).GetValue(vr);
+            var place = view.GetType().GetMethod("Place");
+            var pillarPosition = summary.position;
+            var initialRotation = camera.transform.localRotation;
+            camera.transform.localRotation *= Quaternion.Euler(0, 20, 0);
+            place.Invoke(view, new object[] { camera });
+            Assert.That(Vector3.Distance(summary.position, pillarPosition), Is.LessThan(.0001f),
+                "Aiming the menu while looking aside must not move the pillar stack.");
+            camera.transform.localRotation = initialRotation;
+            place.Invoke(view, new object[] { camera });
+            Assert.That(camera.WorldToViewportPoint(menuRect.position).x, Is.GreaterThan(.5f));
+            Assert.That(cameraChoicesRect.anchoredPosition.y, Is.EqualTo(soloChoicesY));
 
             Click(vr, camera, menu);
             Assert.That(list.gameObject.activeInHierarchy, Is.False);
@@ -115,6 +131,7 @@ public class Perrinn424VrDrivingMenuTests
             Invoke(vr, "UpdatePresentation");
             Assert.That(((RectTransform)shortcuts).anchoredPosition.y, Is.EqualTo(soloChoicesY));
             Assert.That(list.GetComponentInParent<Canvas>(true).renderMode, Is.EqualTo(RenderMode.ScreenSpaceOverlay));
+            Assert.That(list.parent.parent.name, Is.EqualTo("Left"));
             var modes = new[] { CameraController.Mode.SmoothFollow, CameraController.Mode.Orbit, CameraController.Mode.OrbitFixed,
                 CameraController.Mode.Tv, CameraController.Mode.PhysicsRear, CameraController.Mode.Driver };
             var labels = new[] { "Follow", "Orbit", "Fixed orbit", "TV", "Physics", "Cockpit" };
@@ -190,6 +207,11 @@ public class Perrinn424VrDrivingMenuTests
         {
             vr.enabled = false;
             var camera = Object.FindObjectsOfType<VRCamera>().Select(c => c.GetComponent<Camera>()).First(c => c.isActiveAndEnabled);
+            Assert.That(handler.OpenInputSetup(), Is.True);
+            var desktopSettings = handler.activeDialog;
+            Assert.That(desktopSettings, Is.Not.SameAs(handler.inputSetupDialog));
+            Assert.That(desktopSettings.GetComponentsInChildren<Text>().Any(t => t.text == "Controls & Inputs"), Is.True);
+            handler.CloseInputSetup();
             Invoke(vr, "Activate", camera);
             var car = Object.FindObjectOfType<Perrinn424CarController>();
             var autopilot = car.GetComponentInChildren<BaseAutopilot>();
@@ -224,6 +246,39 @@ public class Perrinn424VrDrivingMenuTests
                 }
             }
             Capture(camera, "menu-" + Path.GetFileNameWithoutExtension(scene));
+            Click(vr, camera, Find(home, "Driving guide"));
+            Invoke(vr, "UpdatePresentation");
+            Assert.That(home.gameObject.activeSelf, Is.False);
+            Assert.That(Time.timeScale, Is.Zero, "Reading the guide must keep driving paused.");
+            var guide = anchor.Find("VR Menu/Driving guide");
+            Assert.That(guide.gameObject.activeInHierarchy, Is.True);
+            Click(vr, camera, Find(guide, "Back to menu"));
+            Assert.That(guide.gameObject.activeSelf, Is.False);
+            Assert.That(home.gameObject.activeSelf, Is.True);
+            Assert.That(Time.timeScale, Is.Zero);
+            foreach (var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>()) writer.enabled = false;
+            var timer = Object.FindObjectOfType<VehiclePhysics.Timing.LapTimer>();
+            var splits = Enumerable.Repeat(15f, timer.sectors).ToArray();
+            timer.onLap.Invoke(15f * timer.sectors, true, splits, Enumerable.Repeat(true, timer.sectors).ToArray());
+            splits[0] = 1f;
+            var validity = Enumerable.Repeat(true, timer.sectors).ToArray();
+            validity[0] = false;
+            timer.onLap.Invoke(splits.Sum(), false, splits, validity);
+            splits[0] = 0f;
+
+            Click(vr, camera, Find(home, "Lap times"));
+            Invoke(vr, "UpdatePresentation");
+            var timingPage = anchor.Find("VR Menu/Lap times");
+            var timingText = timingPage.GetComponentsInChildren<Text>().Select(t => t.text).ToArray();
+            Assert.That(timingText, Does.Contain($"S{timer.sectors}"));
+            Assert.That(timingText, Does.Contain("Lap 2 · Invalid"));
+            Assert.That(timingText, Does.Contain("0:01.000"), "The table must preserve the original split values.");
+            Assert.That(timingText.Count(t => t == $"{15 * timer.sectors / 60}:{15 * timer.sectors % 60:00}.000"), Is.EqualTo(2),
+                "The ideal must exclude the faster invalid split.");
+            Click(vr, camera, Find(timingPage, "Back to menu"));
+            Assert.That(home.gameObject.activeSelf, Is.True);
+            Assert.That(Time.timeScale, Is.Zero);
+
             Assert.That(autopilot.IsOn, Is.False);
             Click(vr, camera, Find(home, "Autopilot: Off"));
             Assert.That(autopilot.IsOn, Is.True, "The menu must control the real scene autopilot.");
@@ -302,6 +357,7 @@ public class Perrinn424VrDrivingMenuTests
             Assert.That(Time.timeScale, Is.Zero);
             Click(vr, camera, Find(home, "Settings"));
             Assert.That(handler.isSetupOpen, Is.True);
+            Assert.That(handler.activeDialog.GetComponentsInChildren<Text>().Any(t => t.text == "Controls & Inputs"), Is.True);
             Click(vr, camera, handler.activeDialog.closeButton);
             yield return null;
             Invoke(vr, "UpdatePresentation");

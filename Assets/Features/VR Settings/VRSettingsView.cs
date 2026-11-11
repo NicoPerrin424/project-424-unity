@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Perrinn.Drive424;
 using Perrinn424.CameraSystem;
+using Perrinn424.UI;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
@@ -21,21 +22,28 @@ namespace VehiclePhysics.UI
         readonly Button resume;
         readonly Dictionary<CameraController.Mode, Button> cameraButtons = new Dictionary<CameraController.Mode, Button>();
         public readonly Canvas canvas;
-        readonly GameObject dialogRoot;
+        readonly InputSetupView inputSetup;
         readonly Material material;
         readonly Sprite white;
         readonly Font font;
         readonly float worldScale;
-        readonly Canvas inputCanvas;
         readonly RectTransform trafficMount;
+        readonly RectTransform pillarStack;
+        readonly Transform pillarRig;
+        readonly Vector3 pillarPosition;
+        readonly Quaternion pillarRotation;
+        static readonly Vector3 LeftPillarOffset = new Vector3(-.70f, .105f, 1f);
+        const float PillarScale = .00048f;
+        readonly DrivingGuideView guide;
+        readonly DrivingLapTimingView lapTimes;
         Drive424TrafficDisplay traffic;
         const int LauncherLeft = 412;
         const int LauncherWidth = 180;
         const int CameraChoicesTop = 396;
         readonly Dictionary<Transform, Button[]> pages = new Dictionary<Transform, Button[]>();
-        static readonly Color Background = new Color32(14, 20, 25, 255);
-        static readonly Color ButtonColor = new Color32(39, 53, 62, 255);
-        static readonly Color Accent = new Color32(0, 235, 235, 255);
+        static readonly Color Background = DrivingMenuStyle.Background;
+        static readonly Color ButtonColor = DrivingMenuStyle.ButtonColor;
+        static readonly Color Accent = DrivingMenuStyle.Accent;
 
         public VRSettingsView(Camera camera, InputSetupDialog source, UnityAction open, UnityAction controls, UnityAction close, UnityAction toggleAutopilot,
             UnityAction toggleHatch, UnityAction reset, UnityAction exit, UnityAction recenter, UnityAction<CameraController.Mode> selectCamera)
@@ -71,8 +79,6 @@ namespace VehiclePhysics.UI
             launchRect.anchorMin = launchRect.anchorMax = new Vector2(.5f, .5f);
             launchRect.anchoredPosition = new Vector2(LauncherLeft, -190);
             Button(launcher.transform, "Menu", 0, 0, LauncherWidth, 64, open);
-            trafficMount = Rect(launcher.transform, "Relative times", LauncherWidth - Drive424TrafficDisplay.PanelWidth,
-                -Drive424TrafficDisplay.PanelHeight - 12, Drive424TrafficDisplay.PanelWidth, Drive424TrafficDisplay.PanelHeight);
             cameraChoices = Rect(launcher.transform, "Autopilot cameras", 0, -CameraChoicesTop, LauncherWidth, 372).gameObject;
             int cameraIndex = 0;
             foreach (var mode in CameraController.SelectableModes)
@@ -103,10 +109,44 @@ namespace VehiclePhysics.UI
             resetHeadset = Button(home.transform, "Re-center VR headset position", 48, 184, 724, 64, recenter);
             hatch = Button(home.transform, "Hatch & headrest off", 48, 390, 350, 64, toggleHatch);
             resetSimulation = Button(home.transform, "Reset simulation", 422, 390, 350, 64, reset);
-            Button(home.transform, "Settings", 48, 478, 724, 64, controls);
+            var timing = UnityEngine.Object.FindObjectOfType<DrivingLapTiming>();
+            float menuButtonWidth = timing ? 224 : 350;
+            Button(home.transform, "Settings", 48, 478, menuButtonWidth, 64, controls);
+            Button(home.transform, "Driving guide", timing ? 298 : 422, 478, menuButtonWidth, 64, () => ShowGuide(true));
+            if (timing)
+                Button(home.transform, "Lap times", 548, 478, menuButtonWidth, 64, OpenLapTimes);
             Button(home.transform, "Exit driving", 48, 590, 724, 58, () => ShowExitConfirmation(true));
             status = Label(home.transform, "", 48, 674, 724, 60, 21);
             home.SetActive(false);
+
+            guide = new DrivingGuideView(new DrivingMenuStyle(material), ui.transform, 0, (850 - DrivingGuideView.Height) / 2f, () => ShowGuide(false));
+            guide.Root.gameObject.SetActive(false);
+
+            // Keep the stack on the cockpit rig when the menu is re-aimed to the driver's gaze.
+            pillarRig = camera.transform.parent;
+            pillarRotation = camera.stereoEnabled ? Quaternion.identity : camera.transform.localRotation;
+            Vector3 eye = camera.stereoEnabled ? Vector3.zero : camera.transform.localPosition;
+            pillarPosition = eye + pillarRotation * LeftPillarOffset;
+            pillarStack = Rect(ui.transform, "Left timing stack", 0, 0, 366, 490);
+            pillarStack.localScale = Vector3.one * (PillarScale / worldScale);
+            PlacePillarStack();
+
+            if (timing)
+            {
+                lapTimes = new DrivingLapTimingView(new DrivingMenuStyle(material), pillarStack, ui.transform, timing, () => ShowLapTimes(false), 0);
+                trafficMount = lapTimes.TrafficMount;
+                const float detailScale = .84f;
+                lapTimes.Root.localScale = Vector3.one * detailScale;
+                lapTimes.Root.anchoredPosition = new Vector2((820 - lapTimes.Root.rect.width * detailScale) * .5f,
+                    -(850 - lapTimes.Root.rect.height * detailScale) * .5f);
+                lapTimes.Root.gameObject.SetActive(false);
+                pages.Add(lapTimes.Root, lapTimes.Root.GetComponentsInChildren<Button>(true));
+            }
+            else
+            {
+                trafficMount = Rect(pillarStack, "Relative times mount", 20, 0,
+                    Drive424TrafficDisplay.PanelWidth, Drive424TrafficDisplay.PanelHeight);
+            }
 
             exitConfirmation = Rect(ui.transform, "Exit confirmation", 0, 240, 820, 370).gameObject;
             Panel(exitConfirmation.transform, 820, 370);
@@ -116,40 +156,9 @@ namespace VehiclePhysics.UI
             Button(exitConfirmation.transform, "Exit driving", 422, 240, 350, 64, exit);
             exitConfirmation.SetActive(false);
 
-            // rootCanvas can report the inactive dialog's own canvas as its root.
-            // Walk inactive parents explicitly so Unity remaps all sibling modals
-            // into the clone rather than leaving references to desktop dialogs.
-            var parents = source.GetComponentsInParent<Canvas>(true);
-            var sourceCanvas = parents[parents.Length - 1];
-            dialogRoot = UnityEngine.Object.Instantiate(sourceCanvas.gameObject, anchor);
-            dialogRoot.name = "VR Input Configuration";
-            dialog = dialogRoot.GetComponentInChildren<InputSetupDialog>(true);
-            inputCanvas = dialog.GetComponent<Canvas>();
-            var rect = (RectTransform)dialogRoot.transform;
-            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f;
-            rect.sizeDelta = new Vector2(820, 850);
-            rect.localPosition = new Vector3(0, 0, 1.35f);
-            rect.localRotation = Quaternion.identity;
-            rect.localScale = Vector3.one * worldScale;
-            var scaler = dialogRoot.GetComponent<CanvasScaler>();
-            if (scaler != null) scaler.dynamicPixelsPerUnit = 2;
-            var group = dialogRoot.GetComponent<CanvasGroup>();
-            if (group == null) group = dialogRoot.AddComponent<CanvasGroup>();
-            group.blocksRaycasts = false;
-            foreach (var childCanvas in dialogRoot.GetComponentsInChildren<Canvas>(true))
-            {
-                childCanvas.renderMode = RenderMode.WorldSpace;
-                childCanvas.worldCamera = camera;
-                childCanvas.overrideSorting = true;
-                childCanvas.sortingOrder = childCanvas.gameObject == dialog.gameObject ? 32761 : 32762;
-                childCanvas.pixelPerfect = false;
-            }
-            dialogRoot.GetComponent<Canvas>().sortingOrder = 32760;
-            BuildInputs();
-            BuildWheel(dialog.wheelDetectDialog);
-            BuildPedal(dialog.pedalDetectDialog);
-            BuildButton(dialog.buttonDetectDialog);
-            foreach (var page in new[] { launcher.transform, home.transform, exitConfirmation.transform, dialog.transform,
+            inputSetup = new InputSetupView(source, anchor, camera, material, worldScale);
+            dialog = inputSetup.dialog;
+            foreach (var page in new[] { launcher.transform, home.transform, exitConfirmation.transform, guide.Root, dialog.transform,
                 dialog.wheelDetectDialog.transform, dialog.pedalDetectDialog.transform, dialog.buttonDetectDialog.transform })
                 pages.Add(page, page.GetComponentsInChildren<Button>(true));
 
@@ -182,6 +191,15 @@ namespace VehiclePhysics.UI
             if (forward.sqrMagnitude < .0001f)
                 forward = Vector3.Cross(anchor.right, Vector3.up);
             anchor.rotation = Quaternion.LookRotation(forward, Vector3.up);
+            PlacePillarStack();
+        }
+
+        void PlacePillarStack()
+        {
+            if (!pillarStack) return;
+            pillarStack.SetPositionAndRotation(
+                pillarRig ? pillarRig.TransformPoint(pillarPosition) : pillarPosition,
+                pillarRig ? pillarRig.rotation * pillarRotation : pillarRotation);
         }
 
         static float FitScale(Camera camera)
@@ -210,18 +228,47 @@ namespace VehiclePhysics.UI
                 if (dialog.pedalDetectDialog.gameObject.activeSelf) return dialog.pedalDetectDialog.transform;
                 if (dialog.buttonDetectDialog.gameObject.activeSelf) return dialog.buttonDetectDialog.transform;
                 if (dialog.gameObject.activeSelf) return dialog.transform;
+                if (LapTimesOpen) return lapTimes.Root;
+                if (guide.Root.gameObject.activeSelf) return guide.Root;
                 return home.activeSelf ? home.transform : launcher.transform;
             }
         }
 
         public void Show(bool settings, bool inputs, bool showFirstUse)
         {
-            inputCanvas.enabled = !dialog.wheelDetectDialog.gameObject.activeSelf
-                && !dialog.pedalDetectDialog.gameObject.activeSelf && !dialog.buttonDetectDialog.gameObject.activeSelf;
-            if (!settings || inputs) exitConfirmation.SetActive(false);
-            home.SetActive(settings && !inputs && !exitConfirmation.activeSelf);
+            inputSetup.Refresh();
+            if (!settings || inputs)
+            {
+                exitConfirmation.SetActive(false);
+                guide.Root.gameObject.SetActive(false);
+                if (LapTimesOpen) lapTimes.Root.gameObject.SetActive(false);
+            }
+            home.SetActive(settings && !inputs && !exitConfirmation.activeSelf && !guide.Root.gameObject.activeSelf && !LapTimesOpen);
             launcher.SetActive(!settings && !inputs);
+            if (lapTimes != null) lapTimes.ShowSummary(launcher.activeSelf);
+            else trafficMount.gameObject.SetActive(launcher.activeSelf);
+            lapTimes?.Update(LapTimesOpen);
             firstUse.SetActive(showFirstUse && launcher.activeSelf);
+        }
+
+        bool LapTimesOpen => lapTimes != null && lapTimes.Root.gameObject.activeSelf;
+
+        void OpenLapTimes()
+        {
+            lapTimes.Open();
+            ShowLapTimes(true);
+        }
+
+        void ShowLapTimes(bool show)
+        {
+            lapTimes.Root.gameObject.SetActive(show);
+            home.SetActive(!show);
+        }
+
+        void ShowGuide(bool show)
+        {
+            guide.Root.gameObject.SetActive(show);
+            home.SetActive(!show);
         }
 
         public void ShowExitConfirmation(bool show)
@@ -236,8 +283,6 @@ namespace VehiclePhysics.UI
             if (traffic) traffic.SetVrPresentation(null, null);
             traffic = display;
             if (traffic) traffic.SetVrPresentation(trafficMount, material);
-            ((RectTransform)cameraChoices.transform).anchoredPosition =
-                new Vector2(0, CameraChoicesTop + (traffic ? Drive424TrafficDisplay.PanelHeight : 0));
         }
 
         public void RefreshActions(VRDrivingActions actions, Button hovered)
@@ -291,107 +336,6 @@ namespace VehiclePhysics.UI
                 }
         }
 
-        void BuildInputs()
-        {
-            Prepare(dialog.transform, 820, 850);
-            Label(dialog.transform, "Settings", 32, 20, 650, 46, 34);
-            Label(dialog.transform, "Controls & Inputs", 32, 76, 650, 32, 25).color = Accent;
-            dialog.steeringSetup = Binding("Steering", 126);
-            dialog.throttleSetup = Binding("Throttle", 190);
-            dialog.brakeSetup = Binding("Brake", 254);
-            dialog.gearUpSetup = Binding("Gear up", 318);
-            dialog.gearDownSetup = Binding("Gear down", 382);
-            dialog.liftAndCoastSetup = Binding("Lift & coast", 446);
-            dialog.throttleBar = Meter(dialog.transform, 360, 238, 420, 5);
-            dialog.brakeBar = Meter(dialog.transform, 360, 302, 420, 5);
-            dialog.steeringRangeSetup = Adjustment("Wheel range", 530, dialog.steeringRangeSetup);
-            dialog.ffbForceGainSetup = Adjustment("Force feedback", 590, dialog.ffbForceGainSetup);
-            dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 650, dialog.ffbDamperGainSetup);
-            Label(dialog.transform, "Select Assign, then move your wheel, pedal or button.\nController: point & trigger  |  Mouse: click", 32, 724, 756, 46, 19);
-            dialog.closeButton = Button(dialog.transform, "Save & back to menu", 180, 788, 460, 46, null);
-        }
-
-        ButtonLabelGroup Binding(string name, float y)
-        {
-            Label(dialog.transform, name, 32, y, 180, 48, 23);
-            var button = Button(dialog.transform, "Assign", 220, y, 120, 48, null);
-            var group = button.gameObject.AddComponent<ButtonLabelGroup>();
-            group.button = button;
-            group.label = Label(dialog.transform, "Not assigned", 360, y, 420, 46, 19);
-            return group;
-        }
-
-        SliderValueGroup Adjustment(string name, float y, SliderValueGroup original)
-        {
-            var row = Rect(dialog.transform, name, 32, y, 756, 52);
-            row.gameObject.SetActive(false);
-            Label(row, name, 0, 0, 320, 48, 23);
-            var group = row.gameObject.AddComponent<SliderValueGroup>();
-            group.slider = original.slider;
-            group.format = original.format;
-            group.multiplier = original.multiplier;
-            group.text = Label(row, "", 410, 0, 210, 48, 23);
-            group.text.alignment = TextAnchor.MiddleCenter;
-            var slider = group.slider;
-            float step = slider.wholeNumbers ? 1 : (slider.maxValue - slider.minValue) / 20;
-            Button(row, "−", 338, 0, 60, 48, () => slider.value -= step);
-            Button(row, "+", 632, 0, 60, 48, () => slider.value += step);
-            row.gameObject.SetActive(true);
-            return group;
-        }
-
-        void BuildWheel(WheelDetectDialog detection)
-        {
-            Prepare(detection.transform, 820, 500);
-            Label(detection.transform, "Assign steering", 32, 22, 756, 44, 32);
-            Label(detection.transform, "Turn the wheel fully right, then fully left.\nCheck the response, then select Confirm.", 32, 86, 756, 64, 23);
-            detection.deviceText = Label(detection.transform, "", 32, 168, 756, 40, 21);
-            detection.controlText = Label(detection.transform, "", 32, 214, 756, 40, 21);
-            detection.wheelLeftImage = Meter(detection.transform, 54, 292, 342, 26);
-            detection.wheelRightImage = Meter(detection.transform, 424, 292, 342, 26);
-            Label(detection.transform, "Left", 54, 324, 342, 32, 20);
-            Label(detection.transform, "Right", 424, 324, 342, 32, 20);
-            detection.cancelButton = Button(detection.transform, "Cancel", 32, 402, 230, 58, null);
-            detection.restartButton = Button(detection.transform, "Restart", 294, 402, 230, 58, null);
-            detection.okButton = Button(detection.transform, "Confirm", 556, 402, 230, 58, null);
-        }
-
-        void BuildPedal(PedalDetectDialog detection)
-        {
-            Prepare(detection.transform, 820, 500);
-            Label(detection.transform, "Assign pedal", 32, 22, 756, 44, 32);
-            Label(detection.transform, "Press the pedal fully, then release it completely.\nCheck the response, then select Confirm.", 32, 86, 756, 64, 23);
-            detection.deviceText = Label(detection.transform, "", 32, 168, 756, 40, 21);
-            detection.controlText = Label(detection.transform, "", 32, 214, 756, 40, 21);
-            detection.pedalImage = Meter(detection.transform, 54, 292, 712, 30);
-            detection.cancelButton = Button(detection.transform, "Cancel", 32, 402, 230, 58, null);
-            detection.restartButton = Button(detection.transform, "Restart", 294, 402, 230, 58, null);
-            detection.okButton = Button(detection.transform, "Confirm", 556, 402, 230, 58, null);
-        }
-
-        void BuildButton(ButtonDetectDialog detection)
-        {
-            Prepare(detection.transform, 820, 500);
-            Label(detection.transform, "Assign button", 32, 22, 756, 44, 32);
-            Label(detection.transform, "Press the button you want to use.\nCheck the response, then select Confirm.", 32, 86, 756, 64, 23);
-            detection.deviceText = Label(detection.transform, "", 32, 168, 756, 40, 21);
-            detection.controlText = Label(detection.transform, "", 32, 214, 756, 40, 21);
-            detection.buttonImage = Meter(detection.transform, 54, 292, 712, 30);
-            detection.cancelButton = Button(detection.transform, "Cancel", 32, 402, 230, 58, null);
-            detection.restartButton = Button(detection.transform, "Restart", 294, 402, 230, 58, null);
-            detection.okButton = Button(detection.transform, "Confirm", 556, 402, 230, 58, null);
-        }
-
-        void Prepare(Transform target, float width, float height)
-        {
-            foreach (Transform child in target) child.gameObject.SetActive(false);
-            var rect = (RectTransform)target;
-            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f;
-            rect.anchoredPosition = Vector2.zero;
-            rect.sizeDelta = new Vector2(width, height);
-            Panel(target, width, height);
-        }
-
         void Panel(Transform parent, float width, float height)
         {
             var panel = Rect(parent, "Panel", 0, 0, width, height);
@@ -429,18 +373,6 @@ namespace VehiclePhysics.UI
             return text;
         }
 
-        Image Meter(Transform parent, float x, float y, float width, float height)
-        {
-            var bg = Rect(parent, "Input meter", x, y, width, height);
-            Graphic(bg.gameObject, ButtonColor);
-            var fill = Rect(bg, "Response", 0, 0, width, height);
-            var image = Graphic(fill.gameObject, Accent);
-            image.type = Image.Type.Filled;
-            image.fillMethod = Image.FillMethod.Horizontal;
-            image.fillAmount = 0;
-            return image;
-        }
-
         Image Graphic(GameObject target, Color color)
         {
             var image = target.AddComponent<Image>();
@@ -467,6 +399,7 @@ namespace VehiclePhysics.UI
         public void Dispose()
         {
             BindTraffic(null);
+            inputSetup.Dispose();
             if (anchor != null) UnityEngine.Object.Destroy(anchor.gameObject);
             UnityEngine.Object.Destroy(material);
             UnityEngine.Object.Destroy(white);

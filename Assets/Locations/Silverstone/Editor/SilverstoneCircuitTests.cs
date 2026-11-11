@@ -77,22 +77,15 @@ public class SilverstoneCircuitTests
         Assert.That(autopilot.recordedLap.name, Does.Contain("01.29.190 ideal_autopilot"));
         Assert.That(new SerializedObject(autopilot).FindProperty("timer").objectReferenceValue, Is.EqualTo(timer));
         Assert.That(new SerializedObject(autopilot).FindProperty("autoStart").boolValue, Is.False);
-        foreach (var map in Object.FindObjectsOfType<TrackMapUI>(true))
-            Assert.That(new SerializedObject(map).FindProperty("data").objectReferenceValue,
-                Is.EqualTo(AssetDatabase.LoadAssetAtPath<TrackMapData>(MapPath)), map.name);
-        foreach (var table in Object.FindObjectsOfType<Perrinn424.UI.LapTimeTable>(true))
-        {
-            var serialized = new SerializedObject(table);
-            Assert.That(serialized.FindProperty("sectorCount").intValue, Is.EqualTo(3), table.name);
-            foreach (var field in new[] { "lapUIPrefab", "idealLapRow" })
-            {
-                var row = serialized.FindProperty(field).objectReferenceValue;
-                Assert.That(row, Is.Not.Null, table.name + "." + field);
-                Assert.That(new SerializedObject(row).FindProperty("timeCells").arraySize, Is.EqualTo(5));
-            }
-        }
-        Assert.That(Object.FindObjectsOfType<UnityEngine.UI.Text>(true)
-            .Any(text => text.text == "Roof hatch / headrest"), Is.True);
+        var overlay = GameObject.Find("Driving Overlay");
+        Assert.That(overlay, Is.Not.Null);
+        Assert.That(overlay.GetComponentsInChildren<TrackMapUI>(true), Is.Empty);
+        Assert.That(overlay.GetComponentsInChildren<Perrinn424.UI.LapTimeTable>(true), Is.Empty);
+        Assert.That(GameObject.Find("Main User Interface Full Screen"), Is.Null);
+        var telemetry = overlay.GetComponentInChildren<Perrinn424.UI.TelemetryUIIntegration>();
+        Assert.That(telemetry, Is.Not.Null);
+        Assert.That(telemetry.telemetryDisplay, Is.Not.Null);
+        Assert.That(telemetry.telemetryTools, Is.Not.Null);
         var hud = car.GetComponentInChildren<OnboardHudDisplay>(true);
         Assert.That(hud.FindTimingSource(), Is.EqualTo(timer));
         var hudRoot = car.GetComponentsInChildren<Transform>(true).Single(transform => transform.name == "Onboard VR UI");

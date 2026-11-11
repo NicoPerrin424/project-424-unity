@@ -40,6 +40,7 @@ public class InputSetupHandler : MonoBehaviour
 
 	// Both desktop and VR use this lifecycle, including saving on every close path.
 	public InputSetupDialog presentationOverride { get; set; }
+	internal InputSetupDialog desktopPresentation { get; set; }
 	public InputSetupDialog activeDialog { get; private set; }
 	public bool hasSavedSetup { get; private set; }
 	public string saveError { get; private set; }
@@ -137,7 +138,7 @@ public class InputSetupHandler : MonoBehaviour
 	public bool OpenInputSetup ()
 		{
 		if (!isActiveAndEnabled || isSetupOpen) return false;
-		var dialog = presentationOverride != null ? presentationOverride : inputSetupDialog;
+		var dialog = presentationOverride ? presentationOverride : desktopPresentation ? desktopPresentation : inputSetupDialog;
 		if (dialog == null || (dialog.transform.parent != null && !dialog.transform.parent.gameObject.activeInHierarchy)) return false;
 		saveError = null;
 		activeDialog = dialog;

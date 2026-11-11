@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Perrinn424.AutopilotSystem;
+using Perrinn424.UI;
 using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.UI;
@@ -12,8 +13,8 @@ namespace Perrinn.Drive424
     public sealed class Drive424TrafficDisplay : MonoBehaviour
     {
         const int MaxCars = 64;
-        internal const int PanelWidth = 300;
-        internal const int PanelHeight = 212;
+        internal const int PanelWidth = 346;
+        internal const int PanelHeight = 232;
         sealed class Car {
             public Transform Pose;
             public Drive424TrafficDriver Driver;
@@ -37,11 +38,25 @@ namespace Perrinn.Drive424
         Canvas canvas;
         RectTransform panel;
         float nextRefresh;
-        bool vr;
+        RectTransform desktopMount, vrMount;
+        Material vrMaterial;
+        bool Mounted => vrMount || desktopMount;
         public void Initialize(Transform drivingCar) {
             owner = drivingCar;
             autopilot = owner.GetComponentInChildren<Autopilot>();
             Build();
+            BindDesktop();
+        }
+
+        void Start()
+        {
+            if (!desktopMount) BindDesktop();
+        }
+
+        void BindDesktop()
+        {
+            var ui = FindObjectOfType<UserInterfaceController>();
+            if (ui) ui.BindTraffic(this);
         }
         // ID is the session's car slot, deliberately independent of the person's account ID.
         public void Register(string id, Transform pose, Drive424TrafficDriver driver, Func<bool> fresh) {
@@ -64,7 +79,7 @@ namespace Perrinn.Drive424
             bool fresh = false;
             foreach (var car in cars.Values) if (car.Pose && car.Fresh != null && car.Fresh()) { fresh = true; break; }
             bool visible = fresh && Time.timeScale > 0;
-            canvas.enabled = visible && !vr;
+            canvas.enabled = visible && !Mounted;
             panel.gameObject.SetActive(visible);
             for (int i = 0; i < rows.Length; i++)
                 if (rowIds[i] != null && (!cars.TryGetValue(rowIds[i], out var shown) || !shown.Pose || shown.Fresh == null || !shown.Fresh())) rows[i].SetActive(false);
@@ -104,9 +119,9 @@ namespace Perrinn.Drive424
             // No ordering is invented when the reference/projection is unavailable.
             status.text = unavailable > 0 ? "Gap unavailable" : "";
             status.gameObject.SetActive(unavailable > 0);
-            if (vr) LayoutVrRows();
+            LayoutRows();
         }
-        Text status;
+        Text heading, status;
         void Build() {
             var root = new GameObject("Relative traffic", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             root.transform.SetParent(owner, false);
@@ -121,25 +136,45 @@ namespace Perrinn.Drive424
             var content = new GameObject("Traffic list", typeof(RectTransform));
             panel = (RectTransform)content.transform;
             content.SetActive(false);
+            var header = new GameObject("Relative times header", typeof(RectTransform), typeof(Image));
+            header.transform.SetParent(panel, false);
+            heading = Label(header.transform, "Relative times", 10, 0, PanelWidth - 20, 30, 20, TextAnchor.MiddleLeft);
+            heading.text = "Relative times";
+            heading.color = DrivingMenuStyle.Accent;
+            heading.fontStyle = FontStyle.Bold;
+            var background = header.GetComponent<Image>();
+            background.color = DrivingMenuStyle.Background;
+            background.raycastTarget = false;
             for (int i = 0; i < 4; i++) {
                 var row = new GameObject("Traffic row " + i, typeof(RectTransform), typeof(Image));
                 row.transform.SetParent(panel, false); rows[i] = row;
-                var background = row.GetComponent<Image>(); background.color = new Color(.035f, .04f, .045f, .86f); background.raycastTarget = false;
+                var rowBackground = row.GetComponent<Image>(); rowBackground.color = DrivingMenuStyle.Background; rowBackground.raycastTarget = false;
                 var photo = new GameObject("Avatar", typeof(RectTransform), typeof(RawImage)); photo.transform.SetParent(row.transform, false);
                 Rect((RectTransform)photo.transform, 6, 4, 28, 28); photos[i] = photo.GetComponent<RawImage>(); photos[i].raycastTarget = false;
-                initials[i] = Label(row.transform, "Initials", 6, 4, 28, 28, 14, TextAnchor.MiddleCenter);
-                names[i] = Label(row.transform, "Driver", 42, 0, 166, 36, 17, TextAnchor.MiddleLeft);
-                gaps[i] = Label(row.transform, "Gap", 210, 0, 82, 36, 19, TextAnchor.MiddleRight);
+                initials[i] = Label(row.transform, "Initials", 6, 4, 28, 28, 16, TextAnchor.MiddleCenter);
+                names[i] = Label(row.transform, "Driver", 42, 0, 208, 36, 19, TextAnchor.MiddleLeft);
+                gaps[i] = Label(row.transform, "Gap", 252, 0, 84, 36, 21, TextAnchor.MiddleRight);
                 row.SetActive(false);
             }
             status = Label(panel, "Unavailable", 0, 0, PanelWidth, 36, 17, TextAnchor.MiddleCenter);
             status.gameObject.SetActive(false);
             SetVrPresentation(null, null);
         }
+        internal void SetDesktopPresentation(RectTransform mount) {
+            desktopMount = mount;
+            if (!vrMount) ApplyPresentation();
+        }
+
         internal void SetVrPresentation(RectTransform mount, Material material) {
+            vrMount = mount;
+            vrMaterial = material;
+            ApplyPresentation();
+        }
+
+        void ApplyPresentation() {
             if (!panel || !canvas) return;
-            vr = mount != null;
-            panel.SetParent(vr ? mount : canvas.transform, false);
+            var mount = vrMount ? vrMount : desktopMount;
+            panel.SetParent(mount ? mount : canvas.transform, false);
             panel.localRotation = Quaternion.identity;
             panel.localScale = Vector3.one;
             panel.anchorMin = Vector2.zero;
@@ -148,26 +183,24 @@ namespace Perrinn.Drive424
             panel.sizeDelta = Vector2.zero;
             panel.anchoredPosition3D = Vector3.zero;
             foreach (var graphic in panel.GetComponentsInChildren<Graphic>(true))
-                graphic.material = material;
-            canvas.enabled = !vr && panel.gameObject.activeSelf;
-            if (vr) {
-                LayoutVrRows();
-                return;
-            }
-            for (int i = 0; i < rows.Length; i++)
-                Rect((RectTransform)rows[i].transform, 20, 140 + i * 38 + (i >= 2 ? 12 : 0), PanelWidth, 36);
-            Rect((RectTransform)status.transform, 20, 316, PanelWidth, 36);
+                graphic.material = vrMount ? vrMaterial : null;
+            canvas.enabled = !Mounted && panel.gameObject.activeSelf;
+            LayoutRows();
         }
-        void LayoutVrRows() {
-            float y = PanelHeight - 36;
-            Rect((RectTransform)status.transform, 0, y, PanelWidth, 36);
-            if (status.gameObject.activeSelf) y -= 38;
-            for (int i = rows.Length - 1; i >= 0; i--) {
+
+        void LayoutRows() {
+            float x = Mounted ? 0 : 20;
+            float y = Mounted ? 0 : 140;
+            Rect((RectTransform)heading.transform.parent, x, y, PanelWidth, 30);
+            y += 32;
+            for (int i = 0; i < rows.Length; i++) {
                 if (!rows[i].activeSelf) continue;
-                Rect((RectTransform)rows[i].transform, 0, y, PanelWidth, 36);
-                y -= 38;
+                Rect((RectTransform)rows[i].transform, x, y, PanelWidth, 36);
+                y += 38;
             }
+            Rect((RectTransform)status.transform, x, y, PanelWidth, 36);
         }
+
         static Text Label(Transform parent, string name, float x, float y, float w, float h, int size, TextAnchor alignment) {
             var go = new GameObject(name, typeof(RectTransform), typeof(Text)); go.transform.SetParent(parent, false);
             Rect((RectTransform)go.transform, x, y, w, h);
@@ -247,7 +280,7 @@ namespace Perrinn.Drive424
         void OnDestroy() {
             foreach (var avatar in avatarCache.Values) if (avatar) Destroy(avatar);
             avatarCache.Clear(); avatarAttempts.Clear(); cars.Clear();
-            if (vr && panel) Destroy(panel.gameObject);
+            if (Mounted && panel) Destroy(panel.gameObject);
             if (canvas) Destroy(canvas.gameObject);
         }
     }
