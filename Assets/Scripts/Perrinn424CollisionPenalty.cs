@@ -1,17 +1,17 @@
 using UnityEngine;
 using VehiclePhysics;
 
-/// <summary>Temporary MGU restriction after contact with the car's physical body boundary.</summary>
+/// <summary>Records body contact and temporarily restricts MGU power after track impacts.</summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Perrinn424CarController))]
 public class Perrinn424CollisionPenalty : VehicleBehaviour
 {
     public const float MinimumPenaltySpeedKph = 20f;
+    public const float DurationSeconds = 5f;
     const float MinimumPenaltySpeed = MinimumPenaltySpeedKph / 3.6f;
 
     public BoxCollider bodyCollider;
     [Range(0, 1)] public float limiter = .4f;
-    [Min(0)] public float durationSeconds = 3f;
 
     public event System.Action BodyContact;
     public bool IsDetectingBodyContact => isActiveAndEnabled && m_car != null && bodyCollider != null && bodyCollider.enabled;
@@ -53,12 +53,13 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     }
 
     // Shared entry point for non-blocking props and ordinary body collisions.
-    public void RegisterBodyContact(Collider contact)
+    public void RegisterBodyContact(Collider contact, Collider otherCollider = null)
     {
         if (!IsDetectingBodyContact || contact != bodyCollider) return;
         BodyContact?.Invoke();
         if (m_contactSpeedSquared < MinimumPenaltySpeed * MinimumPenaltySpeed) return;
-        m_expiresAt = Time.time + Mathf.Max(0, durationSeconds);
+        if (otherCollider != null && otherCollider.GetComponentInParent<Perrinn424CarController>() != null) return;
+        m_expiresAt = Time.time + DurationSeconds;
     }
 
     void OnBodyCollision()
@@ -67,10 +68,10 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
         if (collision == null || bodyCollider == null || !bodyCollider.enabled) return;
         for (int i = 0; i < collision.contactCount; i++)
         {
-            if (collision.GetContact(i).thisCollider != bodyCollider) continue;
+            var contact = collision.GetContact(i);
+            if (contact.thisCollider != bodyCollider) continue;
             // Raw callbacks include collision stay, keeping wall riding penalized.
-            // Above the speed threshold, even a gentle body contact counts.
-            RegisterBodyContact(bodyCollider);
+            RegisterBodyContact(bodyCollider, contact.otherCollider);
             return;
         }
     }

@@ -69,10 +69,10 @@ Drive 424 packages Nordschleife and Silverstone as downloadable content for a sh
 4. The car starts in **D** (drive), with the startup brake applied until either pedal is pressed beyond 10%.
 5. Drive!
 
-Body collisions at 20 km/h or above temporarily apply a 0.4 powertrain limiter for three seconds.
-The mini dash shows the collision warning and countdown; renewed or sustained body contact
-at those speeds restarts it. Slower contact keeps normal collision physics without starting
-or refreshing the penalty. Slowing down after a qualifying collision does not cancel its countdown.
+Body contact with track barriers or markers at 20 km/h or above applies a 0.4 powertrain limiter for five seconds.
+The mini dash shows the warning and countdown. Further qualifying track contact restarts it.
+Car-to-car contact and slower impacts keep normal collision physics. All detected body contact
+still makes a lap ineligible for leaderboard posting. Slowing down after a qualifying collision does not cancel its countdown.
 This speed threshold applies to the shared car on every circuit. Two red strips on the rear-wing endplate trailing edges and a 150 × 50 mm recessed centre crash-box lamp flash together at 4 Hz
 (125 ms on, 125 ms off) while the collision restriction is active. The lights and controller
 belong to the shared base car prefab; the flash phase pauses with the simulation. Outside a collision
