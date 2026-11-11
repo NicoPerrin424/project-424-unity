@@ -10,6 +10,7 @@ namespace Perrinn.Drive424
     {
         public const float TrialTravel = 1f;
         const float MaximumVerticalNormal = .45f;
+        const float HullCentreClearance = .10f;
         const float QuietSeconds = .25f;
         const float MinimumForceKn = .5f;
         public sealed class Trace
@@ -40,6 +41,7 @@ namespace Perrinn.Drive424
         public Trace Original { get; } = new Trace();
         public Trace Shared { get; } = new Trace();
         BoxCollider hull;
+        Vector3 halfHullSize;
         bool originalModifiable;
         volatile int hullId;
         volatile bool shared;
@@ -50,6 +52,9 @@ namespace Perrinn.Drive424
         public void Attach(BoxCollider collider, bool useShared)
         {
             hull = collider;
+            Vector3 scale = hull.transform.lossyScale;
+            halfHullSize = Vector3.Scale(hull.size,
+                new Vector3(Math.Abs(scale.x), Math.Abs(scale.y), Math.Abs(scale.z))) / 2;
             originalModifiable = hull.hasModifiableContacts;
             // Keep registration stable when changing the test model between runs.
             hull.hasModifiableContacts = true;
@@ -131,18 +136,26 @@ namespace Perrinn.Drive424
                 var pair = pairs[i];
                 bool hullFirst = pair.colliderInstanceID == colliderId && pair.otherBodyInstanceID == 0;
                 bool hullSecond = pair.otherColliderInstanceID == colliderId && pair.bodyInstanceID == 0;
-                if (hullFirst || hullSecond) ApplyCurve(pair, dt);
+                if (hullFirst || hullSecond)
+                    ApplyCurve(pair, dt, Quaternion.Inverse(hullFirst ? pair.rotation : pair.otherRotation), halfHullSize);
             }
         }
 
-        static void ApplyCurve(ModifiableContactPair pair, float dt)
+        static void ApplyCurve(ModifiableContactPair pair, float dt, Quaternion hullInverse, Vector3 halfSize)
         {
             int count = 0;
             float deepest = 0;
+            float travelLimit = TrialTravel;
             for (int i = 0; i < pair.contactCount; i++) {
-                if (Math.Abs(pair.GetNormal(i).y) > MaximumVerticalNormal) continue;
+                Vector3 normal = pair.GetNormal(i);
+                if (Math.Abs(normal.y) > MaximumVerticalNormal) continue;
                 count++;
                 deepest = Math.Max(deepest, -pair.GetSeparation(i));
+                // Keep the box centre on the approach side of thin, one-sided barriers.
+                Vector3 localNormal = hullInverse * normal;
+                float support = Math.Abs(localNormal.x) * halfSize.x + Math.Abs(localNormal.y) * halfSize.y
+                    + Math.Abs(localNormal.z) * halfSize.z;
+                travelLimit = Math.Min(travelLimit, Math.Max(0, support - HullCentreClearance));
             }
             if (count == 0) return;
             const float onsetTravel = .05f;
@@ -150,16 +163,21 @@ namespace Perrinn.Drive424
             const float crushSlope = 106819f;
             float force = deepest <= onsetTravel ? onsetForce * deepest / onsetTravel
                 : onsetForce + crushSlope * (deepest - onsetTravel);
+            // Add the same progressive resistance at the end of the shared curve in every direction.
+            const float endRampStart = .50f;
+            const float maximumAdditionalForce = 1000000f;
+            float endTravel = Math.Max(0, Math.Min(TrialTravel, deepest) - endRampStart)
+                / (TrialTravel - endRampStart);
+            force += maximumAdditionalForce * endTravel * endTravel;
             float impulse = force * dt / count;
             for (int i = 0; i < pair.contactCount; i++) {
                 if (Math.Abs(pair.GetNormal(i).y) > MaximumVerticalNormal) continue;
                 float separation = pair.GetSeparation(i);
                 // Keep the actual contact normal and friction. Allow overlap before the rigid stop.
-                pair.SetSeparation(i, Math.Min(0, separation + TrialTravel));
-                if (deepest < TrialTravel) {
-                    pair.SetBounciness(i, 0);
+                pair.SetSeparation(i, Math.Min(0, separation + travelLimit));
+                pair.SetBounciness(i, 0);
+                if (deepest < travelLimit)
                     pair.SetMaxImpulse(i, Math.Min(pair.GetMaxImpulse(i), impulse));
-                }
             }
         }
     }
