@@ -22,6 +22,7 @@ namespace Perrinn.Drive424
         int scene;
         double nextBounds;
         bool previousBackground, stopped;
+        public bool Running => !stopped && connection?.Running == true;
         static string Key(int slot) => "live-" + slot;
 
         public static Drive424LiveRuntime Attach(Perrinn424CarController car, Drive424PairAdmission admission,

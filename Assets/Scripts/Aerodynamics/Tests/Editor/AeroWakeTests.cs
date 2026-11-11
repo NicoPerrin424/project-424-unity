@@ -140,20 +140,30 @@ namespace Perrinn424.AerodynamicsSystem.Editor.Tests
         {
             yield return new EnterPlayMode();
             using (var cars = new Cars()) {
-                var follower = cars.Add(0); Settle(follower);
+                var follower = cars.Add(0);
+                float appliedTow = -1;
+                follower.TowApplied += value => appliedTow = value;
+                Settle(follower);
+                Assert.That(appliedTow, Is.Zero);
                 float drag = follower.dragForce, front = follower.downforceFront, rear = follower.downforceRear;
                 Assert.That(drag, Is.GreaterThan(0)); Assert.That(front, Is.GreaterThan(0)); Assert.That(rear, Is.GreaterThan(0));
                 float balance = follower.aeroBal;
+                var distantLeader = cars.Add(125); Settle(follower);
+                Assert.That(appliedTow, Is.GreaterThan(0).And.LessThan(.01f));
+                distantLeader.OnDisableVehicle();
                 var leader = cars.Add(15); Settle(follower);
                 float strength = Wake(10);
                 Assert.That(follower.WakeStrength, Is.EqualTo(strength).Within(.00001));
                 Assert.That(follower.dragForce / drag, Is.EqualTo(1 - .2f * strength).Within(.0001));
+                Assert.That(appliedTow, Is.EqualTo(1 - follower.dragForce / drag).Within(.0001));
+                Assert.That(appliedTow, Is.GreaterThan(.01f));
                 Assert.That(follower.downforceFront / front, Is.EqualTo(1 - .15f * strength).Within(.0001));
                 Assert.That(follower.downforceRear / rear, Is.EqualTo(1 - .1f * strength).Within(.0001));
                 Assert.That(follower.aeroBal, Is.LessThan(balance));
                 Settle(leader); Assert.That(leader.WakeStrength, Is.Zero);
                 leader.OnDisableVehicle(); Settle(follower);
                 Assert.That(follower.dragForce, Is.EqualTo(drag).Within(.1));
+                Assert.That(appliedTow, Is.LessThan(.01f));
                 Assert.That(follower.WakeStrength, Is.LessThan(.00001));
                 follower.OnDisableVehicle(); Assert.That(follower.WakeStrength, Is.Zero);
                 follower.OnEnableVehicle(); Assert.That(follower.WakeStrength, Is.Zero);

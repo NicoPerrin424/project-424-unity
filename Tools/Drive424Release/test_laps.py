@@ -66,6 +66,24 @@ class LapDiscoveryTests(unittest.TestCase):
         self.assertEqual(self.store.today('other', self.competitions)['candidates'], [])
         self.assertEqual(self.store.today('driver', {'nordschleife': 'f'*64})['candidates'], [])
 
+    def test_week_history_reports_reasons_and_respects_the_account_and_calendar(self):
+        oldest = datetime(2026, 11, 1, 1, tzinfo=timezone.utc)
+        best = self.lap(1, recordedLocalDate='2026-11-01', timeStamp=int(oldest.timestamp()), lapTime=390,
+                        towVersion=1, towPeak=0, towCount=1)
+        best.with_suffix('.tow').write_bytes(b'\0' * 4)
+        self.lap(2, autopilotUsed=True)
+        self.lap(3, valid=False, validSectors=[True, False])
+        self.lap(4)
+        self.lap(5, accountUid='other')
+        self.lap(6, recordedLocalDate='2026-10-31', timeStamp=int(oldest.timestamp()) - 86400)
+        self.lap(7, completed=False)
+        result = self.store.history('driver', self.competitions)
+        self.assertTrue(result['complete'])
+        self.assertEqual([row['reason'] for row in result['rows']],
+                         ['', 'Tow data unavailable', 'Sector 2 invalid', 'Autopilot used'])
+        self.assertEqual(result['rows'][0]['recordedLocalDate'], '2026-11-01')
+        self.assertIs(result, self.store.history('driver', self.competitions))
+
     def test_day_rollover_and_empty_directory(self):
         self.lap(1)
         self.assertEqual(len(self.store.today('driver', self.competitions)['candidates']), 1)

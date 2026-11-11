@@ -7,12 +7,26 @@ import os
 from pathlib import Path
 import re
 import stat
+import struct
 import time
 import uuid
 
 MAX_LAPS = 500
 MAX_ENTRIES = 1500
 MAX_METADATA = 32768
+MAX_SAMPLES = 180000
+TOW_LIMIT = struct.unpack('<f', struct.pack('<f', 0.01))[0]
+MAX_TOW = struct.unpack('<f', struct.pack('<f', 0.20))[0]
+
+
+def tow_summary(data):
+    count, peak = data.get('towCount'), data.get('towPeak')
+    if data.get('towVersion') != 1 or type(count) is not int or not 1 <= count <= MAX_SAMPLES:
+        return None
+    if type(peak) not in (int, float) or not 0 <= peak <= 0.200000003:
+        return None
+    return {'towVersion': 1, 'towCount': count, 'towPeak': struct.unpack('<f', struct.pack('<f', peak))[0]}
+
 HEX = lambda value, count: isinstance(value, str) and bool(re.fullmatch('[a-f0-9]{'+str(count)+'}', value))
 
 
@@ -73,6 +87,7 @@ class LapStore:
         self.clock = clock
         self.cache_key = None
         self.cached = None
+        self.history_cache = None
 
     @staticmethod
     def session(config, owner):
@@ -81,55 +96,117 @@ class LapStore:
                 'trackId': config['track'], 'releaseId': config['id'], 'competition': definition,
                 'contentVersions': content_versions(config)}
 
+    def days(self):
+        today = self.now().date()
+        return tuple((today - timedelta(days=offset)).isoformat() for offset in range(7))
+
     def today(self, owner, competitions, cancelled=lambda: False):
+        return self.discover(owner, competitions, self.days()[:1], cancelled, history=False)
+
+    def history(self, owner, competitions, cancelled=lambda: False):
+        return self.discover(owner, competitions, self.days(), cancelled, history=True)
+
+    def discover(self, owner, competitions, dates, cancelled, *, history):
         account_uid(owner)
-        date = self.now().strftime('%Y-%m-%d')
-        result = {'date': date, 'available': bool(competitions), 'complete': True, 'checked': 0, 'candidates': []}
+        result = {'date': dates[0], 'available': history or bool(competitions), 'complete': True,
+                  'checked': 0, 'rows' if history else 'candidates': []}
+        if not result['available']:return result
         if cancelled():return dict(result, complete=False, error='Recording discovery cancelled.')
-        if not competitions:return result
-        # Do not traverse symlinks/reparse-point replacements of the recording root or day.
-        directory = self.root / date
         try:
-            if self.root.is_symlink() or directory.is_symlink():
-                return dict(result, complete=False, error='Recording directory is unavailable.')
-            if not directory.exists():return result
-            stamp = directory.stat()
-        except OSError:return dict(result, complete=False, error='Recording directory is unavailable.')
-        key = (date, owner, tuple(sorted(competitions.items())), stamp.st_mtime_ns, stamp.st_ctime_ns)
-        if key == self.cache_key:return self.cached
+            if self.root.is_symlink():raise ValueError('Linked recording root.')
+            folders = []
+            for date in dates:
+                directory = self.root / date
+                if directory.is_symlink():raise ValueError('Linked recording directory.')
+                if directory.exists():
+                    stamp = directory.stat()
+                    folders.append((date, directory, stamp.st_mtime_ns, stamp.st_ctime_ns))
+        except (OSError, ValueError):
+            return dict(result, complete=False, error='Recording directory is unavailable.')
+        key = (dates, owner, tuple(sorted(competitions.items())), tuple(folders))
+        cached = self.history_cache if history else (self.cache_key, self.cached)
+        if cached and cached[0] == key:return cached[1]
         deadline = self.clock() + 10
-        best = {}
+        rows = {}
+        visited = 0
         try:
-            with os.scandir(directory) as entries:
-                for index, entry in enumerate(entries):
-                    if cancelled():raise InterruptedError('Recording discovery cancelled.')
-                    if index >= MAX_ENTRIES or self.clock() >= deadline:
-                        result.update(complete=False, error='Today’s recording discovery reached its limit.');break
-                    if not re.fullmatch('[a-f0-9]{32}\\.csv\\.metadata', entry.name):continue
-                    if result['checked'] >= MAX_LAPS:
-                        result.update(complete=False, error='Today’s recording discovery reached its limit.');break
-                    result['checked'] += 1
-                    if not entry.is_file(follow_symlinks=False) or entry.stat(follow_symlinks=False).st_size > MAX_METADATA:continue
-                    try:
-                        descriptor = os.open(entry.path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
-                        with os.fdopen(descriptor, 'rb') as source:
-                            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):continue
-                            raw = source.read(MAX_METADATA + 1)
-                        if len(raw) > MAX_METADATA:continue
-                        data = json.loads(raw)
-                        candidate = self.candidate(data, entry.name, directory, owner, date, competitions)
-                        if candidate and (candidate['trackId'] not in best or
-                                (candidate['lapTime'], candidate['lapId']) < (best[candidate['trackId']]['lapTime'], best[candidate['trackId']]['lapId'])):
-                            best[candidate['trackId']] = candidate
-                    except (OSError, ValueError, TypeError, KeyError):continue
+            for date, directory, _, _ in folders:
+                with os.scandir(directory) as entries:
+                    for entry in entries:
+                        if cancelled():raise InterruptedError('Recording discovery cancelled.')
+                        if visited >= MAX_ENTRIES or self.clock() >= deadline:
+                            raise TimeoutError('Recording discovery reached its limit.')
+                        visited += 1
+                        if not re.fullmatch(r'[a-f0-9]{32}\.csv\.metadata', entry.name):continue
+                        if result['checked'] >= MAX_LAPS:raise TimeoutError('Recording discovery reached its limit.')
+                        result['checked'] += 1
+                        try:
+                            if not entry.is_file(follow_symlinks=False) or entry.stat(follow_symlinks=False).st_size > MAX_METADATA:continue
+                            descriptor = os.open(entry.path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
+                            with os.fdopen(descriptor, 'rb') as source:
+                                if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):continue
+                                raw = source.read(MAX_METADATA + 1)
+                            if len(raw) > MAX_METADATA:continue
+                            data = json.loads(raw)
+                            row = (self.summary if history else self.candidate)(data, entry.name, directory, owner, date, competitions)
+                            if row:rows.setdefault(row['trackId'], []).append(row)
+                        except (OSError, ValueError, TypeError, KeyError):continue
         except InterruptedError:
             return dict(result, complete=False, error='Recording discovery cancelled.')
+        except TimeoutError as error:
+            result.update(complete=False, error=str(error))
         except OSError:
-            result.update(complete=False, error='Could not read today’s recordings.')
-        result['candidates'] = sorted(best.values(), key=lambda lap: lap['trackId'])
-        # Incomplete scans are explicit and may be retried only by reconnecting, not every status tick.
-        self.cache_key, self.cached = key, result
+            result.update(complete=False, error='Could not read local recordings.')
+        for track in sorted(rows):
+            laps = rows[track]
+            fastest = lambda lap: (lap['lapTime'], lap['lapId'])
+            if history:
+                best = sorted((lap for lap in laps if not lap['reason']), key=fastest)[:3]
+                selected = {lap['lapId'] for lap in best}
+                latest = sorted((lap for lap in laps if lap['lapId'] not in selected),
+                                key=lambda lap: (lap['timeStamp'], lap['lapId']), reverse=True)[:12]
+                result['rows'].extend(best + latest)
+            else:
+                result['candidates'].append(min(laps, key=fastest))
+        if history:self.history_cache = (key, result)
+        else:self.cache_key, self.cached = key, result
         return result
+
+    @classmethod
+    def summary(cls, data, name, directory, owner, date, competitions):
+        if not isinstance(data, dict) or data.get('fileFormatVersion') != 2 or data.get('accountUid') != owner:
+            return None
+        track, lap_id, seconds = data.get('trackId'), data.get('lapId'), data.get('lapTime')
+        if track not in ('nordschleife', 'silverstone', 'le-mans') or data.get('completed') is not True or data.get('ideal') is not False:
+            return None
+        if not HEX(lap_id, 32) or name != lap_id + '.csv.metadata' or data.get('recordedLocalDate') != date:
+            return None
+        timestamp, offset = data.get('timeStamp'), data.get('utcOffsetMinutes')
+        if type(seconds) not in (int, float) or not 0 < seconds <= 1800 or type(timestamp) is not int or timestamp <= 0:
+            return None
+        if type(offset) is not int or not -840 <= offset <= 840:
+            return None
+        try:
+            if datetime.fromtimestamp(timestamp, timezone(timedelta(minutes=offset))).date().isoformat() != date:return None
+        except (ValueError, OSError, OverflowError):return None
+        competition = data.get('competitionId')
+        sectors = data.get('validSectors')
+        bad_sector = next((index for index, valid in enumerate(sectors, 1) if valid is False), None) if isinstance(sectors, list) else None
+        tow = tow_summary(data)
+        tow_file = directory / (lap_id + '.csv.tow')
+        reason = ''
+        if data.get('autopilotUsed') is True:reason = 'Autopilot used'
+        elif bad_sector is not None:reason = f'Sector {bad_sector} invalid'
+        elif data.get('valid') is not True:reason = 'Lap invalid'
+        elif HEX(competition, 64) and data.get('officialSetupOnly') is not True:reason = 'Official setup changed'
+        elif not HEX(competition, 64):reason = 'Practice recording'
+        elif competition != competitions.get(track):reason = 'Different competition version'
+        elif not tow or tow_file.is_symlink() or not tow_file.is_file() or tow_file.stat().st_size != tow['towCount'] * 4:
+            reason = 'Tow data unavailable'
+        elif tow['towPeak'] > TOW_LIMIT:reason = 'Tow above the 1% limit'
+        elif not cls.candidate(data, name, directory, owner, date, competitions):reason = 'Recording incomplete'
+        return {'lapId': lap_id, 'trackId': track, 'recordedLocalDate': date, 'lapTime': seconds,
+                'timeStamp': timestamp, 'competitionId': competition if HEX(competition, 64) else None, 'reason': reason}
 
     @staticmethod
     def candidate(data, name, directory, owner, date, competitions):

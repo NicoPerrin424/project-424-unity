@@ -96,6 +96,24 @@ namespace Perrinn424.TelemetryLapSystem
             FolderManager.Rename(TempFullPath, FullPath); // Rename the oldFileName into newFileName
         }
 
+        public void WriteTowSamples(IReadOnlyList<float> samples)
+        {
+            string path = FullPath + ".tow";
+            string temporary = path + ".tmp";
+            try
+            {
+                using (var writer = new BinaryWriter(File.Open(temporary, FileMode.CreateNew)))
+                {
+                    foreach (float sample in samples) writer.Write(sample);
+                }
+                File.Move(temporary, path);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
+        }
+
         public void WriteMetadata(TelemetryLapMetadata meta)
         {
             string json = JsonUtility.ToJson(meta, true);
@@ -177,6 +195,7 @@ namespace Perrinn424.TelemetryLapSystem
 
         public void Delete()
         {
+            if (FullPath != null && recordingDirectory != null) File.Delete(FullPath + ".tow");
             FolderManager.Delete(FullPath);
             FolderManager.Delete(MetadataFullPath);
             FolderManager.Delete(TempFullPath);

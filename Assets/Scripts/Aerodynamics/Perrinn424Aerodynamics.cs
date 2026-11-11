@@ -107,6 +107,7 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 	// Runtime-only wake state. Clones supply their existing network freshness check.
 	public Func<bool> WakeAvailable { get; set; }
 	public float WakeStrength { get; private set; }
+	public event Action<float> TowApplied;
 	static readonly List<Perrinn424Aerodynamics> wakeCars = new List<Perrinn424Aerodynamics>(AeroWake.MaximumCars);
 	Rigidbody wakeBody;
 
@@ -307,7 +308,9 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 		float wake = CalculateWake(Time.fixedDeltaTime);
 		float frontPressure = dynamicPressure * (1 - AeroWake.FrontLoss * wake);
 		float rearPressure = dynamicPressure * (1 - AeroWake.RearLoss * wake);
-		float dragPressure = dynamicPressure * (1 - AeroWake.DragReduction * wake);
+		float dragReduction = AeroWake.DragReduction * wake;
+		float dragPressure = dynamicPressure * (1 - dragReduction);
+		TowApplied?.Invoke(dragReduction);
 		rho = (float)atmosphere.Density;
 
 		// Setting vehicle parameters for the aero model

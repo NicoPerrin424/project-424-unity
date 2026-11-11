@@ -28,7 +28,7 @@ from reference_store import ReferenceStore
 from pair_session import PairHandoff, validate_pair
 MAX_REFERENCE=16*1024*1024+8192
 from lap_store import LapStore, account_uid, competition_definition
-from lap_package import recording as lap_recording, package as lap_package
+from lap_package import LapValidationError, recording as lap_recording, package as lap_package
 
 
 class Connection(ThreadingHTTPServer):
@@ -153,15 +153,16 @@ class Connection(ThreadingHTTPServer):
         if not isinstance(track,str) or track not in self.stores:raise ValueError('Unknown circuit.')
         return self.stores[track]
 
-    def status(self,track='nordschleife',owner=None,cancelled=lambda:False):
+    def status(self,track='nordschleife',owner=None,cancelled=lambda:False,lap_history=False):
         result=self.selected(track).status()
         result['baseCompatible']=self.base_compatible(track)
         result['runningTrack']=self.active_track if self.running() else None
         if self.running() and (self.active_track or 'nordschleife')==track:result['state']='running'
         if result.get('state')=='running' and self.reference_loaded is not None:result['referenceState']=self.reference_loaded
-        if owner is not None:
+        if owner is not None and (not lap_history or result['runningTrack'] is None):
             competitions={name:competition_definition(store.config['competition'],name)['id'] for name,store in self.stores.items() if 'competition' in store.config}
-            result['lapDiscovery']=self.laps.today(owner,competitions,cancelled)
+            if lap_history:result['lapHistory']=self.laps.history(owner,competitions,cancelled)
+            else:result['lapDiscovery']=self.laps.today(owner,competitions,cancelled)
         return result
 
     @staticmethod
@@ -355,7 +356,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path=='/api/approve':
                     status,error=server.approve(self,origin,body)
                     if error:return self.respond(status,{'error':error},origin)
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'pairTimingCaptureProtocol':1 if server.pair_timing_capture_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'pairTimingCaptureProtocol':1 if server.pair_timing_capture_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/releases':
                     if server.running() or server.updater.expected is not None or set(body)!={'manifests'}:raise ValueError('Close the simulation before selecting content.')
@@ -385,15 +386,18 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     else:raise ValueError('Unknown launcher operation.')
                 elif url.path in ('/api/laps','/api/lap-package','/api/reference'):
-                    if set(body)!={'accountUid','lapId','competitionId'}:raise ValueError('Invalid lap request.')
+                    fields = {'accountUid','lapId','competitionId'}
+                    if set(body) not in (fields, fields | {'recordedLocalDate'}) or ('recordedLocalDate' in body and not isinstance(body['recordedLocalDate'],str)):
+                        raise ValueError('Invalid lap request.')
+                    day=body.get('recordedLocalDate')
                     competitions={name:store.config['competition']['id'] for name,store in server.stores.items() if 'competition' in store.config}
                     if url.path=='/api/laps':
-                        metadata,_=lap_recording(server.laps,body['accountUid'],body['lapId'],body['competitionId'],competitions)
+                        metadata,_=lap_recording(server.laps,body['accountUid'],body['lapId'],body['competitionId'],competitions,day)
                         result={'recording':metadata}
                     else:
                         token=server.token
                         cancelled=lambda:self.cancelled() or server.closing.is_set() or server.token!=token or time.monotonic()>=server.expires
-                        data=lap_package(server.laps,body['accountUid'],body['lapId'],body['competitionId'],competitions,cancelled=cancelled)
+                        data=lap_package(server.laps,body['accountUid'],body['lapId'],body['competitionId'],competitions,day=day,cancelled=cancelled)
                         self.send_response(200);self.send_header('Access-Control-Allow-Origin',origin);self.send_header('Vary','Origin')
                         self.send_header('Cache-Control','no-store');self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(len(data)));self.end_headers()
                         deadline=time.monotonic()+30
@@ -402,9 +406,10 @@ class Handler(BaseHTTPRequestHandler):
                             self.wfile.write(data[offset:offset+65536])
                         return
                 elif url.path=='/api/status':
-                    if set(body)-{'track','accountUid'}:raise ValueError('Invalid status request.')
+                    if set(body)-{'track','accountUid','lapHistory'} or ('lapHistory' in body and body['lapHistory'] is not True):
+                        raise ValueError('Invalid status request.')
                     owner=account_uid(body['accountUid']) if 'accountUid' in body else None
-                    result=server.status(body.get('track','nordschleife'),owner,self.cancelled)
+                    result=server.status(body.get('track','nordschleife'),owner,self.cancelled,body.get('lapHistory',False))
                 else:
                     if set(body)-{'action','track','accountUid','appearance','pair'} or body.get('action') not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
                     if body['action']=='prepare-update':
@@ -430,6 +435,7 @@ class Handler(BaseHTTPRequestHandler):
                             if 'pair' in body:result=server.launch(self,track,owner,body.get('appearance'),body['pair'])
                             else:result=server.launch(self,track,owner,body['appearance']) if 'appearance' in body else server.launch(self,track,owner)
             self.respond(200,result,origin)
+        except LapValidationError as error:self.respond(400,{'error':str(error)},origin)
         except (ValueError,IndexError,KeyError,OverflowError,StopIteration):self.respond(400,{'error':'Invalid or incomplete launcher update. Try downloading again.' if url.path.startswith('/api/launcher') else 'Invalid or incomplete circuit content. Try downloading again.'},origin)
         except (OSError,TimeoutError,subprocess.SubprocessError):self.respond(502,{'error':'Could not verify or install the launcher update. Try again.' if url.path.startswith('/api/launcher') else 'The local operation failed. Check disk space and try again.'},origin)
         finally:operation_lock.release()

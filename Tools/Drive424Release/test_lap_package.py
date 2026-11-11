@@ -44,6 +44,33 @@ class LapPackageTests(unittest.TestCase):
         proof=os.environ.get('DRIVE424_PACKAGE_PROOF')
         if proof:Path(proof).write_bytes(value)
 
+    def test_week_export_checks_full_trace_and_tow_before_adding_private_evidence(self):
+        self.store.now = lambda: datetime(2026, 11, 13, 12, tzinfo=timezone.utc)
+        self.data.update(towVersion=1, towCount=3, towPeak=.01)
+        self.meta.write_text(json.dumps(self.data))
+        evidence = self.csv.with_suffix('.csv.tow')
+        evidence.write_bytes(struct.pack('<3f', 0, .002, .01))
+        selected, _ = recording(self.store, 'driver', self.id, 'a'*64, self.competitions, '2026-11-07')
+        self.assertEqual(selected['towCount'], 3)
+        data = self.export(day='2026-11-07')
+        length = struct.unpack_from('<I', data, 8)[0]
+        end = 12 + length + 60 * self.data['count']
+        self.assertNotIn('towPeak', json.loads(data[12:12+length])['recording'])
+        self.assertEqual(data[end:end+8], b'D424TOW1')
+        self.assertEqual(data[end+12:], evidence.read_bytes())
+        import os
+        proof = os.environ.get('DRIVE424_TOW_PROOF')
+        if proof:Path(proof).write_bytes(data)
+        evidence.write_bytes(struct.pack('<3f', 0, .0101, 0))
+        with self.assertRaisesRegex(ValueError, 'Tow above the 1% limit'):
+            self.export(day='2026-11-07')
+        evidence.write_bytes(struct.pack('<3f', 0, .005, 0))
+        with self.assertRaisesRegex(ValueError, 'Tow data does not match'):
+            self.export(day='2026-11-07')
+        self.store.now = lambda: datetime(2026, 11, 14, 12, tzinfo=timezone.utc)
+        with self.assertRaisesRegex(ValueError, 'outside the last seven days'):
+            self.export(day='2026-11-07')
+
     def test_drs_positions_preserve_blank_percent_and_explicit_ratio_units(self):
         for unit, positions in [('', [0, 37.5, 100]), ('%', [0, 37.5, 100]),
                                 ('ratio', [0, .375, 1]), ('0-1', [0, .375, 1]),

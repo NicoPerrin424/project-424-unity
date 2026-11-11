@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -34,6 +35,32 @@ namespace Perrinn424.TelemetryLapSystem
         private Drive424LapSession session;
         private bool recordingInitialized;
         private int lapBoundaryFrame;
+        private const int MaxTowSamples = 180000;
+        private const int TowStepsPerSample = 8;
+        private int towStepsInSample;
+        private const float TowLimit = 0.01f;
+        private readonly List<float> towSamples = new List<float>();
+        private float towPeak;
+        private bool towIncomplete;
+
+        private void RecordTow(float dragReduction)
+        {
+            if (!file.IsRecordingReady || towIncomplete) return;
+            if ((towStepsInSample == 0 && towSamples.Count >= MaxTowSamples) ||
+                float.IsNaN(dragReduction) || dragReduction < 0 || dragReduction > 0.20f)
+            {
+                towIncomplete = true;
+                return;
+            }
+            if (towStepsInSample == 0) towSamples.Add(dragReduction);
+            else
+            {
+                int index = towSamples.Count - 1;
+                towSamples[index] = Mathf.Max(towSamples[index], dragReduction);
+            }
+            towStepsInSample = (towStepsInSample + 1) % TowStepsPerSample;
+            towPeak = Mathf.Max(towPeak, dragReduction);
+        }
 
         private bool OfficialSetupMatches()
         {
@@ -82,6 +109,7 @@ namespace Perrinn424.TelemetryLapSystem
             if (runtimeSetup != null) runtimeSetup.ConfigurationChanged += ObserveEligibility;
             file = session == null ? new TelemetryLapFileWriter(headers, units)
                 : new TelemetryLapFileWriter(headers, units, Drive424LapSession.DirectoryForDay);
+            if (session != null && aerodynamics != null) aerodynamics.TowApplied += RecordTow;
             recordingInitialized = true;
 
             telemetryLapMetadatas = new List<TelemetryLapMetadata>();
@@ -90,6 +118,7 @@ namespace Perrinn424.TelemetryLapSystem
         public override void OnDisableVehicle()
         {
             if (!recordingInitialized) return;
+            if (aerodynamics != null) aerodynamics.TowApplied -= RecordTow;
             if (autopilot != null) autopilot.OnStatusChanged -= AutopilotChanged;
             if (runtimeSetup != null) runtimeSetup.ConfigurationChanged -= ObserveEligibility;
             lapTimer.onBeginLap -= LapBeginEventHandler;
@@ -118,6 +147,10 @@ namespace Perrinn424.TelemetryLapSystem
         {
             lapBoundaryFrame = vehicle.telemetry.latest.frame;
             frequency.Reset();
+            towSamples.Clear();
+            towStepsInSample = 0;
+            towPeak = 0;
+            towIncomplete = false;
             eligibility.Begin(autopilot == null || autopilot.IsOn, OfficialSetupMatches());
             file.StartRecording();
             Log($"Recording at {file.TempFullPath}");
@@ -202,6 +235,24 @@ namespace Perrinn424.TelemetryLapSystem
             {
                 file.StopRecordingAndSaveFile(isCompleted, false, lapTime);
                 TelemetryLapMetadata metadata = createMetadata();
+                if (session != null && isCompleted)
+                {
+                    if (!towIncomplete && towSamples.Count > 0)
+                    {
+                        try
+                        {
+                            file.WriteTowSamples(towSamples);
+                            metadata.towVersion = 1;
+                            metadata.towCount = towSamples.Count;
+                            metadata.towPeak = towPeak;
+                        }
+                        catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+                        {
+                            Debug.LogWarning("Could not save Drive 424 tow data.");
+                        }
+                    }
+                    metadata.eligible &= metadata.towVersion == 1 && towPeak <= TowLimit;
+                }
                 file.WriteMetadata(metadata);
                 if (session == null) telemetryLapMetadatas.Add(metadata);
                 Log($"File Saved at {file.FullPath}");
