@@ -149,7 +149,7 @@ namespace Perrinn.Drive424
                 else { SetGate(GateReason.Enabled, Blocker.Enabled); SetCollisions(true); }
             } else SetGate(GateReason.BoundsUnavailable, Blocker.BoundsUnavailable);
         }
-        static bool Bounds(Collider[] colliders, out UnityEngine.Bounds bounds)
+        internal static bool Bounds(Collider[] colliders, out UnityEngine.Bounds bounds)
         {
             bounds = default; bool found = false;
             foreach (var collider in colliders) {

@@ -10,18 +10,22 @@ namespace Perrinn.Drive424
     {
         public int version, port, slot;
         public Drive424TrafficDriver remoteDriver;
-        public string protocol, accountUid, sessionId, trackId, host, ticket, key, timingCaptureGrant;
+        public string protocol, accountUid, sessionId, trackId, host, ticket, key, timingCaptureGrant, leaseId;
         public const long Lifetime = 28800000, OneHourLifetime = 3600000, LegacyLifetime = 600000;
         public long expiresAt, issuedAt;
         public long SequenceOrigin => issuedAt == 0 ? expiresAt - LegacyLifetime : issuedAt;
         public long PacketBudget => (expiresAt - SequenceOrigin) / 50;
-        public bool Valid => version == 1 && protocol == "D4P1" && (slot == 0 || slot == 1)
+        public bool LiveSession => protocol == "D4S1";
+        public bool Valid => version == 1 && (LiveSession
+                ? slot >= 0 && slot < 5 && leaseId != null && System.Text.RegularExpressions.Regex.IsMatch(leaseId, "^[a-f0-9]{32}$")
+                : protocol == "D4P1" && (slot == 0 || slot == 1))
             && host == "34.153.161.55" && port == 42486 && !string.IsNullOrEmpty(accountUid)
             && sessionId != null && System.Text.RegularExpressions.Regex.IsMatch(sessionId, "^[a-f0-9]{32}$")
             && (trackId == "nordschleife" || trackId == "silverstone" || trackId == "le-mans")
             && expiresAt > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             && expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + Lifetime
-            && (issuedAt == 0 ? expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + LegacyLifetime
+            && (LiveSession ? issuedAt > 0 && issuedAt < expiresAt && issuedAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5000
+                && expiresAt - issuedAt <= Lifetime : issuedAt == 0 ? expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + LegacyLifetime
                 : issuedAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5000 && (expiresAt - issuedAt == Lifetime || expiresAt - issuedAt == OneHourLifetime));
     }
     public static class Drive424PairProtocol
@@ -64,14 +68,16 @@ namespace Perrinn.Drive424
         {
             using (var hmac = new HMACSHA256(key)) hmac.ComputeHash(bytes, 0, bytes.Length - Mac).CopyTo(bytes, bytes.Length - Mac);
         }
-        public static bool Decode(byte[] bytes, byte[] key, int ownSlot, out State state)
+        public static bool Decode(byte[] bytes, byte[] key, int ownSlot, out State state, bool live = false)
         {
             state = default;
-            if (bytes == null || (bytes.Length != Header + Mac && bytes.Length != TimedHeader + Mac) || bytes[0] != 68 || bytes[1] != 52 || bytes[2] != 80 || bytes[3] != 49
-                || bytes[4] != 1 || bytes[5] != 0 || bytes[6] != 0 || bytes[44] != 1 - ownSlot || bytes[45] > 1 || bytes.Length != (bytes[45] == 1 ? TimedHeader : Header) + Mac || bytes[46] != 0 || bytes[47] != 0) return false;
-            byte[] expected; using (var hmac = new HMACSHA256(key)) expected = hmac.ComputeHash(bytes, 0, bytes.Length - Mac);
-            int difference = 0; for (int i = 0; i < Mac; i++) difference |= expected[i] ^ bytes[bytes.Length - Mac + i];
-            if (difference != 0) return false;
+            if (bytes == null || bytes.Length < Header + Mac || bytes[0] != 68 || bytes[1] != 52
+                || bytes[2] != (live ? 83 : 80) || bytes[3] != 49 || bytes[4] != 1
+                || bytes[5] != 0 || bytes[6] != 0 || bytes[45] > 1 || bytes[46] != 0 || bytes[47] != 0) return false;
+            if (live ? bytes[44] >= 5 || bytes[44] == ownSlot || bytes[45] != 1
+                || bytes.Length < TimedHeader + 24 + Mac || bytes.Length > TimedHeader + 24 + 144 + Mac
+                : bytes[44] != 1 - ownSlot || bytes.Length != (bytes[45] == 1 ? TimedHeader : Header) + Mac) return false;
+            if (!Verify(bytes, key)) return false;
             using (var reader = new BinaryReader(new MemoryStream(bytes))) {
                 reader.BaseStream.Position = 7; state.sequence = reader.ReadUInt32(); state.sentAt = reader.ReadDouble();
                 state.steer = reader.ReadInt16(); state.throttle = reader.ReadUInt16(); state.brake = reader.ReadUInt16();
@@ -92,6 +98,15 @@ namespace Perrinn.Drive424
                 || state.position.sqrMagnitude > 1e12f || state.velocity.sqrMagnitude > 22500 || state.angularVelocity.sqrMagnitude > 900) return false;
             float norm = Quaternion.Dot(state.rotation, state.rotation);
             return !float.IsNaN(norm) && !float.IsInfinity(norm) && Mathf.Abs(norm - 1) <= .01f;
+        }
+        public static bool Verify(byte[] bytes, byte[] key)
+        {
+            if (bytes.Length < Mac) return false;
+            byte[] expected;
+            using (var hmac = new HMACSHA256(key)) expected = hmac.ComputeHash(bytes, 0, bytes.Length - Mac);
+            int difference = 0;
+            for (int i = 0; i < Mac; i++) difference |= expected[i] ^ bytes[bytes.Length - Mac + i];
+            return difference == 0;
         }
         static bool Finite(double number) => !double.IsNaN(number) && !double.IsInfinity(number);
         static bool Finite(Vector3 value) => Finite(value.x) && Finite(value.y) && Finite(value.z);

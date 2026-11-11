@@ -19,6 +19,7 @@ namespace Perrinn.Drive424
         public Drive424PairTimeAnchor LatestTimeAnchor { get; private set; }
         public Drive424PairTimeAnchor TrackingTimeAnchor { get; private set; }
         UdpClient socket;
+        readonly bool peerOnly;
         uint sequence, remoteSequence;
         int sentCount;
         public int SentCount => sentCount;
@@ -31,12 +32,13 @@ namespace Perrinn.Drive424
         public event Action<Drive424PairProtocol.State, double, double, uint> SnapshotProcessed;
         public event Action<uint, double> SnapshotSent;
         public string Status { get; private set; } = "Waiting for the other driver…";
-        public bool Running => socket != null;
+        public bool Running => peerOnly || socket != null;
         public bool HasSnapshot { get; private set; }
         public bool HasFreshSnapshot => HasSnapshot && Now - ReceivedAt <= .25;
         public Drive424PairProtocol.State Latest { get; private set; }
         public double ReceivedAt { get; private set; }
         public static double Now => (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
+        internal Drive424PairClient() { peerOnly = true; }
         public Drive424PairClient(Drive424PairAdmission value)
         {
             if (value == null || !value.Valid) throw new InvalidOperationException("Driving session expired.");
@@ -63,19 +65,7 @@ namespace Perrinn.Drive424
                 for (int i = 0; i < 8 && socket.Available > 0; i++) {
                     IPEndPoint peer = null; byte[] bytes = socket.Receive(ref peer);
                     if (!Drive424PairProtocol.Decode(bytes, key, admission.slot, out var state)
-                        || state.sequence <= remoteSequence) { RejectedCount++; continue; }
-                    AcceptedCount++;
-                    // Several queued datagrams drained in one Update must not erase the observed gap with zero.
-                    if (now > lastReceive) LastReceiveGap = remoteSequence == 0 ? 0 : now - lastReceive;
-                    if (HasSnapshot && state.sourceTime < lastSourceTime) ResetRemoteReference();
-                    Clock.Observe(state, now); Prediction.Push(state);
-                    LatestTimeAnchor = Drive424PairPredictionTime.Capture(Clock, state, now, Time.fixedTimeAsDouble, Time.timeScale);
-                    if (Tracking.Push(Drive424TrackingReference.FromPair(state), state.sourceTime)) {
-                        TrackingState = state; TrackingReceivedAt = now; TrackingTimeAnchor = LatestTimeAnchor;
-                    }
-                    remoteSequence = state.sequence; lastSourceTime = state.sourceTime;
-                    Latest = state; ReceivedAt = lastReceive = now; HasSnapshot = true; Status = !state.timed ? "Other player needs a timing-compatible update" : "";
-                    SnapshotProcessed?.Invoke(state, now, pollGap, ReferenceEpoch);
+                        || !Accept(state, now, pollGap)) RejectedCount++;
                 }
                 if (socket.Available > 0) DrainLimitHits++;
                 if (Time.timeScale <= 0 || now < nextSend) return;
@@ -94,6 +84,34 @@ namespace Perrinn.Drive424
                 SnapshotSent?.Invoke(stateToSend.sequence, stateToSend.sentAt);
             } catch (SocketException) { Status = "Driving connection unavailable"; Dispose(); }
               catch (ObjectDisposedException) { Dispose(); }
+        }
+        internal bool Accept(Drive424PairProtocol.State state, double now, double pollGap = 0)
+        {
+            if (state.sequence <= remoteSequence) return false;
+            AcceptedCount++;
+            if (now > lastReceive) LastReceiveGap = remoteSequence == 0 ? 0 : now - lastReceive;
+            if (HasSnapshot && state.sourceTime < lastSourceTime) ResetRemoteReference();
+            Clock.Observe(state, now);
+            Prediction.Push(state);
+            LatestTimeAnchor = Drive424PairPredictionTime.Capture(Clock, state, now, Time.fixedTimeAsDouble, Time.timeScale);
+            if (Tracking.Push(Drive424TrackingReference.FromPair(state), state.sourceTime)) {
+                TrackingState = state; TrackingReceivedAt = now; TrackingTimeAnchor = LatestTimeAnchor;
+            }
+            remoteSequence = state.sequence; lastSourceTime = state.sourceTime;
+            Latest = state; ReceivedAt = lastReceive = now; HasSnapshot = true;
+            Status = !state.timed ? "Other player needs a timing-compatible update" : "";
+            SnapshotProcessed?.Invoke(state, now, pollGap, ReferenceEpoch);
+            return true;
+        }
+        internal void ResetPeerLease()
+        {
+            ResetRemoteReference();
+            remoteSequence = 0;
+            lastSourceTime = lastReceive = 0;
+        }
+        internal void ForgetStalePeer(double now)
+        {
+            if (HasSnapshot && now - lastReceive > 5) ResetRemoteReference();
         }
         void ResetRemoteReference()
         {

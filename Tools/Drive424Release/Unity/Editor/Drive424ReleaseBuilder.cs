@@ -156,7 +156,7 @@ public static class Drive424ReleaseBuilder
         using (var sha = SHA256.Create()) using (var input = File.OpenRead(assembly))
             digest = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
         int timingCaptureApi = IsWindows && Resources.Load<TextAsset>("Drive424TimingCapturePublicKey") != null ? 1 : 0;
-        File.WriteAllText(Path.Combine(output, "Player/content-api.json"), "{\"contentApi\":2,\"referenceApi\":1,\"recordingSessionApi\":2,\"referenceFallbackApi\":1,\"driverAppearanceApi\":1,\"pairSessionApi\":1,\"pairAppearanceApi\":1,\"pairTimingCaptureApi\":" + timingCaptureApi + ",\"settingsSchema\":1,\"tracks\":[\"nordschleife\",\"silverstone\",\"le-mans\"],\"assemblySha256\":\"" + digest + "\"}");
+        File.WriteAllText(Path.Combine(output, "Player/content-api.json"), "{\"contentApi\":2,\"referenceApi\":1,\"recordingSessionApi\":2,\"referenceFallbackApi\":1,\"driverAppearanceApi\":1,\"pairSessionApi\":1,\"liveSessionApi\":1,\"pairAppearanceApi\":1,\"pairTimingCaptureApi\":" + timingCaptureApi + ",\"settingsSchema\":1,\"tracks\":[\"nordschleife\",\"silverstone\",\"le-mans\"],\"assemblySha256\":\"" + digest + "\"}");
         Debug.Log("DRIVE424_RELEASE_BUILD_OK contentBytes=" + bytes + " files=" + fileCount + " baseBytes=" + report.summary.totalSize);
     }
 }

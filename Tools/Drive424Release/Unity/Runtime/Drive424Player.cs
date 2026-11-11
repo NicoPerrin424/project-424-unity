@@ -28,6 +28,8 @@ namespace Perrinn.Drive424
         IResourceLocation selectedScene;
         UnityKey restartHotkey;
         Drive424PairRuntime pairRuntime;
+        Drive424LiveRuntime liveRuntime;
+        Drive424LiveConnection restartingLive;
         Drive424PairClient restartingConnection;
         string loadingStage = "Preparing simulation…";
         float loadingProgress = -1;
@@ -153,6 +155,7 @@ namespace Perrinn.Drive424
             message = "Restarting simulation…";
             Time.timeScale = 0;
             if (pairRuntime != null) restartingConnection = pairRuntime.DetachForReset();
+            if (liveRuntime != null) restartingLive = liveRuntime.DetachForReset();
             StartCoroutine(Guard(LoadCircuit()));
         }
 
@@ -188,12 +191,18 @@ namespace Perrinn.Drive424
             if (appliedVehicles != configuredCars.Length || Math.Abs(observedReverseLimiter - carSettings.reverseGearLimiter) > 0.000001f)
                 throw new InvalidOperationException("Car settings were not applied to the driving vehicle.");
             if (Drive424LapSession.Current?.competition != null) ApplySessionReference();
-            if (pairAdmission != null && (!restarting || restartingConnection != null))
+            if (pairAdmission != null && (!restarting || restartingConnection != null || restartingLive != null))
             {
                 if (configuredCars.Length != 1 || pairAdmission.accountUid != Drive424LapSession.Current?.accountUid)
                     throw new InvalidOperationException("Driving session account mismatch.");
                 var car = configuredCars[0];
-                if (restarting)
+                if (pairAdmission.LiveSession)
+                {
+                    liveRuntime = Drive424LiveRuntime.Attach(car, pairAdmission, driverAppearance?.displayName,
+                        driverAppearance?.colourId, restartingLive);
+                    restartingLive = null;
+                }
+                else if (restarting)
                 {
                     Drive424PairRuntime.AttachAfterReset(car, pairAdmission, restartingConnection);
                     restartingConnection = null;
@@ -261,6 +270,8 @@ namespace Perrinn.Drive424
                     message = error.Message;
                     Debug.LogError(message);
                     restartingConnection?.Dispose();
+                    restartingLive?.Dispose();
+                    restartingLive = null;
                     restartingConnection = null;
                     if (!loaded) WriteResult(false, 0, "");
                     Abort();
@@ -286,6 +297,7 @@ namespace Perrinn.Drive424
             SceneManager.sceneLoaded -= PrepareCircuit;
             if (VRDrivingActions.ReloadPackagedCircuit == RestartCircuit) VRDrivingActions.ReloadPackagedCircuit = null;
             restartingConnection?.Dispose();
+            restartingLive?.Dispose();
             if (!loaded || restarting) Abort();
         }
         void OnGUI()

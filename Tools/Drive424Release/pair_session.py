@@ -15,22 +15,29 @@ import time
 def validate_pair(value, owner, track, now=None):
     now = time.time() * 1000 if now is None else now
     fields = {'version', 'protocol', 'accountUid', 'sessionId', 'slot', 'trackId', 'host', 'port', 'expiresAt', 'ticket', 'key'}
-    if not isinstance(value, dict) or set(value) - {'remoteDriver', 'issuedAt', 'timingCaptureGrant'} != fields:
+    live = isinstance(value, dict) and value.get('protocol') == 'D4S1'
+    optional = set() if live else {'remoteDriver', 'issuedAt', 'timingCaptureGrant'}
+    if live:
+        fields |= {'leaseId', 'issuedAt'}
+    if not isinstance(value, dict) or set(value) - optional != fields:
         raise ValueError('Invalid driving session.')
-    if type(value['version']) is not int or value['version'] != 1 or value['protocol'] != 'D4P1' or value['accountUid'] != owner or not owner:
+    if type(value['version']) is not int or value['version'] != 1 or value['protocol'] not in ('D4P1', 'D4S1') or value['accountUid'] != owner or not owner:
         raise ValueError('Driving session account mismatch.')
     if value['trackId'] != track or track not in ('nordschleife', 'silverstone', 'le-mans') or not isinstance(value['sessionId'],str) or not re.fullmatch('[a-f0-9]{32}', value['sessionId']):
         raise ValueError('Driving session circuit mismatch.')
-    if type(value['slot']) is not int or value['slot'] not in (0, 1) or value['host'] != '34.153.161.55' or type(value['port']) is not int or value['port'] != 42486:
+    if type(value['slot']) is not int or value['slot'] not in range(5 if live else 2) or value['host'] != '34.153.161.55' or type(value['port']) is not int or value['port'] != 42486:
         raise ValueError('Invalid driving session endpoint.')
     expiry = value['expiresAt']
     if type(expiry) is not int or not math.isfinite(expiry) or not now < expiry <= now + 28800000:
         raise ValueError('Driving session expired.')
     issued = value.get('issuedAt')
-    if ('issuedAt' not in value and expiry > now + 600000) or ('issuedAt' in value and (
-            type(issued) is not int or issued > now + 5000 or expiry - issued not in (3600000, 28800000))):
+    if live and (not isinstance(value['leaseId'], str) or not re.fullmatch('[a-f0-9]{32}', value['leaseId'])
+                 or type(issued) is not int or issued > now + 5000 or not 0 < expiry - issued <= 28800000):
+        raise ValueError('Invalid driving session lease.')
+    if not live and (('issuedAt' not in value and expiry > now + 600000) or ('issuedAt' in value and (
+            type(issued) is not int or issued > now + 5000 or expiry - issued not in (3600000, 28800000)))):
         raise ValueError('Invalid driving session issue time.')
-    for name, maximum in [('key', 32), ('ticket', 896)]:
+    for name, maximum in [('key', 32), ('ticket', 512 if live else 896)]:
         text = value[name]
         if not isinstance(text, str) or len(text) > 1200:
             raise ValueError('Invalid driving session capability.')

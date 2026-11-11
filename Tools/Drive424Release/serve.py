@@ -66,6 +66,7 @@ class Connection(ThreadingHTTPServer):
             self.reference_fallback_api=base.get('referenceFallbackApi')==1
             self.recording_session_api=base.get('recordingSessionApi')==2
         except (OSError,ValueError):self.appearance_api=False;self.reference_api=False;self.reference_fallback_api=False;self.recording_session_api=False
+        self.session_api=locals().get('base',{}).get('liveSessionApi')==1
         self.pair_api=locals().get('base',{}).get('pairSessionApi')==1
         self.pair_appearance_api=self.pair_api and locals().get('base',{}).get('pairAppearanceApi')==1
         self.pair_timing_capture_api=self.platform=='windows' and self.pair_api and locals().get('base',{}).get('pairTimingCaptureApi')==1
@@ -201,6 +202,8 @@ class Connection(ThreadingHTTPServer):
         if pair is not None:
             if not getattr(self,'pair_api',False):raise ValueError('Update Drive 424 for paired driving.')
             validate_pair(pair,owner,track)
+            if pair['protocol']=='D4S1' and not getattr(self,'session_api',False):
+                raise ValueError('Update Drive 424 for live sessions.')
             if 'timingCaptureGrant' in pair and not self.pair_timing_capture_api:
                 pair = {name: value for name, value in pair.items() if name != 'timingCaptureGrant'}
         if appearance is not None:
@@ -352,7 +355,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path=='/api/approve':
                     status,error=server.approve(self,origin,body)
                     if error:return self.respond(status,{'error':error},origin)
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'pairTimingCaptureProtocol':1 if server.pair_timing_capture_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'pairTimingCaptureProtocol':1 if server.pair_timing_capture_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/releases':
                     if server.running() or server.updater.expected is not None or set(body)!={'manifests'}:raise ValueError('Close the simulation before selecting content.')
