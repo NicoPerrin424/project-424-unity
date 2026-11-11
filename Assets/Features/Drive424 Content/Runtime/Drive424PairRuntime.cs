@@ -19,7 +19,7 @@ namespace Perrinn.Drive424
         Drive424TrafficDriver remoteDriver;
         int scene, creations;
         uint referenceEpoch;
-        double nextSpawnCheck;
+        double nextSpawnCheck, creationWindowEnds;
         bool previousBackground, stopped;
         string status = "";
         public Perrinn424CarController Owner => owner;
@@ -136,9 +136,17 @@ namespace Perrinn.Drive424
                 RemoveClone();
                 DiagnosticEvent?.Invoke(client.HasSnapshot ? "clone-reference-reset" : "clone-remote-disconnected");
             }
-            if (clone == null && client.HasFreshSnapshot && Drive424PairClient.Now >= nextSpawnCheck) {
-                nextSpawnCheck = Drive424PairClient.Now + .25;
-                if (creations >= 3) { StopPair("Remote car reset too often; reopen the driving session"); return; }
+            double now = Drive424PairClient.Now;
+            if (clone == null && client.HasFreshSnapshot && now >= nextSpawnCheck) {
+                if (now >= creationWindowEnds) {
+                    creations = 0;
+                    creationWindowEnds = now + 60;
+                }
+                if (creations >= 3) {
+                    nextSpawnCheck = creationWindowEnds;
+                    return;
+                }
+                nextSpawnCheck = now + .25;
                 var latest = client.Latest;
                 if (Drive424PairClone.ClearSpawn(owner, latest.position, latest.rotation, false)) {
                     try {

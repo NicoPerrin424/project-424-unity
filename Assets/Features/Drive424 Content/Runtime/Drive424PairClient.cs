@@ -51,7 +51,6 @@ namespace Perrinn.Drive424
             if (!Running) return;
             double now = Now;
             if (!admission.Valid || sentCount >= admission.PacketBudget) { Status = "Driving session expired"; Dispose(); return; }
-            if (remoteSequence == 0 && now - lastReceive > 120) { Status = "Other driver disconnected"; Dispose(); return; }
             if (HasSnapshot && now - lastReceive > 5) {
                 ResetRemoteReference();
                 Status = "Waiting for the other driver…";
