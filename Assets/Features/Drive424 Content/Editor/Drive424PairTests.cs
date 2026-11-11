@@ -392,33 +392,51 @@ public sealed class Drive424PairTests
         Assert.That(Drive424PairInput.PlanarPredictionError(Vector3.zero, Quaternion.identity, 0, Vector3.one,
             Vector3.zero, Quaternion.Euler(0, 10, 0)), Is.GreaterThan(.4f), "Rear-point yaw error must also disable collisions");
     }
-    [Test] public void ActualCloneBodiesExchangeCollisionImpulses()
+    [TestCase(false, CollisionDetectionMode.Discrete)]
+    [TestCase(true, CollisionDetectionMode.ContinuousDynamic)]
+    public void CrossCarImpactChangesOnlyThePlayer(bool rearImpact, CollisionDetectionMode detection)
     {
-        bool automatic = Physics.autoSimulation; Physics.autoSimulation = false;
-        var staging = new GameObject("Inactive collision source"); staging.SetActive(false);
+        bool automatic = Physics.autoSimulation;
+        Physics.autoSimulation = false;
+        var staging = new GameObject("Inactive collision source");
+        staging.SetActive(false);
         try {
-            var source = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab"), staging.transform);
-            using (var one = new Drive424PairClone(source.GetComponent<Perrinn424CarController>(), Reference(new Vector3(-3, 100, 0))))
-            using (var two = new Drive424PairClone(source.GetComponent<Perrinn424CarController>(), Reference(new Vector3(3, 100, 0)))) {
-                one.Root.transform.SetParent(null, true); two.Root.transform.SetParent(null, true);
-                var a = one.Root.GetComponent<Rigidbody>(); var b = two.Root.GetComponent<Rigidbody>();
-                a.useGravity = b.useGravity = false; a.velocity = b.velocity = Vector3.zero;
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
+            var source = UnityEngine.Object.Instantiate(prefab, staging.transform).GetComponent<Perrinn424CarController>();
+            Vector3 centre = Vector3.up * 100;
+            Vector3 direction = rearImpact ? Vector3.forward : Vector3.right;
+            Vector3 playerStart = centre - direction * (rearImpact ? 4.5f : 3f);
+            Vector3 remoteStart = centre + direction * (rearImpact ? 4.5f : 3f);
+            using (var player = new Drive424PairClone(source, Reference(playerStart)))
+            using (var remote = new Drive424PairClone(source, Reference(remoteStart))) {
+                player.Root.transform.SetParent(null, true);
+                remote.Root.transform.SetParent(null, true);
+                var playerBody = player.Root.GetComponent<Rigidbody>();
+                var remoteBody = remote.Root.GetComponent<Rigidbody>();
+                playerBody.useGravity = remoteBody.useGravity = false;
+                playerBody.collisionDetectionMode = remoteBody.collisionDetectionMode = detection;
+                playerBody.velocity = remoteBody.velocity = Vector3.zero;
+                var gate = remote.Root.GetComponent<Drive424PairCollisions>();
+                gate.Configure(player.Car, remote.Car, null);
                 Physics.SyncTransforms();
-                var gate = two.Root.GetComponent<Drive424PairCollisions>(); gate.Configure(one.Car, two.Car, null);
                 for (int step = 0; step <= 30; step++) gate.Evaluate(true, step * .01, 0);
                 Assert.That(gate.IsColliding, Is.True);
+
                 gate.Evaluate(true, .31, .4001f); Assert.That(gate.IsColliding, Is.True);
                 gate.Evaluate(true, .37, .4001f); Assert.That(gate.IsColliding, Is.False);
                 gate.Evaluate(true, .38, .4f); Assert.That(gate.IsColliding, Is.False);
                 gate.Evaluate(true, .50, .4f); Assert.That(gate.IsColliding, Is.True);
-                // Contact is enabled while both cars are stationary, before the impact run.
-                foreach (var own in one.Root.GetComponentsInChildren<Collider>(true))
-                    foreach (var remote in two.Root.GetComponentsInChildren<Collider>(true))
-                        if (!own.isTrigger && !remote.isTrigger) Assert.That(Physics.GetIgnoreCollision(own, remote), Is.False);
-                a.velocity = Vector3.right * 20; b.velocity = Vector3.left * 20;
-                for (int step = 0; step < 60; step++) Physics.Simulate(.004f);
-                Assert.That(a.velocity.x, Is.LessThan(19f)); Assert.That(b.velocity.x, Is.GreaterThan(-19f));
+                playerBody.velocity = direction * 20;
+                for (int step = 0; step < 100; step++) Physics.Simulate(.004f);
+                float playerSpeed = Vector3.Dot(playerBody.velocity, direction);
+                Assert.That(playerSpeed, Is.LessThan(19f), "The player must respond to contact.");
+                Assert.That(remoteBody.velocity.magnitude, Is.LessThan(.01f));
+                Assert.That(remoteBody.angularVelocity.magnitude, Is.LessThan(.01f));
+                Assert.That(Vector3.Distance(remoteBody.position, remoteStart), Is.LessThan(.01f));
             }
-        } finally { Physics.autoSimulation = automatic; UnityEngine.Object.DestroyImmediate(staging); }
+        } finally {
+            UnityEngine.Object.DestroyImmediate(staging);
+            Physics.autoSimulation = automatic;
+        }
     }
 }

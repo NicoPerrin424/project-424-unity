@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
 
 namespace Perrinn.Drive424
@@ -11,6 +13,8 @@ namespace Perrinn.Drive424
         Rigidbody ownedBody, remoteBody;
         Drive424PairInput input;
         bool configured;
+        Action<PhysicsScene, NativeArray<ModifiableContactPair>> modifyContacts;
+        readonly List<Collider> enabledContactModification = new List<Collider>();
         Drive424PairVisibility visibility;
         readonly Drive424CollisionConfidence confidence = new Drive424CollisionConfidence();
         double nextBoundsCheck;
@@ -28,6 +32,7 @@ namespace Perrinn.Drive424
             fresh && !overlapping && predictionError >= 0 && predictionError <= MaximumPredictionError;
         public void Configure(Perrinn424CarController owner, Perrinn424CarController other, Drive424PairInput controls)
         {
+            StopModifyingContacts();
             if (configured) SetCollisions(true);
             visibility?.Dispose(); visibility = new Drive424PairVisibility(other.gameObject);
             owned = owner.GetComponentsInChildren<Collider>(true); remote = other.GetComponentsInChildren<Collider>(true);
@@ -35,6 +40,56 @@ namespace Perrinn.Drive424
             ownedBody = owner.GetComponent<Rigidbody>(); remoteBody = other.GetComponent<Rigidbody>(); input = controls;
             if (controls != null) controls.Collisions = this;
             configured = true; Reason = GateReason.Stale; IsColliding = true; confidence.Reset(); SetCollisions(false); VisuallySolid = false; visibility.SetSolid(false);
+            StartModifyingContacts();
+        }
+        void OnEnable() { StartModifyingContacts(); }
+        void OnDisable() { StopModifyingContacts(); }
+        void StartModifyingContacts()
+        {
+            if (!configured || !isActiveAndEnabled || modifyContacts != null) return;
+            var ownedIds = new HashSet<int>();
+            var remoteIds = new HashSet<int>();
+            foreach (var collider in owned)
+                if (collider != null && !collider.isTrigger) ownedIds.Add(collider.GetInstanceID());
+            foreach (var collider in remote) {
+                if (collider == null || collider.isTrigger) continue;
+                remoteIds.Add(collider.GetInstanceID());
+                if (collider.hasModifiableContacts) continue;
+                collider.hasModifiableContacts = true;
+                enabledContactModification.Add(collider);
+            }
+            // Unity can call this from physics workers. Capture only read-only collider IDs.
+            modifyContacts = (_, pairs) => {
+                for (int i = 0; i < pairs.Length; i++) {
+                    var pair = pairs[i];
+                    bool remoteFirst = remoteIds.Contains(pair.colliderInstanceID) && ownedIds.Contains(pair.otherColliderInstanceID);
+                    bool remoteSecond = remoteIds.Contains(pair.otherColliderInstanceID) && ownedIds.Contains(pair.colliderInstanceID);
+                    if (!remoteFirst && !remoteSecond) continue;
+
+                    // The clone participates in contact, but only the player receives the impulse.
+                    var mass = pair.massProperties;
+                    if (remoteFirst) {
+                        mass.inverseMassScale = 0;
+                        mass.inverseInertiaScale = 0;
+                    } else {
+                        mass.otherInverseMassScale = 0;
+                        mass.otherInverseInertiaScale = 0;
+                    }
+                    pair.massProperties = mass;
+                }
+            };
+            Physics.ContactModifyEvent += modifyContacts;
+            Physics.ContactModifyEventCCD += modifyContacts;
+        }
+        void StopModifyingContacts()
+        {
+            if (modifyContacts == null) return;
+            Physics.ContactModifyEvent -= modifyContacts;
+            Physics.ContactModifyEventCCD -= modifyContacts;
+            modifyContacts = null;
+            foreach (var collider in enabledContactModification)
+                if (collider != null) collider.hasModifiableContacts = false;
+            enabledContactModification.Clear();
         }
         void LateUpdate()
         {
