@@ -19,7 +19,7 @@ namespace Perrinn424.EditorTools
             var material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
             if (material == null)
             {
-                material = new Material(Shader.Find("Unlit/Color"));
+                material = new Material(Shader.Find("PERRINN/Rear LED Glow"));
                 material.color = new Color(3, 0, 0, 1);
                 AssetDatabase.CreateAsset(material, MaterialPath);
             }

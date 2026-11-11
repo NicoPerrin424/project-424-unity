@@ -45,7 +45,8 @@ public class Perrinn424CollisionPenaltyTests
                     Assert.That(lamp.transform.IsChildOf(group), Is.True);
                     Assert.That(lamp.gameObject.layer, Is.EqualTo(car.layer));
                     Assert.That(lamp.enabled, Is.False, "Saved prefab must start with lights off.");
-                    Assert.That(lamp.sharedMaterial.shader.name, Is.EqualTo("Unlit/Color"));
+                    Assert.That(lamp.sharedMaterial.shader.name, Is.EqualTo("PERRINN/Rear LED Glow"));
+                    Assert.That(lamp.sharedMaterial.FindPass("GLOW"), Is.GreaterThanOrEqualTo(0));
                     if (lamp.name == "Centre crash-box LEDs") {
                         Assert.That(lamp.transform.localPosition.x, Is.Zero);
                         Assert.That(Quaternion.Angle(lamp.transform.localRotation, Quaternion.identity), Is.LessThan(.001f), "The centre lamp must face straight backwards without tilt.");
