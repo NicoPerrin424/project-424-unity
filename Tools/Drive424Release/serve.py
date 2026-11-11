@@ -77,6 +77,7 @@ class Connection(ThreadingHTTPServer):
         self.browser_approval=BrowserApproval(self.store.root)
         self.approved_browser=None
         self.manual_update_approved=False
+        self.installer_secret=None
         self.confirm=confirm or self.native_confirm
         super().__init__(('127.0.0.1',port),Handler)
 
@@ -286,6 +287,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Access-Control-Expose-Headers','X-Drive424-Version, X-Drive424-Updater, X-Drive424-Remember-Browser')
             if server.can_remember(origin):self.send_header('X-Drive424-Remember-Browser','1')
             if server.updater.available:self.send_header('X-Drive424-Updater','1')
+            if server.installer_secret and origin == 'https://www.perrinn.com':
+                self.send_header('X-Drive424-Mac-Installer','1')
             self.send_header('Cache-Control','no-store');self.end_headers();return
         url=urlsplit(self.path)
         if url.path not in ('/api/releases','/api/approve','/api/status','/api/action','/api/content','/api/launcher','/api/launcher-content','/api/laps','/api/lap-package','/api/reference'):return self.respond(404,{'error':'Unknown operation.'},origin)
@@ -294,7 +297,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if server.closing.is_set():return self.respond(409,{'error':'The launcher is updating.'},origin)
             self.connection.settimeout(20)
-            if url.path!='/api/approve':
+            local_installer = (url.path == '/api/action' and origin == 'https://www.perrinn.com'
+                               and server.installer_secret is not None
+                               and hmac.compare_digest(self.headers.get('Authorization',''), 'Bearer '+server.installer_secret))
+            if url.path!='/api/approve' and not local_installer:
                 if not server.token or server.origin!=origin or time.monotonic()>=server.expires or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+server.token):
                     return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
                 if server.approved_browser and not server.browser_approval.accepts(server.approved_browser):
@@ -341,6 +347,8 @@ class Handler(BaseHTTPRequestHandler):
                 if url.query or self.headers.get('Content-Type')!='application/json':raise ValueError('JSON required.')
                 body=json.loads(self.rfile.read(length))
                 if not isinstance(body,dict):raise ValueError('Invalid request.')
+                if local_installer and body != {'action':'prepare-update'}:
+                    return self.respond(403,{'error':'The installer can only prepare the update.'},origin)
                 if url.path=='/api/approve':
                     status,error=server.approve(self,origin,body)
                     if error:return self.respond(status,{'error':error},origin)
@@ -402,7 +410,7 @@ class Handler(BaseHTTPRequestHandler):
                     if set(body)-{'action','track','accountUid','appearance','pair'} or body.get('action') not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
                     if body['action']=='prepare-update':
                         if set(body)!={'action'}:raise ValueError('Invalid update action.')
-                        if not server.manual_update_approved:return self.respond(403,{'error':'Approve the launcher update on this computer.'},origin)
+                        if not local_installer and not server.manual_update_approved:return self.respond(403,{'error':'Approve the launcher update on this computer.'},origin)
                         if server.running():return self.respond(409,{'error':'Close the simulation before updating Drive 424.'},origin)
                         server.closing.set();server.token=None
                         self.respond(200,{'updating':True},origin)

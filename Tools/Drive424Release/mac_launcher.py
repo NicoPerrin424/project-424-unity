@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from installer_update import prepare_update, wait_ready
+from installer_update import InstallNotApproved, listening, prepare_update, publish_mac_handoff, wait_ready
 from serve import Connection
 from mac_update import install_update
 
@@ -52,13 +52,6 @@ def install(app, *, approved_update=False):
         info = plistlib.loads((target / 'Contents/Info.plist').read_bytes())
         if info.get('CFBundleIdentifier') != APP_ID:
             raise RuntimeError('The launcher location is already used by another application.')
-    prompt = ('Install or update Drive 424 on this Mac? Downloaded circuits and settings will be kept. '
-              'The connection will start now and at computer sign-in.')
-    answer = None if approved_update else subprocess.run(['/usr/bin/osascript', '-e', 'activate', '-e',
-                  'display dialog ' + json.dumps(prompt) + ' with title "Drive 424" buttons {"Cancel", "Install"} '
-                  'default button "Cancel" cancel button "Cancel" giving up after 30'], capture_output=True, text=True, timeout=45, check=False)
-    if answer is not None and (answer.returncode != 0 or 'button returned:Install' not in answer.stdout):
-        return
     target.parent.mkdir(parents=True, exist_ok=True)
     if shutil.disk_usage(target.parent).free < 2 * 1024 ** 3:
         raise RuntimeError('Drive 424 needs 2 GiB of free space to update safely.')
@@ -67,17 +60,26 @@ def install(app, *, approved_update=False):
         candidate = Path(temporary) / target.name
         shutil.copytree(app, candidate, symlinks=True)
         validate_bundle(candidate)
-        prepare_update(target)
         service = 'gui/' + str(os.getuid()) + '/' + LABEL
         loaded = subprocess.run(['/bin/launchctl', 'print', service], capture_output=True, timeout=10).returncode == 0
-        if loaded:
-            run(['/bin/launchctl', 'bootout', service])
         previous = Path(temporary) / 'Previous.app'
-        if target.exists():
-            target.rename(previous)
         agent = Path.home() / 'Library/LaunchAgents' / (LABEL + '.plist')
         old_agent = agent.read_bytes() if agent.exists() else None
+        if approved_update:
+            if listening():
+                raise RuntimeError('The previous Drive 424 connection is still running. Try the update again.')
+        else:
+            try:
+                retired = prepare_update(target, mac_installer=True)
+            except InstallNotApproved:
+                return
+            if not retired and listening():
+                raise RuntimeError('Drive 424 started during setup. Reopen the installer to update it.')
         try:
+            if loaded:
+                run(['/bin/launchctl', 'bootout', service])
+            if target.exists():
+                target.rename(previous)
             candidate.rename(target)
             run([LSREGISTER, '-f', str(target)])
             agent.parent.mkdir(parents=True, exist_ok=True)
@@ -89,11 +91,12 @@ def install(app, *, approved_update=False):
             run(['/bin/launchctl', 'bootstrap', 'gui/' + str(os.getuid()), str(agent)])
             wait_ready((target/'Contents/Resources/Connection/launcher-id.txt').read_text().strip())
         except Exception:
-            subprocess.run(['/bin/launchctl', 'bootout', service], capture_output=True, timeout=10)
-            if target.exists():
+            if not candidate.exists():
+                subprocess.run(['/bin/launchctl', 'bootout', service], capture_output=True, timeout=10)
                 target.rename(candidate)
             if previous.exists():
                 previous.rename(target)
+                subprocess.run([LSREGISTER, '-f', str(target)], capture_output=True, timeout=10)
             if old_agent is None:
                 agent.unlink(missing_ok=True)
             else:
@@ -133,9 +136,17 @@ def main(arguments=None):
             finally:server.shutdown();server.server_close();thread.join(timeout=3)
     elif arguments == ['--serve']:
         server = Connection(app / 'Contents/Resources/Connection')
+        handoff = None
         try:
+            try:
+                handoff, server.installer_secret = publish_mac_handoff(server.store.root)
+            except (OSError, RuntimeError):
+                if sys.stderr:
+                    print('Private installer handoff unavailable. Manual approval is required.', file=sys.stderr)
             server.serve_forever()
         finally:
+            if handoff is not None:
+                handoff.unlink(missing_ok=True)
             server.closing.set(); server.stop(server.pending); server.server_close()
     elif app != installed_app().resolve():
         install(app)

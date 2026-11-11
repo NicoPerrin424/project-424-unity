@@ -129,6 +129,73 @@ class LauncherUpdateTests(unittest.TestCase):
             self.assertEqual(request.call_args_list[-1].args,('action',{'action':'prepare-update'}))
             self.assertIsNone(request.token)
 
+    def test_mac_handoff_requires_no_approval_for_current_connections(self):
+        pair = {'platform': 'macos', 'token': 'a' * 32, 'launcherProtocol': 2,
+                'releases': {'nordschleife': 'a' * 20, 'silverstone': 'b' * 20, 'le-mans': 'c' * 20}}
+        for supported in (False, True):
+            replies = [{'updating': True}] if supported else [pair, {'updating': True}]
+            expected = [('action', {'action': 'prepare-update'})]
+            if not supported:
+                expected.insert(0, ('approve', {}))
+            with self.subTest(supported=supported), \
+                    patch('installer_update.listening', side_effect=[True, False]), \
+                    patch('installer_update.supports_mac_installer', return_value=supported), \
+                    patch('installer_update.mac_handoff_token', return_value='a' * 43), \
+                    patch('installer_update.request', side_effect=replies) as request:
+                self.assertTrue(installer_update.prepare_update(self.root, mac_installer=True))
+                self.assertEqual([call.args for call in request.call_args_list], expected)
+                self.assertIsNone(request.token)
+
+    def test_private_mac_credential_only_retires_an_idle_connection(self):
+        def confirm(*_args):
+            self.fail('The private installer handoff must not open a dialog')
+
+        server = Connection(self.root, data=self.root / 'MacInstaller', confirm=confirm, port=0)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        handoff, server.installer_secret = installer_update.publish_mac_handoff(server.store.root)
+        thread.start()
+        endpoint = f'http://127.0.0.1:{server.server_address[1]}/api/'
+        try:
+            self.assertEqual(handoff.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(handoff.parent.stat().st_mode & 0o777, 0o700)
+            with patch('installer_update.ENDPOINT', endpoint):
+                self.assertTrue(installer_update.supports_mac_installer())
+                with self.assertRaises(RuntimeError):
+                    installer_update.request('action', {'action': 'prepare-update'})
+                installer_update.request.token = server.installer_secret
+                with self.assertRaises(RuntimeError):
+                    installer_update.request('status', {})
+                with self.assertRaises(RuntimeError):
+                    installer_update.request('action', {'action': 'launch'})
+                self.assertFalse(server.closing.is_set())
+                server.app = types.SimpleNamespace(poll=lambda: None)
+                with self.assertRaisesRegex(RuntimeError, 'Close the simulation'):
+                    installer_update.request('action', {'action': 'prepare-update'})
+                self.assertFalse(server.closing.is_set())
+                server.app = None
+                self.assertEqual(installer_update.request('action', {'action': 'prepare-update'}), {'updating': True})
+            thread.join(timeout=3)
+            self.assertFalse(thread.is_alive())
+        finally:
+            installer_update.request.token = None
+            if thread.is_alive():
+                server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
+    def test_mac_handoff_rejects_public_or_linked_credentials(self):
+        data = self.root / 'Library/Application Support/PERRINN/Drive424'
+        handoff, secret = installer_update.publish_mac_handoff(data)
+        with patch('installer_update.Path.home', return_value=self.root):
+            self.assertEqual(installer_update.mac_handoff_token(), secret)
+            handoff.chmod(0o644)
+            with self.assertRaisesRegex(RuntimeError, 'not private'):
+                installer_update.mac_handoff_token()
+            handoff.rename(handoff.with_name('other'))
+            handoff.symlink_to('other')
+            with self.assertRaises(OSError):
+                installer_update.mac_handoff_token()
+
     def test_legacy_cleanup_rejects_unrecognised_registration_without_signalling_processes(self):
         with patch('installer_update.sys.platform','darwin'), patch('installer_update.Path.home',return_value=self.root), \
                 patch('installer_update.os.kill') as kill:

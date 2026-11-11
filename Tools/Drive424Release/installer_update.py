@@ -4,10 +4,13 @@ import os
 from pathlib import Path
 import re
 import shlex
+import secrets
 import signal
 import socket
+import stat
 import subprocess
 import sys
+import tempfile
 import time
 from urllib.error import HTTPError
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
@@ -21,6 +24,55 @@ class NoRedirect(HTTPRedirectHandler):
         raise RuntimeError('The local connection attempted a redirect.')
 
 
+class InstallNotApproved(RuntimeError):
+    pass
+
+
+def handoff_file(data):
+    folder = data / 'InstallerHandoff'
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    info = folder.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise RuntimeError('The Mac installer handoff folder is not private.')
+    return folder / 'connection'
+
+
+def publish_mac_handoff(data):
+    path = handoff_file(data)
+    secret = secrets.token_urlsafe(32)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+        temporary = Path(handle.name)
+        try:
+            handle.write(secret.encode('ascii'))
+            handle.close()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    return path, secret
+
+
+def mac_handoff_token():
+    data = Path.home() / 'Library/Application Support/PERRINN/Drive424'
+    path = handoff_file(data)
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise RuntimeError('The Mac installer handoff file is not private.')
+        token = handle.read(65)
+    if not re.fullmatch(rb'[A-Za-z0-9_-]{43}', token):
+        raise RuntimeError('The Mac installer handoff is invalid. Restart Drive 424 and try again.')
+    return token.decode('ascii')
+
+
+def supports_mac_installer():
+    opener = build_opener(ProxyHandler({}), NoRedirect())
+    try:
+        with opener.open(Request(ENDPOINT + 'approve', method='OPTIONS', headers={'Origin': ORIGIN}), timeout=3) as response:
+            return response.status == 204 and response.headers.get('X-Drive424-Mac-Installer') == '1'
+    except OSError:
+        return False
+
+
 def request(path, body):
     headers = {'Origin': ORIGIN, 'Content-Type': 'application/json'}
     if request.token:
@@ -31,8 +83,20 @@ def request(path, body):
         with opener.open(Request(ENDPOINT + path, data=json.dumps(body).encode(), headers=headers), timeout=45) as response:
             data = response.read(16385)
     except HTTPError as error:
-        error.close()
-        raise RuntimeError('The connection could not prepare the update. Close Drive 424 and try again.') from None
+        with error:
+            if path == 'approve' and error.code == 403:
+                raise InstallNotApproved('The update needs approval in the Drive 424 dialog.') from None
+            if error.code == 409:
+                try:
+                    reason = json.loads(error.read(1024)).get('error')
+                except (ValueError, AttributeError, OSError):
+                    reason = None
+                if reason in ('Close the simulation before updating Drive 424.', 'The launcher is updating.'):
+                    raise RuntimeError(reason) from None
+                raise RuntimeError('Wait for the current Drive 424 operation to finish, then reopen the installer.') from None
+            if error.code == 429:
+                raise RuntimeError('Wait a minute before reopening the Drive 424 installer.') from None
+        raise RuntimeError('The Drive 424 connection could not authorize the update. Reopen the installer.') from None
     if len(data) > 16384:
         raise RuntimeError('Invalid local connection response.')
     result = json.loads(data)
@@ -181,11 +245,17 @@ def stop_legacy(root):
         raise RuntimeError('Unsupported installation platform.')
 
 
-def prepare_update(root):
+def prepare_update(root, *, mac_installer=False):
     request.token = None
     if not listening():
-        return
+        return False
     try:
+        if mac_installer and supports_mac_installer():
+            try:
+                request.token = mac_handoff_token()
+            except OSError:
+                raise RuntimeError('The Mac installer handoff is unavailable. Restart Drive 424 and try again.') from None
+            return retire_connection()
         pair = request('approve', {})
         token = pair.get('token')
         if (pair.get('platform') != ('windows' if sys.platform == 'win32' else 'macos')
@@ -196,25 +266,37 @@ def prepare_update(root):
         if (not isinstance(releases, dict) or not 1 <= len(releases) <= 3
                 or any(track not in ('nordschleife', 'silverstone', 'le-mans') for track in releases)):
             raise RuntimeError('Invalid running connection.')
-        for track in releases:
-            status = request('status', {} if track == 'nordschleife' else {'track': track})
-            if status.get('state') not in ('ready', 'not-installed', 'update-required', 'running'):
-                raise RuntimeError('Cannot verify that Drive 424 is closed.')
-            if status['state'] == 'running' or status.get('runningTrack'):
-                raise RuntimeError('Close the simulation, then open the installer again.')
-        if pair.get('launcherProtocol') == 2:
-            if request('action', {'action': 'prepare-update'}).get('updating') is not True:
-                raise RuntimeError('The connection could not prepare the update.')
-        else:
-            stop_legacy(root)
-        # At most ten connection probes over five seconds, without killing or restarting anything else.
-        for _ in range(10):
-            if not listening():
-                return
-            time.sleep(.5)
-        raise RuntimeError('The old connection did not close. Try the installer again.')
+        protocol_two = pair.get('launcherProtocol') == 2
+        # The current Mac connection checks idleness and commits shutdown under the same lock.
+        # Older connections still need status checks before their owned legacy process can retire.
+        if not (mac_installer and protocol_two):
+            for track in releases:
+                status = request('status', {} if track == 'nordschleife' else {'track': track})
+                if status.get('state') not in ('ready', 'not-installed', 'update-required', 'running'):
+                    raise RuntimeError('Cannot verify that Drive 424 is closed.')
+                if status['state'] == 'running' or status.get('runningTrack'):
+                    raise RuntimeError('Close the simulation, then open the installer again.')
+        if protocol_two:
+            return retire_connection()
+        stop_legacy(root)
+        return wait_for_exit()
     finally:
         request.token = None
+
+
+def retire_connection():
+    if request('action', {'action': 'prepare-update'}).get('updating') is not True:
+        raise RuntimeError('The connection could not prepare the update.')
+    return wait_for_exit()
+
+
+def wait_for_exit():
+    # At most ten probes over five seconds, without stopping an unrelated process.
+    for _ in range(10):
+        if not listening():
+            return True
+        time.sleep(.5)
+    raise RuntimeError('The old connection did not close. Try the installer again.')
 
 
 def wait_ready(expected):
