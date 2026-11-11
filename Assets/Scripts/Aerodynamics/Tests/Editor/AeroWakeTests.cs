@@ -157,8 +157,8 @@ namespace Perrinn424.AerodynamicsSystem.Editor.Tests
                 Assert.That(follower.dragForce / drag, Is.EqualTo(1 - .2f * strength).Within(.0001));
                 Assert.That(appliedTow, Is.EqualTo(1 - follower.dragForce / drag).Within(.0001));
                 Assert.That(appliedTow, Is.GreaterThan(.01f));
-                Assert.That(follower.downforceFront / front, Is.EqualTo(1 - .15f * strength).Within(.0001));
-                Assert.That(follower.downforceRear / rear, Is.EqualTo(1 - .1f * strength).Within(.0001));
+                Assert.That(follower.downforceFront / front, Is.EqualTo(1 - .075f * strength).Within(.0001));
+                Assert.That(follower.downforceRear / rear, Is.EqualTo(1 - .05f * strength).Within(.0001));
                 Assert.That(follower.aeroBal, Is.LessThan(balance));
                 Settle(leader); Assert.That(leader.WakeStrength, Is.Zero);
                 leader.OnDisableVehicle(); Settle(follower);
@@ -179,10 +179,17 @@ namespace Perrinn424.AerodynamicsSystem.Editor.Tests
                 var follower = cars.Add(0, speed);
                 Settle(follower);
                 float soloDrag = follower.dragForce;
+                float soloFront = follower.downforceFront;
+                float soloRear = follower.downforceRear;
                 var leader = cars.Add(35, speed);
                 Settle(follower);
                 float closeReduction = 1 - follower.dragForce / soloDrag;
                 Assert.That(closeReduction, Is.EqualTo(.123757f).Within(.0001));
+                float frontLoss = 1 - follower.downforceFront / soloFront;
+                float rearLoss = 1 - follower.downforceRear / soloRear;
+                Assert.That(frontLoss, Is.EqualTo(.046409f).Within(.0001));
+                Assert.That(rearLoss, Is.EqualTo(.030939f).Within(.0001));
+                TestContext.WriteLine($"300 km/h downforce loss at 30 m: front {frontLoss:P2}, rear {rearLoss:P2}");
 
                 var leaderBody = leader.vehicle.cachedRigidbody;
                 leaderBody.position = new Vector3(0, 100, 255);

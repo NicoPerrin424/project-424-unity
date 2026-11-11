@@ -11,8 +11,8 @@ namespace Perrinn424.AerodynamicsSystem
         const float TaperStartAge = 4f;
         const float MaximumAge = 4.5f;
         public const float DragReduction = .20f;
-        public const float FrontLoss = .15f;
-        public const float RearLoss = .10f;
+        public const float FrontLoss = .075f;
+        public const float RearLoss = .05f;
         public const float ResponseTime = .20f;
 
         public static float Strength(Vector3 followerPosition, Vector3 followerForward, Vector3 followerVelocity,
