@@ -16,7 +16,7 @@ def validate_pair(value, owner, track, now=None):
     now = time.time() * 1000 if now is None else now
     fields = {'version', 'protocol', 'accountUid', 'sessionId', 'slot', 'trackId', 'host', 'port', 'expiresAt', 'ticket', 'key'}
     live = isinstance(value, dict) and value.get('protocol') == 'D4S1'
-    optional = set() if live else {'remoteDriver', 'issuedAt', 'timingCaptureGrant'}
+    optional = {'timingCaptureGrant'} if live else {'remoteDriver', 'issuedAt', 'timingCaptureGrant'}
     if live:
         fields |= {'leaseId', 'issuedAt'}
     if not isinstance(value, dict) or set(value) - optional != fields:

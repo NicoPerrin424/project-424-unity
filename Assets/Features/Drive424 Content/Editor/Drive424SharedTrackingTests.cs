@@ -100,6 +100,25 @@ public class Drive424SharedTrackingTests
         Assert.That(Drive424TimingCapture.VerifyGrant(admission, key, now), Is.Zero);
     }
     [Test]
+    public void LiveTimingGrantBindsTheProtocolAndExactSeatLease()
+    {
+        const long now = 1800000000000, deadline = now + 600000;
+        var admission = new Drive424PairAdmission {
+            protocol = "D4S1", accountUid = "admin", sessionId = new string('a', 32), trackId = "silverstone",
+            slot = 4, expiresAt = now + 28800000, leaseId = new string('b', 32), ticket = "test-admission"
+        };
+        // Public key and signature from the server's Node crypto algorithm.
+        const string key = "{\"modulus\":\"rxoEhLO1igJwDg4VvhfhCc6TLSrmURRRt+hOVpAP8C6CSn0VBsD+gLoWIVqtLFHJfI9CcsC1vTGPdxH8ImGshjOloZYdiSRxtd/v+Jpi6B+O18Q9oW1fuo67XVHNTRqZZ7A7AMdVPkFFY3G4/6y8NldA37ZQn8Zyu0LuWWfquotQyA6NTVVo9fB4j/c2aL6tGdS/VRH/W2F3wfbrUnZALvGVIPTT2iaHdoeHheXultINIET8t26SLwYVz0ICFFEN83n8kxD7Kvs6JMVRqHo5J21N9OAA1D21IymNl9FEgChhXTiJdy60xA11+r1TomScXSPrf29fLGSKw3gP+ybRjw==\",\"exponent\":\"AQAB\"}";
+        admission.timingCaptureGrant = "1800000600000.QwFa8bOf85r2wMLPlw7jFaUQNLd3zzGz0iEbw7dvlAAgXU6sf9ALKl0UU8nT+NAhrA8/DKKLj20UZ+p2s3d8MdTNacLDMX8r8juEOILQvFG5m/3oPvQ8IxkdMRNDe8YwgrhtzIDbCdCCPTiap9tBTWnsulSXra/WwRGdJ/SQCacNBsVz7PPlpT5EDF0W7EdaY5q+/MCfzOt/8Z6kakWPs+473VDpkuRJ4K1CO3UfNkV04OoURXeqtyYzkPX53IgYQ0fW4t7gQO8nvRtsCz3tORY8PEEC4hihAX+4u1SpIKLuNnPIESBkTwFDpDgAJE8/aLkkXk2P6wI/sdOKfSVtiw==";
+        Assert.That(Drive424TimingCapture.VerifyGrant(admission, key, now), Is.EqualTo(deadline));
+        Assert.That(Drive424TimingCapture.VerifyGrant(admission, key, deadline), Is.Zero);
+        admission.leaseId = new string('c', 32);
+        Assert.That(Drive424TimingCapture.VerifyGrant(admission, key, now), Is.Zero);
+        admission.leaseId = new string('b', 32);
+        admission.protocol = "D4P1";
+        Assert.That(Drive424TimingCapture.VerifyGrant(admission, key, now), Is.Zero);
+    }
+    [Test]
     public void GateDetailsPreserveShortDropoutsAndSplitReenableDelays()
     {
         var gates = new Drive424PairGateDiagnostics();

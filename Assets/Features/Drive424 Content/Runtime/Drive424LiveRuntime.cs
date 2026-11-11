@@ -23,6 +23,7 @@ namespace Perrinn.Drive424
         double nextBounds;
         bool previousBackground, stopped;
         public bool Running => !stopped && connection?.Running == true;
+        public Drive424LiveConnection Connection => connection;
         static string Key(int slot) => "live-" + slot;
 
         public static Drive424LiveRuntime Attach(Perrinn424CarController car, Drive424PairAdmission admission,
@@ -34,6 +35,9 @@ namespace Perrinn.Drive424
             runtime.previousBackground = Application.runInBackground;
             Application.runInBackground = true;
             try {
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+                long captureDeadline = existing == null ? Drive424TimingCapture.WindowsDeadline(admission) : 0;
+#endif
                 runtime.connection = existing ?? new Drive424LiveConnection(admission, name, colour);
                 runtime.traffic = car.gameObject.AddComponent<Drive424TrafficDisplay>();
                 runtime.traffic.Initialize(car.transform);
@@ -47,6 +51,10 @@ namespace Perrinn.Drive424
                 }
                 for (int i = 0; i < runtime.remotes.Length; i++)
                     if (i != admission.slot) runtime.remotes[i] = new Remote();
+#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
+                if (captureDeadline > 0)
+                    car.gameObject.AddComponent<Drive424TimingCapture>().Configure(runtime, admission.slot, captureDeadline);
+#endif
             } catch {
                 runtime.Stop();
             }

@@ -19,6 +19,7 @@ namespace Perrinn.Drive424.Editor
         Drive424LiveRuntime liveSession;
         bool Connected => session != null || liveSession != null;
         Drive424PairRecorder recorder;
+        Drive424LiveTimingRecorder liveRecorder;
         Drive424EditorPairAppearance appearance;
         string scene, status = "Press Play in the session circuit, then connect your account.", lastPath;
         bool ownsBackground, previousBackground;
@@ -48,7 +49,8 @@ namespace Perrinn.Drive424.Editor
                     if (rate != session.ControlRate) session.SetControlRate(rate);
                 }
             }
-            using (new EditorGUI.DisabledScope(!EditorApplication.isPlaying || EditorApplication.isPaused || car == null || bridge != null || Connected))
+            using (new EditorGUI.DisabledScope(!EditorApplication.isPlaying || EditorApplication.isPaused || car == null
+                || bridge != null || Connected || liveRecorder != null))
                 if (GUILayout.Button("Connect account")) Connect();
             if (bridge != null || Connected) if (GUILayout.Button("Disconnect")) Disconnect();
             if (session != null && session.Running) {
@@ -66,6 +68,10 @@ namespace Perrinn.Drive424.Editor
                     EditorGUILayout.LabelField("Cross-car collisions", sample.collisionGate ?? "NoClone");
                 }
                 if (GUILayout.Button("Select remote car") && session.Clone?.Root != null) Selection.activeGameObject = session.Clone.Root;
+            }
+            if (liveRecorder?.Recording == true) {
+                EditorGUILayout.LabelField("Receiver timing", liveRecorder.Count + " / " + Drive424LiveTimingRecorder.MaximumSnapshots + " snapshots");
+                if (GUILayout.Button("Stop and save timing")) liveRecorder.Stop("user-stopped");
             }
             EditorGUILayout.HelpBox(status, MessageType.Info);
             if (EditorApplication.isPaused && Connected) EditorGUILayout.HelpBox("Editor pause interrupts networking. Resume or disconnect before testing.", MessageType.Warning);
@@ -118,7 +124,9 @@ namespace Perrinn.Drive424.Editor
                         liveSession = Drive424LiveRuntime.Attach(car, admission, driver.displayName, driver.colourId, null);
                         if (!liveSession.Running) throw new InvalidOperationException();
                         accepted = true;
-                        status = "Live driving session connected.";
+                        liveRecorder = new Drive424LiveTimingRecorder(liveSession.Connection, OutputDirectory, Drive424PairClient.Now);
+                        lastPath = null;
+                        status = "Recording Live Session receiver timing.";
                     } else {
                         attaching = true;
                         Drive424PairRuntime.Attach(car, admission, trackingMode);
@@ -139,7 +147,9 @@ namespace Perrinn.Drive424.Editor
                 if (!Connected) { Disconnect(); status = "Editor invitation ended. Connect again."; }
             }
             if (session != null && !session.Running) { RememberCapture(); Disconnect(); status = "Paired driving ended. Reconnect for another run."; }
-            if (liveSession != null && !liveSession.Running) { Disconnect(); status = "Live driving session ended. Reconnect for another run."; }
+            if (liveSession != null && !liveSession.Running) Disconnect();
+            liveRecorder?.CheckTime(Drive424PairClient.Now);
+            RememberLiveCapture();
             RememberCapture();
             if (EditorApplication.timeSinceStartup >= nextPaint) { nextPaint = EditorApplication.timeSinceStartup + .25; Repaint(); }
         }
@@ -182,8 +192,20 @@ namespace Perrinn.Drive424.Editor
                 if (!recorder.Recording) status = "Capture saved (" + recorder.StopReason + "). Paired driving can continue.";
             }
         }
+        void RememberLiveCapture()
+        {
+            if (liveRecorder?.Finished != true) return;
+            lastPath = liveRecorder.SavedPath;
+            status = lastPath == null ? "Could not save Live Session receiver timing." : "Live Session receiver timing saved.";
+            liveRecorder = null;
+        }
         void Disconnect()
         {
+            if (liveRecorder != null) {
+                liveRecorder.Stop("editor-disconnected");
+                liveRecorder.WaitForSave();
+                RememberLiveCapture();
+            }
             if (recorder != null) { recorder.Stop("editor-disconnected"); RememberCapture(); DestroyImmediate(recorder); recorder = null; }
             if (session != null) { DestroyImmediate(session); session = null; }
             if (liveSession != null) { DestroyImmediate(liveSession); liveSession = null; }

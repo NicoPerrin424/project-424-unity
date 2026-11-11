@@ -17,8 +17,11 @@ namespace Perrinn.Drive424
         [Serializable] sealed class PublicKey { public string modulus, exponent; }
         struct Snapshot { public uint sequence; public double sentAt; }
 
-        Drive424PairRuntime session;
-        Drive424PairClient client;
+        Drive424PairRuntime pairSession;
+        Drive424LiveRuntime liveSession;
+        Drive424PairClient pairClient;
+        Drive424LiveConnection liveClient;
+        int slot;
         long grantDeadline;
         double captureDeadline;
         Snapshot[] snapshots;
@@ -26,6 +29,13 @@ namespace Perrinn.Drive424
         Task<string> saving;
         string savedPath;
         bool used, failed;
+
+        internal static long WindowsDeadline(Drive424PairAdmission admission)
+        {
+            if (Application.isBatchMode || string.IsNullOrEmpty(admission.timingCaptureGrant)) return 0;
+            var key = Resources.Load<TextAsset>("Drive424TimingCapturePublicKey");
+            return key == null ? 0 : VerifyGrant(admission, key.text, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        }
 
         public static long VerifyGrant(Drive424PairAdmission admission, string publicKey, long now)
         {
@@ -41,10 +51,12 @@ namespace Perrinn.Drive424
                 byte[] modulus = Convert.FromBase64String(key.modulus);
                 byte[] signature = Convert.FromBase64String(grant.Substring(14));
                 if (modulus.Length != 256 || modulus[0] < 128 || signature.Length != 256) return 0;
-                byte[] message = Encoding.UTF8.GetBytes(string.Join("\n", "drive424-windows-timing-v1",
+                string purpose = admission.LiveSession ? "drive424-live-windows-timing-v1" : "drive424-windows-timing-v1";
+                string binding = admission.LiveSession ? admission.leaseId + "\n" + admission.ticket : admission.ticket;
+                byte[] message = Encoding.UTF8.GetBytes(string.Join("\n", purpose,
                     admission.accountUid, admission.sessionId, admission.trackId, admission.slot.ToString(CultureInfo.InvariantCulture),
                     admission.expiresAt.ToString(CultureInfo.InvariantCulture), deadline.ToString(CultureInfo.InvariantCulture),
-                    admission.ticket));
+                    binding));
                 using (var rsa = RSA.Create()) {
                     rsa.ImportParameters(new RSAParameters { Modulus = modulus, Exponent = new byte[] { 1, 0, 1 } });
                     return rsa.VerifyData(message, signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) ? deadline : 0;
@@ -56,11 +68,20 @@ namespace Perrinn.Drive424
 
         internal void Configure(Drive424PairRuntime runtime, long deadline)
         {
-            session = runtime;
-            client = runtime.Client;
+            pairSession = runtime;
+            pairClient = runtime.Client;
+            slot = runtime.Slot;
             grantDeadline = deadline;
         }
-        bool CanStart => !used && session != null && session.Running
+        internal void Configure(Drive424LiveRuntime runtime, int senderSlot, long deadline)
+        {
+            liveSession = runtime;
+            liveClient = runtime.Connection;
+            slot = senderSlot;
+            grantDeadline = deadline;
+        }
+        bool Running => (pairSession != null && pairSession.Running) || (liveSession != null && liveSession.Running);
+        bool CanStart => !used && Running
             && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() < grantDeadline;
 
         void StartCapture()
@@ -70,7 +91,8 @@ namespace Perrinn.Drive424
             count = 0;
             snapshots = new Snapshot[MaximumSnapshots];
             captureDeadline = Drive424PairClient.Now + MaximumSeconds;
-            client.SnapshotSent += Record;
+            if (liveClient != null) liveClient.SnapshotSent += Record;
+            else pairClient.SnapshotSent += Record;
         }
         void Record(uint sequence, double sentAt)
         {
@@ -80,7 +102,7 @@ namespace Perrinn.Drive424
         }
         void Update()
         {
-            if (snapshots != null && (session == null || !session.Running || Drive424PairClient.Now >= captureDeadline))
+            if (snapshots != null && (!Running || Drive424PairClient.Now >= captureDeadline))
                 SaveCapture();
             if (saving == null || !saving.IsCompleted) return;
             savedPath = saving.GetAwaiter().GetResult();
@@ -90,14 +112,17 @@ namespace Perrinn.Drive424
         void SaveCapture()
         {
             if (snapshots == null) return;
-            client.SnapshotSent -= Record;
+            if (liveClient != null) liveClient.SnapshotSent -= Record;
+            else pairClient.SnapshotSent -= Record;
             var batch = snapshots;
             snapshots = null;
             int length = count;
             string directory = Path.Combine(Application.persistentDataPath, "Drive424Timing");
-            saving = Task.Run(() => WriteCapture(directory, batch, length));
+            string protocol = liveClient != null ? "D4S1" : "D4P1";
+            int senderSlot = slot;
+            saving = Task.Run(() => WriteCapture(directory, batch, length, protocol, senderSlot));
         }
-        static string WriteCapture(string directory, Snapshot[] batch, int length)
+        static string WriteCapture(string directory, Snapshot[] batch, int length, string protocol, int slot)
         {
             string temporary = null;
             try {
@@ -107,7 +132,8 @@ namespace Perrinn.Drive424
                 temporary = path + ".tmp";
                 using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 using (var writer = new StreamWriter(stream, new UTF8Encoding(false))) {
-                    writer.WriteLine("{\"kind\":\"metadata\",\"schemaVersion\":1}");
+                    writer.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                        "{{\"kind\":\"metadata\",\"schemaVersion\":2,\"protocol\":\"{0}\",\"slot\":{1}}}", protocol, slot));
                     for (int i = 0; i < length; i++) {
                         writer.WriteLine(string.Format(CultureInfo.InvariantCulture,
                             "{{\"kind\":\"send\",\"sequence\":{0},\"sentAt\":{1:R}}}", batch[i].sequence, batch[i].sentAt));

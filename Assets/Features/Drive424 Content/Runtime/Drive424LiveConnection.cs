@@ -25,8 +25,9 @@ namespace Perrinn.Drive424
         UdpClient socket;
         uint sequence, pulseSequence;
         int sent;
-        double nextSend, lastAuthority;
+        double nextSend, lastAuthority, lastPoll;
         public bool Running => socket != null;
+        public event Action<uint, double> SnapshotSent;
         public Drive424PairClient Peer(int slot) => peers[slot];
         public Drive424TrafficDriver Driver(int slot) => drivers[slot];
 
@@ -51,7 +52,7 @@ namespace Perrinn.Drive424
             socket.Client.ReceiveBufferSize = 32768;
             socket.Connect(IPAddress.Parse(value.host), value.port);
             value.key = null; value.ticket = null;
-            lastAuthority = Drive424PairClient.Now;
+            lastPoll = lastAuthority = Drive424PairClient.Now;
         }
 
         byte[] Encrypt(byte[] plain, int count)
@@ -95,6 +96,8 @@ namespace Perrinn.Drive424
         {
             double now = Drive424PairClient.Now;
             if (!Running) return;
+            double pollGap = now - lastPoll;
+            lastPoll = now;
             if (!admission.Valid || sent >= admission.PacketBudget || now - lastAuthority > 12) { Dispose(); return; }
             foreach (var peer in peers) peer?.ForgetStalePeer(now);
             try {
@@ -125,7 +128,7 @@ namespace Perrinn.Drive424
                         for (int j = 0; j < 16; j++) if (bytes[Header + j] != leases[slot][j]) same = false;
                         if (!same) continue;
                     }
-                    peers[slot].Accept(state, now);
+                    peers[slot].Accept(state, now, pollGap);
                 }
                 if (now < nextSend) return;
                 nextSend = now + .05;
@@ -158,6 +161,7 @@ namespace Perrinn.Drive424
             }
             Drive424PairProtocol.Sign(packet, key);
             socket.Send(packet, packet.Length);
+            if (!stop) SnapshotSent?.Invoke(sequence, now);
         }
 
         public void Dispose()

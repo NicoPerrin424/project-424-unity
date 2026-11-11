@@ -80,6 +80,21 @@ class PairSessionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_pair(dict(value, timingCaptureGrant=bad), 'driver', 'le-mans')
 
+    def test_live_timing_permission_is_optional_and_preserved_in_memory(self):
+        now = int(time.time()*1000)
+        grant = str(now+60000) + '.' + base64.b64encode(bytes(256)).decode()
+        live = dict(self.value(), protocol='D4S1', slot=4, leaseId='b'*32, issuedAt=now, expiresAt=now+120000)
+        self.assertNotIn('timingCaptureGrant', validate_pair(live, 'driver', 'le-mans', now))
+        handoff = PairHandoff(dict(live, timingCaptureGrant=grant), 'driver', 'le-mans')
+        try:
+            self.assertLessEqual(len(handoff.payload), 4096)
+            self.assertEqual(json.loads(handoff.payload)['timingCaptureGrant'], grant)
+            self.assertNotIn(grant, str(handoff.environment()))
+        finally:
+            handoff.close()
+        with self.assertRaises(ValueError):
+            validate_pair(dict(live, timingCaptureGrant='bad'), 'driver', 'le-mans', now)
+
     def test_cancel_closes_idle_handoff_and_erases_capabilities(self):
         handoff=PairHandoff(self.value(),'driver','le-mans');handoff.close()
         self.assertFalse(handoff.thread.is_alive());self.assertEqual(handoff.payload,b'');self.assertFalse(handoff.delivered)
