@@ -97,6 +97,7 @@ namespace Perrinn.Drive424
                 foreach (var listener in Root.GetComponentsInChildren<AudioListener>(true)) listener.enabled = false;
                 foreach (var audio in Root.GetComponentsInChildren<AudioSource>(true)) { audio.playOnAwake = false; audio.enabled = false; }
                 foreach (var canvas in Root.GetComponentsInChildren<Canvas>(true)) canvas.enabled = false;
+                HideCockpitDisplayMeshes(Root);
                 foreach (var battery in Root.GetComponentsInChildren<Perrinn424.Battery>(true)) battery.lapTimer = null;
                 Car = Root.GetComponent<Perrinn424CarController>();
                 var body = Root.GetComponent<Rigidbody>();
@@ -118,6 +119,15 @@ namespace Perrinn.Drive424
                 // Only this car pair is gated; track collisions and project layers are unchanged.
             } catch { Dispose(); throw; }
             finally { Object.DestroyImmediate(staging); }
+        }
+        static void HideCockpitDisplayMeshes(GameObject root)
+        {
+            // These authored display meshes remain after the onboard display scripts and cameras are disabled.
+            foreach (var part in root.GetComponentsInChildren<Transform>(true)) {
+                if (part.name != "Onshape HUD" && part.name != "424 Mini Dashboard") continue;
+                foreach (var renderer in part.GetComponentsInChildren<Renderer>(true))
+                    renderer.enabled = false;
+            }
         }
         static void RemoveRuntimePhysics(GameObject root)
         {

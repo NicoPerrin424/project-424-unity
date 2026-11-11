@@ -237,6 +237,30 @@ public sealed class Drive424PairTests
             }
         } finally { UnityEngine.Object.DestroyImmediate(staging); }
     }
+    [Test] public void CloneHidesCockpitDisplaysAndKeepsTheSteeringWheel()
+    {
+        var staging = new GameObject("Inactive cockpit source");
+        staging.SetActive(false);
+        try {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
+            var source = UnityEngine.Object.Instantiate(prefab, staging.transform);
+            using (var clone = new Drive424PairClone(source.GetComponent<Perrinn424CarController>(), Reference(new Vector3(0, 2, 12)))) {
+                foreach (var part in new[] { "Onshape HUD", "424 Mini Dashboard" }) {
+                    var localMeshes = source.GetComponentsInChildren<Transform>(true).Single(child => child.name == part)
+                        .GetComponentsInChildren<MeshRenderer>(true);
+                    var remoteMeshes = clone.Root.GetComponentsInChildren<Transform>(true).Single(child => child.name == part)
+                        .GetComponentsInChildren<MeshRenderer>(true);
+                    Assert.That(localMeshes.Any(renderer => renderer.enabled), Is.True, part);
+                    Assert.That(remoteMeshes.Length, Is.EqualTo(localMeshes.Length), part);
+                    Assert.That(remoteMeshes.Any(renderer => renderer.enabled), Is.False, part);
+                }
+
+                var steeringWheel = clone.Root.GetComponentInChildren<VPVisualEffects>(true).steeringWheel;
+                Assert.That(steeringWheel, Is.Not.Null);
+                Assert.That(steeringWheel.GetComponentsInChildren<MeshRenderer>(true).Any(renderer => renderer.enabled), Is.True);
+            }
+        } finally { UnityEngine.Object.DestroyImmediate(staging); }
+    }
     [Test] public void RemoteAudioUsesOnlyItsOwnMotorsAndTiresAndStopsWhenStale()
     {
         var staging = new GameObject("Inactive audio source car"); staging.SetActive(false);
