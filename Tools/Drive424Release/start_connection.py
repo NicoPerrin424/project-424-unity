@@ -5,7 +5,13 @@ import socket
 import subprocess
 import sys
 
+from browser_approval import BrowserApproval
+
 START_URL = 'perrinn-drive424://start'
+
+
+def windows_data():
+    return Path(os.environ['LOCALAPPDATA']) / 'PERRINN/Drive424'
 
 
 def start(root=None):
@@ -19,7 +25,7 @@ def start(root=None):
     server = root / 'serve.py'
     if not server.is_file():
         raise RuntimeError('Drive 424 connection is not installed.')
-    data = (Path(os.environ['LOCALAPPDATA']) / 'PERRINN/Drive424' if sys.platform == 'win32'
+    data = (windows_data() if sys.platform == 'win32'
             else Path.home() / 'Library/Application Support/PERRINN/Drive424')
     data.mkdir(parents=True, exist_ok=True)
     options = {'creationflags': subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == 'win32' else {'start_new_session': True}
@@ -31,6 +37,15 @@ def start(root=None):
 
 def main(arguments=None):
     arguments = sys.argv[1:] if arguments is None else arguments
+    if arguments == ['--forget-browser'] and sys.platform == 'win32':
+        from ctypes import windll
+        try:
+            BrowserApproval(windows_data()).forget()
+        except OSError:
+            windll.user32.MessageBoxW(None, 'Couldn’t forget the browser. Try again.', 'Drive 424', 16)
+            return False
+        windll.user32.MessageBoxW(None, 'Drive 424 will ask for approval the next time you connect.', 'Drive 424', 0)
+        return True
     if arguments not in ([], [START_URL]):
         raise ValueError('Unsupported Drive 424 link.')
     return start()

@@ -99,13 +99,18 @@ def install(*, show_completion=True, automated=False):
         server = root / 'Connection/serve.py'
         def quote(value):
             return "'" + str(value).replace("'", "''") + "'"
-        # Both shortcuts open the same fixed launcher, without administrator rights.
+        # Startup and desktop open the launcher. The Start menu also offers local revocation.
+        start_arguments = subprocess.list2cmdline(['-B', str(root / 'Connection/start_connection.py')])
         script = ("$s=New-Object -ComObject WScript.Shell; "
                   "$drive424Folders=@([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Startup')); "
                   "foreach($drive424Folder in $drive424Folders) { "
                   "$l=$s.CreateShortcut([IO.Path]::Combine($drive424Folder,'Drive 424.lnk')); "
-                  "$l.TargetPath=" + quote(python) + "; $l.Arguments=" + quote('-B "' + str(root / 'Connection/start_connection.py') + '"') +
-                  "; $l.WorkingDirectory=" + quote(root / 'Connection') + "; $l.Save() }")
+                  "$l.TargetPath=" + quote(python) + "; $l.Arguments=" + quote(start_arguments) +
+                  "; $l.WorkingDirectory=" + quote(root / 'Connection') + "; $l.Save() }; "
+                  "$programs=[Environment]::GetFolderPath('Programs'); "
+                  "$l=$s.CreateShortcut([IO.Path]::Combine($programs,'Drive 424 - Forget this browser.lnk')); "
+                  "$l.TargetPath=" + quote(python) + "; $l.Arguments=" + quote(start_arguments + ' --forget-browser') +
+                  "; $l.WorkingDirectory=" + quote(root / 'Connection') + "; $l.Save()")
         powershell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
         subprocess.run([str(powershell), '-NoProfile', '-NonInteractive', '-Command', script], check=True, timeout=10)
         register_start_link(root)

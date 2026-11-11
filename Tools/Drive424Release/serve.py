@@ -18,6 +18,7 @@ import time
 from urllib.parse import parse_qs,urlsplit
 from release_store import ReleaseStore,CHUNK
 from native_consent import ORIGINS, command as consent_command
+from browser_approval import BrowserApproval, ORIGINS as REMEMBER_ORIGINS, fingerprint
 from native_window import foreground
 from launcher_version import launcher_id
 from content_selection import ContentSelection, MAX_SELECTION
@@ -72,6 +73,9 @@ class Connection(ThreadingHTTPServer):
         except (OSError,ValueError):self.launcher_id=None
         self.lock=threading.Lock();self.closing=threading.Event()
         self.token=None;self.origin=None;self.expires=0;self.approvals=[];self.app=None;self.pending=None;self.get_slots=threading.BoundedSemaphore(2);self.base_stamp=None
+        self.browser_approval=BrowserApproval(self.store.root)
+        self.approved_browser=None
+        self.manual_update_approved=False
         self.confirm=confirm or self.native_confirm
         super().__init__(('127.0.0.1',port),Handler)
 
@@ -82,15 +86,48 @@ class Connection(ThreadingHTTPServer):
             self.socket.setsockopt(socket.SOL_SOCKET,socket.SO_EXCLUSIVEADDRUSE,1)
         super().server_bind()
 
-    def native_confirm(self,handler,origin):
-        args=consent_command(origin,simulation='drive424' if len(self.stores)>1 else 'nordschleife',launcher_update=self.updater.available)
+    def native_confirm(self,handler,origin,remember_browser=False):
+        args=consent_command(origin,simulation='drive424' if len(self.stores)>1 else 'nordschleife',
+                             launcher_update=self.updater.available or remember_browser,remember_browser=remember_browser)
         process=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         self.pending=process
         try:
             self.wait(handler,process,40)
             output,_=process.communicate(timeout=2)
-            return process.returncode==0 and output.strip()==b'approved'
+            if process.returncode != 0:return False
+            if remember_browser and output.strip()==b'remembered':return 'remembered'
+            return output.strip()==b'approved'
         finally:self.stop(process);self.pending=None
+
+    def approve(self,handler,origin,body):
+        digest = None
+        if body:
+            if set(body) != {'browserKey'} or not self.can_remember(origin):
+                raise ValueError('Invalid approval request.')
+            digest = fingerprint(origin,body['browserKey'])
+        remembered = digest is not None and self.browser_approval.accepts(digest)
+        if not remembered:
+            now = time.monotonic()
+            self.approvals = [stamp for stamp in self.approvals if now-stamp < 60]
+            if len(self.approvals) >= 3:return 429,'Wait a minute before connecting again.'
+            self.approvals.append(now)
+            decision = self.confirm(handler,origin,True) if digest is not None else self.confirm(handler,origin)
+            if not decision or handler.cancelled():return 403,'Connection was not approved.'
+            if decision == 'remembered' and digest is not None:
+                self.browser_approval.remember(digest)
+                remembered = True
+        self.updater.cancel()
+        self.laps.cache_key = None
+        for reference in self.references.values():reference.selected = False
+        self.approved_browser = digest if remembered else None
+        self.manual_update_approved = digest is None
+        self.origin = origin
+        self.expires = time.monotonic() + 1200
+        self.token = secrets.token_urlsafe(32)
+        return 200,None
+
+    def can_remember(self,origin):
+        return self.platform == 'windows' and origin in REMEMBER_ORIGINS
 
     def running(self):return self.app is not None and self.app.poll() is None
     def base_compatible(self,track='nordschleife',store=None):
@@ -241,9 +278,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(204);self.send_header('Access-Control-Allow-Origin',origin);self.send_header('Vary','Origin')
             self.send_header('Access-Control-Allow-Methods','POST, OPTIONS');self.send_header('Access-Control-Allow-Headers','Content-Type, Authorization')
             self.send_header('Access-Control-Allow-Private-Network','true')
-            if server.launcher_id:
-                self.send_header('X-Drive424-Version',server.launcher_id)
-                self.send_header('Access-Control-Expose-Headers','X-Drive424-Version, X-Drive424-Updater')
+            if server.launcher_id:self.send_header('X-Drive424-Version',server.launcher_id)
+            self.send_header('Access-Control-Expose-Headers','X-Drive424-Version, X-Drive424-Updater, X-Drive424-Remember-Browser')
+            if server.can_remember(origin):self.send_header('X-Drive424-Remember-Browser','1')
             if server.updater.available:self.send_header('X-Drive424-Updater','1')
             self.send_header('Cache-Control','no-store');self.end_headers();return
         url=urlsplit(self.path)
@@ -255,6 +292,8 @@ class Handler(BaseHTTPRequestHandler):
             self.connection.settimeout(20)
             if url.path!='/api/approve':
                 if not server.token or server.origin!=origin or time.monotonic()>=server.expires or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+server.token):
+                    return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
+                if server.approved_browser and not server.browser_approval.accepts(server.approved_browser):
                     return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
             length=int(self.headers.get('Content-Length','0'))
             if self.headers.get('Transfer-Encoding') or not 0<length<=(MAX_REFERENCE if url.path=='/api/reference' and self.headers.get('Content-Type')=='application/octet-stream' else CHUNK if url.path in ('/api/content','/api/launcher-content') else MAX_SELECTION if url.path=='/api/releases' else MAX_APPEARANCE+1024 if url.path=='/api/action' else 2048 if url.path=='/api/launcher' else 512):raise ValueError('Invalid request size.')
@@ -299,15 +338,8 @@ class Handler(BaseHTTPRequestHandler):
                 body=json.loads(self.rfile.read(length))
                 if not isinstance(body,dict):raise ValueError('Invalid request.')
                 if url.path=='/api/approve':
-                    if body:raise ValueError('Invalid approval request.')
-                    now=time.monotonic();server.approvals=[stamp for stamp in server.approvals if now-stamp<60]
-                    if len(server.approvals)>=3:return self.respond(429,{'error':'Wait a minute before connecting again.'},origin)
-                    server.approvals.append(now)
-                    if not server.confirm(self,origin):return self.respond(403,{'error':'Connection was not approved.'},origin)
-                    server.updater.cancel()
-                    server.laps.cache_key=None
-                    for reference in server.references.values():reference.selected=False
-                    server.token=secrets.token_urlsafe(32);server.origin=origin;server.expires=now+1200
+                    status,error=server.approve(self,origin,body)
+                    if error:return self.respond(status,{'error':error},origin)
                     result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/releases':
@@ -362,6 +394,7 @@ class Handler(BaseHTTPRequestHandler):
                     if set(body)-{'action','track','accountUid','appearance','pair'} or body.get('action') not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
                     if body['action']=='prepare-update':
                         if set(body)!={'action'}:raise ValueError('Invalid update action.')
+                        if not server.manual_update_approved:return self.respond(403,{'error':'Approve the launcher update on this computer.'},origin)
                         if server.running():return self.respond(409,{'error':'Close the simulation before updating Drive 424.'},origin)
                         server.closing.set();server.token=None
                         self.respond(200,{'updating':True},origin)

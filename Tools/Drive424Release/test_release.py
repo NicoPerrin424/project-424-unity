@@ -75,6 +75,77 @@ class CircuitTests(unittest.TestCase):
             server.expires=0;self.assertEqual(call('status',token=token)[0],401)
         finally:server.shutdown();server.server_close();thread.join(timeout=3)
 
+    def test_windows_remembered_browser_reconnects_until_expiry_or_revocation(self):
+        from browser_approval import LIFETIME
+        from contextlib import contextmanager
+
+        origin = 'https://perrinn.com'
+        key = {'browserKey': 'a' * 64}
+        prompts = []
+        decisions = iter(['remembered', False, True, False, 'remembered', False])
+
+        def confirm(_handler, requested_origin, remember=False):
+            prompts.append((requested_origin, remember))
+            return next(decisions)
+
+        @contextmanager
+        def run():
+            server = Connection(self.root, data=self.store.root, confirm=confirm, port=0)
+            server.platform = 'windows'
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+
+            def call(path, body=None, token=None, site=origin):
+                connection = http.client.HTTPConnection('127.0.0.1', server.server_address[1], timeout=5)
+                try:
+                    headers = {'Origin': site, 'Content-Type': 'application/json'}
+                    if token:
+                        headers['Authorization'] = 'Bearer ' + token
+                    method = 'OPTIONS' if body is None else 'POST'
+                    connection.request(method, '/api/' + path, json.dumps(body) if body is not None else None, headers)
+                    response = connection.getresponse()
+                    return response.status, response.headers if body is None else json.loads(response.read())
+                finally:
+                    connection.close()
+
+            try:
+                yield server, call
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=3)
+
+        with run() as (server, call):
+            self.assertEqual(call('approve')[1]['X-Drive424-Remember-Browser'], '1')
+            self.assertIsNone(call('approve', site='http://localhost:4200')[1]['X-Drive424-Remember-Browser'])
+            self.assertEqual(call('approve', key, site='http://localhost:4200')[0], 400)
+            self.assertEqual(call('approve', {'browserKey': 'invalid'})[0], 400)
+            status, initial = call('approve', key)
+            self.assertEqual(status, 200)
+            self.assertNotIn(key['browserKey'], server.browser_approval.path.read_text())
+
+        with run() as (server, call):
+            status, resumed = call('approve', key)
+            self.assertEqual(status, 200)
+            self.assertNotEqual(resumed['token'], initial['token'])
+            self.assertEqual(prompts, [(origin, True)])
+            token = resumed['token']
+            self.assertEqual(call('status', {}, token)[0], 200)
+            self.assertEqual(call('action', {'action': 'prepare-update'}, token)[0], 403)
+            self.assertEqual(call('approve', key, site='https://www.perrinn.com')[0], 403)
+            self.assertEqual(call('approve', {})[0], 200)
+            self.assertEqual(prompts[-1], (origin, False))
+            with patch('browser_approval.time.time', return_value=server.browser_approval.path.stat().st_mtime + LIFETIME):
+                self.assertEqual(call('approve', key)[0], 403)
+
+        with run() as (server, call):
+            new_key = {'browserKey': 'b' * 64}
+            status, approval = call('approve', new_key)
+            self.assertEqual(status, 200)
+            server.browser_approval.forget()
+            self.assertEqual(call('status', {}, approval['token'])[0], 401)
+            self.assertEqual(call('approve', new_key)[0], 403)
+
 
 class SettingsMigrationTests(unittest.TestCase):
     setUp = CircuitTests.setUp

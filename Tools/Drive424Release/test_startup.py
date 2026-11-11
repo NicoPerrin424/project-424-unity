@@ -7,6 +7,7 @@ import types
 import unittest
 from unittest.mock import MagicMock, patch
 
+from browser_approval import BrowserApproval, fingerprint
 import install_macos
 import install_windows
 import start_connection
@@ -28,6 +29,21 @@ class StartupTests(unittest.TestCase):
             self.assertFalse(start_connection.start(Path('/fixed/Connection')))
             connect.assert_called_once_with(('127.0.0.1', 42485), timeout=1)
             spawn.assert_not_called()
+
+    def test_windows_start_menu_can_revoke_remembered_approval(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            approval = BrowserApproval(root)
+            digest = fingerprint('https://perrinn.com', 'a' * 64)
+            approval.remember(digest)
+            with patch('start_connection.sys.platform', 'win32'), \
+                    patch('start_connection.windows_data', return_value=root), \
+                    patch('ctypes.windll', create=True):
+                with self.assertRaises(ValueError):
+                    start_connection.main(['perrinn-drive424://--forget-browser'])
+                self.assertTrue(approval.accepts(digest))
+                self.assertTrue(start_connection.main(['--forget-browser']))
+                self.assertFalse(approval.accepts(digest))
 
     def test_stopped_connection_starts_only_the_fixed_server_without_browser_arguments(self):
         with tempfile.TemporaryDirectory() as folder:

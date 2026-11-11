@@ -473,13 +473,18 @@ class SignedTransferTests(unittest.TestCase):
         self.assertEqual(self.updater.path.read_bytes(),self.data)
         self.updater.cancel();self.assertFalse(self.updater.path.exists())
 
-    def test_native_route_requires_approval_and_origin_and_refuses_updates_while_driving(self):
+    def test_remembered_browser_can_stage_updates_but_must_pass_signature_checks(self):
+        from browser_approval import fingerprint
+
         config={'bucket':'perrinn-d5fc1.appspot.com','prefix':'fixture','id':'a'*20,
                 'track':'nordschleife','platform':'macos','version':1,
                 'files':{'v1/catalog.json':{'size':2,'sha256':hashlib.sha256(b'{}').hexdigest()}}}
         (self.connection/'release.json').write_text(json.dumps(config))
-        server=Connection(self.connection,data=self.root/'Data',confirm=lambda *_:True,port=0)
+        confirm = MagicMock(return_value=False)
+        server=Connection(self.connection,data=self.root/'Data',confirm=confirm,port=0)
         server.platform='windows';server.updater=self.updater
+        key = 'a' * 64
+        server.browser_approval.remember(fingerprint('https://www.perrinn.com', key))
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         def call(path,body,token=None,origin='https://www.perrinn.com',binary=False):
             connection=http.client.HTTPConnection('127.0.0.1',server.server_address[1],timeout=3)
@@ -492,7 +497,8 @@ class SignedTransferTests(unittest.TestCase):
             finally:connection.close()
         try:
             self.assertEqual(call('launcher',self.body)[0],401)
-            token=call('approve',{})[1]['token']
+            token=call('approve',{'browserKey':key})[1]['token']
+            confirm.assert_not_called()
             self.assertEqual(call('launcher',self.body,token,origin='https://attacker.example')[0],403)
             self.assertEqual(call('launcher',self.body,token,origin='https://perrinn.com')[0],401)
             server.app=types.SimpleNamespace(poll=lambda:None)
@@ -501,6 +507,10 @@ class SignedTransferTests(unittest.TestCase):
             self.assertEqual(call('launcher',self.body,token),(200,{'received':0}))
             self.assertEqual(call('action',{'action':'launch'},token)[0],400)
             self.assertEqual(call('launcher-content?offset=0',self.data,token,binary=True),(200,{'received':len(self.data)}))
+            with patch('launcher_update.verify',side_effect=subprocess.CalledProcessError(1,'verify')), \
+                    patch('launcher_update.subprocess.Popen') as execute:
+                self.assertEqual(call('launcher',{'action':'install'},token)[0],502)
+                execute.assert_not_called()
             self.assertEqual(call('launcher',{'action':'cancel'},token),(200,{'cancelled':True}))
             self.assertFalse(self.updater.path.exists())
         finally:server.shutdown();server.server_close();thread.join(timeout=3)
