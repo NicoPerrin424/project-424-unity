@@ -9,7 +9,7 @@ import stat
 import struct
 import time
 from pathlib import Path
-from lap_store import MAX_METADATA, MAX_SAMPLES, MAX_TOW, TOW_LIMIT, account_uid, tow_summary
+from lap_store import MAX_METADATA, MAX_SAMPLES, MAX_TOW, TOW_LIMIT, account_uid, collision_summary, tow_summary
 
 COLUMNS = ('Time', 'Distance', 'Speed', 'PositionX', 'PositionY', 'PositionZ', 'RotationX', 'RotationY',
            'RotationZ', 'Gear', 'SteeringAngle', 'Throttle', 'Brake', 'AeroDrsPosition', 'LiftAndCoast')
@@ -55,6 +55,7 @@ def recording(store, owner, lap_id, competition, competitions, day=None):
     selected = {field: data[field] for field in FIELDS}
     if day is not None:
         selected.update(tow_summary(data))
+        selected.update(collision_summary(data))
         sectors = selected['sectorsTime']
         if not isinstance(sectors, list) or len(sectors) != len(selected['validSectors']) or any(
                 type(value) not in (int, float) or not math.isfinite(value) or value <= 0 for value in sectors
@@ -189,6 +190,6 @@ def package(store, owner, lap_id, competition, competitions, *, day=None, cancel
             peak = max(peak, value)
         if peak > TOW_LIMIT:raise LapValidationError('Tow above the 1% limit.')
         if peak != metadata['towPeak']:raise LapValidationError('Tow data does not match the recording.')
-        result.extend(b'D424TOW1' + struct.pack('<f', peak) + evidence)
+        result.extend(b'D424TOW2' + struct.pack('<fB', peak, metadata['collisionObserved']) + evidence)
         if len(result) > MAX_OUTPUT:raise ValueError('Lap package exceeds 16 MiB.')
     return result

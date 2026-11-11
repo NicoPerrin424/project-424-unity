@@ -386,6 +386,7 @@ class Handler(BaseHTTPRequestHandler):
                     if set(body) not in (fields, fields | {'recordedLocalDate'}) or ('recordedLocalDate' in body and not isinstance(body['recordedLocalDate'],str)):
                         raise ValueError('Invalid lap request.')
                     day=body.get('recordedLocalDate')
+                    if day is None and url.path != '/api/reference':day=server.laps.days()[0]
                     competitions={name:store.config['competition']['id'] for name,store in server.stores.items() if 'competition' in store.config}
                     if url.path=='/api/laps':
                         metadata,_=lap_recording(server.laps,body['accountUid'],body['lapId'],body['competitionId'],competitions,day)

@@ -19,6 +19,13 @@ TOW_LIMIT = struct.unpack('<f', struct.pack('<f', 0.01))[0]
 MAX_TOW = struct.unpack('<f', struct.pack('<f', 0.20))[0]
 
 
+def collision_summary(data):
+    version, observed = data.get('collisionVersion'), data.get('collisionObserved')
+    if type(version) is int and version == 1 and type(observed) is bool:
+        return {'collisionVersion': 1, 'collisionObserved': observed}
+    return None
+
+
 def tow_summary(data):
     count, peak = data.get('towCount'), data.get('towPeak')
     if data.get('towVersion') != 1 or type(count) is not int or not 1 <= count <= MAX_SAMPLES:
@@ -192,6 +199,7 @@ class LapStore:
         competition = data.get('competitionId')
         sectors = data.get('validSectors')
         bad_sector = next((index for index, valid in enumerate(sectors, 1) if valid is False), None) if isinstance(sectors, list) else None
+        collision = collision_summary(data)
         tow = tow_summary(data)
         tow_file = directory / (lap_id + '.csv.tow')
         reason = ''
@@ -201,9 +209,11 @@ class LapStore:
         elif HEX(competition, 64) and data.get('officialSetupOnly') is not True:reason = 'Official setup changed'
         elif not HEX(competition, 64):reason = 'Practice recording'
         elif competition != competitions.get(track):reason = 'Different competition version'
+        elif collision and collision['collisionObserved']:reason = 'Collision during lap'
         elif not tow or tow_file.is_symlink() or not tow_file.is_file() or tow_file.stat().st_size != tow['towCount'] * 4:
             reason = 'Tow data unavailable'
         elif tow['towPeak'] > TOW_LIMIT:reason = 'Tow above the 1% limit'
+        elif not collision:reason = 'Collision data unavailable'
         elif not cls.candidate(data, name, directory, owner, date, competitions):reason = 'Recording incomplete'
         return {'lapId': lap_id, 'trackId': track, 'recordedLocalDate': date, 'lapTime': seconds,
                 'timeStamp': timestamp, 'competitionId': competition if HEX(competition, 64) else None, 'reason': reason}
@@ -216,6 +226,8 @@ class LapStore:
         if track not in competitions or not HEX(competitions[track], 64) or data.get('competitionId') != competitions[track]:return None
         if any(data.get(key) is not True for key in ('completed', 'valid', 'officialSetupOnly', 'eligible')):return None
         if data.get('ideal') is not False or data.get('autopilotUsed') is not False:return None
+        collision = collision_summary(data)
+        if not collision or collision['collisionObserved']:return None
         lap_id = data.get('lapId')
         if not HEX(lap_id, 32) or name != lap_id + '.csv.metadata' or not HEX(data.get('sessionId'), 32):return None
         if not HEX(data.get('releaseId'), 20) or not HEX(data.get('setupFingerprint'), 64) or not HEX(data.get('csvSha256'), 64):return None

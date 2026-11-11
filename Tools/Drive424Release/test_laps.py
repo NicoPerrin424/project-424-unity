@@ -32,7 +32,7 @@ class LapDiscoveryTests(unittest.TestCase):
                     setupFingerprint='e'*64, csvSha256=hashlib.sha256(csv).hexdigest(), csvBytes=len(csv),
                     completed=True, valid=True, officialSetupOnly=True, eligible=True, ideal=False,
                     autopilotUsed=False, lapTime=400.123, count=10000, validSectors=[True]*3,
-                    timeStamp=1794038400, utcOffsetMinutes=0, csvFile='Drive424/'+date+'/'+lap_id+'.csv',
+                    timeStamp=1794038400, utcOffsetMinutes=0, collisionVersion=1, collisionObserved=False, csvFile='Drive424/'+date+'/'+lap_id+'.csv',
                     contentVersions={part: {'id': 'a'*64} for part in ('circuit', 'carModel', 'carSettings')})
         data.update(patch)
         (folder / (lap_id + '.csv')).write_bytes(csv)

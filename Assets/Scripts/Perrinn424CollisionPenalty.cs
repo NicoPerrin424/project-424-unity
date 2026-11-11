@@ -13,6 +13,9 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     [Range(0, 1)] public float limiter = .4f;
     [Min(0)] public float durationSeconds = 3f;
 
+    public event System.Action BodyContact;
+    public bool IsDetectingBodyContact => isActiveAndEnabled && m_car != null && bodyCollider != null && bodyCollider.enabled;
+
     public float RemainingSeconds => isActiveAndEnabled ? Mathf.Max(0, m_expiresAt - Time.time) : 0;
     public float Limiter => RemainingSeconds > 0 ? Mathf.Clamp01(limiter) : 1f;
 
@@ -52,7 +55,8 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     // Shared entry point for non-blocking props and ordinary body collisions.
     public void RegisterBodyContact(Collider contact)
     {
-        if (!isActiveAndEnabled || bodyCollider == null || !bodyCollider.enabled || contact != bodyCollider) return;
+        if (!IsDetectingBodyContact || contact != bodyCollider) return;
+        BodyContact?.Invoke();
         if (m_contactSpeedSquared < MinimumPenaltySpeed * MinimumPenaltySpeed) return;
         m_expiresAt = Time.time + Mathf.Max(0, durationSeconds);
     }

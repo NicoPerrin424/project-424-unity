@@ -13,20 +13,37 @@ namespace Perrinn424.TelemetryLapSystem.Editor.Tests
         {
             var lap = new Drive424LapEligibility();
             Assert.That(lap.Qualifies(true, true, false, true, 1000, 100), Is.False);
-            lap.Begin(false, true);
+            lap.Begin(false, true, true);
             Assert.That(lap.Qualifies(true, true, false, true, 1000, 100), Is.True);
             lap.Observe(true, true);lap.Observe(false, true);
             Assert.That(lap.AutopilotUsed, Is.True);
             Assert.That(lap.Qualifies(true, true, false, true, 1000, 100), Is.False);
-            lap.Begin(false, true);lap.Observe(false, false);lap.Observe(false, true);
+            lap.Begin(false, true, true);lap.Observe(false, false);lap.Observe(false, true);
             Assert.That(lap.OfficialSetupOnly, Is.False);
-            lap.Begin(false, true);
+            lap.Begin(false, true, true);
             Assert.That(lap.Qualifies(true, true, false, true, 1000, 100), Is.True);
             Assert.That(lap.Qualifies(true, false, false, true, 1000, 100), Is.False);
             Assert.That(lap.Qualifies(true, true, true, true, 1000, 100), Is.False);
             Assert.That(lap.Qualifies(true, true, false, false, 1000, 100), Is.False);
             Assert.That(lap.Qualifies(true, true, false, true, 180001, 100), Is.False);
             Assert.That(lap.Qualifies(true, true, false, true, 1000, 1801), Is.False);
+        }
+
+        [Test]
+        public void ContactAndCoverageLossDisqualifyOnlyTheAffectedLap()
+        {
+            var lap = new Drive424LapEligibility();
+            lap.ObserveCollision();
+            lap.Begin(false, true, true);
+            Assert.That(lap.CollisionObserved, Is.False);
+            lap.ObserveCollision();
+            Assert.That(lap.CollisionObserved, Is.True);
+            Assert.That(lap.Qualifies(true, true, false, true, 1000, 100), Is.False);
+            lap.Begin(false, true, true);
+            Assert.That(lap.Qualifies(true, true, false, true, 1000, 100), Is.True);
+            lap.ObserveCollisionCoverage(false);
+            lap.ObserveCollisionCoverage(true);
+            Assert.That(lap.Qualifies(true, true, false, true, 1000, 100), Is.False);
         }
 
         [Test]

@@ -11,6 +11,8 @@ namespace Perrinn424.TelemetryLapSystem
         public int utcOffsetMinutes;
         public int towVersion, towCount;
         public float towPeak;
+        public int collisionVersion;
+        public bool collisionObserved;
         public long csvBytes;
         public bool valid, autopilotUsed, officialSetupOnly, eligible;
         public bool[] validSectors;

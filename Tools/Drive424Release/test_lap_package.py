@@ -27,7 +27,7 @@ class LapPackageTests(unittest.TestCase):
             contentVersions={part:{'id':letter*64} for part,letter in [('circuit','d'),('carModel','e'),('carSettings','f')]},
             timeStamp=1794038400,recordedLocalDate='2026-11-07',utcOffsetMinutes=0,completed=True,valid=True,eligible=True,
             officialSetupOnly=True,autopilotUsed=False,ideal=False,validSectors=[True],sectorsTime=[2],
-            csvFile='Drive424/2026-11-07/'+self.id+'.csv')
+            collisionVersion=1,collisionObserved=False,csvFile='Drive424/2026-11-07/'+self.id+'.csv')
         self.meta.write_text(json.dumps(self.data));self.competitions={'nordschleife':'a'*64}
 
     def tearDown(self):self.temp.cleanup()
@@ -56,8 +56,9 @@ class LapPackageTests(unittest.TestCase):
         length = struct.unpack_from('<I', data, 8)[0]
         end = 12 + length + 60 * self.data['count']
         self.assertNotIn('towPeak', json.loads(data[12:12+length])['recording'])
-        self.assertEqual(data[end:end+8], b'D424TOW1')
-        self.assertEqual(data[end+12:], evidence.read_bytes())
+        self.assertEqual(data[end:end+8], b'D424TOW2')
+        self.assertEqual(data[end+12], 0)
+        self.assertEqual(data[end+13:], evidence.read_bytes())
         import os
         proof = os.environ.get('DRIVE424_TOW_PROOF')
         if proof:Path(proof).write_bytes(data)
@@ -70,6 +71,18 @@ class LapPackageTests(unittest.TestCase):
         self.store.now = lambda: datetime(2026, 11, 14, 12, tzinfo=timezone.utc)
         with self.assertRaisesRegex(ValueError, 'outside the last seven days'):
             self.export(day='2026-11-07')
+
+    def test_upload_requires_a_collision_free_lap(self):
+        self.data.update(towVersion=1, towCount=1, towPeak=0)
+        self.csv.with_suffix('.csv.tow').write_bytes(struct.pack('<f', 0))
+        for version, observed, reason in [(1, True, 'Collision during lap'), (0, False, 'Collision data unavailable'),
+                                          (1, 0, 'Collision data unavailable')]:
+            with self.subTest(version=version, observed=observed):
+                self.data.update(collisionVersion=version, collisionObserved=observed)
+                self.meta.write_text(json.dumps(self.data))
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.export(day='2026-11-07')
+                self.assertEqual(self.store.today('driver', self.competitions)['candidates'], [])
 
     def test_drs_positions_preserve_blank_percent_and_explicit_ratio_units(self):
         for unit, positions in [('', [0, 37.5, 100]), ('%', [0, 37.5, 100]),

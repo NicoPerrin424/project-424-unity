@@ -182,6 +182,8 @@ public class Perrinn424CollisionPenaltyTests
         GameObject wall = null;
         GameObject marker = null;
         int solidContacts = 0;
+        int recordedContacts = 0;
+        Action countRecordedContacts = () => recordedContacts++;
         Action countSolidContacts = () => solidContacts++;
         float segmentLimiter = .8f;
         int requestedGear = 1;
@@ -216,12 +218,14 @@ public class Perrinn424CollisionPenaltyTests
             CheckPowertrains(car, .8f);
 
             car.onRawCollision += countSolidContacts;
+            penalty.BodyContact += countRecordedContacts;
             // Timing/sensor triggers remain unrelated to the penalty.
             wall = CreateWall(car);
             wall.GetComponent<BoxCollider>().isTrigger = true;
             yield return NextPhysicsStep();
             yield return NextPhysicsStep();
             Assert.That(penalty.RemainingSeconds, Is.Zero, "Unmarked triggers must not penalize the car.");
+            Assert.That(recordedContacts, Is.Zero, "Unmarked triggers must not invalidate a lap.");
             Object.Destroy(wall);
             wall = null;
             yield return NextPhysicsStep();
@@ -232,6 +236,7 @@ public class Perrinn424CollisionPenaltyTests
             yield return NextPhysicsStep();
             yield return null;
             Assert.That(solidContacts, Is.GreaterThan(0), "Low-speed physical collisions must remain active.");
+            Assert.That(recordedContacts, Is.GreaterThan(0), "Low-speed body contact must invalidate a lap.");
             Assert.That(penalty.RemainingSeconds, Is.Zero);
             Assert.That(dash.collisionDisplay.activeSelf, Is.False);
             CheckPowertrains(car, .8f);
@@ -258,6 +263,7 @@ public class Perrinn424CollisionPenaltyTests
             yield return NextPhysicsStep();
 
             // Exercise the existing marker trigger handler, without a solid collider.
+            recordedContacts = 0;
             marker = new GameObject("Pass-through penalty marker");
             marker.transform.SetPositionAndRotation(car.transform.TransformPoint(new Vector3(.96f, .5f, 0)), car.transform.rotation);
             var markerCollider = marker.AddComponent<BoxCollider>();
@@ -270,6 +276,7 @@ public class Perrinn424CollisionPenaltyTests
             Assert.That(penalty.RemainingSeconds, Is.InRange(2.8f, 3f));
             Assert.That(markerCollider.enabled, Is.False, "The marker handler must process the real trigger contact.");
             Assert.That(solidContacts, Is.Zero, "A pass-through marker must not produce a solid contact/impulse.");
+            Assert.That(recordedContacts, Is.GreaterThan(0), "Marker contact must invalidate a lap.");
             CheckPowertrains(car, .4f);
             Assert.That(dash.collisionDisplay.activeSelf, Is.True);
             Object.Destroy(marker);
@@ -356,6 +363,7 @@ public class Perrinn424CollisionPenaltyTests
         {
             car.onBeforeUpdateBlocks -= inputs;
             car.onRawCollision -= countSolidContacts;
+            penalty.BodyContact -= countRecordedContacts;
             if (marker != null) Object.Destroy(marker);
             if (wall != null) Object.Destroy(wall);
             Time.timeScale = oldTime;

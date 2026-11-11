@@ -58,10 +58,25 @@ namespace Perrinn424.TelemetryLapSystem
     {
         public bool AutopilotUsed { get; private set; }
         public bool OfficialSetupOnly { get; private set; }
+        public bool CollisionObserved { get; private set; }
+        public bool CollisionDataAvailable { get; private set; }
         public bool Started { get; private set; }
-        public void Begin(bool autopilot, bool official)
+        public void Begin(bool autopilot, bool official, bool detectingContact)
         {
-            Started = true; AutopilotUsed = false; OfficialSetupOnly = true; Observe(autopilot, official);
+            Started = true;
+            AutopilotUsed = false;
+            OfficialSetupOnly = true;
+            CollisionObserved = false;
+            CollisionDataAvailable = detectingContact;
+            Observe(autopilot, official);
+        }
+        public void ObserveCollision()
+        {
+            if (Started) CollisionObserved = true;
+        }
+        public void ObserveCollisionCoverage(bool detectingContact)
+        {
+            CollisionDataAvailable &= detectingContact;
         }
         public void Observe(bool autopilot, bool official)
         {
@@ -71,7 +86,7 @@ namespace Perrinn424.TelemetryLapSystem
         public bool Qualifies(bool completed, bool valid, bool ideal, bool provenance, int count, float seconds)
         {
             return Started && completed && valid && !ideal && provenance && !AutopilotUsed && OfficialSetupOnly
-                && count >= 2 && count <= 180000 && seconds > 0 && seconds <= 1800;
+                && CollisionDataAvailable && !CollisionObserved && count >= 2 && count <= 180000 && seconds > 0 && seconds <= 1800;
         }
     }
 }

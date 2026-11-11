@@ -29,6 +29,8 @@ namespace Perrinn424.TelemetryLapSystem
         private readonly Drive424LapEligibility eligibility = new Drive424LapEligibility();
         private BaseAutopilot autopilot;
         private Perrinn424Aerodynamics aerodynamics;
+        private Perrinn424CollisionPenalty collisionDetector;
+        private bool DetectingContact => collisionDetector != null && collisionDetector.IsDetectingBodyContact;
         private Perrinn424RuntimeSetup runtimeSetup;
         private Perrinn424RuntimeSetup.Setup observedSetup = new Perrinn424RuntimeSetup.Setup();
         private Drive424OfficialSetup officialSetup;
@@ -109,7 +111,12 @@ namespace Perrinn424.TelemetryLapSystem
             if (runtimeSetup != null) runtimeSetup.ConfigurationChanged += ObserveEligibility;
             file = session == null ? new TelemetryLapFileWriter(headers, units)
                 : new TelemetryLapFileWriter(headers, units, Drive424LapSession.DirectoryForDay);
-            if (session != null && aerodynamics != null) aerodynamics.TowApplied += RecordTow;
+            if (session != null)
+            {
+                if (aerodynamics != null) aerodynamics.TowApplied += RecordTow;
+                collisionDetector = vehicle.GetComponent<Perrinn424CollisionPenalty>();
+                if (collisionDetector != null) collisionDetector.BodyContact += eligibility.ObserveCollision;
+            }
             recordingInitialized = true;
 
             telemetryLapMetadatas = new List<TelemetryLapMetadata>();
@@ -119,6 +126,8 @@ namespace Perrinn424.TelemetryLapSystem
         {
             if (!recordingInitialized) return;
             if (aerodynamics != null) aerodynamics.TowApplied -= RecordTow;
+            if (collisionDetector != null) collisionDetector.BodyContact -= eligibility.ObserveCollision;
+            collisionDetector = null;
             if (autopilot != null) autopilot.OnStatusChanged -= AutopilotChanged;
             if (runtimeSetup != null) runtimeSetup.ConfigurationChanged -= ObserveEligibility;
             lapTimer.onBeginLap -= LapBeginEventHandler;
@@ -151,7 +160,7 @@ namespace Perrinn424.TelemetryLapSystem
             towStepsInSample = 0;
             towPeak = 0;
             towIncomplete = false;
-            eligibility.Begin(autopilot == null || autopilot.IsOn, OfficialSetupMatches());
+            eligibility.Begin(autopilot == null || autopilot.IsOn, OfficialSetupMatches(), DetectingContact);
             file.StartRecording();
             Log($"Recording at {file.TempFullPath}");
         }
@@ -159,6 +168,7 @@ namespace Perrinn424.TelemetryLapSystem
         private void LapCompletedEventHandler(float lapTime, bool validBool, float[] sectors, bool[] validSectors)
         {
             ObserveEligibility();
+            eligibility.ObserveCollisionCoverage(DetectingContact);
             Save(true, lapTime, () => {
                 var metadata = CreateRegularLapMetadata(lapTime, sectors);
                 metadata.validSectors = validSectors == null ? new bool[0] : validSectors.ToArray();
@@ -173,6 +183,7 @@ namespace Perrinn424.TelemetryLapSystem
         {
             if (!recordingInitialized || !file.IsRecordingReady) return;
             ObserveEligibility();
+            eligibility.ObserveCollisionCoverage(DetectingContact);
             // ResetTime/ResetDistance update the next telemetry frame; latest can still
             // contain the previous lap when onBeginLap starts the new CSV.
             if (file.LineCount == 0 && vehicle.telemetry.latest.frame == lapBoundaryFrame) return;
@@ -325,6 +336,8 @@ namespace Perrinn424.TelemetryLapSystem
             metadata.eligible = eligibility.Qualifies(metadata.completed, metadata.valid, metadata.ideal,
                 session?.competition != null && session.HasContentVersions, metadata.count, metadata.lapTime);
             if (session == null) return;
+            metadata.collisionObserved = eligibility.CollisionObserved;
+            metadata.collisionVersion = eligibility.CollisionDataAvailable ? 1 : 0;
             metadata.sessionId = session.sessionId;
             metadata.accountUid = session.accountUid;
             metadata.trackId = session.trackId;
