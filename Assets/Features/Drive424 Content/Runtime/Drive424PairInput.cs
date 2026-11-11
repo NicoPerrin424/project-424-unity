@@ -36,11 +36,15 @@ namespace Perrinn.Drive424
             if (rate == ControlRate) return false;
             ControlRate = rate; ResetTrackingControl(); return true;
         }
-        void ResetTrackingControl(bool preserveCollisionConfidence = false)
+        void ResetTrackingControl(
+            Drive424PairCollisions.Blocker blocker = Drive424PairCollisions.Blocker.ControllerReset,
+            Drive424PairPredictionFailure failure = Drive424PairPredictionFailure.None,
+            bool preserveCollisionConfidence = false)
         {
             recovery.Reset(); recoverySequence = 0; RecoveryPending = false; CorrectionActive = false;
             cadence.Reset(); hasTarget = false; lastControlError = float.PositiveInfinity; lastPredictionFailure = Drive424PairPredictionFailure.ControllerReset;
-            Front?.Reset(); Rear?.Reset(); if (!preserveCollisionConfidence) Collisions?.SuspendForRecovery();
+            Front?.Reset(); Rear?.Reset();
+            if (!preserveCollisionConfidence) Collisions?.SuspendForRecovery(blocker, failure);
         }
         public bool SetTrackingOptions(Drive424PairTrackingMode mode, Drive424PairClockMode clock)
         {
@@ -76,7 +80,8 @@ namespace Perrinn.Drive424
         void StepTracking(double now, double simulationTime, float physicsStep)
         {
             if (!Fresh) {
-                ResetTrackingControl(); lastPredictionFailure = Drive424PairPredictionFailure.NoFreshSnapshot;
+                ResetTrackingControl(Drive424PairCollisions.Blocker.Stale, Drive424PairPredictionFailure.NoFreshSnapshot);
+                lastPredictionFailure = Drive424PairPredictionFailure.NoFreshSnapshot;
                 Collisions?.Evaluate(false, now, float.PositiveInfinity); return;
             }
             bool expired = hasTarget && now > predictionValidUntil;
@@ -90,7 +95,9 @@ namespace Perrinn.Drive424
                 valid = ComputeTrackingTarget(now, out target, out cachedAge);
                 if (!valid) {
                     ExpiryFailures++; var failure = lastPredictionFailure;
-                    ResetTrackingControl(failure == Drive424PairPredictionFailure.AgeTooOld); lastPredictionFailure = failure;
+                    ResetTrackingControl(Drive424PairCollisions.Blocker.InvalidPrediction, failure,
+                        preserveCollisionConfidence: failure == Drive424PairPredictionFailure.AgeTooOld);
+                    lastPredictionFailure = failure;
                     Collisions?.Evaluate(true, now, float.PositiveInfinity, failure); return;
                 }
                 ExpiryRefreshes++; // An exceptional early control tick, with actual elapsed PID time.

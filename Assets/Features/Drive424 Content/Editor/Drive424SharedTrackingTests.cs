@@ -79,6 +79,64 @@ public class Drive424SharedTrackingTests
         Assert.That(gates.Seconds(Drive424PairCollisions.GateReason.Settling), Is.EqualTo(300).Within(.0001));
     }
     [Test]
+    public void GateDetailsPreserveShortDropoutsAndSplitReenableDelays()
+    {
+        var gates = new Drive424PairGateDiagnostics();
+        var invalid = Drive424PairCollisions.Blocker.InvalidPrediction;
+        var age = Drive424PairPredictionFailure.AgeTooOld;
+        gates.CountDisable(invalid, age);
+        gates.ObserveBlocker(invalid, age, true, .002);
+        gates.ObserveBlocker(Drive424PairCollisions.Blocker.Confidence, Drive424PairPredictionFailure.None, false, .010);
+        gates.ObserveBlocker(Drive424PairCollisions.Blocker.BoundsCheckPending, Drive424PairPredictionFailure.None, false, .020);
+        gates.ObserveBlocker(Drive424PairCollisions.Blocker.Overlap, Drive424PairPredictionFailure.None, false, .004);
+        var sample = new Drive424PairCapture.Sample();
+        gates.AddDetails(ref sample);
+
+        gates.CountDisable(invalid, age);
+        Assert.That(sample.collisionDisableCounts[(int)invalid], Is.EqualTo(1));
+        Assert.That(sample.collisionPredictionDisableCounts[(int)age], Is.EqualTo(1));
+        Assert.That(sample.collisionPredictionFailureSeconds[(int)age], Is.EqualTo(.002));
+        Assert.That(sample.collisionAgeLimitWithNewerSnapshotSeconds, Is.EqualTo(.002));
+        Assert.That(sample.collisionBlockerSeconds[(int)Drive424PairCollisions.Blocker.Confidence], Is.EqualTo(.010));
+        Assert.That(sample.collisionBlockerSeconds[(int)Drive424PairCollisions.Blocker.BoundsCheckPending], Is.EqualTo(.020));
+        Assert.That(sample.collisionBlockerSeconds[(int)Drive424PairCollisions.Blocker.Overlap], Is.EqualTo(.004));
+    }
+    [Test]
+    public void SnapshotTimingBatchKeepsSendAndPollTimesForPacketsDrainedTogether()
+    {
+        var batch = new Drive424PairCapture.SnapshotTimingBatch(10);
+        var state = new Drive424PairProtocol.State { timed = true, sentAt = 20, poseAge = .002, sequence = 50 };
+        for (int i = 0; i <= Drive424PairCapture.SnapshotTimingBatch.Capacity; i++) {
+            batch.Observe(state, 10.1, .035, 1);
+            state.sentAt += .05;
+            state.sequence += 50;
+        }
+        var sample = new Drive424PairCapture.Sample();
+        batch.AddTo(ref sample);
+        Assert.That(sample.snapshotTimings, Has.Length.EqualTo(Drive424PairCapture.SnapshotTimingBatch.Capacity));
+        Assert.That(sample.snapshotTimingsOmitted, Is.EqualTo(1));
+        Assert.That(sample.snapshotTimings[0].processedAtMs, Is.EqualTo(100));
+        Assert.That(sample.snapshotTimings[1].processedAtMs, Is.EqualTo(100));
+        Assert.That(sample.snapshotTimings[0].pollGapMs, Is.EqualTo(35));
+        Assert.That(sample.snapshotTimings[0].poseAgeMs, Is.EqualTo(2));
+        Assert.That(sample.snapshotTimings[1].peerSentAt, Is.EqualTo(20.05));
+        Assert.That(sample.snapshotTimings[1].sequence, Is.EqualTo(100));
+        Assert.That(sample.snapshotTimings[1].epoch, Is.EqualTo(1));
+        batch.Observe(state, 10.2, .005, 2);
+        var next = JsonUtility.FromJson<Drive424PairCapture.Sample>(JsonUtility.ToJson(SnapshotSample(batch)));
+        Assert.That(next.snapshotTimings, Has.Length.EqualTo(1));
+        Assert.That(next.snapshotTimings[0].processedAtMs, Is.EqualTo(200));
+        Assert.That(next.snapshotTimings[0].epoch, Is.EqualTo(2));
+        Assert.That(sample.snapshotTimings[0].processedAtMs, Is.EqualTo(100));
+        Assert.That(SnapshotSample(batch).snapshotTimings, Is.Empty);
+    }
+    static Drive424PairCapture.Sample SnapshotSample(Drive424PairCapture.SnapshotTimingBatch batch)
+    {
+        var sample = new Drive424PairCapture.Sample();
+        batch.AddTo(ref sample);
+        return sample;
+    }
+    [Test]
     public void JournalFlushesAnIncompleteCaptureWhileRunningThenCompletesAndNeverOverwrites()
     {
         string dir = Path.Combine(Path.GetTempPath(), "drive424-journal-test-" + Guid.NewGuid().ToString("N"));

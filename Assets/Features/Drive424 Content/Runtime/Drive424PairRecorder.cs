@@ -16,6 +16,8 @@ namespace Perrinn.Drive424
         Drive424PairCapture.Metadata metadata;
         Drive424PairCaptureJournal journal;
         Drive424PairGateDiagnostics gates;
+        Drive424PairCapture.SnapshotTimingBatch snapshotTimings;
+        Drive424PairClient snapshotClient;
         string previousSummary;
         bool saveFinalized;
         double nextSummary;
@@ -41,7 +43,8 @@ namespace Perrinn.Drive424
             if (journal != null && !journal.Completion.IsCompleted) throw new InvalidOperationException("Previous capture is still saving.");
             journal?.Dispose();
             runtime = session; ownerBody = session.Owner.GetComponent<Rigidbody>(); directory = outputDirectory;
-            observedClone = null; cloneBody = null; collisions = null; previousGate = null;
+            DetachGate();
+            observedClone = null; cloneBody = null; previousGate = null;
             gates = new Drive424PairGateDiagnostics(); previousSummary = null; saveFinalized = false;
             peakError = peakFrontForceSquared = peakRearForceSquared = 0;
             frames = fixedSteps = frameFixedSteps = maxFixedSteps = 0; maxFrameMs = 0; SavedPath = null;
@@ -54,9 +57,16 @@ namespace Perrinn.Drive424
                 collisionErrorGraceMs = (float)(Drive424CollisionConfidence.ErrorGraceSeconds * 1000),
                 collisionAgeGraceMs = (float)(Drive424CollisionConfidence.AgeGraceSeconds * 1000) };
             capture = new Drive424PairCapture(now);
+            snapshotTimings = new Drive424PairCapture.SnapshotTimingBatch(now);
             string path = Path.Combine(directory, "pair-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".jsonl");
             journal = new Drive424PairCaptureJournal(path, metadata, now); runtime.DiagnosticEvent += Mark;
+            snapshotClient = session.Client;
+            snapshotClient.SnapshotProcessed += RecordSnapshotTiming;
             Mark("capture-started");
+        }
+        void RecordSnapshotTiming(Drive424PairProtocol.State state, double processed, double pollGap, uint epoch)
+        {
+            if (Recording) snapshotTimings.Observe(state, processed, pollGap, epoch);
         }
         public void Mark(string name)
         {
@@ -72,6 +82,10 @@ namespace Perrinn.Drive424
             var reason = collisions == null ? Drive424PairCollisions.GateReason.Unconfigured : collisions.Reason;
             previousGate = collisions == null ? "NoClone" : GateNames[(int)reason];
             gates.Observe(reason, Time.fixedDeltaTime);
+            var client = runtime.Client;
+            gates.ObserveBlocker(collisions == null ? Drive424PairCollisions.Blocker.NoClone : collisions.CurrentBlocker,
+                collisions == null ? Drive424PairPredictionFailure.None : collisions.GatePredictionFailure,
+                client.Latest.sequence > client.TrackingState.sequence, Time.fixedDeltaTime);
             if (collisions != null && !float.IsInfinity(collisions.LastPredictionError) && !float.IsNaN(collisions.LastPredictionError))
                 peakError = Mathf.Max(peakError, collisions.LastPredictionError);
             var input = observedClone?.Input;
@@ -83,9 +97,16 @@ namespace Perrinn.Drive424
         void ObserveClone()
         {
             if (ReferenceEquals(observedClone, runtime.Clone)) return;
+            DetachGate();
             observedClone = runtime.Clone;
             cloneBody = observedClone?.Root == null ? null : observedClone.Root.GetComponent<Rigidbody>();
             collisions = observedClone?.Root == null ? null : observedClone.Root.GetComponent<Drive424PairCollisions>();
+            if (collisions != null) collisions.ContactDisabled += gates.CountDisable;
+        }
+        void DetachGate()
+        {
+            if (!ReferenceEquals(collisions, null)) collisions.ContactDisabled -= gates.CountDisable;
+            collisions = null;
         }
         void LateUpdate()
         {
@@ -155,6 +176,8 @@ namespace Perrinn.Drive424
                 cloneAngularVelocity = cloneBody == null ? Vector3.zero : cloneBody.angularVelocity,
                 referencePosition = client.Latest.position, referenceRotation = client.Latest.rotation, referenceVelocity = client.Latest.velocity
             };
+            gates.AddDetails(ref sample);
+            snapshotTimings.AddTo(ref sample);
             Latest = sample; int before = capture.SampleCount; capture.Add(sample, now);
             if (capture.SampleCount > before) journal.Add(sample, now);
             frames = fixedSteps = maxFixedSteps = 0; maxFrameMs = 0;
@@ -175,6 +198,11 @@ namespace Perrinn.Drive424
         {
             if (capture == null || capture.Recording || saveFinalized) return;
             if (runtime != null) runtime.DiagnosticEvent -= Mark;
+            DetachGate();
+            if (snapshotClient != null) {
+                snapshotClient.SnapshotProcessed -= RecordSnapshotTiming;
+                snapshotClient = null;
+            }
             if (journal == null) return;
             journal.Finish(capture.StopReason, capture.SampleCount, capture.EventCount);
             if (journal.Completion.IsCompleted) { saveFinalized = true; if (File.Exists(journal.Path)) SavedPath = journal.Path; }

@@ -11,16 +11,57 @@ namespace Perrinn.Drive424
         public const int MaximumSamples = 12000, MaximumEvents = 4096;
         public const double MaximumSeconds = 600;
         public const long MaximumBytes = 32 * 1024 * 1024;
+        [Serializable] public struct SnapshotTiming
+        {
+            public uint sequence, epoch;
+            public double peerSentAt, processedAtMs, pollGapMs, poseAgeMs;
+        }
+        public sealed class SnapshotTimingBatch
+        {
+            public const int Capacity = 32;
+            readonly SnapshotTiming[] pending = new SnapshotTiming[Capacity];
+            readonly double start;
+            int count, omitted;
+            public SnapshotTimingBatch(double start) { this.start = start; }
+            public void Observe(Drive424PairProtocol.State state, double processed, double pollGap, uint epoch)
+            {
+                if (count == pending.Length) { omitted++; return; }
+                pending[count++] = new SnapshotTiming {
+                    sequence = state.sequence, epoch = epoch,
+                    peerSentAt = state.timed ? Math.Round(state.sentAt, 6) : -1,
+                    processedAtMs = Milliseconds(processed - start), pollGapMs = Milliseconds(pollGap),
+                    poseAgeMs = state.timed ? Milliseconds(state.poseAge) : -1
+                };
+            }
+            public void AddTo(ref Sample sample)
+            {
+                sample.snapshotTimingsOmitted = omitted;
+                if (count == 0) {
+                    sample.snapshotTimings = Array.Empty<SnapshotTiming>();
+                    return;
+                }
+                var timings = new SnapshotTiming[count];
+                Array.Copy(pending, timings, count);
+                sample.snapshotTimings = timings;
+                count = 0;
+            }
+            static double Milliseconds(double seconds) => Math.Round(seconds * 1000, 3);
+        }
         [Serializable] public struct Sample
         {
             public string kind, trackingMode, clockMode, controlRate, predictionFailure;
             public double t, utcMs, receiveAgeMs, receiveGapMs, rttMs, clockOffsetMs, sourceTime, peerSentAt, poseAgeMs;
             public uint peerSequence, targetSequence, acceptedSequence;
+            public SnapshotTiming[] snapshotTimings;
+            public int snapshotTimingsOmitted;
             public double rawClockOffsetMs, acceptedReceiptAgeMs;
             public int expiryRefreshes, expiryFailures, freshReferenceRetries, freshReferenceRecoveries;
             public int referenceSteer, referenceThrottle, referenceBrake, referenceGear, gateTransitions;
             public bool referenceLift;
             public double gateEnabledSeconds, gateErrorSeconds, gateSettlingSeconds, gateInvalidSeconds, gateStaleSeconds, gateOverlapSeconds;
+            public double[] collisionBlockerSeconds, collisionPredictionFailureSeconds;
+            public int[] collisionDisableCounts, collisionPredictionDisableCounts;
+            public double collisionAgeLimitWithNewerSnapshotSeconds;
             public float collisionConfidence;
             public bool collisionErrorGrace, collisionAgeGrace, collisionVisualSolid;
             public float peakTrackingError, peakFrontForce, peakRearForce;
@@ -44,7 +85,9 @@ namespace Perrinn.Drive424
         [Serializable] public sealed class Metadata
         {
             public string kind = "metadata";
-            public int schemaVersion = 2;
+            public int schemaVersion = 4;
+            public string[] collisionBlockers = Drive424PairGateDiagnostics.BlockerNames();
+            public string[] collisionPredictionFailures = Drive424PairGateDiagnostics.FailureNames();
             public string unity, appVersion, platform, track, scene, sourceRevision, pidSha256, trackingMode, clockMode, controlRate;
             public float collisionThreshold, collisionErrorGraceMs, collisionAgeGraceMs;
             public bool editor, development;

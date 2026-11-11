@@ -6,9 +6,10 @@ namespace Perrinn424.AerodynamicsSystem
     public static class AeroWake
     {
         public const int MaximumCars = 32;
-        public const float Range = 120f;
         const float CombinedHalfLengths = 5f;
-        const float MaximumCentreDistance = Range + CombinedHalfLengths + 1f;
+        const float DecayTime = .75f;
+        const float TaperStartAge = 4f;
+        const float MaximumAge = 4.5f;
         public const float DragReduction = .20f;
         public const float FrontLoss = .15f;
         public const float RearLoss = .10f;
@@ -18,8 +19,6 @@ namespace Perrinn424.AerodynamicsSystem
             Vector3 leaderPosition, Quaternion leaderRotation, Vector3 leaderVelocity)
         {
             Vector3 offset = followerPosition - leaderPosition;
-            // The extra metre covers lateral and vertical offsets at the wake's far end.
-            if (offset.sqrMagnitude > MaximumCentreDistance * MaximumCentreDistance) return 0;
             Vector3 up = leaderRotation * Vector3.up;
             Vector3 velocity = Vector3.ProjectOnPlane(leaderVelocity, up);
             float speed = velocity.magnitude;
@@ -30,16 +29,21 @@ namespace Perrinn424.AerodynamicsSystem
 
             // Approximate 5 m combined half-lengths, measured from chassis COMs.
             float gap = -Vector3.Dot(offset, direction) - CombinedHalfLengths;
-            if (gap < 0 || gap >= Range) return 0;
+            if (gap < 0 || gap >= speed * MaximumAge) return 0;
+            // Approximate wake age from the lead car's current speed along the wake.
+            float age = gap / speed;
             float height = Mathf.Abs(Vector3.Dot(offset, up));
             float lateral = Mathf.Abs(Vector3.Dot(offset, Vector3.Cross(up, direction)));
             float halfWidth = 1.5f + .02f * gap;
-            float along = 1f - gap / Range;
+            if (height >= 2f || lateral >= halfWidth) return 0;
             float across = 1f - Mathf.SmoothStep(0, 1, lateral / halfWidth);
             float vertical = 1f - Mathf.SmoothStep(0, 1, (height - .5f) / 1.5f);
             float alignment = Mathf.SmoothStep(0, 1, (Vector3.Dot(followerForward, direction) - .5f) / .4f);
             float speedFactor = Mathf.SmoothStep(0, 1, (speed - 10f) / 15f);
-            return Mathf.Clamp01(along * along * across * vertical * alignment * speedFactor);
+            float along = Mathf.Exp(-age / DecayTime);
+            if (age > TaperStartAge)
+                along *= 1 - Mathf.SmoothStep(0, 1, (age - TaperStartAge) / (MaximumAge - TaperStartAge));
+            return Mathf.Clamp01(along * across * vertical * alignment * speedFactor);
         }
 
         // Each independent leader contributes once; no recursive amplification.

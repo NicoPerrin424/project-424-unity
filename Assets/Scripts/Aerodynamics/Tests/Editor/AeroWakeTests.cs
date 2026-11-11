@@ -20,17 +20,25 @@ namespace Perrinn424.AerodynamicsSystem.Editor.Tests
                 Vector3.zero, Quaternion.identity, Vector3.forward * speed);
         }
 
-        [Test] public void WakeDecaysWithGapAndEndsAt120Metres()
+        [Test] public void WakeDecaysWithAgeAndReachesFurtherAtHigherSpeed()
         {
             Assert.That(Wake(0), Is.EqualTo(1).Within(.00001));
             Assert.That(Wake(10), Is.GreaterThan(Wake(30)));
-            Assert.That(Wake(30), Is.EqualTo(.5625f).Within(.00001));
-            Assert.That(Wake(60), Is.EqualTo(.25f).Within(.00001));
-            Assert.That(Wake(119, side: 1f, height: 1f), Is.GreaterThan(0));
-            Assert.That(Wake(120), Is.Zero);
-            Assert.That(Wake(1000), Is.Zero);
+            Assert.That(Wake(37.5f), Is.EqualTo(.367879f).Within(.00001));
+            Assert.That(Wake(62.5f, speed: 300f / 3.6f), Is.EqualTo(Wake(37.5f)).Within(.00001));
+            Assert.That(Wake(30, speed: 300f / 3.6f), Is.GreaterThan(Wake(30)));
+            Assert.That(Wake(250, speed: 300f / 3.6f), Is.EqualTo(.0183156f).Within(.00001));
             Assert.That(Wake(-1), Is.Zero, "Overlapping chassis are outside this model");
             Assert.That(Wake(-20), Is.Zero, "A car ahead receives no trailing wake");
+        }
+
+        [Test] public void VeryOldWakeTapersSmoothlyToZero()
+        {
+            Assert.That(Wake(200), Is.EqualTo(.00482795f).Within(.00001));
+            Assert.That(Wake(212.5f), Is.EqualTo(.001729f).Within(.00001));
+            Assert.That(Wake(224), Is.GreaterThan(0));
+            Assert.That(Wake(225), Is.Zero);
+            Assert.That(Wake(1000), Is.Zero);
         }
 
         [Test] public void WakeFadesSymmetricallySidewaysAndRejectsAnotherLevel()
@@ -47,7 +55,7 @@ namespace Perrinn424.AerodynamicsSystem.Editor.Tests
         {
             Assert.That(Wake(10, speed: 0), Is.Zero);
             Assert.That(Wake(10, speed: 10), Is.Zero);
-            Assert.That(Wake(10, speed: 17.5f), Is.EqualTo(Wake(10) / 2).Within(.00001));
+            Assert.That(Wake(0, speed: 17.5f), Is.EqualTo(.5f).Within(.00001));
             Assert.That(Wake(10, speed: -50), Is.Zero);
             Assert.That(AeroWake.Strength(Vector3.back * 15, Vector3.back, Vector3.back * 50,
                 Vector3.zero, Quaternion.identity, Vector3.forward * 50), Is.Zero);
@@ -99,13 +107,13 @@ namespace Perrinn424.AerodynamicsSystem.Editor.Tests
                 var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
                 source = UnityEngine.Object.Instantiate(prefab, staging.transform).GetComponent<Perrinn424CarController>();
             }
-            public Perrinn424Aerodynamics Add(float z)
+            public Perrinn424Aerodynamics Add(float z, float speed = 50)
             {
                 var clone = new Drive424PhysicsClone(source, null); clones.Add(clone);
                 clone.Root.transform.SetParent(null, true);
                 var body = clone.Car.GetComponent<Rigidbody>();
                 body.position = new Vector3(0, 100, z); body.rotation = Quaternion.identity;
-                body.velocity = Vector3.forward * 50;
+                body.velocity = Vector3.forward * speed;
                 var aero = clone.Root.GetComponentInChildren<Perrinn424Aerodynamics>(true);
                 Assert.That(aero.WakeAvailable, Is.Not.Null);
                 Assert.That(aero.WakeAvailable(), Is.False, "Unconnected Editor clones must not create wakes");
@@ -149,6 +157,34 @@ namespace Perrinn424.AerodynamicsSystem.Editor.Tests
                 Assert.That(follower.WakeStrength, Is.LessThan(.00001));
                 follower.OnDisableVehicle(); Assert.That(follower.WakeStrength, Is.Zero);
                 follower.OnEnableVehicle(); Assert.That(follower.WakeStrength, Is.Zero);
+            }
+            yield return new ExitPlayMode();
+        }
+
+        [UnityTest] public IEnumerator TwoPhysicsCarsMeasureTowAtSixLengthsAndThreeSeconds()
+        {
+            yield return new EnterPlayMode();
+            const float speed = 300f / 3.6f;
+            using (var cars = new Cars()) {
+                var follower = cars.Add(0, speed);
+                Settle(follower);
+                float soloDrag = follower.dragForce;
+                var leader = cars.Add(35, speed);
+                Settle(follower);
+                float closeReduction = 1 - follower.dragForce / soloDrag;
+                Assert.That(closeReduction, Is.EqualTo(.123757f).Within(.0001));
+
+                var leaderBody = leader.vehicle.cachedRigidbody;
+                leaderBody.position = new Vector3(0, 100, 255);
+                Settle(follower);
+                float distantReduction = 1 - follower.dragForce / soloDrag;
+                Assert.That(distantReduction, Is.EqualTo(.003663f).Within(.0001));
+                TestContext.WriteLine($"300 km/h drag reduction at 30 m: {closeReduction:P2}; at 250 m: {distantReduction:P2}");
+
+                leaderBody.position += Vector3.right * 7f;
+                Settle(follower);
+                Assert.That(follower.WakeStrength, Is.LessThan(.00001));
+                Assert.That(follower.dragForce / soloDrag, Is.EqualTo(1f).Within(.0001));
             }
             yield return new ExitPlayMode();
         }

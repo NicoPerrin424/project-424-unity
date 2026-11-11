@@ -27,7 +27,8 @@ namespace Perrinn.Drive424
         public int DrainLimitHits { get; private set; }
         public double LastReceiveGap { get; private set; }
         public uint ReferenceEpoch { get; private set; }
-        double nextSend, lastReceive, lastSourceTime;
+        double nextSend, lastReceive, lastSourceTime, lastPoll;
+        public event Action<Drive424PairProtocol.State, double, double, uint> SnapshotProcessed;
         public string Status { get; private set; } = "Waiting for the other driver…";
         public bool Running => socket != null;
         public bool HasSnapshot { get; private set; }
@@ -44,12 +45,14 @@ namespace Perrinn.Drive424
             socket.Client.ReceiveBufferSize = 16384; socket.Client.SendBufferSize = 8192;
             socket.Connect(IPAddress.Parse(value.host), value.port);
             value.key = null; value.ticket = null;
-            lastReceive = Now;
+            lastPoll = lastReceive = Now;
         }
         public void Step(Perrinn424CarController car)
         {
             if (!Running) return;
             double now = Now;
+            double pollGap = now - lastPoll;
+            lastPoll = now;
             if (!admission.Valid || sentCount >= admission.PacketBudget) { Status = "Driving session expired"; Dispose(); return; }
             if (HasSnapshot && now - lastReceive > 5) {
                 ResetRemoteReference();
@@ -71,6 +74,7 @@ namespace Perrinn.Drive424
                     }
                     remoteSequence = state.sequence; lastSourceTime = state.sourceTime;
                     Latest = state; ReceivedAt = lastReceive = now; HasSnapshot = true; Status = !state.timed ? "Other player needs a timing-compatible update" : "";
+                    SnapshotProcessed?.Invoke(state, now, pollGap, ReferenceEpoch);
                 }
                 if (socket.Available > 0) DrainLimitHits++;
                 if (Time.timeScale <= 0 || now < nextSend) return;
