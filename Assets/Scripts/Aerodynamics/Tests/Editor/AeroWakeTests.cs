@@ -20,12 +20,14 @@ namespace Perrinn424.AerodynamicsSystem.Editor.Tests
                 Vector3.zero, Quaternion.identity, Vector3.forward * speed);
         }
 
-        [Test] public void WakeDecaysWithGapAndEndsAtSixtyMetres()
+        [Test] public void WakeDecaysWithGapAndEndsAt120Metres()
         {
             Assert.That(Wake(0), Is.EqualTo(1).Within(.00001));
             Assert.That(Wake(10), Is.GreaterThan(Wake(30)));
-            Assert.That(Wake(30), Is.GreaterThan(Wake(59)));
-            Assert.That(Wake(60), Is.Zero);
+            Assert.That(Wake(30), Is.EqualTo(.5625f).Within(.00001));
+            Assert.That(Wake(60), Is.EqualTo(.25f).Within(.00001));
+            Assert.That(Wake(119, side: 1f, height: 1f), Is.GreaterThan(0));
+            Assert.That(Wake(120), Is.Zero);
             Assert.That(Wake(1000), Is.Zero);
             Assert.That(Wake(-1), Is.Zero, "Overlapping chassis are outside this model");
             Assert.That(Wake(-20), Is.Zero, "A car ahead receives no trailing wake");

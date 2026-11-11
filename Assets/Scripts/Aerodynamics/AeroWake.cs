@@ -6,7 +6,9 @@ namespace Perrinn424.AerodynamicsSystem
     public static class AeroWake
     {
         public const int MaximumCars = 32;
-        public const float Range = 60f;
+        public const float Range = 120f;
+        const float CombinedHalfLengths = 5f;
+        const float MaximumCentreDistance = Range + CombinedHalfLengths + 1f;
         public const float DragReduction = .20f;
         public const float FrontLoss = .15f;
         public const float RearLoss = .10f;
@@ -16,8 +18,8 @@ namespace Perrinn424.AerodynamicsSystem
             Vector3 leaderPosition, Quaternion leaderRotation, Vector3 leaderVelocity)
         {
             Vector3 offset = followerPosition - leaderPosition;
-            // Conservative centre-distance bound before normalization or falloff work.
-            if (offset.sqrMagnitude > 66f * 66f) return 0;
+            // The extra metre covers lateral and vertical offsets at the wake's far end.
+            if (offset.sqrMagnitude > MaximumCentreDistance * MaximumCentreDistance) return 0;
             Vector3 up = leaderRotation * Vector3.up;
             Vector3 velocity = Vector3.ProjectOnPlane(leaderVelocity, up);
             float speed = velocity.magnitude;
@@ -27,7 +29,7 @@ namespace Perrinn424.AerodynamicsSystem
                 || Vector3.Dot(followerVelocity, direction) <= 0) return 0;
 
             // Approximate 5 m combined half-lengths, measured from chassis COMs.
-            float gap = -Vector3.Dot(offset, direction) - 5f;
+            float gap = -Vector3.Dot(offset, direction) - CombinedHalfLengths;
             if (gap < 0 || gap >= Range) return 0;
             float height = Mathf.Abs(Vector3.Dot(offset, up));
             float lateral = Mathf.Abs(Vector3.Dot(offset, Vector3.Cross(up, direction)));
