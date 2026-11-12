@@ -1,11 +1,14 @@
 using System;
+using Perrinn424;
 using UnityEngine;
 using VehiclePhysics;
 
 // An implicit rack integrator with tie-rod closure calibrated to the front bump-steer curve.
 internal sealed class DirectRackSteering
 {
-    const float Spring = 4000000f;
+    const float StandardSpring = 4000000f;
+    // Partial Onshape inertia of the front tyre, rim and upright about the kingpin.
+    const float CadKingpinInertia = 1.035442f;
     const float RackDamping = 5500f;
     const float UprightDamping = 12f;
     const float RackMass = 4f;
@@ -30,8 +33,7 @@ internal sealed class DirectRackSteering
     public float RightRackContribution { get; private set; }
     public float SpringReaction { get; private set; }
     public float DampingReaction { get; private set; }
-    public bool DampingEnabled { get; set; } = true;
-    public float UprightInertiaScale { get; set; } = 1f;
+    public float Stiffness { get; private set; }
 
 
     DirectRackSteering(Perrinn424CarController car)
@@ -72,26 +74,55 @@ internal sealed class DirectRackSteering
         catch (InvalidOperationException) { return null; }
     }
 
-    public bool TryApply()
+    public bool TryApply(Drive424SteeringModel model)
     {
         var wheels = car.wheelState;
         Command = .5f * (wheels[0].steeringAngle + wheels[1].steeringAngle) * Mathf.Deg2Rad * metresPerWheelRadian;
+        bool kinematic = model == Drive424SteeringModel.KinematicLoadTransfer;
+        Stiffness = model switch
+        {
+            Drive424SteeringModel.DirectRack16 => 16000000f,
+            Drive424SteeringModel.KinematicLoadTransfer => float.NaN,
+            _ => StandardSpring
+        };
+        if (kinematic)
+        {
+            Travel = Command;
+            velocity = 0;
+            SpringReaction = DampingReaction = float.NaN;
+        }
+        else if (!AdvanceRack(Stiffness, model != Drive424SteeringModel.DirectRack))
+            return false;
+
+        if (!(Mathf.Abs(Travel) < .065f) || !left.TryEvaluate(Travel, out var finalL) || !right.TryEvaluate(Travel, out var finalR))
+            return false;
+        LeftRackContribution = finalL.RackLoad;
+        RightRackContribution = finalR.RackLoad;
+        if (kinematic) Reaction = LeftRackContribution + RightRackContribution;
+        wheels[0].steeringAngle = finalL.Angle * Mathf.Rad2Deg;
+        wheels[1].steeringAngle = finalR.Angle * Mathf.Rad2Deg;
+        return true;
+    }
+
+    bool AdvanceRack(float spring, bool useCadInertia)
+    {
         float dt = Time.fixedDeltaTime * .5f;
-        float damping = DampingEnabled ? RackDamping : 0f;
+        float leftInertia = useCadInertia ? CadKingpinInertia : left.Inertia;
+        float rightInertia = useCadInertia ? CadKingpinInertia : right.Inertia;
         for (int i = 0; i < 2; ++i)
         {
             if (!left.TryEvaluate(Travel, out var l) || !right.TryEvaluate(Travel, out var r)) return false;
-            float reflectedInertia = left.Inertia * l.MotionRatio * l.MotionRatio
-                + right.Inertia * r.MotionRatio * r.MotionRatio;
-            float mass = RackMass + UprightInertiaScale * reflectedInertia;
+            float reflectedInertia = leftInertia * l.MotionRatio * l.MotionRatio
+                + rightInertia * r.MotionRatio * r.MotionRatio;
+            float mass = RackMass + reflectedInertia;
             float steeringDamping = UprightDamping * (l.MotionRatio * l.MotionRatio + r.MotionRatio * r.MotionRatio);
             float rackLoad = l.RackLoad + r.RackLoad;
 
             // Backward Euler for the spring and damper. Geometry and measured loads are held per substep.
-            float nextVelocity = (mass * velocity + dt * (Spring * (Command - Travel) + rackLoad))
-                / (mass + dt * (damping + steeringDamping + dt * Spring));
-            SpringReaction = -Spring * (Command - Travel - dt * nextVelocity);
-            DampingReaction = damping * nextVelocity;
+            float nextVelocity = (mass * velocity + dt * (spring * (Command - Travel) + rackLoad))
+                / (mass + dt * (RackDamping + steeringDamping + dt * spring));
+            SpringReaction = -spring * (Command - Travel - dt * nextVelocity);
+            DampingReaction = RackDamping * nextVelocity;
             float motor = -(SpringReaction + DampingReaction);
             if (Mathf.Abs(motor) > MaxActuator)
             {
@@ -102,13 +133,6 @@ internal sealed class DirectRackSteering
             Travel += dt * velocity;
             Reaction = -motor;
         }
-
-        if (!(Mathf.Abs(Travel) < .065f) || !left.TryEvaluate(Travel, out var finalL) || !right.TryEvaluate(Travel, out var finalR))
-            return false;
-        LeftRackContribution = finalL.RackLoad;
-        RightRackContribution = finalR.RackLoad;
-        wheels[0].steeringAngle = finalL.Angle * Mathf.Rad2Deg;
-        wheels[1].steeringAngle = finalR.Angle * Mathf.Rad2Deg;
         return true;
     }
 

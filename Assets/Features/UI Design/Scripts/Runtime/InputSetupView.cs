@@ -117,21 +117,21 @@ namespace VehiclePhysics.UI
             float height = windows ? 655 : 400;
             float footer = height - 74;
             var parent = (RectTransform)dialog.transform;
-            var open = Button(parent, "Steering tests  ›", 538, 70, 250, 44, null);
+            var open = Button(parent, "Special tests  ›", 538, 70, 250, 44, null);
             var controls = new System.Collections.Generic.List<GameObject>();
             foreach (Transform child in parent)
                 if (child.gameObject.activeSelf) controls.Add(child.gameObject);
 
-            var section = Rect(parent, "Steering tests section", 0, 0, 820, height);
+            var section = Rect(parent, "Special tests section", 0, 0, 820, height);
             style.Fill(section, DrivingMenuStyle.Background);
             Label(section, "Settings", 32, 20, 650, 46, 34);
-            Label(section, "Steering tests", 32, 76, 330, 32, 25).color = DrivingMenuStyle.Accent;
+            Label(section, "Steering comparison", 32, 76, 330, 32, 25).color = DrivingMenuStyle.Accent;
             var testStatus = Label(section, "", 350, 76, 438, 32, 19);
             testStatus.alignment = TextAnchor.MiddleRight;
             testStatus.color = DrivingMenuStyle.Muted;
             Label(section, "Starts at the next crossing. One CSV records all four laps.", 32, 112, 756, 34, 21);
             Label(section, "Lap 1 V2   ·   Lap 2 Direct rack", 32, 148, 756, 24, 21);
-            Label(section, "Lap 3 Rack damping off   ·   Lap 4 Rack damping off, half upright inertia",
+            Label(section, "Lap 3 Direct rack, 16 MN/m   ·   Lap 4 Kinematic load transfer",
                 32, 172, 756, 24, 21);
             var activate = style.Button(section, "Activate test", 32, 202, 290, 48, null, true);
             var activateLabel = activate.GetComponentInChildren<Text>();

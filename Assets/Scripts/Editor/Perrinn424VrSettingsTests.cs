@@ -465,12 +465,12 @@ public class Perrinn424VrSettingsTests
             yield return null;
             Capture(camera, "controls");
 
-            Click(vr, camera, dialog.GetComponentsInChildren<Button>().Single(b => b.name == "Steering tests  ›"));
+            Click(vr, camera, dialog.GetComponentsInChildren<Button>().Single(b => b.name == "Special tests  ›"));
             Button Choice(string name) => dialog.GetComponentsInChildren<Button>().Single(b => b.name == name);
             Assert.That(Choice("Activate test").IsInteractable(), Is.False,
                 "The test needs a local timed drive.");
             Assert.That(dialog.GetComponentsInChildren<Text>().Any(text =>
-                text.text.Contains("Lap 4 Rack damping off, half upright inertia")), Is.True);
+                text.text.Contains("Lap 4 Kinematic load transfer")), Is.True);
             Click(vr, camera, Choice("Back to controls"));
             Assert.That(dialog.steeringSetup.button.gameObject.activeInHierarchy, Is.True);
 
@@ -536,7 +536,7 @@ public class Perrinn424VrSettingsTests
             }
             Invoke(dialog, "Update");
             float configuredRange = manager.settings.physicalWheelRange;
-            Click(vr, camera, Choice("Steering tests  ›"));
+            Click(vr, camera, Choice("Special tests  ›"));
             Click(vr, camera, Choice("Save & back to menu"));
             yield return null;
             Invoke(vr, "UpdatePresentation");

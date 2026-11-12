@@ -9,7 +9,7 @@ using VehiclePhysics.Timing;
 
 namespace Perrinn424
 {
-    internal enum Drive424SteeringModel { V2, DirectRack, UndampedRack, HalfUprightInertia }
+    internal enum Drive424SteeringModel { V2, DirectRack, DirectRack16, KinematicLoadTransfer }
 
     internal sealed class Drive424SteeringTest : IDisposable
     {
@@ -29,8 +29,8 @@ namespace Perrinn424
         internal Drive424SteeringModel Model => Active ? lap switch
         {
             2 => Drive424SteeringModel.DirectRack,
-            3 => Drive424SteeringModel.UndampedRack,
-            4 => Drive424SteeringModel.HalfUprightInertia,
+            3 => Drive424SteeringModel.DirectRack16,
+            4 => Drive424SteeringModel.KinematicLoadTransfer,
             _ => Drive424SteeringModel.V2
         } : Drive424SteeringModel.V2;
 
@@ -61,8 +61,8 @@ namespace Perrinn424
             Status = pendingNotice = Model switch
             {
                 Drive424SteeringModel.DirectRack => "Lap 2 of 4 · Direct rack",
-                Drive424SteeringModel.UndampedRack => "Lap 3 of 4 · Rack damping off",
-                Drive424SteeringModel.HalfUprightInertia => "Lap 4 of 4 · Half upright inertia",
+                Drive424SteeringModel.DirectRack16 => "Lap 3 of 4 · Direct rack, 16 MN/m",
+                Drive424SteeringModel.KinematicLoadTransfer => "Lap 4 of 4 · Kinematic load transfer",
                 _ => "Lap 1 of 4 · V2 baseline"
             };
         }
@@ -131,7 +131,7 @@ namespace Perrinn424
         {
             string time = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
             path = Path.Combine(Application.persistentDataPath, $"steering-test-{time}-{Guid.NewGuid():N}.csv");
-            pending.AppendLine("elapsed_s,model,left_steer_deg,right_steer_deg,rack_load_n,rack_command_m,rack_travel_m,wheel_command,speed_kmh,ffb_profile,test_lap,lap_elapsed_s,lap_distance_m,rack_spring_n,rack_damper_n");
+            pending.AppendLine("elapsed_s,model,left_steer_deg,right_steer_deg,rack_load_n,rack_command_m,rack_travel_m,wheel_command,speed_kmh,ffb_profile,test_lap,lap_elapsed_s,lap_distance_m,rack_spring_n,rack_damper_n,road_rack_n,rack_stiffness_n_per_m,left_kerb,right_kerb");
         }
 
         internal void Sample(Perrinn424CarController car, int lap, Drive424SteeringModel model, double lapElapsed,
@@ -144,16 +144,18 @@ namespace Perrinn424
             string mode = model switch
             {
                 Drive424SteeringModel.DirectRack => "direct",
-                Drive424SteeringModel.UndampedRack => "direct_no_rack_damping",
-                Drive424SteeringModel.HalfUprightInertia => "direct_no_rack_damping_half_upright_inertia",
+                Drive424SteeringModel.DirectRack16 => "direct_cad_inertia_16mn_per_m",
+                Drive424SteeringModel.KinematicLoadTransfer => "kinematic_load_transfer",
                 _ => "v2"
             };
             pending.AppendFormat(CultureInfo.InvariantCulture,
-                "{0:F3},{1},{2:R},{3:R},{4:R},{5:R},{6:R},{7:R},{8:R},{9},{10},{11:F3},{12:R},{13:R},{14:R}\n",
+                "{0:F3},{1},{2:R},{3:R},{4:R},{5:R},{6:R},{7:R},{8:R},{9},{10},{11:F3},{12:R},{13:R},{14:R},{15:R},{16:R},{17},{18}\n",
                 elapsed, mode, car.wheelState[0].steeringAngle, car.wheelState[1].steeringAngle,
                 rackLoad, rack?.Command ?? float.NaN, rack?.Travel ?? float.NaN, wheelCommand,
                 car.speed * 3.6f, unityFeedback ? "unity_test" : "standard", lap, lapElapsed,
-                car.telemetry.latest.distance, rack?.SpringReaction ?? float.NaN, rack?.DampingReaction ?? float.NaN);
+                car.telemetry.latest.distance, rack?.SpringReaction ?? float.NaN, rack?.DampingReaction ?? float.NaN,
+                rack == null ? rackLoad : rack.LeftRackContribution + rack.RightRackContribution, rack?.Stiffness ?? float.NaN,
+                OnKerb(car.wheelState[0]) ? 1 : 0, OnKerb(car.wheelState[1]) ? 1 : 0);
             ++rows;
             ++pendingRows;
             if (rows == 1 || pendingRows >= RowsPerWrite) Flush(false);
@@ -163,6 +165,15 @@ namespace Perrinn424
                 failed = true;
                 Debug.LogWarning("Steering test log could not keep up with sampling.");
             }
+        }
+
+        static bool OnKerb(VehicleBase.WheelState wheel)
+        {
+            var collider = wheel.lastGroundHit.collider;
+            if (!wheel.grounded || !collider) return false;
+            string name = collider.name;
+            return name.IndexOf("kerb", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("curb", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         void Flush(bool final)

@@ -618,16 +618,11 @@ public class Perrinn424CarController : VehicleBase
 				DirectRackFailed = DirectRack == null;
 				if (DirectRackFailed)
 					DebugLogWarning("Direct rack solve could not initialize. V2 steering angles retained and force feedback stopped.");
-				else
-				{
-					DirectRack.DampingEnabled = requested == Drive424SteeringModel.DirectRack;
-					DirectRack.UprightInertiaScale = requested == Drive424SteeringModel.HalfUprightInertia ? .5f : 1f;
-				}
 			}
 		}
 		if (DirectRack != null)
 		{
-			if (!DirectRack.TryApply())
+			if (!DirectRack.TryApply(AppliedSteeringModel))
 			{
 				DirectRack = null;
 				DirectRackFailed = true;
