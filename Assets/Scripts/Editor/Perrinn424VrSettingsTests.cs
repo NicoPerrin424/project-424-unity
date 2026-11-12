@@ -13,6 +13,13 @@ using UnityEngine.UI;
 using VehiclePhysics.InputManagement;
 using VehiclePhysics.UI;
 using Object = UnityEngine.Object;
+#if ENABLE_INPUT_SYSTEM
+using Keyboard = UnityEngine.InputSystem.Keyboard;
+using Key = UnityEngine.InputSystem.Key;
+using KeyboardState = UnityEngine.InputSystem.LowLevel.KeyboardState;
+using InputState = UnityEngine.InputSystem.LowLevel.InputState;
+using InputSystem = UnityEngine.InputSystem.InputSystem;
+#endif
 
 public class Perrinn424VrSettingsTests
 {
@@ -192,6 +199,86 @@ public class Perrinn424VrSettingsTests
         }
         yield return new ExitPlayMode();
     }
+
+#if ENABLE_INPUT_SYSTEM
+    [UnityTest]
+    public IEnumerator DrivingArrowsTakeOverOnlyForControlsWithoutConnectedHardware()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        var keyboard = InputSystem.AddDevice<Keyboard>();
+        var manager = new InputManager();
+        var updateKeyboard = typeof(VersionCompatibility.UnityInput).GetMethod("DoUpdate", BindingFlags.Static | BindingFlags.NonPublic);
+        try
+        {
+            manager.RegisterDeviceProvider<StandardDeviceProvider>();
+            manager.RegisterDeviceProvider<VrTestProvider>();
+            var provider = manager.GetDeviceProvider<VrTestProvider>();
+            var type = typeof(Perrinn424.Perrinn424Input).Assembly.GetType("Perrinn424.Perrinn424InputUser");
+            var driver = (InputUser)Activator.CreateInstance(type, "Perrinn424");
+            var defaults = AssetDatabase.LoadAssetAtPath<InputMappingAsset>("Assets/424 Setups/Input Mappings/Default Input Mapping.asset");
+            manager.customizableMapping = defaults.mapping;
+            manager.RegisterUser(driver);
+            float Read(string control) => (float)type.GetMethod("Read" + control).Invoke(driver, null);
+            void Press(params Key[] keys)
+            {
+                InputState.Change(keyboard, new KeyboardState(keys), InputState.currentUpdateType);
+                keyboard.MakeCurrent();
+                // The synthetic state is set after the normal player-loop input update.
+                updateKeyboard.Invoke(null, null);
+            }
+
+            yield return null;
+            Press(Key.LeftArrow, Key.UpArrow);
+            manager.Update();
+            Assert.That(manager.FindAction("Perrinn424", "Throttle").activeBindings, Has.Count.EqualTo(1));
+            Assert.That(Read("Steer"), Is.LessThan(0));
+            Assert.That(Read("Throttle"), Is.GreaterThan(0));
+
+            // Keep the throttle arrow mapped as well, so a neutral connected pedal
+            // must win even when both bindings are available.
+            var throttle = manager.FindAction("Perrinn424", "Throttle");
+            var pedalBinding = manager.CreateBinding(throttle, provider.device.definition,
+                new ControlDefinition { type = ControlType.Analog, id0 = 0, name = "Axis 0" },
+                new[] { ("min", "0"), ("max", "32767") });
+            manager.RefreshActionBindings(throttle);
+            manager.Update();
+            Assert.That(Read("Throttle"), Is.Zero);
+            Assert.That(Read("Steer"), Is.LessThan(0));
+
+            // Disconnect with only the saved pedal binding left on this action.
+            throttle.bindings.RemoveAll(binding => binding != pedalBinding);
+            provider.connected = false;
+            manager.Update();
+            Assert.That(throttle.activeBindings, Is.Empty);
+            Assert.That(Read("Throttle"), Is.GreaterThan(0));
+
+            Press(Key.RightArrow, Key.DownArrow, Key.LeftShift);
+            for (int i = 0; i < 3; i++) manager.Update();
+            Assert.That(Read("Steer"), Is.GreaterThan(0));
+            Assert.That(Read("Brake"), Is.Zero, "Shift + Down adjusts time scale.");
+            Press(Key.DownArrow);
+            manager.Update();
+            Assert.That(Read("Brake"), Is.GreaterThan(0));
+
+            provider.connected = true;
+            provider.device.sampleOnUpdate = true;
+            provider.device.nextAnalog = 16384;
+            manager.Update();
+            manager.Update();
+            Assert.That(throttle.activeBindings.Single(), Is.SameAs(pedalBinding));
+            Assert.That(Read("Throttle"), Is.EqualTo(0.5f).Within(0.01f));
+        }
+        finally
+        {
+            manager.UnregisterDeviceProvider<VrTestProvider>();
+            manager.UnregisterDeviceProvider<StandardDeviceProvider>();
+            InputSystem.RemoveDevice(keyboard);
+            updateKeyboard.Invoke(null, null);
+        }
+        yield return new ExitPlayMode();
+    }
+#endif
 
     [Test]
     public void MouseRequiresPressAndReleaseOnTheSameButton()
@@ -645,11 +732,15 @@ public class Perrinn424VrSettingsTests
     public sealed class VrTestProvider : InputDeviceProvider
     {
         public readonly VrTestDevice device = new VrTestDevice { definition = new DeviceDefinition { name = "Vr test wheel", product = "VR test", instance = "VR test" } };
+        public bool connected = true;
+        bool wasConnected = true;
         public override bool Initialize() { return true; }
         public override void Release() { }
         public override void Update() { device.Update(); }
-        public override DeviceDefinition[] GetDeviceList() { return new[] { device.definition }; }
-        public override InputDevice GetDevice(DeviceDefinition definition, DeviceSearchMode mode = DeviceSearchMode.Default) { return definition.Match(device.definition) ? device : null; }
+        public override bool DetectDevicesChanged() { return wasConnected != connected; }
+        public override void EnumerateConnectedDevices() { wasConnected = connected; }
+        public override DeviceDefinition[] GetDeviceList() { return connected ? new[] { device.definition } : Array.Empty<DeviceDefinition>(); }
+        public override InputDevice GetDevice(DeviceDefinition definition, DeviceSearchMode mode = DeviceSearchMode.Default) { return connected && definition.Match(device.definition) ? device : null; }
         public override InputDevice GetDeviceByIndex(int index) { return index == 0 ? device : null; }
         public override DeviceInfo GetDeviceInfo(int index) { return new DeviceInfo { name = device.definition.name, axes = 3, buttons = 1 }; }
         public override void OpenAllDevices() { }

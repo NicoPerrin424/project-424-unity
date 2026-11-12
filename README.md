@@ -64,8 +64,8 @@ Drive 424 packages Nordschleife and Silverstone as downloadable content for a sh
 ## How to drive the 424
 
 1. Open one of the scenes in the Scenes folder and Play it.
-2. Press **I** to open the input settings. The first time it shows the default keyboard mappings.
-3. Click the inputs and follow the instructions to map the inputs to your device. Currently keyboard and DirectInput devices (with or without force feedback) are supported. Your settings will be saved and remembered.
+2. Steer with **← / →**, accelerate with **↑** and brake with **↓** in desktop or VR.
+3. Press **I** to assign controls in Settings. A connected device takes priority for each assigned driving control. The arrow keys take over for controls whose device disconnects, and the saved assignments resume when it reconnects.
 4. The car starts in **D** (drive), with the startup brake applied until either pedal is pressed beyond 10%.
 5. Drive!
 

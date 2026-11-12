@@ -18,13 +18,13 @@ MonoBehaviour:
     devices: []
     bindings:
     - action: Perrinn424.Steer
-      control: D, A
+      control: RightArrow, LeftArrow
       settings: sensitivity=2, gravity=3.5, snap=false
     - action: Perrinn424.Throttle
-      control: W
+      control: UpArrow
       settings: sensitivity=3, gravity=1000
     - action: Perrinn424.Brake
-      control: S
+      control: DownArrow
       settings: sensitivity=3, gravity=1000
     - action: Perrinn424.GearShiftUp
       control: PageDown

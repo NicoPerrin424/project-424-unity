@@ -40,7 +40,7 @@ namespace Perrinn424.UI
             Back = style.Button(Root, "Back to menu", 606, 22, 182, 46, back);
 
             style.Label(Root, "Getting started", 32, 98, 756, 32, 23, DrivingMenuStyle.Accent, FontStyle.Bold);
-            style.Label(Root, "Assign your controls in Settings, then press Gear Up to engage D.",
+            style.Label(Root, "Steer with ← / →, accelerate with ↑ and brake with ↓.",
                 32, 134, 756, 34, 23, Color.white);
             style.Label(Root, "In VR, point and pull the trigger or use a mouse to select menu items.",
                 32, 171, 756, 34, 22, DrivingMenuStyle.Muted);

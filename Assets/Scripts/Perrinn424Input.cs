@@ -4,6 +4,7 @@ using UnityEngine;
 using VehiclePhysics;
 using VehiclePhysics.InputManagement;
 using EdyCommonTools;
+using VersionCompatibility;
 
 
 namespace Perrinn424
@@ -19,6 +20,62 @@ class Perrinn424InputUser : InputUser
 	public InputButton gearUp		= new InputButton("GearShiftUp");
 	public InputButton gearDown		= new InputButton("GearShiftDown");
 	public InputButton liftAndCoast	= new InputButton("LiftAndCoast");
+
+	float m_keyboardSteer;
+	float m_keyboardThrottle;
+	float m_keyboardBrake;
+
+	public float ReadSteer () =>
+		ReadDrivingControl(steer, ref m_keyboardSteer, UnityKey.RightArrow, UnityKey.LeftArrow);
+
+	public float ReadThrottle () =>
+		ReadDrivingControl(throttle, ref m_keyboardThrottle, UnityKey.UpArrow, reserveTimeScaleShortcut: ShiftHeld());
+
+	public float ReadBrake () =>
+		ReadDrivingControl(brake, ref m_keyboardBrake, UnityKey.DownArrow, reserveTimeScaleShortcut: ShiftHeld());
+
+	static bool ShiftHeld () => UnityInput.GetKey(UnityKey.LeftShift) || UnityInput.GetKey(UnityKey.RightShift);
+
+	static float ReadDrivingControl (InputAction action, ref float arrowValue, UnityKey positiveKey,
+		UnityKey negativeKey = UnityKey.None, bool reserveTimeScaleShortcut = false)
+		{
+		float hardwareValue = 0.0f;
+		float keyboardValue = 0.0f;
+		bool hasHardware = false;
+		bool hasArrowBinding = false;
+		var bindings = action.activeBindings;
+		for (int i = 0; i < bindings.Count; i++)
+			{
+			InputBinding binding = bindings[i];
+			UnityKey boundKey = binding.device is StandardInputDevice && binding.control.type == ControlType.Binary
+				? StandardInputDevice.GetUnityKeyFromButton(binding.control.id0) : UnityKey.None;
+			if (boundKey == UnityKey.None || boundKey >= UnityKey.Mouse0)
+				{
+				hasHardware = true;
+				hardwareValue = MathUtility.MaxAbs(hardwareValue, binding.Value());
+				continue;
+				}
+
+			bool isArrowBinding = boundKey == positiveKey
+				&& (negativeKey == UnityKey.None || (binding.control.dualBinary
+					&& StandardInputDevice.GetUnityKeyFromButton(binding.control.id1) == negativeKey));
+			hasArrowBinding |= isArrowBinding;
+			if (!reserveTimeScaleShortcut || (boundKey != UnityKey.UpArrow && boundKey != UnityKey.DownArrow))
+				keyboardValue = MathUtility.MaxAbs(keyboardValue, binding.Value());
+			}
+
+		if (hasHardware || hasArrowBinding || reserveTimeScaleShortcut)
+			{
+			arrowValue = 0.0f;
+			return hasHardware ? hardwareValue : keyboardValue;
+			}
+
+		bool positive = UnityInput.GetKey(positiveKey);
+		arrowValue = negativeKey == UnityKey.None
+			? InputBinding.UpdateBinarySlider(arrowValue, positive, 3.0f, 1000.0f)
+			: InputBinding.UpdateBinaryAxis(arrowValue, positive, UnityInput.GetKey(negativeKey), 2.0f, 3.5f, false);
+		return MathUtility.MaxAbs(keyboardValue, arrowValue);
+		}
 	}
 
 
@@ -112,15 +169,15 @@ public class Perrinn424Input : VehicleBehaviour
 
 		// Throttle, brake
 
-		float throttleInput = Mathf.Clamp01(m_input.throttle.Value() + externalThrottle);
-		float brakeInput = Mathf.Clamp01(m_input.brake.Value() + externalBrake);
+		float throttleInput = Mathf.Clamp01(m_input.ReadThrottle() + externalThrottle);
+		float brakeInput = Mathf.Clamp01(m_input.ReadBrake() + externalBrake);
 
 		inputData[InputData.Throttle] = (int)(throttleInput * 10000);
 		inputData[InputData.Brake] = (int)(brakeInput * 10000);
 
 		// Apply steer based in the physical and logical steering wheel ranges
 
-		float steerInput = m_input.steer.Value() + externalSteer;
+		float steerInput = m_input.ReadSteer() + externalSteer;
 		float physicalWheelRange = InputManager.instance.settings.physicalWheelRange;
 
 		if (m_steeringSettings != null && m_steeringSettings.steeringWheelRange > 0.0f && physicalWheelRange > 0.0f)
