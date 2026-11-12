@@ -162,7 +162,8 @@ namespace VehiclePhysics.UI
                 unity.onClick.AddListener(() => ChooseFeedback(true));
                 chooseFeedback = ChooseFeedback;
             }
-            Label(section, "Changes apply on the next drive.", 32, footer - 44, 756, 32, 19).color = DrivingMenuStyle.Muted;
+            var activeFeedback = Label(section, "", 32, 107, 756, 22, 19);
+            activeFeedback.color = DrivingMenuStyle.Muted;
             Button(section, "Back to controls", 32, footer, 286, 46, () => Show(false));
             style.Button(section, "Save & back to menu", 448, footer, 340, 46, () =>
             {
@@ -198,7 +199,11 @@ namespace VehiclePhysics.UI
             open.onClick.AddListener(() =>
             {
                 Show(true);
-                activeModel.text = ActiveSteeringModel();
+                var input = UnityEngine.Object.FindObjectOfType<Perrinn424Input>();
+                activeModel.text = ActiveSteeringModel(input);
+                activeFeedback.text = input
+                    ? $"Current feedback · {(input.TestWheelFeedbackActive ? "Unity test" : "Standard")}   |   {input.SteeringLogStatus}"
+                    : "";
                 Select(v2, rack, direct);
                 Select(off, on, logging);
                 if (!isVr && UnityEngine.EventSystems.EventSystem.current != null)
@@ -208,12 +213,11 @@ namespace VehiclePhysics.UI
             section.gameObject.SetActive(false);
         }
 
-        static string ActiveSteeringModel()
+        static string ActiveSteeringModel(Perrinn424Input input)
         {
-            var input = UnityEngine.Object.FindObjectOfType<Perrinn424Input>();
             var car = input ? input.GetComponentInParent<Perrinn424CarController>() : null;
             if (car == null) return "";
-            if (car.DirectRackFailed) return "Current drive · V2 (solver fallback)";
+            if (car.DirectRackFailed) return "Solver fallback · force feedback off";
             return car.DirectRack != null ? "Current drive · Direct rack solve" : "Current drive · V2";
         }
 

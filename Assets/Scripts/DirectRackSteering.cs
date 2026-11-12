@@ -28,7 +28,7 @@ internal sealed class DirectRackSteering
     public float Reaction { get; private set; }
 
 
-    DirectRackSteering(Perrinn424CarController car)
+    DirectRackSteering(Perrinn424CarController car, bool seedFromWheels)
     {
         this.car = car;
         var inverse = Quaternion.Inverse(car.cachedRigidbody.rotation);
@@ -41,6 +41,15 @@ internal sealed class DirectRackSteering
         if (!(metresPerWheelRadian > .07f && metresPerWheelRadian < .15f))
             throw new InvalidOperationException("Unexpected nominal rack motion ratio.");
 
+        if (seedFromWheels)
+        {
+            var wheels = car.wheelState;
+            float wheelAngle = .5f * (wheels[0].wheelCol.api.steeringAngle + wheels[1].wheelCol.api.steeringAngle) * Mathf.Deg2Rad;
+            // Estimate the matching rack travel from the two wheel angles before switching.
+            Travel = (wheelAngle - .5f * (l.Angle + r.Angle)) * metresPerWheelRadian;
+            if (!(Mathf.Abs(Travel) < .065f) || !left.TryEvaluate(Travel, out _) || !right.TryEvaluate(Travel, out _))
+                Travel = 0;
+        }
     }
 
     public void Capture()
@@ -51,12 +60,12 @@ internal sealed class DirectRackSteering
         right.Capture(origin, inverse);
     }
 
-    public static DirectRackSteering Create(Perrinn424CarController car)
+    public static DirectRackSteering Create(Perrinn424CarController car, bool seedFromWheels = false)
     {
         if (!(car.wheelState[0].wheelCol is VPKinematicWheelCollider)
             || !(car.wheelState[1].wheelCol is VPKinematicWheelCollider))
             return null;
-        try { return new DirectRackSteering(car); }
+        try { return new DirectRackSteering(car, seedFromWheels); }
         catch (InvalidOperationException) { return null; }
     }
 
