@@ -64,6 +64,7 @@ namespace Perrinn.Drive424
         IEnumerator Open()
         {
             yield return Drive424PairRuntime.Receive(value => pairAdmission = value);
+            Perrinn424.Drive424SteeringSettings.Paired = pairAdmission != null;
             track = Argument("-drive424Track") ?? "nordschleife";
             if (pairAdmission != null && pairAdmission.trackId != track) throw new InvalidOperationException("Driving session circuit mismatch.");
             if (track != "nordschleife" && track != "silverstone" && track != "le-mans") throw new InvalidOperationException("Unsupported circuit.");

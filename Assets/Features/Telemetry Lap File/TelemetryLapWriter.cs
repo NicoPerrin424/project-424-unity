@@ -68,6 +68,7 @@ namespace Perrinn424.TelemetryLapSystem
         {
             var car = vehicle as Perrinn424CarController;
             return session != null && officialSetup != null && car != null
+                && !car.DirectRackSelected
                 && Perrinn424RuntimeSetup.CaptureSetup(car, aerodynamics, observedSetup)
                 && officialSetup.runtimeSetup.Matches(observedSetup)
                 && car.reverseGearLimiter == officialSetup.reverseGearLimiter;

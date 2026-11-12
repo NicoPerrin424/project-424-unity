@@ -295,8 +295,17 @@ public class Perrinn424CarController : VehicleBase
 		}
 
 
+	internal bool DirectRackSelected { get; private set; }
+	internal DirectRackSteering DirectRack { get; private set; }
+	internal bool DirectRackFailed { get; private set; }
+
 	protected override void OnInitialize ()
 		{
+		DirectRackSelected = Drive424SteeringSettings.DirectRack && !Drive424SteeringSettings.Paired
+			&& GetComponentInChildren<Perrinn424Input>() != null;
+		DirectRack = null;
+		DirectRackFailed = false;
+
 		// Prepare the internal helpers: inertia, steering
 
 		m_inertia = new Inertia();
@@ -589,6 +598,15 @@ public class Perrinn424CarController : VehicleBase
 
 		m_steering.steerInput = m_steerAngle / steering.steeringWheelRange * 2.0f;
 		m_steering.DoUpdate();
+		if (DirectRack != null)
+		{
+			if (!DirectRack.TryApply())
+			{
+				DirectRack = null;
+				DirectRackFailed = true;
+				DebugLogWarning("Direct rack solve stopped. V2 steering angles restored for this drive.");
+			}
+		}
 
 		// Traction control (TO-DO)
 
@@ -713,6 +731,19 @@ public class Perrinn424CarController : VehicleBase
 
 		ComputeUndersteerAngle();
 		customData[Perrinn424Data.UndersteerAngle] = (int)(m_understeerAngle * 1000.0f);
+		if (DirectRackSelected && !DirectRackFailed)
+		{
+			if (DirectRack == null)
+			{
+				DirectRack = DirectRackSteering.Create(this);
+				if (DirectRack == null)
+				{
+					DirectRackFailed = true;
+					DebugLogWarning("Direct rack solve could not initialize. V2 steering angles retained for this drive.");
+				}
+			}
+			else DirectRack.Capture();
+		}
 		}
 
 

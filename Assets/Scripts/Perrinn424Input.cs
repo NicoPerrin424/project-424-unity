@@ -111,6 +111,7 @@ public class Perrinn424Input : VehicleBehaviour
 	Perrinn424InputUser m_input;
 	ForceFeedbackModelV1 m_ffbV1;
 	ForceFeedbackModelV2 m_ffbV2;
+	Drive424SteeringLog m_steeringLog;
 
 	InputDevice.ForceFeedback m_internalFF = new InputDevice.ForceFeedback();
 	bool m_ffEnabled = false;
@@ -138,6 +139,8 @@ public class Perrinn424Input : VehicleBehaviour
 		m_ffbV2 = new ForceFeedbackModelV2();
 		m_ffbV2.settings = ffbSettingsV2;
 		m_ffbV2.Initialize(vehicle);
+		if (Drive424SteeringSettings.ExtraLogging && vehicle is Perrinn424CarController)
+			m_steeringLog = new Drive424SteeringLog();
 
 		// Read steering settings for the steering range
 
@@ -158,6 +161,8 @@ public class Perrinn424Input : VehicleBehaviour
 
 		m_ffEnabled = false;
 		m_wheelFeedback.Reset();
+		m_steeringLog?.Save();
+		m_steeringLog = null;
 
 		// Unregister user
 
@@ -220,7 +225,8 @@ public class Perrinn424Input : VehicleBehaviour
 		if (forceFeedback == null)
 			forceFeedback = m_internalFF;
 
-		bool outputEnabled = forceFeedbackEnabled;
+		var car = vehicle as Perrinn424CarController;
+		bool outputEnabled = forceFeedbackEnabled && (car == null || !car.DirectRackFailed);
 		if (Drive424WheelFeedback.Enabled)
 			outputEnabled &= Application.isFocused && !InputManager.instance.runtime.disableForceFeedback;
 
@@ -245,6 +251,14 @@ public class Perrinn424Input : VehicleBehaviour
 			else
 				{
 				m_ffbV2.Update(vehicle, forceFeedback);
+				if (car?.DirectRack != null)
+				{
+					float column = car.DirectRack.Reaction * ffbSettingsV2.rackRatio;
+					float assistance = Mathf.Clamp(column * ffbSettingsV2.assistanceRatio,
+						-ffbSettingsV2.assistanceMax, ffbSettingsV2.assistanceMax);
+					forceFeedback.forceMagnitude = -(column - assistance) / ffbSettingsV2.simulatedTorqueRange
+						* InputManager.instance.settings.forceFeedbackForceGain;
+				}
 				if (Drive424WheelFeedback.Enabled && forceFeedback != m_internalFF)
 					m_wheelFeedback.Apply(forceFeedback, m_wheelAngle, Time.fixedUnscaledDeltaTime,
 						InputManager.instance.settings.forceFeedbackForceGain);
@@ -252,6 +266,9 @@ public class Perrinn424Input : VehicleBehaviour
 					m_wheelFeedback.Reset();
 				}
 			}
+		if (m_steeringLog != null && car != null)
+			m_steeringLog.Sample(car, car.DirectRack?.Reaction ?? m_ffbV2.steeringRackLoad,
+				m_ffEnabled && forceFeedback.force ? forceFeedback.forceMagnitude : 0);
 		}
 
 
@@ -357,6 +374,17 @@ public class Perrinn424Input : VehicleBehaviour
 			values[index+5] = modelV2.steeringColumnLoad;
 			values[index+6] = modelV2.steeringAssistanceLoad;
 			values[index+7] = modelV2.steeringWheelLoad;
+			if ((m_input.vehicle as Perrinn424CarController)?.DirectRack is DirectRackSteering rack)
+			{
+				float column = rack.Reaction * modelV2.settings.rackRatio;
+				float assist = Mathf.Clamp(column * modelV2.settings.assistanceRatio,
+					-modelV2.settings.assistanceMax, modelV2.settings.assistanceMax);
+				values[index+2] = values[index+3] = float.NaN;
+				values[index+4] = rack.Reaction;
+				values[index+5] = column;
+				values[index+6] = assist;
+				values[index+7] = column - assist;
+			}
 			}
 		}
 
