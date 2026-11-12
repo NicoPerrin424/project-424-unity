@@ -339,7 +339,11 @@ public class Perrinn424VrSettingsTests
         bool oldAudioPause = AudioListener.pause;
         const string steeringModelKey = "Drive424.SteeringTests.DirectRack";
         const string loggingKey = "Drive424.SteeringTests.ExtraLogging";
-        int oldModel = PlayerPrefs.GetInt(steeringModelKey, -1);
+        int legacyModel = PlayerPrefs.GetInt(steeringModelKey, -1);
+        const BindingFlags settingsFlags = BindingFlags.Static | BindingFlags.NonPublic;
+        var steeringSettings = typeof(Perrinn424.Perrinn424Input).Assembly.GetType("Perrinn424.Drive424SteeringSettings");
+        var selectedModel = steeringSettings.GetProperty("DirectRack", settingsFlags);
+        bool oldModel = (bool)selectedModel.GetValue(null);
         int oldLogging = PlayerPrefs.GetInt(loggingKey, -1);
         const string unityFeedbackKey = "Drive424.SteeringTests.UnityFeedback";
         int oldUnityFeedback = PlayerPrefs.GetInt(unityFeedbackKey, -1);
@@ -377,9 +381,11 @@ public class Perrinn424VrSettingsTests
             camera.clearFlags = CameraClearFlags.SolidColor;
             PlayerPrefs.SetInt(steeringModelKey, 1);
             PlayerPrefs.SetInt(loggingKey, 1);
+            selectedModel.SetValue(null, true);
             Invoke(vr, "Activate", camera);
-            // The other presentation can save different choices after this view exists.
-            PlayerPrefs.DeleteKey(steeringModelKey);
+            steeringSettings.GetMethod("ResetSteeringModel", settingsFlags).Invoke(null, null);
+            // A new launch starts in V2 even if the previous installer saved direct rack.
+            Assert.That(PlayerPrefs.GetInt(steeringModelKey), Is.EqualTo(1));
             PlayerPrefs.DeleteKey(loggingKey);
             var dialog = handler.presentationOverride;
             Assert.That(dialog.wheelDetectDialog, Is.Not.SameAs(original.wheelDetectDialog));
@@ -567,7 +573,7 @@ public class Perrinn424VrSettingsTests
             Click(vr, camera, home.GetComponentsInChildren<Button>().Single(b => b.name == "Back to driving"));
             Assert.That(Time.timeScale, Is.EqualTo(.5f), "The previous simulation speed must be restored.");
             Assert.That(AudioListener.pause, Is.False);
-            Assert.That(PlayerPrefs.GetInt(steeringModelKey), Is.EqualTo(1));
+            Assert.That(selectedModel.GetValue(null), Is.EqualTo(true));
             Assert.That(PlayerPrefs.GetInt(loggingKey), Is.EqualTo(1));
             Assert.That(manager.runtime.disableForceFeedback, Is.EqualTo(oldFFB));
             string saved = File.ReadAllText(path);
@@ -630,8 +636,9 @@ public class Perrinn424VrSettingsTests
             manager.runtime.disableForceFeedback = oldFFB;
             Time.timeScale = oldTime;
             AudioListener.pause = oldAudioPause;
-            if (oldModel < 0) PlayerPrefs.DeleteKey(steeringModelKey);
-            else PlayerPrefs.SetInt(steeringModelKey, oldModel);
+            selectedModel.SetValue(null, oldModel);
+            if (legacyModel < 0) PlayerPrefs.DeleteKey(steeringModelKey);
+            else PlayerPrefs.SetInt(steeringModelKey, legacyModel);
             if (oldLogging < 0) PlayerPrefs.DeleteKey(loggingKey);
             else PlayerPrefs.SetInt(loggingKey, oldLogging);
             if (oldUnityFeedback < 0) PlayerPrefs.DeleteKey(unityFeedbackKey);
