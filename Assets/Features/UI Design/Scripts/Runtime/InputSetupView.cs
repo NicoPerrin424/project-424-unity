@@ -123,7 +123,7 @@ namespace VehiclePhysics.UI
                 if (child.gameObject.activeSelf) controls.Add(child.gameObject);
 
             var section = Rect(parent, "Steering tests section", 0, 0, 820, height);
-            style.Fill(section, DrivingMenuStyle.Background, !isVr);
+            style.Fill(section, DrivingMenuStyle.Background);
             Label(section, "Settings", 32, 20, 650, 46, 34);
             Label(section, "Steering tests", 32, 76, 650, 32, 25).color = DrivingMenuStyle.Accent;
             Label(section, "Steering model", 32, 135, 280, 48, 23);
@@ -169,8 +169,8 @@ namespace VehiclePhysics.UI
 
             void Select(Button first, Button second, bool alternate)
             {
-                first.GetComponent<Image>().color = alternate ? DrivingMenuStyle.ButtonColor : DrivingMenuStyle.Highlight;
-                second.GetComponent<Image>().color = alternate ? DrivingMenuStyle.Highlight : DrivingMenuStyle.ButtonColor;
+                SetChoice(first, !alternate);
+                SetChoice(second, alternate);
             }
 
             void Show(bool show)
@@ -184,9 +184,30 @@ namespace VehiclePhysics.UI
             rack.onClick.AddListener(() => Select(v2, rack, direct = true));
             off.onClick.AddListener(() => Select(off, on, logging = false));
             on.onClick.AddListener(() => Select(off, on, logging = true));
-            open.onClick.AddListener(() => { Select(v2, rack, direct); Select(off, on, logging); Show(true); });
+            open.onClick.AddListener(() =>
+            {
+                Show(true);
+                Select(v2, rack, direct);
+                Select(off, on, logging);
+                if (!isVr && UnityEngine.EventSystems.EventSystem.current != null)
+                    UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject((direct ? rack : v2).gameObject);
+            });
             dialog.closeButton.onClick.AddListener(() => Drive424SteeringSettings.Save(direct, logging, unityFeedback));
             section.gameObject.SetActive(false);
+        }
+
+        void SetChoice(Button button, bool selected)
+        {
+            Color color = selected ? DrivingMenuStyle.Highlight : DrivingMenuStyle.ButtonColor;
+            button.targetGraphic.color = color;
+            // The VR pointer reapplies the normal color when it moves off this button.
+            if (isVr)
+            {
+                var colors = button.colors;
+                colors.normalColor = color;
+                button.colors = colors;
+            }
+            button.GetComponentInChildren<Text>().text = selected ? "✓ " + button.name : button.name;
         }
 
         ButtonLabelGroup Binding(string name, float y)

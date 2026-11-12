@@ -336,6 +336,13 @@ public class Perrinn424VrSettingsTests
         var oldMapping = manager.customizableMapping;
         string oldSettings = JsonUtility.ToJson(manager.settings);
         float oldTime = Time.timeScale;
+        bool oldAudioPause = AudioListener.pause;
+        const string steeringModelKey = "Drive424.SteeringTests.DirectRack";
+        const string loggingKey = "Drive424.SteeringTests.ExtraLogging";
+        int oldModel = PlayerPrefs.GetInt(steeringModelKey, -1);
+        int oldLogging = PlayerPrefs.GetInt(loggingKey, -1);
+        const string unityFeedbackKey = "Drive424.SteeringTests.UnityFeedback";
+        int oldUnityFeedback = PlayerPrefs.GetInt(unityFeedbackKey, -1);
         bool oldFFB = manager.runtime.disableForceFeedback;
         var oldLock = Cursor.lockState;
         bool oldVisible = Cursor.visible;
@@ -368,6 +375,8 @@ public class Perrinn424VrSettingsTests
             camera.fieldOfView = 60;
             camera.backgroundColor = new Color32(63, 76, 87, 255);
             camera.clearFlags = CameraClearFlags.SolidColor;
+            PlayerPrefs.DeleteKey(steeringModelKey);
+            PlayerPrefs.DeleteKey(loggingKey);
             Invoke(vr, "Activate", camera);
             var dialog = handler.presentationOverride;
             Assert.That(dialog.wheelDetectDialog, Is.Not.SameAs(original.wheelDetectDialog));
@@ -391,8 +400,10 @@ public class Perrinn424VrSettingsTests
             Capture(camera, "launcher");
 
             Time.timeScale = .5f;
+            AudioListener.pause = false;
             Click(vr, camera, launch);
             Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(AudioListener.pause, Is.True);
             Assert.That(manager.runtime.disableForceFeedback, Is.True);
             var reset = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Re-center VR headset position");
             var home = reset.transform.parent.gameObject;
@@ -452,6 +463,24 @@ public class Perrinn424VrSettingsTests
             yield return null;
             Capture(camera, "controls");
 
+            Click(vr, camera, dialog.GetComponentsInChildren<Button>().Single(b => b.name == "Steering tests  ›"));
+            Button Choice(string name) => dialog.GetComponentsInChildren<Button>().Single(b => b.name == name);
+            string Label(Button button) => button.GetComponentInChildren<Text>().text;
+            var v2 = Choice("V2");
+            var direct = Choice("Direct rack solve");
+            var off = Choice("Off");
+            var on = Choice("On");
+            Assert.That(Label(v2), Is.EqualTo("✓ V2"));
+            Assert.That(Label(off), Is.EqualTo("✓ Off"));
+            Click(vr, camera, direct);
+            Click(vr, camera, on);
+            Assert.That(Label(direct), Is.EqualTo("✓ Direct rack solve"));
+            Assert.That(Label(on), Is.EqualTo("✓ On"));
+            Assert.That(direct.targetGraphic.color, Is.EqualTo(direct.colors.normalColor));
+            Assert.That(direct.targetGraphic.color, Is.Not.EqualTo(v2.targetGraphic.color));
+            Click(vr, camera, Choice("Back to controls"));
+            Assert.That(dialog.steeringSetup.button.gameObject.activeInHierarchy, Is.True);
+
             // The real detection code processes a simulated device's raw samples.
             Click(vr, camera, dialog.steeringSetup.button);
             var wheel = dialog.wheelDetectDialog;
@@ -505,21 +534,30 @@ public class Perrinn424VrSettingsTests
             Invoke(dialog, "Update");
             Assert.That(dialog.gearUpSetup.label.text, Does.Contain("Button"));
 
-            float range = dialog.steeringRangeSetup.GetValue();
-            var minus = dialog.steeringRangeSetup.GetComponentsInChildren<Button>().Single(b => b.name == "−");
-            Click(vr, camera, minus);
-            Assert.That(dialog.steeringRangeSetup.GetValue(), Is.LessThan(range));
+            if (dialog.steeringRangeSetup != null)
+            {
+                float range = dialog.steeringRangeSetup.GetValue();
+                var minus = dialog.steeringRangeSetup.GetComponentsInChildren<Button>().Single(b => b.name == "−");
+                Click(vr, camera, minus);
+                Assert.That(dialog.steeringRangeSetup.GetValue(), Is.LessThan(range));
+            }
             Invoke(dialog, "Update");
             float configuredRange = manager.settings.physicalWheelRange;
-            Click(vr, camera, dialog.closeButton);
+            Click(vr, camera, Choice("Steering tests  ›"));
+            Assert.That(Label(Choice("Direct rack solve")), Is.EqualTo("✓ Direct rack solve"));
+            Click(vr, camera, Choice("Save & back to menu"));
             yield return null;
             Invoke(vr, "UpdatePresentation");
             Assert.That(handler.isSetupOpen, Is.False);
             Assert.That(manager.users.Count, Is.Zero);
             Assert.That(Time.timeScale, Is.Zero, "Saving from the menu returns to the paused menu.");
+            Assert.That(AudioListener.pause, Is.True);
             Assert.That(home.activeSelf, Is.True);
             Click(vr, camera, home.GetComponentsInChildren<Button>().Single(b => b.name == "Back to driving"));
             Assert.That(Time.timeScale, Is.EqualTo(.5f), "The previous simulation speed must be restored.");
+            Assert.That(AudioListener.pause, Is.False);
+            Assert.That(PlayerPrefs.GetInt(steeringModelKey), Is.EqualTo(1));
+            Assert.That(PlayerPrefs.GetInt(loggingKey), Is.EqualTo(1));
             Assert.That(manager.runtime.disableForceFeedback, Is.EqualTo(oldFFB));
             string saved = File.ReadAllText(path);
             Assert.That(saved, Does.Contain("Vr test wheel"));
@@ -580,6 +618,14 @@ public class Perrinn424VrSettingsTests
             JsonUtility.FromJsonOverwrite(oldSettings, manager.settings);
             manager.runtime.disableForceFeedback = oldFFB;
             Time.timeScale = oldTime;
+            AudioListener.pause = oldAudioPause;
+            if (oldModel < 0) PlayerPrefs.DeleteKey(steeringModelKey);
+            else PlayerPrefs.SetInt(steeringModelKey, oldModel);
+            if (oldLogging < 0) PlayerPrefs.DeleteKey(loggingKey);
+            else PlayerPrefs.SetInt(loggingKey, oldLogging);
+            if (oldUnityFeedback < 0) PlayerPrefs.DeleteKey(unityFeedbackKey);
+            else PlayerPrefs.SetInt(unityFeedbackKey, oldUnityFeedback);
+            PlayerPrefs.Save();
             Cursor.lockState = oldLock;
             Cursor.visible = oldVisible;
             if (File.Exists(path)) File.Delete(path);

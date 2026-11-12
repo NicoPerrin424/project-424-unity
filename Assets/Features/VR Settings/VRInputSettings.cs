@@ -1,4 +1,5 @@
 using Perrinn424.CameraSystem;
+using Perrinn424.UI;
 using UnityEngine;
 using VehiclePhysics.InputManagement;
 using VersionCompatibility;
@@ -13,6 +14,7 @@ namespace VehiclePhysics.UI
         VRSettingsView view;
         VRDrivingActions actions;
         bool returnToMenu, autopilotAtPause;
+        readonly DrivingMenuAudio audio = new DrivingMenuAudio();
         readonly VRSettingsPointer pointer = new VRSettingsPointer();
         readonly VRSettingsControllers controllers = new VRSettingsControllers();
         VPInputManager inputDriver;
@@ -267,6 +269,7 @@ namespace VehiclePhysics.UI
         {
             if (paused) return;
             paused = true;
+            audio.SetPaused(true);
             previousTimeScale = Time.timeScale;
             autopilotAtPause = actions.AutopilotOn;
             previousDisableFFB = InputManager.instance.runtime.disableForceFeedback;
@@ -287,6 +290,7 @@ namespace VehiclePhysics.UI
         void ResumeDriving()
         {
             if (!paused) return;
+            audio.SetPaused(false);
             Time.timeScale = previousTimeScale;
             InputManager.instance.runtime.disableForceFeedback = actions != null && actions.AutopilotOn != autopilotAtPause
                 ? actions.AutopilotOn : previousDisableFFB;
