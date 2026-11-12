@@ -226,7 +226,8 @@ class Connection(ThreadingHTTPServer):
             reference=self.references.setdefault(track,ReferenceStore(store))
             reference_arguments=reference.launch_arguments()
         session_arguments=[]
-        if owner is not None and track != 'goodwood':
+        # Unity verifies driver appearance against the account in this session.
+        if owner is not None:
             if not self.recording_session_api:
                 raise ValueError('Update the Drive 424 base application to record this circuit.')
             context=LapStore.session(store.config,owner)

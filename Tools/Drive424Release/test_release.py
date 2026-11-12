@@ -458,6 +458,30 @@ class MultiCircuitTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'preview account'):
                     server.launch(None, 'goodwood', owner)
             self.assertEqual(server.launch(None, 'goodwood', 'admin-account')['state'], 'not-installed')
+
+            appearance = {'version': 1, 'accountUid': 'admin-account', 'displayName': 'Driver', 'colourId': 'white'}
+            server.recording_session_api = server.appearance_api = True
+            server.player = self.root/'fixture-player'
+            server.player.touch()
+
+            def verify_handoff(args, **_):
+                context = Path(args[args.index('-drive424Session')+1]).read_bytes()
+                presentation = Path(args[args.index('-drive424Appearance')+1]).read_bytes()
+                self.assertEqual(args[args.index('-drive424SessionSha256')+1], hashlib.sha256(context).hexdigest())
+                self.assertEqual(args[args.index('-drive424AppearanceSha256')+1], hashlib.sha256(presentation).hexdigest())
+                session = json.loads(context)
+                self.assertEqual(session['accountUid'], json.loads(presentation)['accountUid'])
+                self.assertEqual(session['trackId'], 'goodwood')
+                self.assertEqual(session['schemaVersion'], 2)
+                self.assertIsNone(session['competition'])
+                raise OSError('fixture does not start a player')
+
+            with patch.object(server, 'status', return_value={'state': 'ready'}), \
+                 patch.object(server, 'base_compatible', return_value=True), \
+                 patch.object(store, 'settings', return_value=None), \
+                 patch('serve.subprocess.Popen', side_effect=verify_handoff):
+                with self.assertRaisesRegex(OSError, 'fixture does not start'):
+                    server.launch(None, 'goodwood', 'admin-account', appearance)
             from types import SimpleNamespace
             server.approve(SimpleNamespace(cancelled=lambda: False), 'https://perrinn.com', {})
             self.assertNotIn('goodwood', server.stores)
