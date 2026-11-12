@@ -14,6 +14,9 @@ namespace VehiclePhysics.UI
     internal sealed class VRSettingsView : IDisposable
     {
         public readonly Transform anchor;
+        readonly Camera menuCamera;
+        readonly Vector3 cockpitAnchorPosition;
+        readonly Quaternion cockpitAnchorRotation;
         public readonly GameObject launcher, home, firstUse, exitConfirmation, cameraChoices;
         public readonly InputSetupDialog dialog;
         public readonly VRSettingsCursor cursor;
@@ -50,8 +53,11 @@ namespace VehiclePhysics.UI
         {
             var root = new GameObject("VR Menu Anchor");
             anchor = root.transform;
+            menuCamera = camera;
             anchor.SetParent(camera.transform.parent, false);
             Place(camera);
+            cockpitAnchorPosition = anchor.localPosition;
+            cockpitAnchorRotation = anchor.localRotation;
             material = new Material(Resources.Load<Shader>("VRRecenterGuide"));
             white = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), Vector2.one * .5f);
 #if UNITY_2022_2_OR_NEWER
@@ -181,12 +187,14 @@ namespace VehiclePhysics.UI
 
         public void Place(Camera camera)
         {
+            if (anchor.parent == menuCamera.transform) return;
             anchor.SetPositionAndRotation(camera.transform.position, camera.transform.rotation);
             KeepLevel();
         }
 
         public void KeepLevel()
         {
+            if (anchor.parent == menuCamera.transform) return;
             Vector3 forward = Vector3.ProjectOnPlane(anchor.forward, Vector3.up);
             if (forward.sqrMagnitude < .0001f)
                 forward = Vector3.Cross(anchor.right, Vector3.up);
@@ -236,6 +244,14 @@ namespace VehiclePhysics.UI
 
         public void Show(bool settings, bool inputs, bool showFirstUse)
         {
+            bool centred = settings || inputs;
+            if (centred != (anchor.parent == menuCamera.transform))
+            {
+                anchor.SetParent(centred ? menuCamera.transform : pillarRig, false);
+                anchor.localPosition = centred ? Vector3.zero : cockpitAnchorPosition;
+                anchor.localRotation = centred ? Quaternion.identity : cockpitAnchorRotation;
+                if (!centred) PlacePillarStack();
+            }
             inputSetup.Refresh();
             if (!settings || inputs)
             {

@@ -399,6 +399,16 @@ public class Perrinn424VrSettingsTests
             foreach (string action in new[] { "Autopilot: Off", "Hatch & headrest off", "Reset simulation" })
                 Assert.That(home.GetComponentsInChildren<Button>().Single(b => b.name == action).IsInteractable(), Is.False,
                     "Unavailable vehicle actions must not be clickable.");
+            var panel = (RectTransform)home.transform;
+            var pose = camera.transform.localRotation;
+            var eye = camera.transform.localPosition;
+            camera.transform.localRotation = Quaternion.Euler(20, 30, 12);
+            camera.transform.localPosition += new Vector3(.1f, .08f, -.05f);
+            var center = camera.WorldToViewportPoint(panel.TransformPoint(panel.rect.center));
+            Assert.That(center.x, Is.EqualTo(.5f).Within(.001f));
+            Assert.That(center.y, Is.EqualTo(.5f).Within(.001f));
+            camera.transform.localRotation = pose;
+            camera.transform.localPosition = eye;
             Capture(camera, "settings-home");
             var cursor = anchor.GetComponentInChildren<VRSettingsCursor>(true);
             var besideMenu = new Ray(camera.transform.position + camera.transform.right * .2f,

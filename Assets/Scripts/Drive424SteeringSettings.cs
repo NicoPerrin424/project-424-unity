@@ -11,14 +11,17 @@ namespace Perrinn424
         const string ModelKey = "Drive424.SteeringTests.DirectRack";
         const string LoggingKey = "Drive424.SteeringTests.ExtraLogging";
 
+        const string FeedbackKey = "Drive424.SteeringTests.UnityFeedback";
+        internal static bool UnityFeedback => PlayerPrefs.GetInt(FeedbackKey, 0) == 1;
         internal static bool DirectRack => PlayerPrefs.GetInt(ModelKey, 0) == 1;
         internal static bool ExtraLogging => PlayerPrefs.GetInt(LoggingKey, 0) == 1;
         internal static bool Paired { get; set; }
 
-        internal static void Save(bool direct, bool logging)
+        internal static void Save(bool direct, bool logging, bool unityFeedback)
         {
             PlayerPrefs.SetInt(ModelKey, direct ? 1 : 0);
             PlayerPrefs.SetInt(LoggingKey, logging ? 1 : 0);
+            PlayerPrefs.SetInt(FeedbackKey, unityFeedback ? 1 : 0);
             PlayerPrefs.Save();
         }
     }

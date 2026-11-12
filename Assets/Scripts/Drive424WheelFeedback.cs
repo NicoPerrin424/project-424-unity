@@ -7,6 +7,7 @@ namespace Perrinn424
     internal sealed class Drive424WheelFeedback
     {
         internal const int SteeringRange = 360;
+        internal const int DefaultDamping = 100;
         internal const int DefaultFriction = 0;
         internal const int DefaultInertia = 0;
         internal const int DefaultSmoothing = 0;
@@ -16,6 +17,12 @@ namespace Perrinn424
         // VPP takes an alpha per unit of time. Measure elapsed time in time constants.
         static readonly float FilterAlpha = 1f - Mathf.Exp(-1f);
         internal static bool Enabled => Application.platform == RuntimePlatform.WindowsPlayer;
+
+        internal static int Damping
+        {
+            get => Mathf.Clamp(PlayerPrefs.GetInt(PreferencePrefix + "TestDamping", DefaultDamping), 0, 200);
+            set => PlayerPrefs.SetInt(PreferencePrefix + "TestDamping", Mathf.Clamp(value, 0, 200));
+        }
 
         internal static int Friction
         {
@@ -38,10 +45,21 @@ namespace Perrinn424
         ExpMovingAverage motionFilter;
         ExpMovingAverage torqueFilter;
         InputDevice.ForceFeedback previousDevice;
+        internal float DampingGain { get; private set; }
+        int friction, inertia, smoothing;
         float previousAngle;
         float velocity;
         float acceleration;
         float steeringTorque;
+
+        internal void Configure()
+        {
+            DampingGain = Damping / 100f;
+            friction = Friction;
+            inertia = Inertia;
+            smoothing = Smoothing;
+            Reset();
+        }
 
         internal void Reset()
         {
@@ -70,13 +88,12 @@ namespace Perrinn424
             acceleration = motionFilter.Update(acceleration, (velocity - previousVelocity) / dt, FilterAlpha, motionElapsed);
             previousAngle = angle;
 
-            int smoothingMs = Smoothing;
-            steeringTorque = smoothingMs > 0
-                ? torqueFilter.Update(steeringTorque, target, FilterAlpha, dt * 1000f / smoothingMs)
+            steeringTorque = smoothing > 0
+                ? torqueFilter.Update(steeringTorque, target, FilterAlpha, dt * 1000f / smoothing)
                 : target;
             float dampingTorque = damper * Mathf.Clamp(velocity / 4f, -1f, 1f);
-            float frictionTorque = Friction / 1000f * Mathf.Clamp(velocity / 0.15f, -1f, 1f);
-            float inertiaTorque = Inertia / 1000f * Mathf.Clamp(acceleration / 40f, -1f, 1f);
+            float frictionTorque = friction / 1000f * Mathf.Clamp(velocity / 0.15f, -1f, 1f);
+            float inertiaTorque = inertia / 1000f * Mathf.Clamp(acceleration / 40f, -1f, 1f);
             float motionTorque = Mathf.Clamp(dampingTorque + frictionTorque + inertiaTorque,
                 -MaximumMotionTorque, MaximumMotionTorque);
             feedback.forceMagnitude = strength > 0

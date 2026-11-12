@@ -116,6 +116,7 @@ public class Perrinn424Input : VehicleBehaviour
 	InputDevice.ForceFeedback m_internalFF = new InputDevice.ForceFeedback();
 	bool m_ffEnabled = false;
 	readonly Drive424WheelFeedback m_wheelFeedback = new Drive424WheelFeedback();
+	bool m_testWheelFeedback;
 	float m_wheelAngle;
 
 	Steering.Settings m_steeringSettings;
@@ -139,6 +140,10 @@ public class Perrinn424Input : VehicleBehaviour
 		m_ffbV2 = new ForceFeedbackModelV2();
 		m_ffbV2.settings = ffbSettingsV2;
 		m_ffbV2.Initialize(vehicle);
+		m_testWheelFeedback = Drive424WheelFeedback.Enabled && Drive424SteeringSettings.UnityFeedback
+			&& !Drive424SteeringSettings.Paired;
+		if (m_testWheelFeedback)
+			m_wheelFeedback.Configure();
 		if (Drive424SteeringSettings.ExtraLogging && vehicle is Perrinn424CarController)
 			m_steeringLog = new Drive424SteeringLog();
 
@@ -250,7 +255,23 @@ public class Perrinn424Input : VehicleBehaviour
 				}
 			else
 				{
-				m_ffbV2.Update(vehicle, forceFeedback);
+				bool testFeedback = m_testWheelFeedback && forceFeedback != m_internalFF;
+				var settings = InputManager.instance.settings;
+				if (testFeedback)
+				{
+					float nativeGain = settings.forceFeedbackDamperGain;
+					try
+					{
+						settings.forceFeedbackDamperGain = m_wheelFeedback.DampingGain;
+						m_ffbV2.Update(vehicle, forceFeedback);
+					}
+					finally
+					{
+						settings.forceFeedbackDamperGain = nativeGain;
+					}
+				}
+				else
+					m_ffbV2.Update(vehicle, forceFeedback);
 				if (car?.DirectRack != null)
 				{
 					float column = car.DirectRack.Reaction * ffbSettingsV2.rackRatio;
@@ -259,9 +280,9 @@ public class Perrinn424Input : VehicleBehaviour
 					forceFeedback.forceMagnitude = -(column - assistance) / ffbSettingsV2.simulatedTorqueRange
 						* InputManager.instance.settings.forceFeedbackForceGain;
 				}
-				if (Drive424WheelFeedback.Enabled && forceFeedback != m_internalFF)
+				if (testFeedback)
 					m_wheelFeedback.Apply(forceFeedback, m_wheelAngle, Time.fixedUnscaledDeltaTime,
-						InputManager.instance.settings.forceFeedbackForceGain);
+						settings.forceFeedbackForceGain);
 				else
 					m_wheelFeedback.Reset();
 				}

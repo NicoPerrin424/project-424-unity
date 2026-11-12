@@ -93,13 +93,7 @@ namespace VehiclePhysics.UI
                 dialog.steeringRangeSetup = null;
                 dialog.ffbForceGainSetup = Adjustment("Force feedback", 476, dialog.ffbForceGainSetup, 1f);
                 dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 526, dialog.ffbDamperGainSetup, 1f);
-                WheelAdjustment("Friction", 576, 100, 5, "%", Drive424WheelFeedback.DefaultFriction, () => Drive424WheelFeedback.Friction,
-                    value => Drive424WheelFeedback.Friction = value);
-                WheelAdjustment("Inertia", 626, 100, 5, "%", Drive424WheelFeedback.DefaultInertia, () => Drive424WheelFeedback.Inertia,
-                    value => Drive424WheelFeedback.Inertia = value);
-                WheelAdjustment("Smoothing", 676, 30, 1, " ms", Drive424WheelFeedback.DefaultSmoothing, () => Drive424WheelFeedback.Smoothing,
-                    value => Drive424WheelFeedback.Smoothing = value);
-                Label(dialog.transform, "360° steering. Drive 424 shapes the force feedback.\nLeave extra wheelbase filters off.", 32, 730, 756, 46, 19);
+                Label(dialog.transform, "360° steering", 32, 584, 756, 32, 19).color = DrivingMenuStyle.Muted;
             }
             else
             {
@@ -110,8 +104,7 @@ namespace VehiclePhysics.UI
                     ? "Select Assign, then move your wheel, pedal or button.\nController: point & trigger  |  Mouse: click"
                     : "Select Assign, then move your wheel, pedal or button.", 32, 724, 756, 46, 19);
             }
-            dialog.closeButton = Button(dialog.transform, "Save & back to menu", 180, 788, 460, 46,
-                Drive424WheelFeedback.Enabled ? (UnityAction)PlayerPrefs.Save : null);
+            dialog.closeButton = Button(dialog.transform, "Save & back to menu", 180, 788, 460, 46, null);
             BuildSteeringTests();
         }
 
@@ -119,13 +112,17 @@ namespace VehiclePhysics.UI
         {
             bool direct = Drive424SteeringSettings.DirectRack;
             bool logging = Drive424SteeringSettings.ExtraLogging;
+            bool unityFeedback = Drive424SteeringSettings.UnityFeedback;
+            bool windows = Drive424WheelFeedback.Enabled;
+            float height = windows ? 655 : 400;
+            float footer = height - 74;
             var parent = (RectTransform)dialog.transform;
             var open = Button(parent, "Steering tests  ›", 538, 70, 250, 44, null);
             var controls = new System.Collections.Generic.List<GameObject>();
             foreach (Transform child in parent)
                 if (child.gameObject.activeSelf) controls.Add(child.gameObject);
 
-            var section = Rect(parent, "Steering tests section", 0, 0, 820, 400);
+            var section = Rect(parent, "Steering tests section", 0, 0, 820, height);
             style.Fill(section, DrivingMenuStyle.Background, !isVr);
             Label(section, "Settings", 32, 20, 650, 46, 34);
             Label(section, "Steering tests", 32, 76, 650, 32, 25).color = DrivingMenuStyle.Accent;
@@ -135,9 +132,36 @@ namespace VehiclePhysics.UI
             Label(section, "Extra logging", 32, 203, 280, 48, 23);
             var off = Button(section, "Off", 330, 203, 216, 48, null);
             var on = Button(section, "On", 556, 203, 232, 48, null);
-            Label(section, "Changes apply on the next solo drive.", 32, 269, 756, 32, 19).color = DrivingMenuStyle.Muted;
-            Button(section, "Back to controls", 32, 326, 286, 46, () => Show(false));
-            style.Button(section, "Save & back to menu", 448, 326, 340, 46, () =>
+            Button native = null, unity = null;
+            if (windows)
+            {
+                Label(section, "Force feedback", 32, 268, 280, 48, 23);
+                native = Button(section, "Standard", 330, 268, 216, 48, null);
+                unity = Button(section, "Unity test", 556, 268, 232, 48, null);
+                var tuning = Rect(section, "Unity feedback tuning", 0, 0, 820, height);
+                WheelAdjustment(tuning, "Test damping", 328, 200, 5, "%", Drive424WheelFeedback.DefaultDamping,
+                    () => Drive424WheelFeedback.Damping, value => Drive424WheelFeedback.Damping = value);
+                WheelAdjustment(tuning, "Friction", 384, 100, 5, "%", Drive424WheelFeedback.DefaultFriction,
+                    () => Drive424WheelFeedback.Friction, value => Drive424WheelFeedback.Friction = value);
+                WheelAdjustment(tuning, "Inertia", 440, 100, 5, "%", Drive424WheelFeedback.DefaultInertia,
+                    () => Drive424WheelFeedback.Inertia, value => Drive424WheelFeedback.Inertia = value);
+                WheelAdjustment(tuning, "Smoothing", 496, 30, 1, " ms", Drive424WheelFeedback.DefaultSmoothing,
+                    () => Drive424WheelFeedback.Smoothing, value => Drive424WheelFeedback.Smoothing = value);
+
+                void ChooseFeedback(bool alternate)
+                {
+                    unityFeedback = alternate;
+                    Select(native, unity, alternate);
+                    tuning.gameObject.SetActive(alternate);
+                }
+
+                native.onClick.AddListener(() => ChooseFeedback(false));
+                unity.onClick.AddListener(() => ChooseFeedback(true));
+                ChooseFeedback(unityFeedback);
+            }
+            Label(section, "Changes apply on the next solo drive.", 32, footer - 44, 756, 32, 19).color = DrivingMenuStyle.Muted;
+            Button(section, "Back to controls", 32, footer, 286, 46, () => Show(false));
+            style.Button(section, "Save & back to menu", 448, footer, 340, 46, () =>
             {
                 Show(false);
                 dialog.closeButton.onClick.Invoke();
@@ -151,7 +175,7 @@ namespace VehiclePhysics.UI
 
             void Show(bool show)
             {
-                parent.sizeDelta = new Vector2(820, show ? 400 : 850);
+                parent.sizeDelta = new Vector2(820, show ? height : 850);
                 foreach (var child in controls) child.SetActive(!show);
                 section.gameObject.SetActive(show);
             }
@@ -161,7 +185,7 @@ namespace VehiclePhysics.UI
             off.onClick.AddListener(() => Select(off, on, logging = false));
             on.onClick.AddListener(() => Select(off, on, logging = true));
             open.onClick.AddListener(() => { Select(v2, rack, direct); Select(off, on, logging); Show(true); });
-            dialog.closeButton.onClick.AddListener(() => Drive424SteeringSettings.Save(direct, logging));
+            dialog.closeButton.onClick.AddListener(() => Drive424SteeringSettings.Save(direct, logging, unityFeedback));
             section.gameObject.SetActive(false);
         }
 
@@ -214,10 +238,10 @@ namespace VehiclePhysics.UI
             };
         }
 
-        void WheelAdjustment(string name, float y, int max, int step, string unit, int baseline,
+        void WheelAdjustment(Transform parent, string name, float y, int max, int step, string unit, int baseline,
             Func<int> getValue, Action<int> setValue)
         {
-            var row = Rect(dialog.transform, name, 32, y, 756, 48);
+            var row = Rect(parent, name, 32, y, 756, 48);
             Label(row, name, 0, 0, 320, 48, 23);
             var value = Label(row, getValue() + unit, 410, 0, 210, 48, 23);
             value.alignment = TextAnchor.MiddleCenter;
