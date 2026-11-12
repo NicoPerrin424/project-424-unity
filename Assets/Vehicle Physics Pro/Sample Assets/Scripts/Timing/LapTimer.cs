@@ -44,6 +44,7 @@ public class LapTimer : MonoBehaviour
 	public Action<float, bool, float[], bool[]> onLap;
 	public Action<int, float> onSector;
 	public Action onBeginLap;
+	internal event Action<VehicleBase, bool> StartLineCrossed;
 
 	// Current lap and sector times for visual purposes
 
@@ -282,6 +283,7 @@ public class LapTimer : MonoBehaviour
 		if (sector == 0)
 			{
 			float lapTime = hitTime - m_trackStartTime;
+			bool completedLap = m_currentSector == sectorCount - 1 && lapTime > minLapTime;
 
 			// Start line hit
 			// -------------------------------------------------------------------------------------
@@ -356,6 +358,7 @@ public class LapTimer : MonoBehaviour
 			m_invalidSector = false;
 			m_invalidLap = false;
 
+			StartLineCrossed?.Invoke(vehicle, completedLap);
 			onBeginLap?.Invoke();
 
 			// Also clear continuity flag

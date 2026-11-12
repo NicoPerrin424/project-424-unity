@@ -295,18 +295,18 @@ public class Perrinn424CarController : VehicleBase
 		}
 
 
-	internal bool DirectRackSelected { get; private set; }
+	internal Drive424SteeringModel AppliedSteeringModel { get; private set; }
+	internal bool DirectRackSelected => AppliedSteeringModel != Drive424SteeringModel.V2;
+	internal Drive424SteeringModel RequestedSteeringModel =>
+		m_localSteering ? m_localSteering.SteeringTestModel : Drive424SteeringModel.V2;
 	internal DirectRackSteering DirectRack { get; private set; }
 	internal bool DirectRackFailed { get; private set; }
-	internal int AppliedSteeringRevision => m_steeringRevision;
-	bool m_localSteering;
-	int m_steeringRevision;
+	Perrinn424Input m_localSteering;
 
 	protected override void OnInitialize ()
 		{
-		m_localSteering = GetComponentInChildren<Perrinn424Input>() != null;
-		m_steeringRevision = Drive424SteeringSettings.Revision;
-		DirectRackSelected = m_localSteering && Drive424SteeringSettings.DirectRack;
+		m_localSteering = GetComponentInChildren<Perrinn424Input>();
+		AppliedSteeringModel = Drive424SteeringModel.V2;
 		DirectRack = null;
 		DirectRackFailed = false;
 
@@ -602,17 +602,24 @@ public class Perrinn424CarController : VehicleBase
 
 		m_steering.steerInput = m_steerAngle / steering.steeringWheelRange * 2.0f;
 		m_steering.DoUpdate();
-		if (m_localSteering && m_steeringRevision != Drive424SteeringSettings.Revision)
+		var requested = RequestedSteeringModel;
+		if (requested != AppliedSteeringModel)
 		{
-			m_steeringRevision = Drive424SteeringSettings.Revision;
-			bool selected = Drive424SteeringSettings.DirectRack;
-			if (selected != DirectRackSelected)
+			AppliedSteeringModel = requested;
+			if (!DirectRackSelected)
 			{
-				DirectRackSelected = selected;
-				DirectRack = selected ? DirectRackSteering.Create(this, seedFromWheels: true) : null;
-				DirectRackFailed = selected && DirectRack == null;
+				DirectRack = null;
+				DirectRackFailed = false;
+			}
+			else
+			{
+				// Reuse the rack state at the lap 2–3 boundary. Only its damping changes.
+				DirectRack = DirectRack ?? DirectRackSteering.Create(this);
+				DirectRackFailed = DirectRack == null;
 				if (DirectRackFailed)
 					DebugLogWarning("Direct rack solve could not initialize. V2 steering angles retained and force feedback stopped.");
+				else
+					DirectRack.DampingEnabled = requested == Drive424SteeringModel.DirectRack;
 			}
 		}
 		if (DirectRack != null)
@@ -748,19 +755,7 @@ public class Perrinn424CarController : VehicleBase
 
 		ComputeUndersteerAngle();
 		customData[Perrinn424Data.UndersteerAngle] = (int)(m_understeerAngle * 1000.0f);
-		if (DirectRackSelected && !DirectRackFailed)
-		{
-			if (DirectRack == null)
-			{
-				DirectRack = DirectRackSteering.Create(this);
-				if (DirectRack == null)
-				{
-					DirectRackFailed = true;
-					DebugLogWarning("Direct rack solve could not initialize. V2 steering angles retained for this drive.");
-				}
-			}
-			else DirectRack.Capture();
-		}
+		DirectRack?.Capture();
 		}
 
 

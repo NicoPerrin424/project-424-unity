@@ -26,9 +26,12 @@ internal sealed class DirectRackSteering
     public float Command { get; private set; }
     public float Travel { get; private set; }
     public float Reaction { get; private set; }
+    public float SpringReaction { get; private set; }
+    public float DampingReaction { get; private set; }
+    public bool DampingEnabled { get; set; } = true;
 
 
-    DirectRackSteering(Perrinn424CarController car, bool seedFromWheels)
+    DirectRackSteering(Perrinn424CarController car)
     {
         this.car = car;
         var inverse = Quaternion.Inverse(car.cachedRigidbody.rotation);
@@ -41,15 +44,12 @@ internal sealed class DirectRackSteering
         if (!(metresPerWheelRadian > .07f && metresPerWheelRadian < .15f))
             throw new InvalidOperationException("Unexpected nominal rack motion ratio.");
 
-        if (seedFromWheels)
-        {
-            var wheels = car.wheelState;
-            float wheelAngle = .5f * (wheels[0].wheelCol.api.steeringAngle + wheels[1].wheelCol.api.steeringAngle) * Mathf.Deg2Rad;
-            // Estimate the matching rack travel from the two wheel angles before switching.
-            Travel = (wheelAngle - .5f * (l.Angle + r.Angle)) * metresPerWheelRadian;
-            if (!(Mathf.Abs(Travel) < .065f) || !left.TryEvaluate(Travel, out _) || !right.TryEvaluate(Travel, out _))
-                Travel = 0;
-        }
+        var wheels = car.wheelState;
+        float wheelAngle = .5f * (wheels[0].wheelCol.api.steeringAngle + wheels[1].wheelCol.api.steeringAngle) * Mathf.Deg2Rad;
+        // Estimate the matching rack travel from the two wheel angles before switching.
+        Travel = (wheelAngle - .5f * (l.Angle + r.Angle)) * metresPerWheelRadian;
+        if (!(Mathf.Abs(Travel) < .065f) || !left.TryEvaluate(Travel, out _) || !right.TryEvaluate(Travel, out _))
+            Travel = 0;
     }
 
     public void Capture()
@@ -60,12 +60,12 @@ internal sealed class DirectRackSteering
         right.Capture(origin, inverse);
     }
 
-    public static DirectRackSteering Create(Perrinn424CarController car, bool seedFromWheels = false)
+    public static DirectRackSteering Create(Perrinn424CarController car)
     {
         if (!(car.wheelState[0].wheelCol is VPKinematicWheelCollider)
             || !(car.wheelState[1].wheelCol is VPKinematicWheelCollider))
             return null;
-        try { return new DirectRackSteering(car, seedFromWheels); }
+        try { return new DirectRackSteering(car); }
         catch (InvalidOperationException) { return null; }
     }
 
@@ -74,6 +74,7 @@ internal sealed class DirectRackSteering
         var wheels = car.wheelState;
         Command = .5f * (wheels[0].steeringAngle + wheels[1].steeringAngle) * Mathf.Deg2Rad * metresPerWheelRadian;
         float dt = Time.fixedDeltaTime * .5f;
+        float damping = DampingEnabled ? RackDamping : 0f;
         for (int i = 0; i < 2; ++i)
         {
             if (!left.TryEvaluate(Travel, out var l) || !right.TryEvaluate(Travel, out var r)) return false;
@@ -84,8 +85,10 @@ internal sealed class DirectRackSteering
 
             // Backward Euler for the spring and damper. Geometry and measured loads are held per substep.
             float nextVelocity = (mass * velocity + dt * (Spring * (Command - Travel) + rackLoad))
-                / (mass + dt * (RackDamping + steeringDamping + dt * Spring));
-            float motor = Spring * (Command - Travel - dt * nextVelocity) - RackDamping * nextVelocity;
+                / (mass + dt * (damping + steeringDamping + dt * Spring));
+            SpringReaction = -Spring * (Command - Travel - dt * nextVelocity);
+            DampingReaction = damping * nextVelocity;
+            float motor = -(SpringReaction + DampingReaction);
             if (Mathf.Abs(motor) > MaxActuator)
             {
                 motor = Mathf.Clamp(motor, -MaxActuator, MaxActuator);

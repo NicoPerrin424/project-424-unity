@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Perrinn.Drive424;
+using Perrinn424;
 using Perrinn424.CameraSystem;
 using Perrinn424.UI;
 using UnityEngine;
@@ -15,6 +16,8 @@ namespace VehiclePhysics.UI
     {
         public readonly Transform anchor;
         readonly Camera menuCamera;
+        readonly RectTransform steeringNotice;
+        readonly Text steeringNoticeText;
         bool centred;
         Vector3 menuHeading = Vector3.forward;
         readonly Vector3 cockpitAnchorPosition;
@@ -185,6 +188,19 @@ namespace VehiclePhysics.UI
             cursor.material = material;
             cursor.raycastTarget = false;
             cursor.gameObject.SetActive(false);
+
+            steeringNotice = Rect(camera.transform, "Steering test notice", 0, 0, 560, 54);
+            steeringNotice.pivot = new Vector2(.5f, .5f);
+            steeringNotice.localScale = Vector3.one * worldScale;
+            var noticeCanvas = steeringNotice.gameObject.AddComponent<Canvas>();
+            noticeCanvas.renderMode = RenderMode.WorldSpace;
+            noticeCanvas.worldCamera = camera;
+            noticeCanvas.sortingOrder = 32759;
+            var noticeStyle = new DrivingMenuStyle(material);
+            noticeStyle.Fill(steeringNotice, Background);
+            steeringNoticeText = noticeStyle.Label(steeringNotice, "", 8, 0, 544, 54, 24, Color.white,
+                FontStyle.Bold, TextAnchor.MiddleCenter);
+            steeringNotice.gameObject.SetActive(false);
             Application.onBeforeRender += FollowHeadLevel;
         }
 
@@ -217,12 +233,15 @@ namespace VehiclePhysics.UI
         [BeforeRenderOrder(100)]
         void FollowHeadLevel()
         {
-            if (!centred) return;
+            if (!centred && !steeringNotice.gameObject.activeSelf) return;
             var eye = menuCamera.transform;
             Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
             if (forward.sqrMagnitude >= .0001f)
                 menuHeading = forward.normalized;
-            anchor.SetPositionAndRotation(eye.position, Quaternion.LookRotation(menuHeading, Vector3.up));
+            Quaternion rotation = Quaternion.LookRotation(menuHeading, Vector3.up);
+            if (centred) anchor.SetPositionAndRotation(eye.position, rotation);
+            if (steeringNotice.gameObject.activeSelf)
+                steeringNotice.SetPositionAndRotation(eye.position + menuHeading * 1.35f + Vector3.up * .25f, rotation);
         }
 
         void PlacePillarStack()
@@ -268,6 +287,13 @@ namespace VehiclePhysics.UI
         public void Show(bool settings, bool inputs, bool showFirstUse)
         {
             bool showCentred = settings || inputs;
+            string notice = showCentred ? null : Drive424SteeringTest.Notice;
+            steeringNotice.gameObject.SetActive(notice != null);
+            if (notice != null)
+            {
+                steeringNoticeText.text = notice;
+                FollowHeadLevel();
+            }
             if (centred != showCentred)
             {
                 centred = showCentred;
@@ -446,6 +472,7 @@ namespace VehiclePhysics.UI
         public void Dispose()
         {
             Application.onBeforeRender -= FollowHeadLevel;
+            if (steeringNotice) UnityEngine.Object.Destroy(steeringNotice.gameObject);
             BindTraffic(null);
             inputSetup.Dispose();
             if (anchor != null) UnityEngine.Object.Destroy(anchor.gameObject);

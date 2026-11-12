@@ -64,11 +64,11 @@ namespace Perrinn424.TelemetryLapSystem
             towPeak = Mathf.Max(towPeak, dragReduction);
         }
 
-        private bool OfficialSetupMatches()
+        private bool OfficialSetupMatches(bool beginningLap = false)
         {
             var car = vehicle as Perrinn424CarController;
             return session != null && officialSetup != null && car != null
-                && !car.DirectRackSelected
+                && (beginningLap ? car.RequestedSteeringModel == Drive424SteeringModel.V2 : !car.DirectRackSelected)
                 && Perrinn424RuntimeSetup.CaptureSetup(car, aerodynamics, observedSetup)
                 && officialSetup.runtimeSetup.Matches(observedSetup)
                 && car.reverseGearLimiter == officialSetup.reverseGearLimiter;
@@ -161,7 +161,7 @@ namespace Perrinn424.TelemetryLapSystem
             towStepsInSample = 0;
             towPeak = 0;
             towIncomplete = false;
-            eligibility.Begin(autopilot == null || autopilot.IsOn, OfficialSetupMatches(), DetectingContact);
+            eligibility.Begin(autopilot == null || autopilot.IsOn, OfficialSetupMatches(beginningLap: true), DetectingContact);
             file.StartRecording();
             Log($"Recording at {file.TempFullPath}");
         }
@@ -183,11 +183,11 @@ namespace Perrinn424.TelemetryLapSystem
         private void FixedUpdate()
         {
             if (!recordingInitialized || !file.IsRecordingReady) return;
-            ObserveEligibility();
-            eligibility.ObserveCollisionCoverage(DetectingContact);
             // ResetTime/ResetDistance update the next telemetry frame; latest can still
             // contain the previous lap when onBeginLap starts the new CSV.
             if (file.LineCount == 0 && vehicle.telemetry.latest.frame == lapBoundaryFrame) return;
+            ObserveEligibility();
+            eligibility.ObserveCollisionCoverage(DetectingContact);
             if (frequency.Update(Time.deltaTime))
             {
                 channels.RefreshIfNeeded();

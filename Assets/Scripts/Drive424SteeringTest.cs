@@ -1,0 +1,181 @@
+using System;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading.Tasks;
+using UnityEngine;
+using VehiclePhysics;
+using VehiclePhysics.Timing;
+
+namespace Perrinn424
+{
+    internal enum Drive424SteeringModel { V2, DirectRack, UndampedRack }
+
+    internal sealed class Drive424SteeringTest : IDisposable
+    {
+        static string notice;
+        static float noticeUntil;
+        internal static string Notice => Time.unscaledTime < noticeUntil ? notice : null;
+
+        readonly Perrinn424CarController car;
+        readonly LapTimer timer;
+        Drive424SteeringLog log;
+        int lap;
+        double lapStart;
+        string pendingNotice;
+
+        internal bool Active { get; private set; } = true;
+        internal string Status { get; private set; } = "Armed · waiting for the line";
+        internal Drive424SteeringModel Model => !Active || lap <= 1 ? Drive424SteeringModel.V2
+            : lap == 2 ? Drive424SteeringModel.DirectRack : Drive424SteeringModel.UndampedRack;
+
+        internal Drive424SteeringTest(Perrinn424CarController car, LapTimer timer)
+        {
+            this.car = car;
+            this.timer = timer;
+            timer.StartLineCrossed += Crossed;
+        }
+
+        void Crossed(VehicleBase vehicle, bool completedLap)
+        {
+            if (vehicle != car) return;
+            if (lap > 0 && !completedLap)
+            {
+                Stop("Test stopped · lap timing restarted");
+                return;
+            }
+            if (lap == 3)
+            {
+                Stop("Test complete · V2 restored");
+                return;
+            }
+
+            ++lap;
+            lapStart = Time.fixedTimeAsDouble;
+            if (log == null) log = new Drive424SteeringLog();
+            Status = pendingNotice = lap == 1 ? "Lap 1 of 3 · V2 baseline"
+                : lap == 2 ? "Lap 2 of 3 · Direct rack" : "Lap 3 of 3 · Direct rack, no rack damping";
+        }
+
+        internal void Sample(float rackLoad, float wheelCommand, bool unityFeedback)
+        {
+            if ((!Active && pendingNotice == null) || car.AppliedSteeringModel != Model) return;
+            if (car.DirectRackFailed)
+            {
+                Stop("Test stopped · rack solve failed");
+                return;
+            }
+            if (pendingNotice != null)
+            {
+                notice = pendingNotice;
+                noticeUntil = Time.unscaledTime + 4f;
+                pendingNotice = null;
+            }
+            if (log == null) return;
+            if (log.Failed || Time.fixedTimeAsDouble - lapStart >= Drive424SteeringLog.LapLimitSeconds)
+            {
+                Stop(log.Failed ? "Test stopped · log write failed" : "Test stopped · lap time limit reached");
+                return;
+            }
+            log.Sample(car, lap, Model, Time.fixedTimeAsDouble - lapStart, rackLoad, wheelCommand, unityFeedback);
+        }
+
+        internal void Stop(string message)
+        {
+            if (!Active) return;
+            Active = false;
+            timer.StartLineCrossed -= Crossed;
+            Status = pendingNotice = message;
+            log?.Close();
+            log = null;
+        }
+
+        public void Dispose()
+        {
+            if (timer != null) timer.StartLineCrossed -= Crossed;
+            log?.Close(shuttingDown: true);
+            log = null;
+            Active = false;
+            noticeUntil = 0;
+        }
+    }
+
+    internal sealed class Drive424SteeringLog
+    {
+        internal const double LapLimitSeconds = 15 * 60;
+        const int RowsPerWrite = 50;
+        const int MaximumPendingRows = 500;
+        const double SampleInterval = .02;
+
+        readonly StringBuilder pending = new StringBuilder(4096);
+        readonly string path;
+        readonly double started = Time.fixedTimeAsDouble;
+        Task write = Task.CompletedTask;
+        volatile bool failed;
+        int rows, pendingRows;
+        double nextSample;
+
+        internal bool Failed => failed;
+
+        internal Drive424SteeringLog()
+        {
+            string time = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            path = Path.Combine(Application.persistentDataPath, $"steering-test-{time}-{Guid.NewGuid():N}.csv");
+            pending.AppendLine("elapsed_s,model,left_steer_deg,right_steer_deg,rack_load_n,rack_command_m,rack_travel_m,wheel_command,speed_kmh,ffb_profile,test_lap,lap_elapsed_s,lap_distance_m,rack_spring_n,rack_damper_n");
+        }
+
+        internal void Sample(Perrinn424CarController car, int lap, Drive424SteeringModel model, double lapElapsed,
+            float rackLoad, float wheelCommand, bool unityFeedback)
+        {
+            double elapsed = Time.fixedTimeAsDouble - started;
+            if (failed || elapsed + 1e-6 < nextSample) return;
+            nextSample = Math.Max(nextSample + SampleInterval, elapsed);
+            var rack = car.DirectRack;
+            string mode = model == Drive424SteeringModel.V2 ? "v2"
+                : model == Drive424SteeringModel.DirectRack ? "direct" : "direct_no_rack_damping";
+            pending.AppendFormat(CultureInfo.InvariantCulture,
+                "{0:F3},{1},{2:R},{3:R},{4:R},{5:R},{6:R},{7:R},{8:R},{9},{10},{11:F3},{12:R},{13:R},{14:R}\n",
+                elapsed, mode, car.wheelState[0].steeringAngle, car.wheelState[1].steeringAngle,
+                rackLoad, rack?.Command ?? float.NaN, rack?.Travel ?? float.NaN, wheelCommand,
+                car.speed * 3.6f, unityFeedback ? "unity_test" : "standard", lap, lapElapsed,
+                car.telemetry.latest.distance, rack?.SpringReaction ?? float.NaN, rack?.DampingReaction ?? float.NaN);
+            ++rows;
+            ++pendingRows;
+            if (rows == 1 || pendingRows >= RowsPerWrite) Flush(false);
+            if (pendingRows >= MaximumPendingRows)
+            {
+                Flush(true);
+                failed = true;
+                Debug.LogWarning("Steering test log could not keep up with sampling.");
+            }
+        }
+
+        void Flush(bool final)
+        {
+            if (pendingRows == 0 || (!final && !write.IsCompleted)) return;
+            string batch = pending.ToString();
+            pending.Clear();
+            pendingRows = 0;
+            write = write.ContinueWith(_ => Append(batch), TaskScheduler.Default);
+        }
+
+        void Append(string batch)
+        {
+            try
+            {
+                File.AppendAllText(path, batch);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                failed = true;
+                Debug.LogWarning($"Could not write the steering test log. {error.Message}");
+            }
+        }
+
+        internal void Close(bool shuttingDown = false)
+        {
+            Flush(true);
+            if (shuttingDown) write.Wait(100);
+        }
+    }
+}

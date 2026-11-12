@@ -18,6 +18,8 @@ namespace Perrinn424.UI
         bool settingsWereOpen;
         readonly DrivingMenuAudio audio = new DrivingMenuAudio();
         readonly Canvas overlay;
+        readonly RectTransform steeringNotice;
+        readonly Text steeringNoticeText;
         readonly Button launcher;
         readonly RectTransform menu;
         readonly Button guideEntry;
@@ -32,6 +34,13 @@ namespace Perrinn424.UI
             this.inputSettings = inputSettings;
             overlay = launcherParent.GetComponentInParent<Canvas>(true);
             var style = new DrivingMenuStyle(fontDensity: PreferredPanelScale);
+            steeringNotice = DrivingMenuStyle.Rect(overlay.transform, "Steering test notice", 0, 0, 550, 52);
+            steeringNotice.anchorMin = steeringNotice.anchorMax = steeringNotice.pivot = new Vector2(.5f, 1);
+            steeringNotice.anchoredPosition = new Vector2(0, -28);
+            style.Fill(steeringNotice, DrivingMenuStyle.Background);
+            steeringNoticeText = style.Label(steeringNotice, "", 8, 0, 534, 52, 21, Color.white,
+                FontStyle.Bold, TextAnchor.MiddleCenter);
+            steeringNotice.gameObject.SetActive(false);
             launcher = style.Button(overlay.transform, "Menu", 0, 0, 174, 58, OpenMenu, true);
             var launcherRect = (RectTransform)launcher.transform;
             launcherRect.anchorMin = launcherRect.anchorMax = launcherRect.pivot = Vector2.one;
@@ -84,6 +93,9 @@ namespace Perrinn424.UI
         public void Update()
         {
             bool desktop = !VRCamera.IsVRActive();
+            string notice = desktop ? Drive424SteeringTest.Notice : null;
+            steeringNotice.gameObject.SetActive(notice != null);
+            if (notice != null) steeringNoticeText.text = notice;
             bool settingsOpen = settingsView != null && inputSettings && inputSettings.activeDialog == settingsView.dialog;
             bool returnFromSettings = desktop && settingsWereOpen && !settingsOpen;
             settingsWereOpen = desktop && settingsOpen;
@@ -190,6 +202,7 @@ namespace Perrinn424.UI
         public void Dispose()
         {
             audio.SetPaused(false);
+            if (steeringNotice) UnityEngine.Object.Destroy(steeringNotice.gameObject);
             HidePages();
             if (settingsView != null)
             {

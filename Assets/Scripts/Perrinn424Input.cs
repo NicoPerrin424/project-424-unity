@@ -3,6 +3,7 @@
 using UnityEngine;
 using VehiclePhysics;
 using VehiclePhysics.InputManagement;
+using VehiclePhysics.Timing;
 using EdyCommonTools;
 using VersionCompatibility;
 
@@ -111,17 +112,32 @@ public class Perrinn424Input : VehicleBehaviour
 	Perrinn424InputUser m_input;
 	ForceFeedbackModelV1 m_ffbV1;
 	ForceFeedbackModelV2 m_ffbV2;
-	Drive424SteeringLog m_steeringLog;
+	Drive424SteeringTest m_steeringTest;
 
 	InputDevice.ForceFeedback m_internalFF = new InputDevice.ForceFeedback();
 	bool m_ffEnabled = false;
 	readonly Drive424WheelFeedback m_wheelFeedback = new Drive424WheelFeedback();
 	bool m_testWheelFeedback;
-	bool m_logDirect;
 	int m_steeringRevision;
 
 	internal bool TestWheelFeedbackActive => m_testWheelFeedback;
-	internal string SteeringLogStatus => m_steeringLog?.Status ?? "Log off";
+	internal Drive424SteeringModel SteeringTestModel => m_steeringTest?.Model ?? Drive424SteeringModel.V2;
+	internal bool SteeringTestActive => m_steeringTest?.Active ?? false;
+	internal string SteeringTestStatus => m_steeringTest?.Status ?? "Test off";
+
+	internal bool ToggleSteeringTest()
+		{
+		if (SteeringTestActive)
+			{
+			m_steeringTest.Stop("Test cancelled");
+			return true;
+			}
+		var timer = FindObjectOfType<LapTimer>();
+		if (timer == null || !(vehicle is Perrinn424CarController car)) return false;
+		m_steeringTest?.Dispose();
+		m_steeringTest = new Drive424SteeringTest(car, timer);
+		return true;
+		}
 	float m_wheelAngle;
 
 	Steering.Settings m_steeringSettings;
@@ -156,27 +172,14 @@ public class Perrinn424Input : VehicleBehaviour
 	void ApplySteeringSettings()
 		{
 		m_steeringRevision = Drive424SteeringSettings.Revision;
-		bool feedback = Drive424WheelFeedback.Enabled && Drive424SteeringSettings.UnityFeedback;
-		bool direct = Drive424SteeringSettings.DirectRack;
-		bool logging = Drive424SteeringSettings.ExtraLogging && vehicle is Perrinn424CarController;
-		if (m_steeringLog != null && (!logging || direct != m_logDirect || feedback != m_testWheelFeedback))
-			{
-			m_steeringLog.Close();
-			m_steeringLog = null;
-			}
-		if (logging && m_steeringLog == null)
-			{
-			m_logDirect = direct;
-			m_steeringLog = new Drive424SteeringLog(direct, feedback);
-			}
-		m_testWheelFeedback = feedback;
-		if (feedback) m_wheelFeedback.Configure();
+		m_testWheelFeedback = Drive424WheelFeedback.Enabled && Drive424SteeringSettings.UnityFeedback;
+		if (m_testWheelFeedback) m_wheelFeedback.Configure();
 		}
 
 	public override void OnDisableVehicle ()
 		{
-		m_steeringLog?.Close(shuttingDown: true);
-		m_steeringLog = null;
+		m_steeringTest?.Dispose();
+		m_steeringTest = null;
 
 		// Stop force feedback
 
@@ -244,9 +247,7 @@ public class Perrinn424Input : VehicleBehaviour
 	public override void FixedUpdateVehicle ()
 		{
 		var car = vehicle as Perrinn424CarController;
-		// VPP can publish the previous step's feedback before applying the new car settings.
-		if (m_steeringRevision != Drive424SteeringSettings.Revision
-			&& (car == null || car.AppliedSteeringRevision == Drive424SteeringSettings.Revision))
+		if (m_steeringRevision != Drive424SteeringSettings.Revision)
 			ApplySteeringSettings();
 
 		// Calculate and process force feedback.
@@ -312,9 +313,8 @@ public class Perrinn424Input : VehicleBehaviour
 					m_wheelFeedback.Reset();
 				}
 			}
-		if (m_steeringLog != null && car != null && (!car.DirectRackSelected || car.DirectRack != null || car.DirectRackFailed))
-			m_steeringLog.Sample(car, car.DirectRack?.Reaction ?? m_ffbV2.steeringRackLoad,
-				m_ffEnabled && forceFeedback.force ? forceFeedback.forceMagnitude : 0);
+		m_steeringTest?.Sample(car?.DirectRack?.Reaction ?? m_ffbV2.steeringRackLoad,
+			m_ffEnabled && forceFeedback.force ? forceFeedback.forceMagnitude : 0, m_testWheelFeedback);
 		}
 
 

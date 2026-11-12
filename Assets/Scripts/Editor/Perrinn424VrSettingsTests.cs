@@ -337,14 +337,6 @@ public class Perrinn424VrSettingsTests
         string oldSettings = JsonUtility.ToJson(manager.settings);
         float oldTime = Time.timeScale;
         bool oldAudioPause = AudioListener.pause;
-        const string steeringModelKey = "Drive424.SteeringTests.DirectRack";
-        const string loggingKey = "Drive424.SteeringTests.ExtraLogging";
-        int legacyModel = PlayerPrefs.GetInt(steeringModelKey, -1);
-        const BindingFlags settingsFlags = BindingFlags.Static | BindingFlags.NonPublic;
-        var steeringSettings = typeof(Perrinn424.Perrinn424Input).Assembly.GetType("Perrinn424.Drive424SteeringSettings");
-        var selectedModel = steeringSettings.GetProperty("DirectRack", settingsFlags);
-        bool oldModel = (bool)selectedModel.GetValue(null);
-        int oldLogging = PlayerPrefs.GetInt(loggingKey, -1);
         const string unityFeedbackKey = "Drive424.SteeringTests.UnityFeedback";
         int oldUnityFeedback = PlayerPrefs.GetInt(unityFeedbackKey, -1);
         bool oldFFB = manager.runtime.disableForceFeedback;
@@ -379,14 +371,7 @@ public class Perrinn424VrSettingsTests
             camera.fieldOfView = 60;
             camera.backgroundColor = new Color32(63, 76, 87, 255);
             camera.clearFlags = CameraClearFlags.SolidColor;
-            PlayerPrefs.SetInt(steeringModelKey, 1);
-            PlayerPrefs.SetInt(loggingKey, 1);
-            selectedModel.SetValue(null, true);
             Invoke(vr, "Activate", camera);
-            steeringSettings.GetMethod("ResetSteeringModel", settingsFlags).Invoke(null, null);
-            // A new launch starts in V2 even if the previous installer saved direct rack.
-            Assert.That(PlayerPrefs.GetInt(steeringModelKey), Is.EqualTo(1));
-            PlayerPrefs.DeleteKey(loggingKey);
             var dialog = handler.presentationOverride;
             Assert.That(dialog.wheelDetectDialog, Is.Not.SameAs(original.wheelDetectDialog));
             Assert.That(dialog.pedalDetectDialog, Is.Not.SameAs(original.pedalDetectDialog));
@@ -482,19 +467,10 @@ public class Perrinn424VrSettingsTests
 
             Click(vr, camera, dialog.GetComponentsInChildren<Button>().Single(b => b.name == "Steering tests  ›"));
             Button Choice(string name) => dialog.GetComponentsInChildren<Button>().Single(b => b.name == name);
-            string Label(Button button) => button.GetComponentInChildren<Text>().text;
-            var v2 = Choice("V2");
-            var direct = Choice("Direct rack solve");
-            var off = Choice("Off");
-            var on = Choice("On");
-            Assert.That(Label(v2), Is.EqualTo("✓ V2"));
-            Assert.That(Label(off), Is.EqualTo("✓ Off"));
-            Click(vr, camera, direct);
-            Click(vr, camera, on);
-            Assert.That(Label(direct), Is.EqualTo("✓ Direct rack solve"));
-            Assert.That(Label(on), Is.EqualTo("✓ On"));
-            Assert.That(direct.targetGraphic.color, Is.EqualTo(direct.colors.normalColor));
-            Assert.That(direct.targetGraphic.color, Is.Not.EqualTo(v2.targetGraphic.color));
+            Assert.That(Choice("Activate test").IsInteractable(), Is.False,
+                "The test needs a local timed drive.");
+            Assert.That(dialog.GetComponentsInChildren<Text>().Any(text =>
+                text.text.Contains("Lap 3 Direct rack, no rack damping")), Is.True);
             Click(vr, camera, Choice("Back to controls"));
             Assert.That(dialog.steeringSetup.button.gameObject.activeInHierarchy, Is.True);
 
@@ -561,7 +537,6 @@ public class Perrinn424VrSettingsTests
             Invoke(dialog, "Update");
             float configuredRange = manager.settings.physicalWheelRange;
             Click(vr, camera, Choice("Steering tests  ›"));
-            Assert.That(Label(Choice("Direct rack solve")), Is.EqualTo("✓ Direct rack solve"));
             Click(vr, camera, Choice("Save & back to menu"));
             yield return null;
             Invoke(vr, "UpdatePresentation");
@@ -573,8 +548,6 @@ public class Perrinn424VrSettingsTests
             Click(vr, camera, home.GetComponentsInChildren<Button>().Single(b => b.name == "Back to driving"));
             Assert.That(Time.timeScale, Is.EqualTo(.5f), "The previous simulation speed must be restored.");
             Assert.That(AudioListener.pause, Is.False);
-            Assert.That(selectedModel.GetValue(null), Is.EqualTo(true));
-            Assert.That(PlayerPrefs.GetInt(loggingKey), Is.EqualTo(1));
             Assert.That(manager.runtime.disableForceFeedback, Is.EqualTo(oldFFB));
             string saved = File.ReadAllText(path);
             Assert.That(saved, Does.Contain("Vr test wheel"));
@@ -636,11 +609,6 @@ public class Perrinn424VrSettingsTests
             manager.runtime.disableForceFeedback = oldFFB;
             Time.timeScale = oldTime;
             AudioListener.pause = oldAudioPause;
-            selectedModel.SetValue(null, oldModel);
-            if (legacyModel < 0) PlayerPrefs.DeleteKey(steeringModelKey);
-            else PlayerPrefs.SetInt(steeringModelKey, legacyModel);
-            if (oldLogging < 0) PlayerPrefs.DeleteKey(loggingKey);
-            else PlayerPrefs.SetInt(loggingKey, oldLogging);
             if (oldUnityFeedback < 0) PlayerPrefs.DeleteKey(unityFeedbackKey);
             else PlayerPrefs.SetInt(unityFeedbackKey, oldUnityFeedback);
             PlayerPrefs.Save();
