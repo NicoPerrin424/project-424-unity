@@ -375,9 +375,12 @@ public class Perrinn424VrSettingsTests
             camera.fieldOfView = 60;
             camera.backgroundColor = new Color32(63, 76, 87, 255);
             camera.clearFlags = CameraClearFlags.SolidColor;
+            PlayerPrefs.SetInt(steeringModelKey, 1);
+            PlayerPrefs.SetInt(loggingKey, 1);
+            Invoke(vr, "Activate", camera);
+            // The other presentation can save different choices after this view exists.
             PlayerPrefs.DeleteKey(steeringModelKey);
             PlayerPrefs.DeleteKey(loggingKey);
-            Invoke(vr, "Activate", camera);
             var dialog = handler.presentationOverride;
             Assert.That(dialog.wheelDetectDialog, Is.Not.SameAs(original.wheelDetectDialog));
             Assert.That(dialog.pedalDetectDialog, Is.Not.SameAs(original.pedalDetectDialog));

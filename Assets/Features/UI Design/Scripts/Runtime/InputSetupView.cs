@@ -110,9 +110,9 @@ namespace VehiclePhysics.UI
 
         void BuildSteeringTests()
         {
-            bool direct = Drive424SteeringSettings.DirectRack;
-            bool logging = Drive424SteeringSettings.ExtraLogging;
-            bool unityFeedback = Drive424SteeringSettings.UnityFeedback;
+            bool direct = false;
+            bool logging = false;
+            bool unityFeedback = false;
             bool windows = Drive424WheelFeedback.Enabled;
             float height = windows ? 655 : 400;
             float footer = height - 74;
@@ -125,19 +125,22 @@ namespace VehiclePhysics.UI
             var section = Rect(parent, "Steering tests section", 0, 0, 820, height);
             style.Fill(section, DrivingMenuStyle.Background);
             Label(section, "Settings", 32, 20, 650, 46, 34);
-            Label(section, "Steering tests", 32, 76, 650, 32, 25).color = DrivingMenuStyle.Accent;
+            Label(section, "Steering tests", 32, 76, 330, 32, 25).color = DrivingMenuStyle.Accent;
+            var activeModel = Label(section, "", 370, 76, 418, 32, 19);
+            activeModel.alignment = TextAnchor.MiddleRight;
+            activeModel.color = DrivingMenuStyle.Muted;
             Label(section, "Steering model", 32, 135, 280, 48, 23);
             var v2 = Button(section, "V2", 330, 135, 216, 48, null);
             var rack = Button(section, "Direct rack solve", 556, 135, 232, 48, null);
             Label(section, "Extra logging", 32, 203, 280, 48, 23);
             var off = Button(section, "Off", 330, 203, 216, 48, null);
             var on = Button(section, "On", 556, 203, 232, 48, null);
-            Button native = null, unity = null;
+            Action<bool> chooseFeedback = null;
             if (windows)
             {
                 Label(section, "Force feedback", 32, 268, 280, 48, 23);
-                native = Button(section, "Standard", 330, 268, 216, 48, null);
-                unity = Button(section, "Unity test", 556, 268, 232, 48, null);
+                var native = Button(section, "Standard", 330, 268, 216, 48, null);
+                var unity = Button(section, "Unity test", 556, 268, 232, 48, null);
                 var tuning = Rect(section, "Unity feedback tuning", 0, 0, 820, height);
                 WheelAdjustment(tuning, "Test damping", 328, 200, 5, "%", Drive424WheelFeedback.DefaultDamping,
                     () => Drive424WheelFeedback.Damping, value => Drive424WheelFeedback.Damping = value);
@@ -157,9 +160,9 @@ namespace VehiclePhysics.UI
 
                 native.onClick.AddListener(() => ChooseFeedback(false));
                 unity.onClick.AddListener(() => ChooseFeedback(true));
-                ChooseFeedback(unityFeedback);
+                chooseFeedback = ChooseFeedback;
             }
-            Label(section, "Changes apply on the next solo drive.", 32, footer - 44, 756, 32, 19).color = DrivingMenuStyle.Muted;
+            Label(section, "Changes apply on the next drive.", 32, footer - 44, 756, 32, 19).color = DrivingMenuStyle.Muted;
             Button(section, "Back to controls", 32, footer, 286, 46, () => Show(false));
             style.Button(section, "Save & back to menu", 448, footer, 340, 46, () =>
             {
@@ -184,9 +187,18 @@ namespace VehiclePhysics.UI
             rack.onClick.AddListener(() => Select(v2, rack, direct = true));
             off.onClick.AddListener(() => Select(off, on, logging = false));
             on.onClick.AddListener(() => Select(off, on, logging = true));
+            dialog.Opened += () =>
+            {
+                direct = Drive424SteeringSettings.DirectRack;
+                logging = Drive424SteeringSettings.ExtraLogging;
+                unityFeedback = Drive424SteeringSettings.UnityFeedback;
+                chooseFeedback?.Invoke(unityFeedback);
+                Show(false);
+            };
             open.onClick.AddListener(() =>
             {
                 Show(true);
+                activeModel.text = ActiveSteeringModel();
                 Select(v2, rack, direct);
                 Select(off, on, logging);
                 if (!isVr && UnityEngine.EventSystems.EventSystem.current != null)
@@ -194,6 +206,15 @@ namespace VehiclePhysics.UI
             });
             dialog.closeButton.onClick.AddListener(() => Drive424SteeringSettings.Save(direct, logging, unityFeedback));
             section.gameObject.SetActive(false);
+        }
+
+        static string ActiveSteeringModel()
+        {
+            var input = UnityEngine.Object.FindObjectOfType<Perrinn424Input>();
+            var car = input ? input.GetComponentInParent<Perrinn424CarController>() : null;
+            if (car == null) return "";
+            if (car.DirectRackFailed) return "Current drive · V2 (solver fallback)";
+            return car.DirectRack != null ? "Current drive · Direct rack solve" : "Current drive · V2";
         }
 
         void SetChoice(Button button, bool selected)

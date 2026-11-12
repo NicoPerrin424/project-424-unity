@@ -47,6 +47,7 @@ public class InputSetupDialog : MonoBehaviour
 
 	[Space(5)]
 	public Button closeButton;
+	internal event System.Action Opened;
 
 	[Header("Dialogs")]
 	public WheelDetectDialog wheelDetectDialog;
@@ -108,6 +109,7 @@ public class InputSetupDialog : MonoBehaviour
 		// Ensure this dialog can be interacted with
 
 		UITools.EnableRaycaster(this.gameObject);
+		Opened?.Invoke();
 		}
 
 

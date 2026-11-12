@@ -140,8 +140,7 @@ public class Perrinn424Input : VehicleBehaviour
 		m_ffbV2 = new ForceFeedbackModelV2();
 		m_ffbV2.settings = ffbSettingsV2;
 		m_ffbV2.Initialize(vehicle);
-		m_testWheelFeedback = Drive424WheelFeedback.Enabled && Drive424SteeringSettings.UnityFeedback
-			&& !Drive424SteeringSettings.Paired;
+		m_testWheelFeedback = Drive424WheelFeedback.Enabled && Drive424SteeringSettings.UnityFeedback;
 		if (m_testWheelFeedback)
 			m_wheelFeedback.Configure();
 		if (Drive424SteeringSettings.ExtraLogging && vehicle is Perrinn424CarController)

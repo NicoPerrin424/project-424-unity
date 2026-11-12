@@ -301,7 +301,7 @@ public class Perrinn424CarController : VehicleBase
 
 	protected override void OnInitialize ()
 		{
-		DirectRackSelected = Drive424SteeringSettings.DirectRack && !Drive424SteeringSettings.Paired
+		DirectRackSelected = Drive424SteeringSettings.DirectRack
 			&& GetComponentInChildren<Perrinn424Input>() != null;
 		DirectRack = null;
 		DirectRackFailed = false;

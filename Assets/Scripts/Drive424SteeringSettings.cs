@@ -15,7 +15,6 @@ namespace Perrinn424
         internal static bool UnityFeedback => PlayerPrefs.GetInt(FeedbackKey, 0) == 1;
         internal static bool DirectRack => PlayerPrefs.GetInt(ModelKey, 0) == 1;
         internal static bool ExtraLogging => PlayerPrefs.GetInt(LoggingKey, 0) == 1;
-        internal static bool Paired { get; set; }
 
         internal static void Save(bool direct, bool logging, bool unityFeedback)
         {
