@@ -469,8 +469,23 @@ public class Perrinn424VrSettingsTests
             Button Choice(string name) => dialog.GetComponentsInChildren<Button>().Single(b => b.name == name);
             Assert.That(Choice("Activate test").IsInteractable(), Is.False,
                 "The test needs a local timed drive.");
-            Assert.That(dialog.GetComponentsInChildren<Text>().Any(text =>
-                text.text.Contains("Lap 4 Kinematic load transfer")), Is.True);
+            string LapModel(int row) => Choice($"Lap row {row} model").GetComponentInChildren<Text>().text;
+            Assert.That(Choice("Lap row 1 model").IsInteractable(), Is.False);
+            Assert.That(LapModel(2), Does.StartWith("V2 baseline"));
+            Click(vr, camera, Choice("Lap row 2 model"));
+            Assert.That(Choice("Load comparison").IsInteractable(), Is.False);
+            Click(vr, camera, Choice("Kinematic load transfer"));
+            Assert.That(LapModel(2), Does.StartWith("Kinematic load transfer"));
+            Click(vr, camera, Choice("Load comparison"));
+            Assert.That(LapModel(2), Does.StartWith("Direct rack"));
+            Assert.That(LapModel(3), Does.StartWith("Direct rack, 16 MN/m"));
+            Assert.That(LapModel(4), Does.StartWith("Kinematic load transfer"));
+            Click(vr, camera, Choice("Add lap"));
+            Assert.That(LapModel(1), Does.StartWith("V2 baseline"));
+            Click(vr, camera, Choice("Remove lap row 1"));
+            Assert.That(LapModel(4), Does.StartWith("Kinematic load transfer"));
+            Click(vr, camera, Choice("All baseline"));
+            Assert.That(LapModel(4), Does.StartWith("V2 baseline"));
             Click(vr, camera, Choice("Back to controls"));
             Assert.That(dialog.steeringSetup.button.gameObject.activeInHierarchy, Is.True);
 

@@ -114,7 +114,7 @@ namespace VehiclePhysics.UI
         {
             bool unityFeedback = false;
             bool windows = Drive424WheelFeedback.Enabled;
-            float height = windows ? 655 : 400;
+            float height = windows ? 850 : 548;
             float footer = height - 74;
             var parent = (RectTransform)dialog.transform;
             var open = Button(parent, "Special tests  ›", 538, 70, 250, 44, null);
@@ -129,30 +129,29 @@ namespace VehiclePhysics.UI
             var testStatus = Label(section, "", 350, 76, 438, 32, 19);
             testStatus.alignment = TextAnchor.MiddleRight;
             testStatus.color = DrivingMenuStyle.Muted;
-            Label(section, "Starts at the next crossing. One CSV records all four laps.", 32, 112, 756, 34, 21);
-            Label(section, "Lap 1 V2   ·   Lap 2 Direct rack", 32, 148, 756, 24, 21);
-            Label(section, "Lap 3 Direct rack, 16 MN/m   ·   Lap 4 Kinematic load transfer",
-                32, 172, 756, 24, 21);
-            var activate = style.Button(section, "Activate test", 32, 202, 290, 48, null, true);
+            Label(section, "Starts at the next crossing. One CSV records the run.", 32, 112, 756, 34, 21);
+            var content = Rect(section, "Lap plan", 0, 0, 820, height);
+            var lapPlan = new SteeringLapPlanView(section, content, style, isVr);
+            var activate = style.Button(content, "Activate test", 520, 402, 268, 48, null, true);
             var activateLabel = activate.GetComponentInChildren<Text>();
             Perrinn424Input input = null;
             CanvasGroup feedbackControls = null;
             Action<bool> chooseFeedback = null;
             if (windows)
             {
-                var feedback = Rect(section, "Feedback settings", 0, 0, 820, height);
+                var feedback = Rect(content, "Feedback settings", 0, 0, 820, height);
                 feedbackControls = feedback.gameObject.AddComponent<CanvasGroup>();
-                Label(feedback, "Force feedback", 32, 268, 280, 48, 23);
-                var native = Button(feedback, "Standard", 330, 268, 216, 48, null);
-                var unity = Button(feedback, "Unity test", 556, 268, 232, 48, null);
+                Label(feedback, "Force feedback", 32, 474, 280, 48, 23);
+                var native = Button(feedback, "Standard", 330, 474, 216, 48, null);
+                var unity = Button(feedback, "Unity test", 556, 474, 232, 48, null);
                 var tuning = Rect(feedback, "Unity feedback tuning", 0, 0, 820, height);
-                WheelAdjustment(tuning, "Test damping", 328, 200, 5, "%", Drive424WheelFeedback.DefaultDamping,
+                WheelAdjustment(tuning, "Test damping", 526, 200, 5, "%", Drive424WheelFeedback.DefaultDamping,
                     () => Drive424WheelFeedback.Damping, value => Drive424WheelFeedback.Damping = value);
-                WheelAdjustment(tuning, "Friction", 384, 100, 5, "%", Drive424WheelFeedback.DefaultFriction,
+                WheelAdjustment(tuning, "Friction", 578, 100, 5, "%", Drive424WheelFeedback.DefaultFriction,
                     () => Drive424WheelFeedback.Friction, value => Drive424WheelFeedback.Friction = value);
-                WheelAdjustment(tuning, "Inertia", 440, 100, 5, "%", Drive424WheelFeedback.DefaultInertia,
+                WheelAdjustment(tuning, "Inertia", 630, 100, 5, "%", Drive424WheelFeedback.DefaultInertia,
                     () => Drive424WheelFeedback.Inertia, value => Drive424WheelFeedback.Inertia = value);
-                WheelAdjustment(tuning, "Smoothing", 496, 30, 1, " ms", Drive424WheelFeedback.DefaultSmoothing,
+                WheelAdjustment(tuning, "Smoothing", 682, 30, 1, " ms", Drive424WheelFeedback.DefaultSmoothing,
                     () => Drive424WheelFeedback.Smoothing, value => Drive424WheelFeedback.Smoothing = value);
 
                 void ChooseFeedback(bool alternate)
@@ -166,8 +165,8 @@ namespace VehiclePhysics.UI
                 unity.onClick.AddListener(() => ChooseFeedback(true));
                 chooseFeedback = ChooseFeedback;
             }
-            Button(section, "Back to controls", 32, footer, 286, 46, () => Show(false));
-            style.Button(section, "Save & back to menu", 448, footer, 340, 46, () =>
+            Button(content, "Back to controls", 32, footer, 286, 46, () => Show(false));
+            style.Button(content, "Save & back to menu", 448, footer, 340, 46, () =>
             {
                 Show(false);
                 dialog.closeButton.onClick.Invoke();
@@ -195,6 +194,7 @@ namespace VehiclePhysics.UI
             open.onClick.AddListener(() =>
             {
                 input = UnityEngine.Object.FindObjectOfType<Perrinn424Input>();
+                lapPlan.Bind(input ? input.SteeringTestPlan : null);
                 RefreshTest();
                 Show(true);
                 if (!isVr && activate.IsInteractable() && UnityEngine.EventSystems.EventSystem.current != null)
@@ -215,6 +215,7 @@ namespace VehiclePhysics.UI
                 testStatus.text = input ? input.SteeringTestStatus : "Timed driving unavailable";
                 activate.interactable = input;
                 activateLabel.text = running ? "Cancel test" : "Activate test";
+                lapPlan.SetRunning(running);
                 if (feedbackControls) feedbackControls.interactable = !running;
             }
             refreshSteeringTest = () =>

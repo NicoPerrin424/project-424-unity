@@ -121,7 +121,8 @@ public class Perrinn424Input : VehicleBehaviour
 	int m_steeringRevision;
 
 	internal bool TestWheelFeedbackActive => m_testWheelFeedback;
-	internal Drive424SteeringModel SteeringTestModel => m_steeringTest?.Model ?? Drive424SteeringModel.V2;
+	internal Drive424SteeringPlan SteeringTestPlan { get; } = new Drive424SteeringPlan();
+	internal Drive424SteeringModel SteeringTestModel => m_steeringTest?.Model ?? Drive424SteeringPlan.Baseline;
 	internal bool SteeringTestActive => m_steeringTest?.Active ?? false;
 	internal string SteeringTestStatus => m_steeringTest?.Status ?? "Test off";
 
@@ -135,7 +136,7 @@ public class Perrinn424Input : VehicleBehaviour
 		var timer = FindObjectOfType<LapTimer>();
 		if (timer == null || !(vehicle is Perrinn424CarController car)) return false;
 		m_steeringTest?.Dispose();
-		m_steeringTest = new Drive424SteeringTest(car, timer);
+		m_steeringTest = new Drive424SteeringTest(car, timer, SteeringTestPlan);
 		return true;
 		}
 	float m_wheelAngle;

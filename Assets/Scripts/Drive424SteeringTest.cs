@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
@@ -11,6 +12,60 @@ namespace Perrinn424
 {
     internal enum Drive424SteeringModel { V2, DirectRack, DirectRack16, KinematicLoadTransfer }
 
+    internal sealed class Drive424SteeringPlan
+    {
+        internal const int MaximumLaps = 12;
+        internal const Drive424SteeringModel Baseline = Drive424SteeringModel.V2;
+        static readonly Drive424SteeringModel[] comparison =
+        {
+            Baseline, Drive424SteeringModel.DirectRack, Drive424SteeringModel.DirectRack16,
+            Drive424SteeringModel.KinematicLoadTransfer
+        };
+
+        readonly List<Drive424SteeringModel> laps = new List<Drive424SteeringModel>
+        {
+            Baseline, Baseline, Baseline, Baseline
+        };
+
+        internal int Count => laps.Count;
+        internal Drive424SteeringModel this[int index] => laps[index];
+        internal Drive424SteeringModel[] Snapshot() => laps.ToArray();
+
+        internal void AddBaseline()
+        {
+            if (Count < MaximumLaps) laps.Add(Baseline);
+        }
+
+        internal void Remove(int index)
+        {
+            if (index > 0 && index < Count) laps.RemoveAt(index);
+        }
+
+        internal void Set(int index, Drive424SteeringModel model)
+        {
+            if (index > 0 && index < Count) laps[index] = model;
+        }
+
+        internal void LoadComparison()
+        {
+            laps.Clear();
+            laps.AddRange(comparison);
+        }
+
+        internal void SetAllBaseline()
+        {
+            for (int i = 1; i < Count; i++) laps[i] = Baseline;
+        }
+
+        internal static string Label(Drive424SteeringModel model) => model switch
+        {
+            Drive424SteeringModel.DirectRack => "Direct rack",
+            Drive424SteeringModel.DirectRack16 => "Direct rack, 16 MN/m",
+            Drive424SteeringModel.KinematicLoadTransfer => "Kinematic load transfer",
+            _ => "V2 baseline"
+        };
+    }
+
     internal sealed class Drive424SteeringTest : IDisposable
     {
         static string notice;
@@ -19,6 +74,7 @@ namespace Perrinn424
 
         readonly Perrinn424CarController car;
         readonly LapTimer timer;
+        readonly Drive424SteeringModel[] plan;
         Drive424SteeringLog log;
         int lap;
         double lapStart;
@@ -26,18 +82,14 @@ namespace Perrinn424
 
         internal bool Active { get; private set; } = true;
         internal string Status { get; private set; } = "Armed · waiting for the line";
-        internal Drive424SteeringModel Model => Active ? lap switch
-        {
-            2 => Drive424SteeringModel.DirectRack,
-            3 => Drive424SteeringModel.DirectRack16,
-            4 => Drive424SteeringModel.KinematicLoadTransfer,
-            _ => Drive424SteeringModel.V2
-        } : Drive424SteeringModel.V2;
+        internal Drive424SteeringModel Model => Active && lap > 0
+            ? plan[lap - 1] : Drive424SteeringPlan.Baseline;
 
-        internal Drive424SteeringTest(Perrinn424CarController car, LapTimer timer)
+        internal Drive424SteeringTest(Perrinn424CarController car, LapTimer timer, Drive424SteeringPlan selectedPlan)
         {
             this.car = car;
             this.timer = timer;
+            plan = selectedPlan.Snapshot();
             timer.StartLineCrossed += Crossed;
         }
 
@@ -49,22 +101,16 @@ namespace Perrinn424
                 Stop("Test stopped · lap timing restarted");
                 return;
             }
-            if (lap == 4)
+            if (lap == plan.Length)
             {
-                Stop("Test complete · V2 restored");
+                Stop("Test complete · baseline restored");
                 return;
             }
 
             ++lap;
             lapStart = Time.fixedTimeAsDouble;
             if (log == null) log = new Drive424SteeringLog();
-            Status = pendingNotice = Model switch
-            {
-                Drive424SteeringModel.DirectRack => "Lap 2 of 4 · Direct rack",
-                Drive424SteeringModel.DirectRack16 => "Lap 3 of 4 · Direct rack, 16 MN/m",
-                Drive424SteeringModel.KinematicLoadTransfer => "Lap 4 of 4 · Kinematic load transfer",
-                _ => "Lap 1 of 4 · V2 baseline"
-            };
+            Status = pendingNotice = $"Lap {lap} of {plan.Length} · {Drive424SteeringPlan.Label(Model)}";
         }
 
         internal void Sample(float rackLoad, float wheelCommand, bool unityFeedback)

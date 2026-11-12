@@ -296,9 +296,9 @@ public class Perrinn424CarController : VehicleBase
 
 
 	internal Drive424SteeringModel AppliedSteeringModel { get; private set; }
-	internal bool DirectRackSelected => AppliedSteeringModel != Drive424SteeringModel.V2;
+	internal bool DirectRackSelected => AppliedSteeringModel != Drive424SteeringPlan.Baseline;
 	internal Drive424SteeringModel RequestedSteeringModel =>
-		m_localSteering ? m_localSteering.SteeringTestModel : Drive424SteeringModel.V2;
+		m_localSteering ? m_localSteering.SteeringTestModel : Drive424SteeringPlan.Baseline;
 	internal DirectRackSteering DirectRack { get; private set; }
 	internal bool DirectRackFailed { get; private set; }
 	Perrinn424Input m_localSteering;
@@ -306,7 +306,7 @@ public class Perrinn424CarController : VehicleBase
 	protected override void OnInitialize ()
 		{
 		m_localSteering = GetComponentInChildren<Perrinn424Input>();
-		AppliedSteeringModel = Drive424SteeringModel.V2;
+		AppliedSteeringModel = Drive424SteeringPlan.Baseline;
 		DirectRack = null;
 		DirectRackFailed = false;
 
