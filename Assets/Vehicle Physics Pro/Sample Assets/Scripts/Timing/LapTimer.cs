@@ -272,7 +272,27 @@ public class LapTimer : MonoBehaviour
 		}
 
 
+	// Hillclimbs have separate start and finish lines. Reuse the normal split
+	// and lap events, but leave the clock stopped between runs.
+	public void BeginPointToPointRun (VehicleBase vehicle, float hitTime, float hitDistance)
+		{
+		if (hasStarted) return;
+		ClearSectors();
+		ProcessTimerHit(vehicle, 0, hitTime, hitDistance, true, false);
+		}
+
+	public void FinishPointToPointRun (VehicleBase vehicle, float hitTime)
+		{
+		if (hasStarted) ProcessTimerHit(vehicle, 0, hitTime, 0.0f, false, true);
+		}
+
 	public void OnTimerHit (VehicleBase vehicle, int sector, float hitTime, float hitDistance)
+		{
+		ProcessTimerHit(vehicle, sector, hitTime, hitDistance, false, false);
+		}
+
+	void ProcessTimerHit (VehicleBase vehicle, int sector, float hitTime, float hitDistance,
+		bool startOnly, bool finishOnly)
 		{
 		if (!isActiveAndEnabled) return;
 		if (sector >= sectorCount) return;
@@ -283,12 +303,12 @@ public class LapTimer : MonoBehaviour
 		if (sector == 0)
 			{
 			float lapTime = hitTime - m_trackStartTime;
-			bool completedLap = m_currentSector == sectorCount - 1 && lapTime > minLapTime;
+			bool completedLap = !startOnly && m_currentSector == sectorCount - 1 && lapTime > minLapTime;
 
 			// Start line hit
 			// -------------------------------------------------------------------------------------
 
-			if (m_currentSector == sectorCount-1)
+			if (!startOnly && m_currentSector == sectorCount-1)
 				{
 				// Lap completed (previous hit was last sector)
 
@@ -337,6 +357,16 @@ public class LapTimer : MonoBehaviour
 					}
 
 				vehicle.telemetry.SetMarkerFlag(true);
+				}
+
+			if (finishOnly)
+				{
+				m_currentSector = 0;
+				m_trackStartTime = 0.0f;
+				m_sectorStartTime = 0.0f;
+				m_invalidLap = m_invalidSector = false;
+				ClearSectors();
+				return;
 				}
 
 			// Feed telemetry and restart vehicle counters

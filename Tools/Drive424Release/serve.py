@@ -76,6 +76,7 @@ class Connection(ThreadingHTTPServer):
         self.token=None;self.origin=None;self.expires=0;self.approvals=[];self.app=None;self.pending=None;self.get_slots=threading.BoundedSemaphore(2);self.base_stamp=None
         self.browser_approval=BrowserApproval(self.store.root)
         self.approved_browser=None
+        self.goodwood_owner=None
         self.manual_update_approved=False
         self.installer_secret=None
         self.confirm=confirm or self.native_confirm
@@ -119,6 +120,8 @@ class Connection(ThreadingHTTPServer):
                 self.browser_approval.remember(digest)
                 remembered = True
         self.updater.cancel()
+        self.goodwood_owner=None
+        if not self.running():self.stores.pop('goodwood',None)
         self.laps.cache_key = None
         for reference in self.references.values():reference.selected = False
         self.approved_browser = digest if remembered else None
@@ -192,6 +195,8 @@ class Connection(ThreadingHTTPServer):
 
     def launch(self,handler,track='nordschleife',owner=None,appearance=None,pair=None):
         store=self.selected(track)
+        if track == 'goodwood' and (owner is None or owner != self.goodwood_owner or pair is not None):
+            raise ValueError('Goodwood is available only to its preview account.')
         if pair is not None:
             if not getattr(self,'pair_api',False):raise ValueError('Update Drive 424 for paired driving.')
             validate_pair(pair,owner,track)
@@ -221,7 +226,7 @@ class Connection(ThreadingHTTPServer):
             reference=self.references.setdefault(track,ReferenceStore(store))
             reference_arguments=reference.launch_arguments()
         session_arguments=[]
-        if owner is not None:
+        if owner is not None and track != 'goodwood':
             if not self.recording_session_api:
                 raise ValueError('Update the Drive 424 base application to record this circuit.')
             context=LapStore.session(store.config,owner)
@@ -246,7 +251,7 @@ class Connection(ThreadingHTTPServer):
             if presentation_arguments and opened.get('driverAppearanceHash')!=presentation_arguments[-1]:raise ValueError('The player did not apply the selected driver appearance.')
             if not opened.get('success'):raise ValueError('The circuit could not be opened. Try again.')
             if handoff and (not handoff.delivered or opened.get('pairSessionId')!=pair['sessionId']):raise ValueError('The player did not accept the driving session.')
-            if track!='nordschleife' and (opened.get('scene')!={'silverstone':'424 Silverstone Scene','le-mans':'424 Le Mans Scene'}[track] or opened.get('track')!=track):raise ValueError('The selected circuit did not initialize.')
+            if track!='nordschleife' and (opened.get('scene')!={'silverstone':'424 Silverstone Scene','le-mans':'424 Le Mans Scene','goodwood':'424 Goodwood Scene'}[track] or opened.get('track')!=track):raise ValueError('The selected circuit did not initialize.')
             if settings is not None and (opened.get('contentApi')!=2 or opened.get('settingsVersion')!=settings['settingsVersion'] or opened.get('version')!=store.config['version'] or abs(opened.get('reverseGearLimiter',-1)-settings['reverseGearLimiter'])>0.000001):
                 raise ValueError('The base did not apply the required car settings.')
             if self.reference_fallback_api:
@@ -355,12 +360,15 @@ class Handler(BaseHTTPRequestHandler):
                     result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/releases':
-                    if server.running() or server.updater.expected is not None or set(body)!={'manifests'}:raise ValueError('Close the simulation before selecting content.')
+                    if server.running() or server.updater.expected is not None or set(body)-{'manifests','accountUid'}:raise ValueError('Close the simulation before selecting content.')
                     stores,selected=server.content_selection.validate(body['manifests'])
+                    preview_owner=account_uid(body['accountUid']) if 'accountUid' in body else None
+                    if ('goodwood' in stores) != (preview_owner is not None):raise ValueError('Goodwood requires an approved account.')
                     for track,store in stores.items():
                         if not server.base_compatible(track,store):raise ValueError('A compatible base application is required.')
                         if 'competition' in store.config and not server.reference_api:raise ValueError('Update the base for compatible references.')
                     server.content_selection.save(selected)
+                    server.goodwood_owner=preview_owner
                     server.stores=stores;server.store=stores['nordschleife'];server.active_store=server.store;server.references={}
                     result={'releases':{track:store.config['id'] for track,store in stores.items()}}
                 elif url.path=='/api/reference':

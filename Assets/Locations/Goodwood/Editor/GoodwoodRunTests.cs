@@ -1,0 +1,134 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+using VehiclePhysics.Timing;
+
+namespace Perrinn424
+{
+    public sealed class GoodwoodRunTests
+    {
+        [Test]
+        public void GateRequiresForwardCrossingInsideItsWidth()
+        {
+            var gate = new GameObject("Gate");
+            try
+            {
+                Assert.That(GoodwoodRun.Crosses(gate.transform, 6, new Vector3(0, 0, -2), Vector3.forward, out var fraction), Is.True);
+                Assert.That(fraction, Is.EqualTo(2f / 3f).Within(.00001f));
+                Assert.That(GoodwoodRun.Crosses(gate.transform, 6, Vector3.forward, Vector3.back, out _), Is.False);
+                Assert.That(GoodwoodRun.Crosses(gate.transform, 6, new Vector3(4, 0, -1), new Vector3(4, 0, 1), out _), Is.False);
+            }
+            finally { Object.DestroyImmediate(gate); }
+        }
+
+        [Test]
+        public void StagingAndVergeUseDifferentLeMansSurfaces()
+        {
+            EditorSceneManager.OpenScene(SetupGoodwoodScene.ScenePath);
+            var run = Object.FindObjectOfType<GoodwoodRun>();
+            var transponder = run.car.GetComponent<Transponder>();
+            Physics.SyncTransforms();
+            var road = GameObject.Find("GunnarRoad").GetComponent<MeshCollider>();
+            Assert.That(road.Raycast(new Ray(run.staging.position + Vector3.up, Vector3.down), out var asphalt, 5), Is.True);
+            Assert.That(transponder.trackMaterials, Is.EqualTo(new[] { asphalt.collider.sharedMaterial }));
+            Assert.That(asphalt.collider.sharedMaterial.name, Is.EqualTo("Asphalt"));
+            var grass = GameObject.Find("GunnarUnderlay").GetComponent<MeshCollider>();
+            Assert.That(grass.sharedMaterial.name, Is.EqualTo("Grass"));
+            Assert.That(GameObject.Find("Goodwood Ground Materials").GetComponent<VehiclePhysics.VPGroundMaterialManager>(), Is.Not.Null);
+            Assert.That(Object.FindObjectsOfType<LapTimer>().Length, Is.EqualTo(1));
+            Assert.That(run.gates[0].InverseTransformPoint(run.car.transform.position).z, Is.EqualTo(-1.4f).Within(.03f));
+        }
+
+        [UnityTest, Timeout(60000)]
+        public IEnumerator Actual424StartsRecordsThreeSplitsAndReturnsForAnotherRun()
+        {
+            EditorSceneManager.OpenScene(SetupGoodwoodScene.ScenePath);
+            foreach (var output in Object.FindObjectsOfType<MotionSystemsPlatform>(true))
+                output.enabled = false;
+            yield return new EnterPlayMode();
+            yield return VerifyRuns();
+            yield return new ExitPlayMode();
+        }
+
+        static IEnumerator VerifyRuns()
+        {
+            var run = Object.FindObjectOfType<GoodwoodRun>();
+            var car = run.car;
+            var input = car.GetComponentInChildren<Perrinn424Input>();
+            var body = car.GetComponent<Rigidbody>();
+            Assert.That(run.timer.hasStarted, Is.False);
+            run.timer.minLapTime = 0;
+            int begins = 0;
+            int finishes = 0;
+            float[] observedSplits = null;
+            bool valid = true;
+            var sectors = new List<int>();
+            run.timer.onBeginLap += () => begins++;
+            run.timer.onSector += (index, _) => sectors.Add(index);
+            run.timer.onLap += (time, isValid, splits, flags) =>
+            {
+                finishes++;
+                valid = isValid;
+                observedSplits = (float[])splits.Clone();
+                Assert.That(observedSplits.Sum(), Is.EqualTo(time).Within(.02f));
+            };
+
+            yield return WaitFor(.35f);
+            Assert.That(Vector3.Distance(body.position, run.staging.position), Is.LessThan(.65f));
+            input.externalThrottle = .65f;
+            yield return WaitUntilOrFail(() => begins == 1, 7f);
+            input.externalThrottle = 0;
+            run.timer.InvalidateLap();
+            for (int i = 1; i < run.gates.Length; i++)
+            {
+                Transform gate = run.gates[i];
+                Vector3 approach = gate.position - gate.forward * 1.5f;
+                car.Reposition(approach, gate.rotation);
+                body.velocity = Vector3.zero;
+                Physics.SyncTransforms();
+                float previousStep = Time.fixedTime;
+                yield return WaitUntilOrFail(() => Time.fixedTime > previousStep, 2f);
+                body.velocity = gate.forward * 18f;
+                int expected = i;
+                yield return WaitUntilOrFail(() => sectors.Count == expected, 2f);
+            }
+            Assert.That(finishes, Is.EqualTo(1));
+            Assert.That(valid, Is.False, "Invalid runs still populate the lap history.");
+            Assert.That(sectors, Is.EqualTo(new[] { 1, 2, 3 }));
+            Assert.That(observedSplits.All(split => split > 0f), Is.True);
+            Assert.That(run.timer.hasStarted, Is.False);
+            Assert.That(begins, Is.EqualTo(1));
+
+            input.externalThrottle = .65f;
+            yield return WaitFor(2f);
+            Vector3 staged = run.gates[0].InverseTransformPoint(body.position);
+            Assert.That(staged.x, Is.InRange(-1.1f, 1.1f), "Return stays within the staging lane.");
+            Assert.That(staged.z, Is.InRange(-2f, -.4f), "Return stays just behind the timing line.");
+            Assert.That(body.velocity.magnitude, Is.LessThan(.6f));
+            Assert.That(begins, Is.EqualTo(1), "Held throttle must not launch the next run.");
+            input.externalThrottle = 0;
+            yield return WaitFor(.2f);
+            input.externalThrottle = .65f;
+            yield return WaitUntilOrFail(() => begins == 2, 7f);
+            Assert.That(finishes, Is.EqualTo(1));
+            input.externalThrottle = 0;
+        }
+
+        static IEnumerator WaitFor(float seconds)
+        {
+            float end = Time.time + seconds;
+            while (Time.time < end) yield return null;
+        }
+
+        static IEnumerator WaitUntilOrFail(System.Func<bool> condition, float timeout)
+        {
+            float deadline = Time.realtimeSinceStartup + timeout;
+            while (!condition() && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(condition(), Is.True, "Goodwood run state did not advance.");
+        }
+    }
+}

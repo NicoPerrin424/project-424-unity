@@ -49,6 +49,14 @@ Active physics cars automatically contribute a straight, tapered wake through `P
 
 The registry supports at most 32 active cars (an excess car is excluded with a warning), with no per-step scene searches, allocations or extra network messages. Pair and Editor clones use their existing 250 ms freshness checks; invalid sources fade out over a 0.2 s response time, and disabling a car clears its wake state. The model does not simulate wake curvature, turbulence, or benefits to the leading car. EditMode filter `AeroWakeTests` covers geometry, multiple wakes, lifecycle and Play Mode force integration; run the affected `Drive424PairTests` and `Drive424InputCloneTests` alongside it. Real two-client driving and calibration remain separate acceptance checks.
 
+## Goodwood
+
+Open `Assets/Scenes/424 Goodwood Scene.unity` in Unity 2021.3.45f2. The 424 waits behind the Festival of Speed start beam. Crossing it uphill starts timing. Two intermediate beams give three splits, and the finish adds the run to the existing lap table. After a brief coast the view fades, the 424 returns to the start and waits for the pedals to be released. Goodwood uses the Le Mans asphalt and grass materials and the standard transponder rule for invalidating off-track runs.
+
+The local `Assets/Locations/Goodwood/Geometry/` folder holds Gunnar333's 2017 preview geometry and textures plus Environment Agency LiDAR terrain infill. Retain it with its Unity metadata when moving the scene to another authorized build workspace. The track assets are excluded from Git. Sources are [Gunnar333 v1.13](https://www.patreon.com/gunnar_333/posts/goodwood-of-2017-173277676) and the [Environment Agency 1 m DTM](https://www.data.gov.uk/dataset/01b3ee39-da3f-47b6-83da-dc98e73a461f/lidar-composite-digital-terrain-model-dtm-1m), Open Government Licence. © Environment Agency copyright and/or database right 2022. All rights reserved.
+
+The native Goodwood preview is for solo drives. Its signed selection belongs to the approved local connection and is reacquired when reconnecting. Goodwood has no public competition or reference lap. Build explicitly with `build.py --track goodwood --refresh-layout` when the local geometry is present. The regular release catalog and default preparation continue to select the established circuits.
+
 ## Le Mans
 
 Open `Assets/Scenes/424 Le Mans Scene.unity` in Unity 2021.3.45f2. Geometry restores automatically from the committed lossless archives. Manual driving, the shared master autopilot, timing and map are described in [Le Mans](docs/le-mans-unity-2021.md).

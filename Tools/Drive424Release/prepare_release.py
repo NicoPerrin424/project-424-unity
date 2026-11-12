@@ -10,13 +10,14 @@ import sys
 from frozen_source import MANIFEST, freeze, verify_snapshot
 
 TRACKS = ('nordschleife', 'silverstone', 'le-mans')
+PREVIEW_TRACKS = (*TRACKS, 'goodwood')
 PLATFORMS = ('macos', 'windows')
 
 
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--path', required=True, choices=('full', 'base', 'content', 'settings', 'editor'))
-    parser.add_argument('--tracks', nargs='+', choices=TRACKS, default=list(TRACKS))
+    parser.add_argument('--tracks', nargs='+', choices=PREVIEW_TRACKS, default=list(TRACKS))
     parser.add_argument('--platforms', nargs='+', choices=PLATFORMS, default=list(PLATFORMS))
     parser.add_argument('--output', type=Path, help='New /private/tmp/drive424-* candidate directory')
     parser.add_argument('--source', type=Path)

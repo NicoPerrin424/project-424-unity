@@ -159,6 +159,20 @@ public class Perrinn424CarController : VehicleBase
 	int m_gear;
 	float m_understeerAngle;
 	bool m_drivingStarted;
+	bool m_waitForStandingStartPedals;
+	bool m_standingStartTransition;
+	bool m_setStandingStartDrive;
+
+	public void SetStandingStartTransition (bool active)
+		{
+		m_standingStartTransition = active;
+		if (!active) return;
+		m_drivingStarted = false;
+		m_waitForStandingStartPedals = true;
+		m_setStandingStartDrive = true;
+		m_pedalGearToggle.Reset();
+		}
+
 	readonly Perrinn424PedalGearToggle m_pedalGearToggle = new Perrinn424PedalGearToggle();
 
 	GroundTracker m_groundTracker = new GroundTracker();
@@ -520,6 +534,16 @@ public class Perrinn424CarController : VehicleBase
 			float brakePosition = Mathf.Clamp01(inputData[InputData.Brake] / 10000.0f);
 			float steerPosition = Mathf.Clamp(inputData[InputData.Steer] / 10000.0f, -1.0f, 1.0f);
 			int automaticGearInput = inputData[InputData.AutomaticGear];
+			if (m_setStandingStartDrive)
+				{
+				automaticGearInput = inputData[InputData.AutomaticGear] = (int)Gearbox.AutomaticGear.D;
+				m_setStandingStartDrive = false;
+				}
+			if (m_standingStartTransition || m_waitForStandingStartPedals)
+				{
+				m_waitForStandingStartPedals = m_standingStartTransition || throttlePosition > 0.1f || brakePosition > 0.1f;
+				throttlePosition = brakePosition = 0.0f;
+				}
 
 			// Only raw driver braking can arm the pedal gesture, never the startup hold.
 			int direction = Mathf.Clamp(automaticGearInput, (int)Gearbox.AutomaticGear.R,

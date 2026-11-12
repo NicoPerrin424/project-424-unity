@@ -440,6 +440,33 @@ class MultiCircuitTests(unittest.TestCase):
         self.assertFalse(valid_cloud_object('v1/catalog.json',catalog['object'],'macos','silverstone'))
         self.assertFalse(valid_cloud_object('v1/catalog.json',catalog['object'],'windows','le-mans'))
 
+    def test_goodwood_preview_requires_signed_admin_marker_and_approved_local_account(self):
+        from content_selection import ContentSelection
+        config = copy.deepcopy(self.silverstone())
+        config.update(track='goodwood', id='f'*20)
+        config['files']['v1/catalog.json']['object'] = (
+            'drive-424/releases/session-424-goodwood/'+'f'*64+'/StandaloneOSX/v1/catalog.json')
+        with self.assertRaisesRegex(ValueError, 'admin preview'):
+            ReleaseStore(config, self.store.root)
+        config['previewAdmin'] = True
+        store = ReleaseStore(config, self.store.root)
+        server = Connection(self.root, data=self.store.root, confirm=lambda *_:True, port=0)
+        try:
+            server.stores['goodwood'] = store
+            server.goodwood_owner = 'admin-account'
+            for owner in (None, 'ordinary-account'):
+                with self.assertRaisesRegex(ValueError, 'preview account'):
+                    server.launch(None, 'goodwood', owner)
+            self.assertEqual(server.launch(None, 'goodwood', 'admin-account')['state'], 'not-installed')
+            from types import SimpleNamespace
+            server.approve(SimpleNamespace(cancelled=lambda: False), 'https://perrinn.com', {})
+            self.assertNotIn('goodwood', server.stores)
+        finally:
+            server.server_close()
+        selection = ContentSelection(self.store.root, 'macos', None)
+        selection.save({'nordschleife': {'manifest': 'regular'}, 'goodwood': {'manifest': 'private'}})
+        self.assertEqual(json.loads(selection.path.read_text()), [{'manifest': 'regular'}])
+
     def test_silverstone_cannot_accept_nordschleife_catalog_or_cross_platform_files(self):
         from release_store import valid_cloud_object
         name='drive-424/releases/session-424-silverstone/'+'e'*64+'/StandaloneOSX/v1/catalog.json'

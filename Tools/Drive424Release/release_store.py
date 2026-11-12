@@ -16,7 +16,7 @@ CONTENT_OWNERS = frozenset(('nordschleife', 'car-424-geometry', 'car-424-texture
 
 
 def valid_cloud_object(path, name, platform="macos", track="nordschleife"):
-    if track not in ('nordschleife', 'silverstone', 'le-mans'):return False
+    if track not in ('nordschleife', 'silverstone', 'le-mans', 'goodwood'):return False
     owners = ('car-424-geometry', 'car-424-textures', track, track+'-geometry', track+'-textures', 'session-424-'+track)
     if path == 'car/car-settings.json':
         return bool(re.fullmatch(r'drive-424/releases/car-424-settings/[a-f0-9]{20,64}/data/car-settings\.json', name))
@@ -30,13 +30,18 @@ class ReleaseStore:
         self.config = config if isinstance(config, dict) else json.loads(Path(config).read_text())
         item = self.config
         self.schema = item.get('schemaVersion', 1)
-        if self.schema not in (1, 2) or item['track'] not in ('nordschleife', 'silverstone', 'le-mans') or item['platform'] not in ('macos','windows') or not re.fullmatch('[a-f0-9]{20}', item['id']):
+        if self.schema not in (1, 2) or item['track'] not in ('nordschleife', 'silverstone', 'le-mans', 'goodwood') or item['platform'] not in ('macos','windows') or not re.fullmatch('[a-f0-9]{20}', item['id']):
             raise ValueError('Unsupported circuit release.')
         if type(item['version']) is not int or not 1 <= item['version'] <= 1000000:
             raise ValueError('Invalid release version.')
         if self.schema == 2 and (item.get('contentApi') != 2 or item.get('settingsFile') != 'car/car-settings.json'):
             raise ValueError('Unsupported content API or settings contract.')
         if item['track']!='nordschleife' and self.schema!=2:raise ValueError('Additional circuits require the settings content API.')
+        if item['track'] == 'goodwood':
+            if item.get('previewAdmin') is not True or 'competition' in item:
+                raise ValueError('Goodwood requires a private admin preview.')
+        elif 'previewAdmin' in item:
+            raise ValueError('Unexpected preview audience.')
         if 'competition' in item:competition_definition(item['competition'],item['track'])
         self.files = list(item['files'].items())
         if not 1 <= len(self.files) <= 64 or any(type(file['size']) is not int for _, file in self.files) or sum(file['size'] for _, file in self.files) > LIMIT:

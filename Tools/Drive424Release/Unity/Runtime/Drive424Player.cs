@@ -66,8 +66,8 @@ namespace Perrinn.Drive424
             yield return Drive424PairRuntime.Receive(value => pairAdmission = value);
             track = Argument("-drive424Track") ?? "nordschleife";
             if (pairAdmission != null && pairAdmission.trackId != track) throw new InvalidOperationException("Driving session circuit mismatch.");
-            if (track != "nordschleife" && track != "silverstone" && track != "le-mans") throw new InvalidOperationException("Unsupported circuit.");
-            sceneName = track == "le-mans" ? "424 Le Mans Scene" : track == "silverstone" ? "424 Silverstone Scene" : "424 Nordschleife Scene";
+            if (track != "nordschleife" && track != "silverstone" && track != "le-mans" && track != "goodwood") throw new InvalidOperationException("Unsupported circuit.");
+            sceneName = track == "goodwood" ? "424 Goodwood Scene" : track == "le-mans" ? "424 Le Mans Scene" : track == "silverstone" ? "424 Silverstone Scene" : "424 Nordschleife Scene";
             string path = Argument("-drive424Catalog"), expected = Argument("-drive424CatalogSha256");
             if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(expected) || !File.Exists(path))
                 throw new InvalidOperationException("Open this simulation from Drive 424.");

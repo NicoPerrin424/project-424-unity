@@ -1,0 +1,110 @@
+using System.Collections;
+using UnityEngine;
+using VehiclePhysics.Timing;
+
+namespace Perrinn424
+{
+    [DisallowMultipleComponent]
+    public sealed class GoodwoodRun : MonoBehaviour
+    {
+        public Perrinn424CarController car;
+        public LapTimer timer;
+        public Transform staging;
+        public Transform[] gates;
+        public float[] gateWidths;
+
+        Transponder transponder;
+        Rigidbody body;
+        Vector3 previous;
+        bool hasPrevious;
+        bool returning;
+        float fade;
+        Texture2D black;
+
+        void Awake()
+        {
+            transponder = car.GetComponent<Transponder>();
+            body = car.GetComponent<Rigidbody>();
+            black = Texture2D.blackTexture;
+        }
+
+        void FixedUpdate()
+        {
+            if (returning) return;
+            transponder.GetPointAndVelocity(out var point, out _);
+            if (hasPrevious)
+            {
+                // Check the segment actually travelled by the transponder this physics step.
+                for (int i = 0; i < gates.Length; i++)
+                {
+                    if (!Crosses(gates[i], gateWidths[i], previous, point, out float fraction)) continue;
+                    float time = Time.fixedTime - Time.fixedDeltaTime * (1f - fraction);
+                    if (i == 0)
+                        timer.BeginPointToPointRun(car, time, Vector3.Distance(Vector3.Lerp(previous, point, fraction), point));
+                    else if (i == gates.Length - 1 && timer.hasStarted)
+                    {
+                        timer.FinishPointToPointRun(car, time);
+                        StartCoroutine(ReturnToStart());
+                    }
+                    else if (i < gates.Length - 1 && timer.hasStarted)
+                        timer.OnTimerHit(car, i, time, 0f);
+                    break;
+                }
+            }
+            previous = point;
+            hasPrevious = true;
+        }
+
+        public static bool Crosses(Transform gate, float width, Vector3 previous, Vector3 point, out float fraction)
+        {
+            Vector3 from = gate.InverseTransformPoint(previous);
+            Vector3 to = gate.InverseTransformPoint(point);
+            fraction = 0;
+            if (from.z >= 0f || to.z < 0f) return false;
+            fraction = -from.z / (to.z - from.z);
+            Vector3 crossing = Vector3.Lerp(from, to, fraction);
+            return Mathf.Abs(crossing.x) <= width * .5f && Mathf.Abs(crossing.y) <= 2f;
+        }
+
+        IEnumerator ReturnToStart()
+        {
+            returning = true;
+            yield return new WaitForSeconds(.65f);
+            yield return FadeTo(1f, .32f);
+            car.SetStandingStartTransition(true);
+            car.Reposition(staging.position, staging.rotation);
+            body.velocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            Physics.SyncTransforms();
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForSeconds(.12f);
+            yield return FadeTo(0f, .42f);
+            hasPrevious = false;
+            returning = false;
+            car.SetStandingStartTransition(false);
+        }
+
+        IEnumerator FadeTo(float target, float duration)
+        {
+            float start = fade;
+            for (float elapsed = 0; elapsed < duration; elapsed += Time.unscaledDeltaTime)
+            {
+                fade = Mathf.SmoothStep(start, target, elapsed / duration);
+                yield return null;
+            }
+            fade = target;
+        }
+
+        void OnGUI()
+        {
+            if (fade <= 0f || Event.current.type != EventType.Repaint) return;
+            int depth = GUI.depth;
+            Color color = GUI.color;
+            GUI.depth = -10000;
+            GUI.color = new Color(1f, 1f, 1f, fade);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), black);
+            GUI.color = color;
+            GUI.depth = depth;
+        }
+    }
+}

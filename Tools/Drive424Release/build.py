@@ -15,7 +15,7 @@ def main():
     parser.add_argument('--workspace', type=Path)
     parser.add_argument('--source', type=Path, help='Unity source checkout; release tools stay in this repository')
     parser.add_argument('--snapshot-manifest', type=Path, help='Full-preparation frozen source manifest')
-    parser.add_argument('--track', choices=['nordschleife','silverstone','le-mans'], default='nordschleife')
+    parser.add_argument('--track', choices=['nordschleife','silverstone','le-mans','goodwood'], default='nordschleife')
     parser.add_argument('--refresh-layout', action='store_true', help='Explicitly author the selected layout in the disposable copy')
     parser.add_argument('--platform', choices=['macos','windows'], default='macos')
     mode = parser.add_mutually_exclusive_group()
@@ -34,7 +34,7 @@ def main():
         if args.snapshot_manifest.resolve().parent != source or tool != source/'Tools/Drive424Release':
             parser.error('Frozen builds must use the captured source and captured release tools together.')
         snapshot = read_manifest(args.snapshot_manifest.resolve())
-    name = {'nordschleife':'Nordschleife','silverstone':'Silverstone','le-mans':'Le Mans'}[args.track]
+    name = {'nordschleife':'Nordschleife','silverstone':'Silverstone','le-mans':'Le Mans','goodwood':'Goodwood'}[args.track]
     output = tool.parent.parent/'Builds/Drive424'/(name.replace(' ', '') + ('Windows' if args.platform == 'windows' else ''))
     if args.base_only: output = output/'BaseCandidate'
     if args.output:
@@ -111,7 +111,7 @@ def main():
     if result.returncode:
         raise SystemExit('Build failed; inspect ' + str(output/'build.log'))
     if args.settings_only:
-        for name in ('car-settings.json', 'competition.json'):
+        for name in (('car-settings.json',) if args.track == 'goodwood' else ('car-settings.json', 'competition.json')):
             print((output/'Settings'/name).read_text())
         return
     if not args.base_only:

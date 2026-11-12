@@ -59,3 +59,6 @@ onshape-credentials*.json
 /Assets/Locations/Le Mans/**/*.obj
 /Tools/LeMansGeometry/__pycache__/
 /Tools/LeMansGeometry/*.tmp
+
+# Local third-party geometry for the Goodwood preview.
+/Assets/Locations/Goodwood/Geometry/

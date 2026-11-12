@@ -6,11 +6,11 @@ import re
 from release_store import ReleaseStore
 from update_signature import verify
 
-MAX_SELECTION = 144 * 1024
+MAX_SELECTION = 196 * 1024
 
 
 def content_message(platform, track, sequence, digest):
-    if platform not in ('windows', 'macos') or track not in ('nordschleife', 'silverstone', 'le-mans'):
+    if platform not in ('windows', 'macos') or track not in ('nordschleife', 'silverstone', 'le-mans', 'goodwood'):
         raise ValueError('Invalid content target.')
     if type(sequence) is not int or not 0 < sequence <= 9007199254740991 or not re.fullmatch('[a-f0-9]{64}', digest):
         raise ValueError('Invalid content sequence or digest.')
@@ -26,7 +26,7 @@ class ContentSelection:
         self.current = {}
 
     def validate(self, manifests):
-        if not self.key or not isinstance(manifests, list) or not 1 <= len(manifests) <= 3:
+        if not self.key or not isinstance(manifests, list) or not 1 <= len(manifests) <= 4:
             raise ValueError('Signed content selection is unavailable.')
         stores = {}; selected = {}
         for signed in manifests:
@@ -52,7 +52,7 @@ class ContentSelection:
             store = ReleaseStore(config, self.root)
             if 'v1/catalog.json' not in config['files']:raise ValueError('Missing circuit catalog.')
             stores[track] = store; selected[track] = signed
-        if any(track not in selected for track in self.current):raise ValueError('An established circuit cannot be removed from the selection.')
+        if any(track not in selected for track in self.current if track != "goodwood"):raise ValueError('An established circuit cannot be removed from the selection.')
         if 'nordschleife' not in stores:raise ValueError('Missing primary circuit.')
         return stores, selected
 
@@ -64,7 +64,7 @@ class ContentSelection:
         return stores
 
     def save(self, selected):
-        data = json.dumps(list(selected.values()), separators=(',', ':')).encode()
+        data = json.dumps([manifest for track, manifest in selected.items() if track != 'goodwood'], separators=(',', ':')).encode()
         if len(data) > MAX_SELECTION:raise ValueError('Oversized content selection.')
         temporary = self.path.with_suffix('.tmp')
         temporary.write_bytes(data); temporary.replace(self.path)
