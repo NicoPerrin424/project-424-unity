@@ -15,6 +15,8 @@ namespace VehiclePhysics.UI
     {
         public readonly Transform anchor;
         readonly Camera menuCamera;
+        bool centred;
+        Vector3 menuHeading = Vector3.forward;
         readonly Vector3 cockpitAnchorPosition;
         readonly Quaternion cockpitAnchorRotation;
         public readonly GameObject launcher, home, firstUse, exitConfirmation, cameraChoices;
@@ -183,23 +185,44 @@ namespace VehiclePhysics.UI
             cursor.material = material;
             cursor.raycastTarget = false;
             cursor.gameObject.SetActive(false);
+            Application.onBeforeRender += FollowHeadLevel;
         }
 
         public void Place(Camera camera)
         {
-            if (anchor.parent == menuCamera.transform) return;
+            if (centred)
+            {
+                FollowHeadLevel();
+                return;
+            }
             anchor.SetPositionAndRotation(camera.transform.position, camera.transform.rotation);
             KeepLevel();
         }
 
         public void KeepLevel()
         {
-            if (anchor.parent == menuCamera.transform) return;
+            if (centred)
+            {
+                FollowHeadLevel();
+                return;
+            }
             Vector3 forward = Vector3.ProjectOnPlane(anchor.forward, Vector3.up);
             if (forward.sqrMagnitude < .0001f)
                 forward = Vector3.Cross(anchor.right, Vector3.up);
             anchor.rotation = Quaternion.LookRotation(forward, Vector3.up);
             PlacePillarStack();
+        }
+
+        // Run after VRCamera updates the tracked pose for rendering.
+        [BeforeRenderOrder(100)]
+        void FollowHeadLevel()
+        {
+            if (!centred) return;
+            var eye = menuCamera.transform;
+            Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
+            if (forward.sqrMagnitude >= .0001f)
+                menuHeading = forward.normalized;
+            anchor.SetPositionAndRotation(eye.position, Quaternion.LookRotation(menuHeading, Vector3.up));
         }
 
         void PlacePillarStack()
@@ -244,13 +267,21 @@ namespace VehiclePhysics.UI
 
         public void Show(bool settings, bool inputs, bool showFirstUse)
         {
-            bool centred = settings || inputs;
-            if (centred != (anchor.parent == menuCamera.transform))
+            bool showCentred = settings || inputs;
+            if (centred != showCentred)
             {
-                anchor.SetParent(centred ? menuCamera.transform : pillarRig, false);
-                anchor.localPosition = centred ? Vector3.zero : cockpitAnchorPosition;
-                anchor.localRotation = centred ? Quaternion.identity : cockpitAnchorRotation;
-                if (!centred) PlacePillarStack();
+                centred = showCentred;
+                if (centred)
+                {
+                    menuHeading = anchor.forward;
+                    FollowHeadLevel();
+                }
+                else
+                {
+                    anchor.localPosition = cockpitAnchorPosition;
+                    anchor.localRotation = cockpitAnchorRotation;
+                    KeepLevel();
+                }
             }
             inputSetup.Refresh();
             if (!settings || inputs)
@@ -414,6 +445,7 @@ namespace VehiclePhysics.UI
 
         public void Dispose()
         {
+            Application.onBeforeRender -= FollowHeadLevel;
             BindTraffic(null);
             inputSetup.Dispose();
             if (anchor != null) UnityEngine.Object.Destroy(anchor.gameObject);

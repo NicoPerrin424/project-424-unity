@@ -415,11 +415,19 @@ public class Perrinn424VrSettingsTests
             var eye = camera.transform.localPosition;
             camera.transform.localRotation = Quaternion.Euler(20, 30, 12);
             camera.transform.localPosition += new Vector3(.1f, .08f, -.05f);
-            var center = camera.WorldToViewportPoint(panel.TransformPoint(panel.rect.center));
-            Assert.That(center.x, Is.EqualTo(.5f).Within(.001f));
-            Assert.That(center.y, Is.EqualTo(.5f).Within(.001f));
+            Invoke(vr, "LateUpdate");
+            Vector3 center = panel.TransformPoint(panel.rect.center);
+            Vector3 levelForward = Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up).normalized;
+            Assert.That(Vector3.Distance(center, camera.transform.position + levelForward * 1.35f), Is.LessThan(.001f));
+            Assert.That(Vector3.Angle(panel.up, Vector3.up), Is.LessThan(.01f));
+            Assert.That(Vector3.Angle(panel.forward, levelForward), Is.LessThan(.01f));
+            camera.transform.localRotation = Quaternion.Euler(90, 30, 12);
+            Invoke(vr, "LateUpdate");
+            Assert.That(Vector3.Angle(panel.forward, levelForward), Is.LessThan(.01f),
+                "Looking straight up retains the last level heading.");
             camera.transform.localRotation = pose;
             camera.transform.localPosition = eye;
+            Invoke(vr, "LateUpdate");
             Capture(camera, "settings-home");
             var cursor = anchor.GetComponentInChildren<VRSettingsCursor>(true);
             var besideMenu = new Ray(camera.transform.position + camera.transform.right * .2f,
