@@ -7,6 +7,10 @@ namespace Perrinn424
     [DisallowMultipleComponent]
     public sealed class GoodwoodRun : MonoBehaviour
     {
+        const float StopSpeed = .25f;
+        const float StopAngularSpeed = .25f;
+        const float StopDuration = .25f;
+
         public Perrinn424CarController car;
         public LapTimer timer;
         public Transform staging;
@@ -69,16 +73,25 @@ namespace Perrinn424
         IEnumerator ReturnToStart()
         {
             returning = true;
-            yield return new WaitForSeconds(.65f);
-            yield return FadeTo(1f, .32f);
+            var physicsStep = new WaitForFixedUpdate();
+            float stoppedFor = 0f;
+            while (stoppedFor < StopDuration)
+            {
+                yield return physicsStep;
+                bool stopped = body.velocity.sqrMagnitude <= StopSpeed * StopSpeed
+                    && body.angularVelocity.sqrMagnitude <= StopAngularSpeed * StopAngularSpeed;
+                stoppedFor = stopped ? stoppedFor + Time.fixedDeltaTime : 0f;
+            }
+
             car.SetStandingStartTransition(true);
+            yield return FadeTo(1f, .5f);
             car.Reposition(staging.position, staging.rotation);
             body.velocity = Vector3.zero;
             body.angularVelocity = Vector3.zero;
             Physics.SyncTransforms();
-            yield return new WaitForFixedUpdate();
+            yield return physicsStep;
             yield return new WaitForSeconds(.12f);
-            yield return FadeTo(0f, .42f);
+            yield return FadeTo(0f, .6f);
             hasPrevious = false;
             returning = false;
             car.SetStandingStartTransition(false);

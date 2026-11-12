@@ -5,6 +5,7 @@ using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.TestTools;
+using VehiclePhysics;
 using VehiclePhysics.Timing;
 
 namespace Perrinn424
@@ -44,7 +45,7 @@ namespace Perrinn424
         }
 
         [UnityTest, Timeout(60000)]
-        public IEnumerator Actual424StartsRecordsThreeSplitsAndReturnsForAnotherRun()
+        public IEnumerator Actual424RecordsThreeSplitsThenWaitsForAStopBeforeReturning()
         {
             EditorSceneManager.OpenScene(SetupGoodwoodScene.ScenePath);
             foreach (var output in Object.FindObjectsOfType<MotionSystemsPlatform>(true))
@@ -103,12 +104,24 @@ namespace Perrinn424
             Assert.That(run.timer.hasStarted, Is.False);
             Assert.That(begins, Is.EqualTo(1));
 
+            // Coast beyond the old timed return, then use the driver's brake to stop.
+            yield return WaitFor(1.4f);
+            Assert.That(Vector3.Distance(body.position, run.staging.position), Is.GreaterThan(100f));
+            Assert.That(body.velocity.magnitude, Is.GreaterThan(2f), "The car should still be moving in the runoff.");
+            Assert.That(finishes, Is.EqualTo(1));
+            input.externalBrake = 1f;
+            yield return WaitUntilOrFail(() => body.velocity.magnitude < .25f, 5f);
+            Assert.That(Vector3.Distance(body.position, run.staging.position), Is.GreaterThan(100f));
+
+            yield return WaitUntilOrFail(() => Vector3.Distance(body.position, run.staging.position) < 3f, 5f);
+            input.externalBrake = 0;
             input.externalThrottle = .65f;
             yield return WaitFor(2f);
             Vector3 staged = run.gates[0].InverseTransformPoint(body.position);
             Assert.That(staged.x, Is.InRange(-1.1f, 1.1f), "Return stays within the staging lane.");
             Assert.That(staged.z, Is.InRange(-2f, -.4f), "Return stays just behind the timing line.");
             Assert.That(body.velocity.magnitude, Is.LessThan(.6f));
+            Assert.That(car.data.Get(Channel.Custom)[Perrinn424Data.BrakePosition], Is.EqualTo(500));
             Assert.That(begins, Is.EqualTo(1), "Held throttle must not launch the next run.");
             input.externalThrottle = 0;
             yield return WaitFor(.2f);
