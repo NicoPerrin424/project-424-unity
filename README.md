@@ -55,7 +55,7 @@ Open `Assets/Scenes/424 Goodwood Scene.unity` in Unity 2021.3.45f2. The 424 wait
 
 The local `Assets/Locations/Goodwood/Geometry/` folder holds Gunnar333's 2017 preview geometry and textures plus Environment Agency LiDAR terrain infill. Retain it with its Unity metadata when moving the scene to another authorized build workspace. The track assets are excluded from Git. Sources are [Gunnar333 v1.13](https://www.patreon.com/gunnar_333/posts/goodwood-of-2017-173277676) and the [Environment Agency 1 m DTM](https://www.data.gov.uk/dataset/01b3ee39-da3f-47b6-83da-dc98e73a461f/lidar-composite-digital-terrain-model-dtm-1m), Open Government Licence. © Environment Agency copyright and/or database right 2022. All rights reserved.
 
-The native Goodwood preview is for solo drives. Its signed selection belongs to the approved local connection and is reacquired when reconnecting. Goodwood has no public competition or reference lap. Build explicitly with `build.py --track goodwood --refresh-layout` when the local geometry is present. The regular release catalog and default preparation continue to select the established circuits.
+The native Goodwood preview is for solo drives. Its signed selection belongs to the approved local connection and is reacquired when reconnecting. PERRINN admins can post eligible runs to the Goodwood standings. The fastest accepted compatible run becomes the driving reference. Goodwood uses manual driving with the reference delta. Build explicitly with `build.py --track goodwood --refresh-layout` when the local geometry is present. The regular release catalog and default preparation continue to select the established circuits.
 
 ## Le Mans
 

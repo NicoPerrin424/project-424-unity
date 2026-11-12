@@ -84,6 +84,15 @@ class LapDiscoveryTests(unittest.TestCase):
         self.assertEqual(result['rows'][0]['recordedLocalDate'], '2026-11-01')
         self.assertIs(result, self.store.history('driver', self.competitions))
 
+    def test_goodwood_history_keeps_an_eligible_run_for_posting(self):
+        competition = 'f' * 64
+        metadata = self.lap(1, trackId='goodwood', competitionId=competition, lapTime=47,
+                            towVersion=1, towPeak=0, towCount=1)
+        metadata.with_suffix('.tow').write_bytes(b'\0' * 4)
+        rows = self.store.history('driver', {'goodwood': competition})['rows']
+        self.assertEqual([(row['trackId'], row['reason']) for row in rows], [('goodwood', '')])
+        self.assertEqual(self.store.history('other', {'goodwood': competition})['rows'], [])
+
     def test_day_rollover_and_empty_directory(self):
         self.lap(1)
         self.assertEqual(len(self.store.today('driver', self.competitions)['candidates']), 1)

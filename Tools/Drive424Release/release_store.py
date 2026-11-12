@@ -38,7 +38,7 @@ class ReleaseStore:
             raise ValueError('Unsupported content API or settings contract.')
         if item['track']!='nordschleife' and self.schema!=2:raise ValueError('Additional circuits require the settings content API.')
         if item['track'] == 'goodwood':
-            if item.get('previewAdmin') is not True or 'competition' in item:
+            if item.get('previewAdmin') is not True:
                 raise ValueError('Goodwood requires a private admin preview.')
         elif 'previewAdmin' in item:
             raise ValueError('Unexpected preview audience.')

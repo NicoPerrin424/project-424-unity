@@ -41,6 +41,11 @@ namespace Perrinn424
             Assert.That(grass.sharedMaterial.name, Is.EqualTo("Grass"));
             Assert.That(GameObject.Find("Goodwood Ground Materials").GetComponent<VehiclePhysics.VPGroundMaterialManager>(), Is.Not.Null);
             Assert.That(Object.FindObjectsOfType<LapTimer>().Length, Is.EqualTo(1));
+            var writer = run.car.transform.Find("TelemetryLapWriter");
+            Assert.That(writer.gameObject.activeInHierarchy, Is.True);
+            var autopilot = run.car.GetComponentInChildren<AutopilotSystem.Autopilot>();
+            Assert.That(autopilot.HasReference, Is.False);
+            Assert.That(autopilot.GetComponent<AutopilotSystem.AutopilotInputController>().enabled, Is.False);
             Assert.That(run.gates[0].InverseTransformPoint(run.car.transform.position).z, Is.EqualTo(-1.4f).Within(.03f));
         }
 
@@ -50,6 +55,7 @@ namespace Perrinn424
             EditorSceneManager.OpenScene(SetupGoodwoodScene.ScenePath);
             foreach (var output in Object.FindObjectsOfType<MotionSystemsPlatform>(true))
                 output.enabled = false;
+            Object.FindObjectOfType<GoodwoodRun>().car.transform.Find("TelemetryLapWriter").gameObject.SetActive(false);
             yield return new EnterPlayMode();
             yield return VerifyRuns();
             yield return new ExitPlayMode();

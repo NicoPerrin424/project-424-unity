@@ -23,6 +23,14 @@
       "setupRevision": "1",
       "geometryRevision": "3",
       "timingRevision": "1"
+    },
+    {
+      "schemaVersion": 1,
+      "trackId": "goodwood",
+      "physicsRevision": "6",
+      "setupRevision": "1",
+      "geometryRevision": "1",
+      "timingRevision": "1"
     }
   ]
 }

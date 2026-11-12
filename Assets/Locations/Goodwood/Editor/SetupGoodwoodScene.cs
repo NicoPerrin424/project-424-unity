@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Perrinn424.AutopilotSystem;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -27,12 +28,19 @@ namespace Perrinn424
             car.name = "PERRINN 424 Goodwood";
             RemoveCarComponent(car, "LeMansAutopilotManager");
             RemoveCarComponent(car, "LeMansPitLimiter");
-            var autopilot = car.transform.Find("Autopilot");
-            if (autopilot) autopilot.gameObject.SetActive(false);
-            foreach (var provider in car.GetComponentsInChildren<AutopilotTelemetryProvider>(true))
-                provider.enabled = false;
+            var autopilot = car.GetComponentInChildren<Autopilot>(true);
+            autopilot.gameObject.SetActive(true);
+            autopilot.SelectReference(null);
+            var authoredAutopilot = new SerializedObject(autopilot);
+            authoredAutopilot.FindProperty("autoStart").boolValue = false;
+            authoredAutopilot.ApplyModifiedPropertiesWithoutUndo();
+            var controls = autopilot.GetComponent<AutopilotInputController>();
+            controls.enabled = false;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(autopilot);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(controls);
+
             var writer = car.transform.Find("TelemetryLapWriter");
-            if (writer) writer.gameObject.SetActive(false);
+            writer.gameObject.SetActive(true);
             var groundManager = GameObject.Find("Le Mans Ground Materials");
             PrefabUtility.UnpackPrefabInstance(groundManager, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
             groundManager.name = "Goodwood Ground Materials";
