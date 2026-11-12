@@ -81,6 +81,8 @@ internal sealed class DirectRackSteering
         bool kinematic = model == Drive424SteeringModel.KinematicLoadTransfer;
         Stiffness = model switch
         {
+            Drive424SteeringModel.DirectRack65 => 6500000f,
+            Drive424SteeringModel.DirectRack8 => 8000000f,
             Drive424SteeringModel.DirectRack16 => 16000000f,
             Drive424SteeringModel.KinematicLoadTransfer => float.NaN,
             _ => StandardSpring

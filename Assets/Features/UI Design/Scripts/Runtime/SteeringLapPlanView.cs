@@ -8,62 +8,58 @@ namespace VehiclePhysics.UI
 {
     internal sealed class SteeringLapPlanView
     {
-        const int RowsPerPage = 4;
+        const int RowsPerColumn = 6;
+        const int MaximumLaps = Drive424SteeringPlan.MaximumLaps;
         readonly Drive424SteeringPlan preview = new Drive424SteeringPlan();
-        readonly Text[] lapLabels = new Text[RowsPerPage];
-        readonly Button[] selectors = new Button[RowsPerPage];
-        readonly Text[] modelLabels = new Text[RowsPerPage];
-        readonly Button[] remove = new Button[RowsPerPage];
-        readonly Button previous, next, add, comparison, baseline;
-        readonly Text pageLabel, pickerTitle;
+        readonly Text[] lapLabels = new Text[MaximumLaps];
+        readonly Button[] selectors = new Button[MaximumLaps];
+        readonly Text[] modelLabels = new Text[MaximumLaps];
+        readonly Button[] remove = new Button[MaximumLaps];
+        readonly Button add, comparison, baseline;
+        readonly Text pickerTitle;
         readonly RectTransform picker;
         readonly CanvasGroup main;
         readonly Button[] choices;
         readonly Drive424SteeringModel[] models;
         Drive424SteeringPlan plan;
-        int page, selected;
+        int selected;
         bool running;
 
         internal SteeringLapPlanView(RectTransform section, RectTransform content, DrivingMenuStyle style, bool isVr)
         {
             main = content.gameObject.AddComponent<CanvasGroup>();
-            for (int i = 0; i < RowsPerPage; i++)
+            for (int i = 0; i < MaximumLaps; i++)
             {
                 int row = i;
-                int y = 150 + i * 47;
-                lapLabels[i] = style.Label(content, "", 32, y, 145, 42, 21, Color.white);
-                selectors[i] = style.Button(content, $"Lap row {i + 1} model", 183, y, 466, 42, () => OpenPicker(row));
+                lapLabels[i] = style.Label(content, "", 0, 0, 100, 36, 20, Color.white);
+                selectors[i] = style.Button(content, $"Lap row {i + 1} model", 0, 0, 260, 36, () => OpenPicker(row));
                 modelLabels[i] = selectors[i].GetComponentInChildren<Text>();
-                remove[i] = style.Button(content, $"Remove lap row {i + 1}", 662, y, 126, 42, () =>
+                remove[i] = style.Button(content, $"Remove lap row {i + 1}", 0, 0, 100, 36, () =>
                 {
-                    plan.Remove(page * RowsPerPage + row);
-                    page = Mathf.Min(page, (plan.Count - 1) / RowsPerPage);
+                    plan.Remove(row);
                     RefreshRows();
                 });
                 remove[i].GetComponentInChildren<Text>().text = "Remove";
             }
 
-            previous = style.Button(content, "Previous laps", 32, 345, 174, 42, () => ChangePage(-1));
-            next = style.Button(content, "Next laps", 362, 345, 138, 42, () => ChangePage(1));
-            pageLabel = style.Label(content, "", 214, 345, 140, 42, 19, DrivingMenuStyle.Muted,
-                FontStyle.Normal, TextAnchor.MiddleCenter);
-            add = style.Button(content, "Add lap", 606, 345, 182, 42, () =>
+            add = style.Button(content, "Add lap", 406, 402, 137, 48, () =>
             {
                 plan.AddBaseline();
-                page = (plan.Count - 1) / RowsPerPage;
                 RefreshRows();
             });
-            comparison = style.Button(content, "Load comparison", 32, 402, 223, 48, () =>
+            comparison = style.Button(content, "Load comparison", 32, 402, 208, 48, () =>
             {
                 plan.LoadComparison();
-                page = 0;
                 RefreshRows();
             });
-            baseline = style.Button(content, "All baseline", 269, 402, 186, 48, () =>
+            baseline = style.Button(content, "All baseline", 251, 402, 144, 48, () =>
             {
                 plan.SetAllBaseline();
                 RefreshRows();
             });
+
+            FitText(comparison.GetComponentInChildren<Text>(), 208, 18);
+            FitText(baseline.GetComponentInChildren<Text>(), 144, 18);
 
             picker = DrivingMenuStyle.Rect(section, "Lap model options", 157, 111, 506, 342);
             style.Fill(picker, DrivingMenuStyle.Background, !isVr);
@@ -91,7 +87,6 @@ namespace VehiclePhysics.UI
         internal void Bind(Drive424SteeringPlan selectedPlan)
         {
             plan = selectedPlan ?? preview;
-            page = 0;
             ClosePicker();
             RefreshRows();
         }
@@ -104,16 +99,10 @@ namespace VehiclePhysics.UI
             RefreshRows();
         }
 
-        void ChangePage(int delta)
-        {
-            page += delta;
-            RefreshRows();
-        }
-
         void OpenPicker(int row)
         {
-            selected = page * RowsPerPage + row;
-            if (running || selected <= 0 || selected >= plan.Count) return;
+            selected = row;
+            if (running || selected < 0 || selected >= plan.Count) return;
             pickerTitle.text = $"Lap {selected + 1} model";
             main.interactable = false;
             picker.gameObject.SetActive(true);
@@ -125,34 +114,53 @@ namespace VehiclePhysics.UI
             bool wasOpen = picker.gameObject.activeSelf;
             picker.gameObject.SetActive(false);
             main.interactable = true;
-            if (wasOpen && selected > 0)
-                EventSystem.current?.SetSelectedGameObject(selectors[selected % RowsPerPage].gameObject);
+            if (wasOpen)
+                EventSystem.current?.SetSelectedGameObject(selectors[selected].gameObject);
         }
 
         void RefreshRows()
         {
-            for (int i = 0; i < RowsPerPage; i++)
+            bool compact = plan.Count > RowsPerColumn;
+            for (int i = 0; i < MaximumLaps; ++i)
             {
-                int index = page * RowsPerPage + i;
-                bool visible = index < plan.Count;
+                bool visible = i < plan.Count;
                 lapLabels[i].gameObject.SetActive(visible);
                 selectors[i].gameObject.SetActive(visible);
-                remove[i].gameObject.SetActive(visible && index > 0);
+                remove[i].gameObject.SetActive(visible && plan.Count > 1);
                 if (!visible) continue;
-                lapLabels[i].text = $"Lap {index + 1}";
-                string label = Drive424SteeringPlan.Label(plan[index]);
-                modelLabels[i].text = index == 0 ? label : label + "  ▾";
-                selectors[i].interactable = !running && index > 0;
+
+                int x = 32 + (i / RowsPerColumn) * 386;
+                int y = 149 + i % RowsPerColumn * 39;
+                var label = lapLabels[i].rectTransform;
+                label.anchoredPosition = new Vector2(x, -y);
+                lapLabels[i].text = $"Lap {i + 1}";
+
+                var modelRect = (RectTransform)selectors[i].transform;
+                modelRect.anchoredPosition = new Vector2(x + (compact ? 68 : 145), -y);
+                float modelWidth = compact ? 228 : 470;
+                modelRect.sizeDelta = new Vector2(modelWidth, 36);
+                modelLabels[i].text = Drive424SteeringPlan.Label(plan[i]) + "  ▾";
+                FitText(modelLabels[i], modelWidth, compact ? 17 : 21);
+                selectors[i].interactable = !running;
+
+                var removeRect = (RectTransform)remove[i].transform;
+                removeRect.anchoredPosition = new Vector2(x + (compact ? 306 : 629), -y);
+                float removeWidth = compact ? 64 : 127;
+                removeRect.sizeDelta = new Vector2(removeWidth, 36);
+                FitText(remove[i].GetComponentInChildren<Text>(), removeWidth, compact ? 11 : 21);
                 remove[i].interactable = !running;
             }
 
-            int first = page * RowsPerPage + 1;
-            int last = Mathf.Min(first + RowsPerPage - 1, plan.Count);
-            pageLabel.text = $"{first}–{last} of {plan.Count}";
-            previous.interactable = page > 0;
-            next.interactable = last < plan.Count;
-            add.interactable = !running && plan.Count < Drive424SteeringPlan.MaximumLaps;
+            add.interactable = !running && plan.Count < MaximumLaps;
             comparison.interactable = baseline.interactable = !running;
+        }
+
+        static void FitText(Text text, float width, int fontSize)
+        {
+            var rect = text.rectTransform;
+            float scale = rect.localScale.x;
+            rect.sizeDelta = new Vector2((width - 16) / scale, rect.sizeDelta.y);
+            text.fontSize = Mathf.RoundToInt(fontSize / scale);
         }
     }
 }

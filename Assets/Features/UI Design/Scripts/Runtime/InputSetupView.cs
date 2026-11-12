@@ -132,7 +132,7 @@ namespace VehiclePhysics.UI
             Label(section, "Starts at the next crossing. One CSV records the run.", 32, 112, 756, 34, 21);
             var content = Rect(section, "Lap plan", 0, 0, 820, height);
             var lapPlan = new SteeringLapPlanView(section, content, style, isVr);
-            var activate = style.Button(content, "Activate test", 520, 402, 268, 48, null, true);
+            var activate = style.Button(content, "Activate test", 553, 402, 235, 48, null, true);
             var activateLabel = activate.GetComponentInChildren<Text>();
             Perrinn424Input input = null;
             CanvasGroup feedbackControls = null;

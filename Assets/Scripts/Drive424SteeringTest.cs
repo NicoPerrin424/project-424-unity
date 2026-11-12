@@ -10,7 +10,7 @@ using VehiclePhysics.Timing;
 
 namespace Perrinn424
 {
-    internal enum Drive424SteeringModel { V2, DirectRack, DirectRack16, KinematicLoadTransfer }
+    internal enum Drive424SteeringModel { V2, DirectRack, DirectRack65, DirectRack8, DirectRack16, KinematicLoadTransfer }
 
     internal sealed class Drive424SteeringPlan
     {
@@ -38,12 +38,12 @@ namespace Perrinn424
 
         internal void Remove(int index)
         {
-            if (index > 0 && index < Count) laps.RemoveAt(index);
+            if (Count > 1 && index >= 0 && index < Count) laps.RemoveAt(index);
         }
 
         internal void Set(int index, Drive424SteeringModel model)
         {
-            if (index > 0 && index < Count) laps[index] = model;
+            if (index >= 0 && index < Count) laps[index] = model;
         }
 
         internal void LoadComparison()
@@ -54,12 +54,14 @@ namespace Perrinn424
 
         internal void SetAllBaseline()
         {
-            for (int i = 1; i < Count; i++) laps[i] = Baseline;
+            for (int i = 0; i < Count; i++) laps[i] = Baseline;
         }
 
         internal static string Label(Drive424SteeringModel model) => model switch
         {
             Drive424SteeringModel.DirectRack => "Direct rack",
+            Drive424SteeringModel.DirectRack65 => "Direct rack, 6.5 MN/m",
+            Drive424SteeringModel.DirectRack8 => "Direct rack, 8 MN/m",
             Drive424SteeringModel.DirectRack16 => "Direct rack, 16 MN/m",
             Drive424SteeringModel.KinematicLoadTransfer => "Kinematic load transfer",
             _ => "V2 baseline"
@@ -190,6 +192,8 @@ namespace Perrinn424
             string mode = model switch
             {
                 Drive424SteeringModel.DirectRack => "direct",
+                Drive424SteeringModel.DirectRack65 => "direct_cad_inertia_6_5mn_per_m",
+                Drive424SteeringModel.DirectRack8 => "direct_cad_inertia_8mn_per_m",
                 Drive424SteeringModel.DirectRack16 => "direct_cad_inertia_16mn_per_m",
                 Drive424SteeringModel.KinematicLoadTransfer => "kinematic_load_transfer",
                 _ => "v2"
