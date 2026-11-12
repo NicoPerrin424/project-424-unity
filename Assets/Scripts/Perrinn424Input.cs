@@ -425,7 +425,9 @@ public class Perrinn424Input : VehicleBehaviour
 				float column = rack.Reaction * modelV2.settings.rackRatio;
 				float assist = Mathf.Clamp(column * modelV2.settings.assistanceRatio,
 					-modelV2.settings.assistanceMax, modelV2.settings.assistanceMax);
-				values[index+2] = values[index+3] = float.NaN;
+				// V2 uses left minus right. The direct solver uses one signed rack axis for both sides.
+				values[index+2] = rack.LeftRackContribution;
+				values[index+3] = -rack.RightRackContribution;
 				values[index+4] = rack.Reaction;
 				values[index+5] = column;
 				values[index+6] = assist;

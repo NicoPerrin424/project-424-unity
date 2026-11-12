@@ -34,11 +34,13 @@ namespace Perrinn424.UI
             this.inputSettings = inputSettings;
             overlay = launcherParent.GetComponentInParent<Canvas>(true);
             var style = new DrivingMenuStyle(fontDensity: PreferredPanelScale);
-            steeringNotice = DrivingMenuStyle.Rect(overlay.transform, "Steering test notice", 0, 0, 550, 52);
-            steeringNotice.anchorMin = steeringNotice.anchorMax = steeringNotice.pivot = new Vector2(.5f, 1);
-            steeringNotice.anchoredPosition = new Vector2(0, -28);
+            steeringNotice = DrivingMenuStyle.Rect(overlay.transform, "Steering test notice", 0, 0, 960, 92);
+            steeringNotice.anchorMin = steeringNotice.anchorMax = new Vector2(.5f, .79f);
+            steeringNotice.pivot = new Vector2(.5f, 1);
+            steeringNotice.anchoredPosition = Vector2.zero;
             style.Fill(steeringNotice, DrivingMenuStyle.Background);
-            steeringNoticeText = style.Label(steeringNotice, "", 8, 0, 534, 52, 21, Color.white,
+            style.Fill(DrivingMenuStyle.Rect(steeringNotice, "Accent", 0, 0, 960, 5), DrivingMenuStyle.Accent);
+            steeringNoticeText = style.Label(steeringNotice, "", 16, 5, 928, 87, 42, Color.white,
                 FontStyle.Bold, TextAnchor.MiddleCenter);
             steeringNotice.gameObject.SetActive(false);
             launcher = style.Button(overlay.transform, "Menu", 0, 0, 174, 58, OpenMenu, true);
@@ -94,8 +96,17 @@ namespace Perrinn424.UI
         {
             bool desktop = !VRCamera.IsVRActive();
             string notice = desktop ? Drive424SteeringTest.Notice : null;
+            if (notice != null && !steeringNotice.gameObject.activeSelf) steeringNotice.SetAsLastSibling();
             steeringNotice.gameObject.SetActive(notice != null);
-            if (notice != null) steeringNoticeText.text = notice;
+            if (notice != null)
+            {
+                steeringNoticeText.text = notice;
+                float width = ((RectTransform)overlay.transform).rect.width;
+                // Keep the notice readable in the small Game view as the overlay scales down.
+                float minimumScale = .5f / overlay.scaleFactor;
+                float fit = width * .9f / steeringNotice.rect.width;
+                steeringNotice.localScale = Vector3.one * Mathf.Min(Mathf.Max(1f, minimumScale), fit);
+            }
             bool settingsOpen = settingsView != null && inputSettings && inputSettings.activeDialog == settingsView.dialog;
             bool returnFromSettings = desktop && settingsWereOpen && !settingsOpen;
             settingsWereOpen = desktop && settingsOpen;

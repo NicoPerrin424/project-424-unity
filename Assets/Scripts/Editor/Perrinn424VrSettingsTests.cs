@@ -470,7 +470,7 @@ public class Perrinn424VrSettingsTests
             Assert.That(Choice("Activate test").IsInteractable(), Is.False,
                 "The test needs a local timed drive.");
             Assert.That(dialog.GetComponentsInChildren<Text>().Any(text =>
-                text.text.Contains("Lap 3 Direct rack, no rack damping")), Is.True);
+                text.text.Contains("Lap 4 Rack damping off, half upright inertia")), Is.True);
             Click(vr, camera, Choice("Back to controls"));
             Assert.That(dialog.steeringSetup.button.gameObject.activeInHierarchy, Is.True);
 

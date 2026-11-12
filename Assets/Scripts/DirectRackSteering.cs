@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using VehiclePhysics;
 
-// An implicit rack integrator with exact rigid tie-rod closure at each wheel.
+// An implicit rack integrator with tie-rod closure calibrated to the front bump-steer curve.
 internal sealed class DirectRackSteering
 {
     const float Spring = 4000000f;
@@ -26,9 +26,12 @@ internal sealed class DirectRackSteering
     public float Command { get; private set; }
     public float Travel { get; private set; }
     public float Reaction { get; private set; }
+    public float LeftRackContribution { get; private set; }
+    public float RightRackContribution { get; private set; }
     public float SpringReaction { get; private set; }
     public float DampingReaction { get; private set; }
     public bool DampingEnabled { get; set; } = true;
+    public float UprightInertiaScale { get; set; } = 1f;
 
 
     DirectRackSteering(Perrinn424CarController car)
@@ -78,8 +81,9 @@ internal sealed class DirectRackSteering
         for (int i = 0; i < 2; ++i)
         {
             if (!left.TryEvaluate(Travel, out var l) || !right.TryEvaluate(Travel, out var r)) return false;
-            float mass = RackMass + left.Inertia * l.MotionRatio * l.MotionRatio
+            float reflectedInertia = left.Inertia * l.MotionRatio * l.MotionRatio
                 + right.Inertia * r.MotionRatio * r.MotionRatio;
+            float mass = RackMass + UprightInertiaScale * reflectedInertia;
             float steeringDamping = UprightDamping * (l.MotionRatio * l.MotionRatio + r.MotionRatio * r.MotionRatio);
             float rackLoad = l.RackLoad + r.RackLoad;
 
@@ -101,6 +105,8 @@ internal sealed class DirectRackSteering
 
         if (!(Mathf.Abs(Travel) < .065f) || !left.TryEvaluate(Travel, out var finalL) || !right.TryEvaluate(Travel, out var finalR))
             return false;
+        LeftRackContribution = finalL.RackLoad;
+        RightRackContribution = finalR.RackLoad;
         wheels[0].steeringAngle = finalL.Angle * Mathf.Rad2Deg;
         wheels[1].steeringAngle = finalR.Angle * Mathf.Rad2Deg;
         return true;
@@ -127,7 +133,7 @@ internal sealed class DirectRackSteering
         readonly VehicleBase.WheelState wheel;
         readonly int side;
         readonly Vector3 nativePivot, nativeAxis, armOffset, rackAnchor, cvOffset, inner;
-        readonly float rodLengthSquared;
+        float effectiveRodLengthSquared;
         Vector3 pivot, axis, axialArm, radialArm, tangentArm, force, patchInHub;
         Quaternion neutral;
         float torque;
@@ -149,7 +155,6 @@ internal sealed class DirectRackSteering
             Inertia = Vector3.Dot(nativeAxis, Vector3.Scale(nativeAxis, new Vector3(.55f, .45f, .45f)))
                 + UprightMass * Vector3.Cross(nativeAxis, nativePivot).sqrMagnitude;
             Capture(origin, inverse);
-            rodLengthSquared = (ArmEnd - RackEnd).sqrMagnitude;
         }
 
         public void Capture(Vector3 origin, Quaternion inverse)
@@ -164,6 +169,7 @@ internal sealed class DirectRackSteering
             axialArm = Vector3.Dot(arm, axis) * axis;
             radialArm = arm - axialArm;
             tangentArm = Vector3.Cross(axis, radialArm);
+            effectiveRodLengthSquared = GetEffectiveRodLengthSquared();
             patchInHub = Quaternion.Inverse(hubRotation) * (inverse * ((Vector3)contact.point - origin) - hub);
             force = wheel.grounded
                 ? inverse * ((Vector3)contact.forwardDir * wheel.tireForce.y + (Vector3)contact.sidewaysDir * wheel.tireForce.x
@@ -172,13 +178,33 @@ internal sealed class DirectRackSteering
             torque = wheel.driveTorque;
         }
 
+        float GetEffectiveRodLengthSquared()
+        {
+            // Measure bump at the unsteered hub so steering about the offset kingpin does not change the lookup.
+            Vector3 neutralHub = pivot - neutral * nativePivot;
+            float bump = Mathf.Clamp(neutralHub.y - Hub.y, -.04f, .06f);
+            // Onshape front wishbones and trackrod, microversion 41c6fd5d4efad3099561c8f6.
+            // Centred-rack toe per wheel in radians (positive toe-in), bump in metres.
+            float toe = bump * (-.00261475975f + bump * (-1.32745171f + bump * (.377436779f - 4.66960662f * bump)));
+            Vector3 forward = neutral * Vector3.forward;
+            Vector3 headingNormal = new Vector3(1f, 0f, Mathf.Tan(side * toe));
+            // One Newton step about zero steer finds the small kingpin rotation to the target heading.
+            float angle = -Vector3.Dot(headingNormal, forward)
+                / Vector3.Dot(headingNormal, Vector3.Cross(axis, forward));
+            Vector3 outer = pivot + Quaternion.AngleAxis(angle * Mathf.Rad2Deg, axis) * (axialArm + radialArm);
+
+            // Use the same constraint for the angle and the force leverage at every rack position.
+            // This effective length corrects for the VPP swing-arm path and is held during the rack solve.
+            return (outer - rackAnchor).sqrMagnitude;
+        }
+
         public bool TryEvaluate(float travel, out State state)
         {
             // Intersect the steering-arm circle with the sphere about the inboard rod joint.
             Vector3 centre = pivot + axialArm - rackAnchor - travel * Vector3.right;
             float a = Vector3.Dot(centre, radialArm);
             float b = Vector3.Dot(centre, tangentArm);
-            float c = .5f * (rodLengthSquared - centre.sqrMagnitude - radialArm.sqrMagnitude);
+            float c = .5f * (effectiveRodLengthSquared - centre.sqrMagnitude - radialArm.sqrMagnitude);
             float radiusSquared = a * a + b * b;
             float discriminant = radiusSquared - c * c;
             state = default;

@@ -613,13 +613,16 @@ public class Perrinn424CarController : VehicleBase
 			}
 			else
 			{
-				// Reuse the rack state at the lap 2–3 boundary. Only its damping changes.
+				// Preserve rack position and velocity when the test changes a parameter.
 				DirectRack = DirectRack ?? DirectRackSteering.Create(this);
 				DirectRackFailed = DirectRack == null;
 				if (DirectRackFailed)
 					DebugLogWarning("Direct rack solve could not initialize. V2 steering angles retained and force feedback stopped.");
 				else
+				{
 					DirectRack.DampingEnabled = requested == Drive424SteeringModel.DirectRack;
+					DirectRack.UprightInertiaScale = requested == Drive424SteeringModel.HalfUprightInertia ? .5f : 1f;
+				}
 			}
 		}
 		if (DirectRack != null)

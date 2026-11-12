@@ -129,9 +129,10 @@ namespace VehiclePhysics.UI
             var testStatus = Label(section, "", 350, 76, 438, 32, 19);
             testStatus.alignment = TextAnchor.MiddleRight;
             testStatus.color = DrivingMenuStyle.Muted;
-            Label(section, "Starts at the next crossing. One CSV records all three laps.", 32, 112, 756, 34, 21);
-            Label(section, "Lap 1 V2   ·   Lap 2 Direct rack   ·   Lap 3 Direct rack, no rack damping",
-                32, 148, 756, 37, 21);
+            Label(section, "Starts at the next crossing. One CSV records all four laps.", 32, 112, 756, 34, 21);
+            Label(section, "Lap 1 V2   ·   Lap 2 Direct rack", 32, 148, 756, 24, 21);
+            Label(section, "Lap 3 Rack damping off   ·   Lap 4 Rack damping off, half upright inertia",
+                32, 172, 756, 24, 21);
             var activate = style.Button(section, "Activate test", 32, 202, 290, 48, null, true);
             var activateLabel = activate.GetComponentInChildren<Text>();
             Perrinn424Input input = null;

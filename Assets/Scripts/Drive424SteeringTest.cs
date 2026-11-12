@@ -9,7 +9,7 @@ using VehiclePhysics.Timing;
 
 namespace Perrinn424
 {
-    internal enum Drive424SteeringModel { V2, DirectRack, UndampedRack }
+    internal enum Drive424SteeringModel { V2, DirectRack, UndampedRack, HalfUprightInertia }
 
     internal sealed class Drive424SteeringTest : IDisposable
     {
@@ -26,8 +26,13 @@ namespace Perrinn424
 
         internal bool Active { get; private set; } = true;
         internal string Status { get; private set; } = "Armed · waiting for the line";
-        internal Drive424SteeringModel Model => !Active || lap <= 1 ? Drive424SteeringModel.V2
-            : lap == 2 ? Drive424SteeringModel.DirectRack : Drive424SteeringModel.UndampedRack;
+        internal Drive424SteeringModel Model => Active ? lap switch
+        {
+            2 => Drive424SteeringModel.DirectRack,
+            3 => Drive424SteeringModel.UndampedRack,
+            4 => Drive424SteeringModel.HalfUprightInertia,
+            _ => Drive424SteeringModel.V2
+        } : Drive424SteeringModel.V2;
 
         internal Drive424SteeringTest(Perrinn424CarController car, LapTimer timer)
         {
@@ -44,7 +49,7 @@ namespace Perrinn424
                 Stop("Test stopped · lap timing restarted");
                 return;
             }
-            if (lap == 3)
+            if (lap == 4)
             {
                 Stop("Test complete · V2 restored");
                 return;
@@ -53,8 +58,13 @@ namespace Perrinn424
             ++lap;
             lapStart = Time.fixedTimeAsDouble;
             if (log == null) log = new Drive424SteeringLog();
-            Status = pendingNotice = lap == 1 ? "Lap 1 of 3 · V2 baseline"
-                : lap == 2 ? "Lap 2 of 3 · Direct rack" : "Lap 3 of 3 · Direct rack, no rack damping";
+            Status = pendingNotice = Model switch
+            {
+                Drive424SteeringModel.DirectRack => "Lap 2 of 4 · Direct rack",
+                Drive424SteeringModel.UndampedRack => "Lap 3 of 4 · Rack damping off",
+                Drive424SteeringModel.HalfUprightInertia => "Lap 4 of 4 · Half upright inertia",
+                _ => "Lap 1 of 4 · V2 baseline"
+            };
         }
 
         internal void Sample(float rackLoad, float wheelCommand, bool unityFeedback)
@@ -103,9 +113,9 @@ namespace Perrinn424
     internal sealed class Drive424SteeringLog
     {
         internal const double LapLimitSeconds = 15 * 60;
-        const int RowsPerWrite = 50;
+        const int RowsPerWrite = 250;
         const int MaximumPendingRows = 500;
-        const double SampleInterval = .02;
+        const double SampleInterval = .004;
 
         readonly StringBuilder pending = new StringBuilder(4096);
         readonly string path;
@@ -131,8 +141,13 @@ namespace Perrinn424
             if (failed || elapsed + 1e-6 < nextSample) return;
             nextSample = Math.Max(nextSample + SampleInterval, elapsed);
             var rack = car.DirectRack;
-            string mode = model == Drive424SteeringModel.V2 ? "v2"
-                : model == Drive424SteeringModel.DirectRack ? "direct" : "direct_no_rack_damping";
+            string mode = model switch
+            {
+                Drive424SteeringModel.DirectRack => "direct",
+                Drive424SteeringModel.UndampedRack => "direct_no_rack_damping",
+                Drive424SteeringModel.HalfUprightInertia => "direct_no_rack_damping_half_upright_inertia",
+                _ => "v2"
+            };
             pending.AppendFormat(CultureInfo.InvariantCulture,
                 "{0:F3},{1},{2:R},{3:R},{4:R},{5:R},{6:R},{7:R},{8:R},{9},{10},{11:F3},{12:R},{13:R},{14:R}\n",
                 elapsed, mode, car.wheelState[0].steeringAngle, car.wheelState[1].steeringAngle,
