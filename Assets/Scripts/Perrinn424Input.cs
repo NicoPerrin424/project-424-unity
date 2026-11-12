@@ -114,6 +114,8 @@ public class Perrinn424Input : VehicleBehaviour
 
 	InputDevice.ForceFeedback m_internalFF = new InputDevice.ForceFeedback();
 	bool m_ffEnabled = false;
+	readonly Drive424WheelFeedback m_wheelFeedback = new Drive424WheelFeedback();
+	float m_wheelAngle;
 
 	Steering.Settings m_steeringSettings;
 
@@ -155,6 +157,7 @@ public class Perrinn424Input : VehicleBehaviour
 			forceFeedback.StopAllEffects();
 
 		m_ffEnabled = false;
+		m_wheelFeedback.Reset();
 
 		// Unregister user
 
@@ -177,11 +180,23 @@ public class Perrinn424Input : VehicleBehaviour
 
 		// Apply steer based in the physical and logical steering wheel ranges
 
-		float steerInput = m_input.ReadSteer() + externalSteer;
+		float steerInput = m_input.ReadSteer();
 		float physicalWheelRange = InputManager.instance.settings.physicalWheelRange;
-
-		if (m_steeringSettings != null && m_steeringSettings.steeringWheelRange > 0.0f && physicalWheelRange > 0.0f)
-			steerInput = Mathf.Clamp(steerInput / m_steeringSettings.steeringWheelRange * physicalWheelRange, -1.0f, 1.0f);
+		float vehicleWheelRange = m_steeringSettings?.steeringWheelRange ?? 0f;
+		if (Drive424WheelFeedback.Enabled)
+		{
+			bool wheelBound = m_input.steer.GetForceFeedback() != null;
+			float inputRange = wheelBound && physicalWheelRange > 0f
+				? physicalWheelRange : Drive424WheelFeedback.SteeringRange;
+			m_wheelAngle = steerInput * inputRange * 0.5f * Mathf.Deg2Rad;
+			steerInput = Mathf.Clamp(steerInput * inputRange / Drive424WheelFeedback.SteeringRange + externalSteer, -1f, 1f);
+		}
+		else
+		{
+			steerInput += externalSteer;
+			if (vehicleWheelRange > 0f && physicalWheelRange > 0f)
+				steerInput = Mathf.Clamp(steerInput / vehicleWheelRange * physicalWheelRange, -1f, 1f);
+		}
 
 		inputData[InputData.Steer] = (int)(steerInput * 10000);
 
@@ -205,12 +220,19 @@ public class Perrinn424Input : VehicleBehaviour
 		if (forceFeedback == null)
 			forceFeedback = m_internalFF;
 
-		if (m_ffEnabled != forceFeedbackEnabled)
-			{
-			if (!forceFeedbackEnabled)
-				forceFeedback.StopAllEffects();
+		bool outputEnabled = forceFeedbackEnabled;
+		if (Drive424WheelFeedback.Enabled)
+			outputEnabled &= Application.isFocused && !InputManager.instance.runtime.disableForceFeedback;
 
-			m_ffEnabled = forceFeedbackEnabled;
+		if (m_ffEnabled != outputEnabled)
+			{
+			if (!outputEnabled)
+				{
+				forceFeedback.StopAllEffects();
+				m_wheelFeedback.Reset();
+				}
+
+			m_ffEnabled = outputEnabled;
 			}
 
 		if (m_ffEnabled)
@@ -223,6 +245,11 @@ public class Perrinn424Input : VehicleBehaviour
 			else
 				{
 				m_ffbV2.Update(vehicle, forceFeedback);
+				if (Drive424WheelFeedback.Enabled && forceFeedback != m_internalFF)
+					m_wheelFeedback.Apply(forceFeedback, m_wheelAngle, Time.fixedUnscaledDeltaTime,
+						InputManager.instance.settings.forceFeedbackForceGain);
+				else
+					m_wheelFeedback.Reset();
 				}
 			}
 		}

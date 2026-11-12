@@ -32,6 +32,7 @@ public class InputSetupDialog : MonoBehaviour
 	[Space(5)]
 	public ButtonLabelGroup steeringSetup;
 	public SliderValueGroup steeringRangeSetup;
+	public int calibratedSteeringRange;
 	public SliderValueGroup ffbForceGainSetup;
 	public SliderValueGroup ffbDamperGainSetup;
 	public ButtonLabelGroup throttleSetup;
@@ -231,7 +232,15 @@ public class InputSetupDialog : MonoBehaviour
 			}
 		else
 			{
-			text = action.bindings[0].control.name;
+			text = action.bindings[0].control.name switch
+				{
+				"RightArrow,LeftArrow" => "← / →",
+				"UpArrow" => "↑",
+				"DownArrow" => "↓",
+				"Digit1" => "1",
+				"Digit2" => "2",
+				var name => name
+				};
 			}
 
 		UITools.SetText(group, text);
@@ -336,6 +345,8 @@ public class InputSetupDialog : MonoBehaviour
 			InputManager.instance.ClearActionBindings(action);
 			InputManager.instance.CreateBinding(action, dialog.device, dialog.control, dialog.settings);
 			InputManager.instance.RefreshActionBindings(action);
+			if (action == m_inputUser.steer && dialog.control.type == ControlType.Analog && calibratedSteeringRange > 0)
+				InputManager.instance.settings.physicalWheelRange = calibratedSteeringRange;
 			}
 
 		// Restore interaction after modal is closed

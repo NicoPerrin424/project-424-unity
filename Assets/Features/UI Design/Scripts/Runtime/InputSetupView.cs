@@ -1,4 +1,5 @@
 using System;
+using Perrinn424;
 using Perrinn424.UI;
 using UnityEngine;
 using UnityEngine.Events;
@@ -79,20 +80,38 @@ namespace VehiclePhysics.UI
             Label(dialog.transform, "Settings", 32, 20, 650, 46, 34);
             Label(dialog.transform, "Controls & Inputs", 32, 76, 650, 32, 25).color = DrivingMenuStyle.Accent;
             dialog.steeringSetup = Binding("Steering", 126);
-            dialog.throttleSetup = Binding("Throttle", 190);
-            dialog.brakeSetup = Binding("Brake", 254);
-            dialog.gearUpSetup = Binding("Gear up", 318);
-            dialog.gearDownSetup = Binding("Gear down", 382);
-            dialog.liftAndCoastSetup = Binding("Lift & coast", 446);
-            dialog.throttleBar = Meter(dialog.transform, 360, 238, 420, 5);
-            dialog.brakeBar = Meter(dialog.transform, 360, 302, 420, 5);
-            dialog.steeringRangeSetup = Adjustment("Wheel range", 530, dialog.steeringRangeSetup);
-            dialog.ffbForceGainSetup = Adjustment("Force feedback", 590, dialog.ffbForceGainSetup);
-            dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 650, dialog.ffbDamperGainSetup);
-            Label(dialog.transform, isVr
-                ? "Select Assign, then move your wheel, pedal or button.\nController: point & trigger  |  Mouse: click"
-                : "Select Assign, then move your wheel, pedal or button.", 32, 724, 756, 46, 19);
-            dialog.closeButton = Button(dialog.transform, "Save & back to menu", 180, 788, 460, 46, null);
+            dialog.throttleSetup = Binding("Throttle", 184);
+            dialog.brakeSetup = Binding("Brake", 242);
+            dialog.gearUpSetup = Binding("Gear up", 300);
+            dialog.gearDownSetup = Binding("Gear down", 358);
+            dialog.liftAndCoastSetup = Binding("Lift & coast", 416);
+            dialog.throttleBar = Meter(dialog.transform, 360, 232, 420, 5);
+            dialog.brakeBar = Meter(dialog.transform, 360, 290, 420, 5);
+            if (Drive424WheelFeedback.Enabled)
+            {
+                dialog.calibratedSteeringRange = Drive424WheelFeedback.SteeringRange;
+                dialog.steeringRangeSetup = null;
+                dialog.ffbForceGainSetup = Adjustment("Force feedback", 476, dialog.ffbForceGainSetup, 1f);
+                dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 526, dialog.ffbDamperGainSetup, 1f);
+                WheelAdjustment("Friction", 576, 100, 5, "%", Drive424WheelFeedback.DefaultFriction, () => Drive424WheelFeedback.Friction,
+                    value => Drive424WheelFeedback.Friction = value);
+                WheelAdjustment("Inertia", 626, 100, 5, "%", Drive424WheelFeedback.DefaultInertia, () => Drive424WheelFeedback.Inertia,
+                    value => Drive424WheelFeedback.Inertia = value);
+                WheelAdjustment("Smoothing", 676, 30, 1, " ms", Drive424WheelFeedback.DefaultSmoothing, () => Drive424WheelFeedback.Smoothing,
+                    value => Drive424WheelFeedback.Smoothing = value);
+                Label(dialog.transform, "360° steering. Drive 424 shapes the force feedback.\nLeave extra wheelbase filters off.", 32, 730, 756, 46, 19);
+            }
+            else
+            {
+                dialog.steeringRangeSetup = Adjustment("Wheel range", 530, dialog.steeringRangeSetup);
+                dialog.ffbForceGainSetup = Adjustment("Force feedback", 590, dialog.ffbForceGainSetup);
+                dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 650, dialog.ffbDamperGainSetup);
+                Label(dialog.transform, isVr
+                    ? "Select Assign, then move your wheel, pedal or button.\nController: point & trigger  |  Mouse: click"
+                    : "Select Assign, then move your wheel, pedal or button.", 32, 724, 756, 46, 19);
+            }
+            dialog.closeButton = Button(dialog.transform, "Save & back to menu", 180, 788, 460, 46,
+                Drive424WheelFeedback.Enabled ? (UnityAction)PlayerPrefs.Save : null);
         }
 
         ButtonLabelGroup Binding(string name, float y)
@@ -105,30 +124,72 @@ namespace VehiclePhysics.UI
             return group;
         }
 
-        SliderValueGroup Adjustment(string name, float y, SliderValueGroup original)
+        SliderValueGroup Adjustment(string name, float y, SliderValueGroup original, float? defaultValue = null)
         {
             var row = Rect(dialog.transform, name, 32, y, 756, 52);
             row.gameObject.SetActive(false);
             Label(row, name, 0, 0, 320, 48, 23);
             var group = row.gameObject.AddComponent<SliderValueGroup>();
             group.slider = original.slider;
-            group.format = original.format;
+            group.format = defaultValue.HasValue ? "0%" : original.format;
             group.multiplier = original.multiplier;
             group.text = Label(row, "", 410, 0, 210, 48, 23);
             group.text.alignment = TextAnchor.MiddleCenter;
             var slider = group.slider;
             float step = slider.wholeNumbers ? 1 : (slider.maxValue - slider.minValue) / 20;
+            if (defaultValue.HasValue)
+            {
+                float baseline = defaultValue.Value;
+                var showDefault = DefaultHint(row, group.text, baseline.ToString(group.format));
+                void RefreshDefault(float amount) => showDefault(!Mathf.Approximately(amount * group.multiplier, baseline));
+                slider.onValueChanged.AddListener(RefreshDefault);
+                RefreshDefault(slider.value);
+            }
             Button(row, "−", 338, 0, 60, 48, () => slider.value -= step);
             Button(row, "+", 632, 0, 60, 48, () => slider.value += step);
             row.gameObject.SetActive(true);
             return group;
         }
 
+        Action<bool> DefaultHint(RectTransform row, Text current, string baseline)
+        {
+            var hint = Label(row, "Default " + baseline, 410, 27, 210, 20, 16);
+            hint.alignment = TextAnchor.MiddleCenter;
+            hint.color = DrivingMenuStyle.Muted;
+            return changed =>
+            {
+                hint.gameObject.SetActive(changed);
+                current.rectTransform.anchoredPosition = new Vector2(410, changed ? 9 : 0);
+            };
+        }
+
+        void WheelAdjustment(string name, float y, int max, int step, string unit, int baseline,
+            Func<int> getValue, Action<int> setValue)
+        {
+            var row = Rect(dialog.transform, name, 32, y, 756, 48);
+            Label(row, name, 0, 0, 320, 48, 23);
+            var value = Label(row, getValue() + unit, 410, 0, 210, 48, 23);
+            value.alignment = TextAnchor.MiddleCenter;
+            var showDefault = DefaultHint(row, value, baseline + unit);
+            showDefault(getValue() != baseline);
+            void Adjust(int delta)
+            {
+                setValue(Mathf.Clamp(getValue() + delta, 0, max));
+                value.text = getValue() + unit;
+                showDefault(getValue() != baseline);
+            }
+
+            Button(row, "−", 338, 0, 60, 48, () => Adjust(-step)).gameObject.name = "Decrease " + name;
+            Button(row, "+", 632, 0, 60, 48, () => Adjust(step)).gameObject.name = "Increase " + name;
+        }
+
         void BuildWheel(WheelDetectDialog detection)
         {
             Prepare(detection.transform, 820, 500);
             Label(detection.transform, "Assign steering", 32, 22, 756, 44, 32);
-            Label(detection.transform, "Turn the wheel fully right, then fully left.\nCheck the response, then select Confirm.", 32, 86, 756, 64, 23);
+            Label(detection.transform, Drive424WheelFeedback.Enabled
+                ? "Turn the wheel 180° right, then 180° left.\nCheck the response, then select Confirm."
+                : "Turn the wheel fully right, then fully left.\nCheck the response, then select Confirm.", 32, 86, 756, 64, 23);
             detection.deviceText = Label(detection.transform, "", 32, 168, 756, 40, 21);
             detection.controlText = Label(detection.transform, "", 32, 214, 756, 40, 21);
             detection.wheelLeftImage = Meter(detection.transform, 54, 292, 342, 26);

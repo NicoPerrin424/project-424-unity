@@ -27,11 +27,11 @@ MonoBehaviour:
       control: DownArrow
       settings: sensitivity=3, gravity=1000
     - action: Perrinn424.GearShiftUp
-      control: PageDown
+      control: Digit1
       settings: 
     - action: Perrinn424.GearShiftDown
-      control: PageUp
+      control: Digit2
       settings: 
-    - action: Perrinn424.DrsEnable
-      control: RightShift
+    - action: Perrinn424.LiftAndCoast
+      control: L
       settings: 
