@@ -116,6 +116,17 @@ namespace Perrinn424.AutopilotSystem
             }
         }
 
+        public void ResetAfterReturnToStart()
+        {
+            if (IsOn) SetStatus(false);
+            autopilotSearcher = HasReference && ControlLap != null ? new AutopilotSearcher(this, ControlLap) : null;
+            startup.isStartUp = true;
+            pathDrawer.index = 0;
+            benchmarkSegment = 0;
+            playingTime = 0;
+            deltaTime = benchmarkFinish ?? float.NaN;
+        }
+
         public void BeginTimingBenchmark()
         {
             if (!IsTimingBenchmark) return;

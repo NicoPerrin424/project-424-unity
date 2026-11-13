@@ -97,6 +97,7 @@ namespace Perrinn424
             car.SetStandingStartTransition(true);
             yield return FadeTo(1f, .5f);
             car.Reposition(staging.position, staging.rotation);
+            reference?.ResetAfterReturnToStart();
             body.velocity = Vector3.zero;
             body.angularVelocity = Vector3.zero;
             Physics.SyncTransforms();

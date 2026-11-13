@@ -157,6 +157,10 @@ namespace Perrinn424
             Assert.That(begins, Is.EqualTo(1), "Held throttle must not launch the next run.");
             input.externalThrottle = 0;
             yield return WaitFor(.2f);
+            autopilot.ToggleStatus();
+            Assert.That(autopilot.IsOn, Is.True, "The reference can engage again after staging.");
+            Assert.That(autopilot.IsStartup, Is.True);
+            autopilot.ToggleStatus();
             input.externalThrottle = .65f;
             yield return WaitUntilOrFail(() => begins == 2, 7f);
             Assert.That(finishes, Is.EqualTo(1));
