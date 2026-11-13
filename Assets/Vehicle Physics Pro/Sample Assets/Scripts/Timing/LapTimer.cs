@@ -45,6 +45,7 @@ public class LapTimer : MonoBehaviour
 	public Action<int, float> onSector;
 	public Action onBeginLap;
 	internal event Action<VehicleBase, bool> StartLineCrossed;
+	internal event Action<VehicleBase, bool> PointToPointRunFinished;
 
 	// Current lap and sector times for visual purposes
 
@@ -366,6 +367,7 @@ public class LapTimer : MonoBehaviour
 				m_sectorStartTime = 0.0f;
 				m_invalidLap = m_invalidSector = false;
 				ClearSectors();
+				PointToPointRunFinished?.Invoke(vehicle, completedLap);
 				return;
 				}
 

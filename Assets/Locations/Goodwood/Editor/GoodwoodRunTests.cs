@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -50,7 +51,7 @@ namespace Perrinn424
         }
 
         [UnityTest, Timeout(60000)]
-        public IEnumerator Actual424RecordsThreeSplitsThenWaitsForAStopBeforeReturning()
+        public IEnumerator Actual424RecordsSplitsAndContinuesGripPlanAfterReturningToStart()
         {
             EditorSceneManager.OpenScene(SetupGoodwoodScene.ScenePath);
             foreach (var output in Object.FindObjectsOfType<MotionSystemsPlatform>(true))
@@ -110,25 +111,34 @@ namespace Perrinn424
                 Assert.That(autopilot.DeltaTime, Is.EqualTo(time - benchmark.lapTime).Within(.001f));
             };
 
+            const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+            var kind = typeof(Perrinn424Input).GetProperty("SpecialTestKind", instance);
+            kind.SetValue(input, System.Enum.Parse(kind.PropertyType, "TrackGrip"));
+            var plan = typeof(Perrinn424Input).GetProperty("TrackGripTestPlan", instance).GetValue(input);
+            plan.GetType().GetMethod("Set", instance).Invoke(plan, new object[] { 0, 1 });
+            plan.GetType().GetMethod("Set", instance).Invoke(plan, new object[] { 1, 8 });
+            var remove = plan.GetType().GetMethod("Remove", instance);
+            remove.Invoke(plan, new object[] { 3 });
+            remove.Invoke(plan, new object[] { 2 });
+            var active = typeof(Perrinn424Input).GetProperty("SpecialTestActive", instance);
+            var status = typeof(Perrinn424Input).GetProperty("SpecialTestStatus", instance);
+            var toggle = new object[] { null };
+            Assert.That(typeof(Perrinn424Input).GetMethod("ToggleSpecialTest", instance).Invoke(input, toggle),
+                Is.True, () => (string)toggle[0]);
+            var surface = ((VPGroundMaterialManager)car.groundMaterialManager).fallback;
+            float baselineGrip = surface.grip;
+            var startGrips = new List<float>();
+            var finishGrips = new List<float>();
+            run.timer.onBeginLap += () => startGrips.Add(surface.grip);
+            run.timer.onLap += (_, __, ___, ____) => finishGrips.Add(surface.grip);
+
             yield return WaitFor(.35f);
             Assert.That(Vector3.Distance(body.position, run.staging.position), Is.LessThan(.65f));
             input.externalThrottle = .65f;
             yield return WaitUntilOrFail(() => begins == 1, 7f);
             input.externalThrottle = 0;
             run.timer.InvalidateLap();
-            for (int i = 1; i < run.gates.Length; i++)
-            {
-                Transform gate = run.gates[i];
-                Vector3 approach = gate.position - gate.forward * 1.5f;
-                car.Reposition(approach, gate.rotation);
-                body.velocity = Vector3.zero;
-                Physics.SyncTransforms();
-                float previousStep = Time.fixedTime;
-                yield return WaitUntilOrFail(() => Time.fixedTime > previousStep, 2f);
-                body.velocity = gate.forward * 18f;
-                int expected = i;
-                yield return WaitUntilOrFail(() => sectors.Count == expected, 2f);
-            }
+            yield return CrossRemainingGates(run, body, sectors);
             Assert.That(finishes, Is.EqualTo(1));
             Assert.That(valid, Is.False, "Invalid runs still populate the lap history.");
             Assert.That(sectors, Is.EqualTo(new[] { 1, 2, 3 }));
@@ -155,6 +165,7 @@ namespace Perrinn424
             Assert.That(body.velocity.magnitude, Is.LessThan(.6f));
             Assert.That(car.data.Get(Channel.Custom)[Perrinn424Data.BrakePosition], Is.EqualTo(500));
             Assert.That(begins, Is.EqualTo(1), "Held throttle must not launch the next run.");
+            Assert.That(active.GetValue(input), Is.True, "The test stays armed through the return to staging.");
             input.externalThrottle = 0;
             yield return WaitFor(.2f);
             autopilot.ToggleStatus();
@@ -165,6 +176,32 @@ namespace Perrinn424
             yield return WaitUntilOrFail(() => begins == 2, 7f);
             Assert.That(finishes, Is.EqualTo(1));
             input.externalThrottle = 0;
+            Assert.That(startGrips[0], Is.EqualTo(baselineGrip * .975f).Within(1e-6));
+            Assert.That(startGrips[1], Is.EqualTo(baselineGrip * .8f).Within(1e-6));
+            yield return CrossRemainingGates(run, body, sectors);
+            Assert.That(finishes, Is.EqualTo(2));
+            Assert.That(finishGrips, Is.EqualTo(startGrips), "Lap recording sees the setting used for each run.");
+            Assert.That(active.GetValue(input), Is.False);
+            Assert.That(status.GetValue(input), Is.EqualTo("Test complete · baseline restored"));
+            Assert.That(surface.grip, Is.EqualTo(baselineGrip));
+        }
+
+        static IEnumerator CrossRemainingGates(GoodwoodRun run, Rigidbody body, List<int> sectors)
+        {
+            int completedSectors = sectors.Count;
+            for (int i = 1; i < run.gates.Length; i++)
+            {
+                Transform gate = run.gates[i];
+                Vector3 approach = gate.position - gate.forward * 1.5f;
+                run.car.Reposition(approach, gate.rotation);
+                body.velocity = Vector3.zero;
+                Physics.SyncTransforms();
+                float previousStep = Time.fixedTime;
+                yield return WaitUntilOrFail(() => Time.fixedTime > previousStep, 2f);
+                body.velocity = gate.forward * 18f;
+                int expected = completedSectors + i;
+                yield return WaitUntilOrFail(() => sectors.Count == expected, 2f);
+            }
         }
 
         static IEnumerator WaitFor(float seconds)

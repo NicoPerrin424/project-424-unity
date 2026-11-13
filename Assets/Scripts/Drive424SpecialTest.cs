@@ -79,6 +79,7 @@ namespace Perrinn424
         Drive424SteeringLog log;
         int lap;
         double lapStart;
+        bool waitingForNextStart;
 
         internal bool Active { get; private set; } = true;
         internal string Status { get; private set; } = "Armed · waiting for the line";
@@ -96,12 +97,13 @@ namespace Perrinn424
             this.trackGrip = trackGrip;
             plan = selectedPlan.Snapshot();
             timer.StartLineCrossed += Crossed;
+            timer.PointToPointRunFinished += FinishedPointToPointRun;
         }
 
         void Crossed(VehicleBase vehicle, bool completedLap)
         {
             if (vehicle != car) return;
-            if (lap > 0 && !completedLap)
+            if (lap > 0 && !completedLap && !waitingForNextStart)
             {
                 Stop("Test stopped · lap timing restarted");
                 return;
@@ -112,6 +114,7 @@ namespace Perrinn424
                 return;
             }
 
+            waitingForNextStart = false;
             ++lap;
             lapStart = Time.fixedTimeAsDouble;
             trackGrip?.Apply(Drive424TestPlan.GripPercent(plan[lap - 1]));
@@ -119,12 +122,23 @@ namespace Perrinn424
             Announce($"Lap {lap} of {plan.Length} · {selectedPlan.Label(plan[lap - 1])}");
         }
 
+        void FinishedPointToPointRun(VehicleBase vehicle, bool completedRun)
+        {
+            if (vehicle != car || lap == 0) return;
+            if (!completedRun)
+                Stop("Test stopped · run incomplete");
+            else if (lap == plan.Length)
+                Stop("Test complete · baseline restored");
+            else
+                waitingForNextStart = true;
+        }
+
         internal void Sample(float rackLoad, float wheelCommand, bool unityFeedback)
         {
             if (!Active) return;
             if (!timer || !timer.isActiveAndEnabled || (trackGrip != null && !trackGrip.Available))
                 Stop("Test stopped · timed driving unavailable");
-            else if (lap == 0) return;
+            else if (lap == 0 || waitingForNextStart) return;
             else if (car.DirectRackFailed)
                 Stop("Test stopped · rack solve failed");
             else if (log != null && log.Failed)
@@ -152,7 +166,11 @@ namespace Perrinn424
         void End(bool shuttingDown = false)
         {
             Active = false;
-            if (timer != null) timer.StartLineCrossed -= Crossed;
+            if (timer != null)
+            {
+                timer.StartLineCrossed -= Crossed;
+                timer.PointToPointRunFinished -= FinishedPointToPointRun;
+            }
             if (GripModified) trackGrip.Apply(100f);
             log?.Close(shuttingDown);
             log = null;

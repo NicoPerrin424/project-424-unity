@@ -14,6 +14,7 @@ public class Drive424SpecialTestTests
     [TestCase("finish")]
     [TestCase("cancel")]
     [TestCase("restart")]
+    [TestCase("incomplete run")]
     [TestCase("dispose")]
     public void GripRunScalesEverySurfaceAndRestoresItsOwnBaseline(string exit)
     {
@@ -63,6 +64,7 @@ public class Drive424SpecialTestTests
                     case "finish": Cross(true); break;
                     case "cancel": Call(test, "Stop", "Test cancelled"); break;
                     case "restart": Cross(false); break;
+                    case "incomplete run": Call(test, "FinishedPointToPointRun", car, false); break;
                     case "dispose": test.Dispose(); break;
                 }
                 AssertGrip(1f);
