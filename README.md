@@ -77,9 +77,9 @@ Drive 424 packages Nordschleife and Silverstone as downloadable content for a sh
 4. The car starts in **D** (drive), with the startup brake applied until either pedal is pressed beyond 10%.
 5. Drive!
 
-Body contact with track barriers or markers at 20 km/h or above applies a 0.4 powertrain limiter for five seconds.
+Body contact with track barriers or markers at 20 km/h or above applies a 0.4 powertrain limiter for four seconds.
 The mini dash shows the warning and countdown. Further qualifying track contact restarts it.
-Car-to-car contact and slower impacts keep normal collision physics. All detected body contact
+The powertrain limiter applies to qualifying track contact. All detected body contact
 still makes a lap ineligible for leaderboard posting. Slowing down after a qualifying collision does not cancel its countdown.
 This speed threshold applies to the shared car on every circuit. Two red strips on the rear-wing endplate trailing edges and a 150 × 50 mm recessed centre crash-box lamp flash together at 4 Hz
 (125 ms on, 125 ms off) while the collision restriction is active. The lights and controller
@@ -87,7 +87,7 @@ belong to the shared base car prefab; the flash phase pauses with the simulation
 restriction, all three lamps show steady red when processed brake input exceeds the controller's
 brake-pressure threshold (normally 3%). The collision flash takes priority over braking.
 Non-blocking Le Mans track-limit markers also trigger the same penalty when touching the body.
-The body box starts at Onshape Z = 125 mm to provide additional kerb clearance.
+The convex body collider follows the chamfered Onshape `collider body` solid. Its lower face is at Onshape Z = 125 mm to provide additional kerb clearance.
 Stricter track-segment and reverse restrictions remain effective. The countdown pauses with
 the simulation, and the normal display returns when it expires.
 

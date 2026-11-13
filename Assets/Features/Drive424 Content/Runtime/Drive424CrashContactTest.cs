@@ -40,8 +40,8 @@ namespace Perrinn.Drive424
 
         public Trace Original { get; } = new Trace();
         public Trace Shared { get; } = new Trace();
-        BoxCollider hull;
-        Vector3 halfHullSize;
+        Collider hull;
+        Vector3[] hullOffsets;
         bool originalModifiable;
         volatile int hullId;
         volatile bool shared;
@@ -49,12 +49,13 @@ namespace Perrinn.Drive424
         float pendingImpulse, lastContactTime;
         bool capturing;
 
-        public void Attach(BoxCollider collider, bool useShared)
+        public void Attach(Collider collider, Vector3[] hullVertices, Vector3 hullCenter, bool useShared)
         {
             hull = collider;
             Vector3 scale = hull.transform.lossyScale;
-            halfHullSize = Vector3.Scale(hull.size,
-                new Vector3(Math.Abs(scale.x), Math.Abs(scale.y), Math.Abs(scale.z))) / 2;
+            for (int i = 0; i < hullVertices.Length; i++)
+                hullVertices[i] = Vector3.Scale(hullVertices[i] - hullCenter, scale);
+            hullOffsets = hullVertices;
             originalModifiable = hull.hasModifiableContacts;
             // Keep registration stable when changing the test model between runs.
             hull.hasModifiableContacts = true;
@@ -137,11 +138,11 @@ namespace Perrinn.Drive424
                 bool hullFirst = pair.colliderInstanceID == colliderId && pair.otherBodyInstanceID == 0;
                 bool hullSecond = pair.otherColliderInstanceID == colliderId && pair.bodyInstanceID == 0;
                 if (hullFirst || hullSecond)
-                    ApplyCurve(pair, dt, Quaternion.Inverse(hullFirst ? pair.rotation : pair.otherRotation), halfHullSize);
+                    ApplyCurve(pair, dt, Quaternion.Inverse(hullFirst ? pair.rotation : pair.otherRotation), hullOffsets);
             }
         }
 
-        static void ApplyCurve(ModifiableContactPair pair, float dt, Quaternion hullInverse, Vector3 halfSize)
+        static void ApplyCurve(ModifiableContactPair pair, float dt, Quaternion hullInverse, Vector3[] offsets)
         {
             int count = 0;
             float deepest = 0;
@@ -151,10 +152,16 @@ namespace Perrinn.Drive424
                 if (Math.Abs(normal.y) > MaximumVerticalNormal) continue;
                 count++;
                 deepest = Math.Max(deepest, -pair.GetSeparation(i));
-                // Keep the box centre on the approach side of thin, one-sided barriers.
+                // Keep the hull centre on the approach side of thin, one-sided barriers.
                 Vector3 localNormal = hullInverse * normal;
-                float support = Math.Abs(localNormal.x) * halfSize.x + Math.Abs(localNormal.y) * halfSize.y
-                    + Math.Abs(localNormal.z) * halfSize.z;
+                float forwardSupport = 0;
+                float backwardSupport = 0;
+                foreach (Vector3 offset in offsets) {
+                    float projection = Vector3.Dot(localNormal, offset);
+                    forwardSupport = Math.Max(forwardSupport, projection);
+                    backwardSupport = Math.Max(backwardSupport, -projection);
+                }
+                float support = Math.Min(forwardSupport, backwardSupport);
                 travelLimit = Math.Min(travelLimit, Math.Max(0, support - HullCentreClearance));
             }
             if (count == 0) return;

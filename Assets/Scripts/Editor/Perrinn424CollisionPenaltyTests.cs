@@ -19,6 +19,8 @@ using Path = System.IO.Path;
 
 public class Perrinn424CollisionPenaltyTests
 {
+    // Contact the flat side between the axles, below the shoulder chamfer.
+    static readonly Vector3 SideContact = new Vector3(.92f, .4f, -1.5f);
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     static readonly string[] Scenes = new[] {
         "Assets/Scenes/424 Nordschleife Scene.unity",
@@ -136,7 +138,14 @@ public class Perrinn424CollisionPenaltyTests
                 var penalty = root.GetComponent<Perrinn424CollisionPenalty>();
                 Assert.That(penalty, Is.Not.Null);
                 Assert.That(penalty.limiter, Is.EqualTo(.4f));
-                Assert.That(penalty.bodyCollider, Is.EqualTo(root.transform.Find("Collider").GetComponent<BoxCollider>()));
+                var hull = root.transform.Find("Collider").GetComponent<MeshCollider>();
+                Assert.That(hull, Is.Not.Null);
+                Assert.That(penalty.bodyCollider, Is.EqualTo(hull));
+                Assert.That(hull.convex, Is.True);
+                Assert.That(hull.sharedMesh, Is.Not.Null);
+                Assert.That(hull.sharedMesh.vertexCount, Is.EqualTo(18));
+                Assert.That(Vector3.Distance(hull.sharedMesh.bounds.min, new Vector3(-.9f, .125f, -3.5f)), Is.LessThan(.00001f));
+                Assert.That(Vector3.Distance(hull.sharedMesh.bounds.max, new Vector3(.9f, .95f, 1.15f)), Is.LessThan(.00001f));
                 var dash = root.GetComponentInChildren<DashboardDisplay>(true);
                 Assert.That(dash.normalDisplay.activeSelf, Is.True);
                 Assert.That(dash.collisionDisplay.activeSelf, Is.False);
@@ -194,7 +203,7 @@ public class Perrinn424CollisionPenaltyTests
             // fixture alongside the moving car, clear of the wheels.
             rigidbody.velocity = car.transform.forward * contactSpeed;
             if (wall != null) wall.transform.SetPositionAndRotation(
-                car.transform.TransformPoint(new Vector3(.96f, .9f, 0)), car.transform.rotation);
+                car.transform.TransformPoint(SideContact), car.transform.rotation);
             car.mguLimiter = segmentLimiter;
             car.data.Set(Channel.Custom, Perrinn424Data.EnableProcessedInput, 1);
             car.data.Set(Channel.Custom, Perrinn424Data.InputThrottlePosition, 8000);
@@ -270,10 +279,10 @@ public class Perrinn424CollisionPenaltyTests
                     var opponentBody = opponent.Car.GetComponent<Rigidbody>();
                     // Isolate body-to-body contact from the tire solver's contact cache.
                     foreach (var collider in opponent.Root.GetComponentsInChildren<MeshCollider>())
-                        collider.enabled = false;
+                        if (collider != opponentPenalty.bodyCollider) collider.enabled = false;
                     opponentBody.constraints = RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionY;
                     opponentBody.useGravity = false;
-                    opponentBody.position = car.transform.TransformPoint(new Vector3(1.86f, 0, 0));
+                    opponentBody.position = car.transform.TransformPoint(new Vector3(1.76f, 0, 0));
                     opponentBody.velocity = rigidbody.velocity;
                     opponentPenalty.FixedUpdateVehicle();
                     int opponentContacts = 0;
@@ -299,7 +308,7 @@ public class Perrinn424CollisionPenaltyTests
             // Exercise the existing marker trigger handler, without a solid collider.
             recordedContacts = 0;
             marker = new GameObject("Pass-through penalty marker");
-            marker.transform.SetPositionAndRotation(car.transform.TransformPoint(new Vector3(.96f, .5f, 0)), car.transform.rotation);
+            marker.transform.SetPositionAndRotation(car.transform.TransformPoint(SideContact), car.transform.rotation);
             var markerCollider = marker.AddComponent<BoxCollider>();
             markerCollider.size = new Vector3(.1f, 2, .3f);
             markerCollider.isTrigger = true;
@@ -433,8 +442,8 @@ public class Perrinn424CollisionPenaltyTests
     {
         var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
         wall.name = "Collision penalty test wall";
-        wall.transform.SetPositionAndRotation(car.transform.TransformPoint(new Vector3(.96f, .9f, 0)), car.transform.rotation);
-        // Contact the upper body without intersecting the wheel colliders.
+        wall.transform.SetPositionAndRotation(car.transform.TransformPoint(SideContact), car.transform.rotation);
+        // Keep the contact fixture clear of the wheel colliders.
         wall.transform.localScale = new Vector3(.1f, .1f, .3f);
         Physics.SyncTransforms();
         return wall;

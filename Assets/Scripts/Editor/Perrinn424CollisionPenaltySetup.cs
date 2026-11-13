@@ -21,7 +21,7 @@ namespace Perrinn424.EditorTools
             {
                 var penalty = car.GetComponent<Perrinn424CollisionPenalty>();
                 if (penalty == null) penalty = car.AddComponent<Perrinn424CollisionPenalty>();
-                penalty.bodyCollider = car.transform.Find("Collider").GetComponent<BoxCollider>();
+                penalty.bodyCollider = car.transform.Find("Collider").GetComponent<Collider>();
                 if (penalty.bodyCollider == null) throw new InvalidOperationException("Approved body collider is missing.");
                 penalty.limiter = .4f;
                 PrefabUtility.SaveAsPrefabAsset(car, BasePath);

@@ -64,9 +64,11 @@ namespace Perrinn.Drive424.Editor
             if (body && probe && probe.gameObject == body.gameObject) return;
             Detach();
             if (!body || !body.TryGetComponent<Perrinn424CollisionPenalty>(out var penalty) || !penalty.bodyCollider) return;
+            var hull = penalty.bodyCollider as MeshCollider;
+            if (hull == null || hull.sharedMesh == null || !hull.sharedMesh.isReadable) return;
             probe = body.gameObject.AddComponent<Drive424CrashContactTest>();
             probe.hideFlags = HideFlags.DontSave;
-            probe.Attach(penalty.bodyCollider, false);
+            probe.Attach(hull, hull.sharedMesh.vertices, hull.sharedMesh.bounds.center, false);
 
             overlay = body.gameObject.AddComponent<Drive424CrashContactOverlay>();
             overlay.hideFlags = HideFlags.DontSave;

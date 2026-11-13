@@ -10,7 +10,7 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     public const float DurationSeconds = 4f;
     const float MinimumPenaltySpeed = MinimumPenaltySpeedKph / 3.6f;
 
-    public BoxCollider bodyCollider;
+    public Collider bodyCollider;
     [Range(0, 1)] public float limiter = .4f;
 
     public event System.Action BodyContact;

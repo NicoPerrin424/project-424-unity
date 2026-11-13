@@ -27,6 +27,7 @@ namespace Perrinn.Drive424
             "Perrinn424.Perrinn424GenericTelemetry", "Perrinn424MguTelemetry",
             "Perrinn424.MGUAudioUpdater", "VehiclePhysics.VPTireAudio"
         };
+        Drive424BodyContact bodyContact;
         public GameObject Root { get; private set; }
         public Perrinn424CarController Car { get; private set; }
         public Drive424PairInput Input { get; private set; }
@@ -116,6 +117,9 @@ namespace Perrinn.Drive424
                 Root.transform.SetParent(source.transform.parent, true);
                 Root.SetActive(true);
                 Root.AddComponent<Drive424PairCollisions>().Configure(source, Car, Input);
+                var ownedHull = source.GetComponent<Perrinn424CollisionPenalty>()?.bodyCollider;
+                var cloneHull = Car.GetComponent<Perrinn424CollisionPenalty>()?.bodyCollider;
+                if (ownedHull && cloneHull) bodyContact = new Drive424BodyContact(ownedHull, cloneHull);
                 // Only this car pair is gated; track collisions and project layers are unchanged.
             } catch { Dispose(); throw; }
             finally { Object.DestroyImmediate(staging); }
@@ -180,6 +184,7 @@ namespace Perrinn.Drive424
         }
         public void Dispose()
         {
+            bodyContact?.Dispose(); bodyContact = null;
             if (Root != null) { Root.SetActive(false); Object.DestroyImmediate(Root); }
             Root = null; Car = null; Input = null; LapProgress = null;
         }

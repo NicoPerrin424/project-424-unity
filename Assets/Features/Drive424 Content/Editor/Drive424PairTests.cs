@@ -223,6 +223,8 @@ public sealed class Drive424PairTests
             new GameObject("Relative traffic", typeof(RectTransform), typeof(Canvas)).transform.SetParent(source.transform);
             using (var clone = new Drive424PairClone(source.GetComponent<Perrinn424CarController>(), Reference(new Vector3(0, 2, 12)))) {
                 Assert.That(clone.Root.transform.Find("Relative traffic"), Is.Null);
+                Assert.That(clone.Car.GetComponent<Perrinn424CollisionPenalty>().bodyCollider.hasModifiableContacts, Is.True);
+                Assert.That(source.GetComponent<Perrinn424CollisionPenalty>().bodyCollider.hasModifiableContacts, Is.False);
                 Assert.That(clone.Root.GetComponentsInChildren<MonoBehaviour>(true).Any(script => script != null
                     && !Drive424PairClone.Keeps(script.GetType()) && !(script is Drive424PairInput) && !(script is Drive424PairLapProgress)
                     && !(script is Drive424DamperStepCorrection) && !(script is Drive424PairCollisions)
@@ -442,6 +444,8 @@ public sealed class Drive424PairTests
                 playerBody.velocity = remoteBody.velocity = Vector3.zero;
                 var gate = remote.Root.GetComponent<Drive424PairCollisions>();
                 gate.Configure(player.Car, remote.Car, null);
+                // The two fixture clones share a template hull, so their contact
+                // uses the same response as two remote cars on a live client.
                 Physics.SyncTransforms();
                 for (int step = 0; step <= 30; step++) gate.Evaluate(true, step * .01, 0);
                 Assert.That(gate.IsColliding, Is.True);

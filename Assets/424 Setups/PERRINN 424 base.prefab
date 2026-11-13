@@ -7671,8 +7671,8 @@ Transform:
   m_Father: {fileID: 2483877716221292743}
   m_RootOrder: 0
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!65 &4843268469804251317
-BoxCollider:
+--- !u!64 &4843268469804251317
+MeshCollider:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
@@ -7681,9 +7681,10 @@ BoxCollider:
   m_Material: {fileID: 13400000, guid: 340eb7b152ec4df09638beae0d5afb96, type: 2}
   m_IsTrigger: 0
   m_Enabled: 1
-  serializedVersion: 2
-  m_Size: {x: 1.9, y: 0.846, z: 4.945}
-  m_Center: {x: 0, y: 0.548, z: -1.2725}
+  serializedVersion: 4
+  m_Convex: 1
+  m_CookingOptions: 30
+  m_Mesh: {fileID: 4300000, guid: e09b38805d324530a626282969593928, type: 2}
 --- !u!1 &8401841224872298578
 GameObject:
   m_ObjectHideFlags: 0
