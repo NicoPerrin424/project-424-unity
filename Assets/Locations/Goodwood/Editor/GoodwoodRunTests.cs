@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
+using Perrinn424.AutopilotSystem;
+using VehiclePhysics.InputManagement;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -45,9 +47,58 @@ namespace Perrinn424
             var writer = run.car.transform.Find("TelemetryLapWriter");
             Assert.That(writer.gameObject.activeInHierarchy, Is.True);
             var autopilot = run.car.GetComponentInChildren<AutopilotSystem.Autopilot>();
-            Assert.That(autopilot.HasReference, Is.False);
-            Assert.That(autopilot.GetComponent<AutopilotSystem.AutopilotInputController>().enabled, Is.False);
+            Assert.That(autopilot.HasReference, Is.True);
+            Assert.That(autopilot.Duration, Is.EqualTo(32.416458f).Within(.001f));
+            Assert.That(autopilot.GetComponent<AutopilotSystem.AutopilotInputController>().enabled, Is.True);
             Assert.That(run.gates[0].InverseTransformPoint(run.car.transform.position).z, Is.EqualTo(-1.4f).Within(.03f));
+        }
+
+        [UnityTest, Timeout(90000)]
+        public IEnumerator DrivesAndReturnsToStaging()
+        {
+            EditorSceneManager.OpenScene(SetupGoodwoodScene.ScenePath);
+            foreach (var output in Object.FindObjectsOfType<MotionSystemsPlatform>(true))
+                output.enabled = false;
+            foreach (var particles in Object.FindObjectsOfType<ParticleSystemRenderer>(true))
+                particles.enabled = false;
+            Object.FindObjectOfType<GoodwoodRun>().car.transform.Find("TelemetryLapWriter").gameObject.SetActive(false);
+            yield return new EnterPlayMode();
+            yield return VerifyDrive();
+            yield return new ExitPlayMode();
+        }
+
+        static IEnumerator VerifyDrive()
+        {
+            var run = Object.FindObjectOfType<GoodwoodRun>();
+            var autopilot = run.car.GetComponentInChildren<Autopilot>();
+            var body = run.car.GetComponent<Rigidbody>();
+            var controls = autopilot.GetComponent<AutopilotInputController>();
+            Assert.That(autopilot.HasReference && controls.enabled, Is.True);
+            Assert.That(autopilot.IsOn, Is.False);
+            Assert.That(autopilot.Duration, Is.EqualTo(32.416458f).Within(.001f));
+            float finish = 0;
+            bool bodyContact = false;
+            run.car.GetComponent<Perrinn424CollisionPenalty>().BodyContact += () => bodyContact = true;
+            bool valid = false;
+            run.timer.onLap += (time, wasValid, splits, _) => { finish = time; valid = wasValid; };
+            for (float until = Time.time + .4f; Time.time < until;) yield return null;
+            autopilot.ToggleStatus();
+            Assert.That(autopilot.IsOn, Is.True);
+            Assert.That(InputManager.instance.runtime.disableForceFeedback, Is.True);
+            float deadline = Time.time + 55f;
+            while (finish == 0f && Time.time < deadline && autopilot.IsOn) yield return null;
+            Debug.Log($"Goodwood autopilot finished in {finish:F3} seconds.");
+            Assert.That(finish, Is.InRange(30f, 50f));
+            Assert.That(valid, Is.True);
+            Assert.That(bodyContact, Is.False);
+            deadline = Time.time + 20f;
+            while (Vector3.Distance(body.position, run.staging.position) > 2f && Time.time < deadline) yield return null;
+            Assert.That(Vector3.Distance(body.position, run.staging.position), Is.LessThan(2f));
+            Assert.That(autopilot.IsOn, Is.False);
+            Assert.That(InputManager.instance.runtime.disableForceFeedback, Is.False);
+            for (float until = Time.time + 1f; Time.time < until;) yield return null;
+            autopilot.ToggleStatus();
+            Assert.That(autopilot.IsOn, Is.True);
         }
 
         [UnityTest, Timeout(60000)]
@@ -56,6 +107,8 @@ namespace Perrinn424
             EditorSceneManager.OpenScene(SetupGoodwoodScene.ScenePath);
             foreach (var output in Object.FindObjectsOfType<MotionSystemsPlatform>(true))
                 output.enabled = false;
+            foreach (var particles in Object.FindObjectsOfType<ParticleSystemRenderer>(true))
+                particles.enabled = false;
             Object.FindObjectOfType<GoodwoodRun>().car.transform.Find("TelemetryLapWriter").gameObject.SetActive(false);
             yield return new EnterPlayMode();
             yield return VerifyRuns();

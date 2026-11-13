@@ -30,12 +30,17 @@ namespace Perrinn424
             RemoveCarComponent(car, "LeMansPitLimiter");
             var autopilot = car.GetComponentInChildren<Autopilot>(true);
             autopilot.gameObject.SetActive(true);
-            autopilot.SelectReference(null);
+            var lap = AssetDatabase.LoadAssetAtPath<RecordedLap>(
+                "Assets/Locations/Goodwood/Goodwood 32.416 Autopilot.asset");
+            if (!lap) throw new InvalidOperationException("Missing the Goodwood Autopilot recording.");
+            autopilot.SelectReference(lap);
             var authoredAutopilot = new SerializedObject(autopilot);
             authoredAutopilot.FindProperty("autoStart").boolValue = false;
+            authoredAutopilot.FindProperty("pointToPoint").boolValue = true;
             authoredAutopilot.ApplyModifiedPropertiesWithoutUndo();
             var controls = autopilot.GetComponent<AutopilotInputController>();
-            controls.enabled = false;
+            controls.enabled = true;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(autopilot.GetComponent<PathDrawer>());
             PrefabUtility.RecordPrefabInstancePropertyModifications(autopilot);
             PrefabUtility.RecordPrefabInstancePropertyModifications(controls);
 
@@ -83,6 +88,19 @@ namespace Perrinn424
             Gate(run, 1, "Sector 1", new Vector3(29.90233f, 10.34677f, 513.49637f), new Vector3(36.17555f, 10.14367f, 505.97522f));
             Gate(run, 2, "Sector 2", new Vector3(266.25018f, 25.35364f, 887.14646f), new Vector3(273.83057f, 24.82746f, 890.09207f));
             Gate(run, 3, "Finish", new Vector3(48.71238f, 94.67339f, 1709.52788f), new Vector3(57.65662f, 94.67349f, 1713.20560f));
+
+            GoodwoodRoadMarkings.AddStartLine(run, track.transform.Find("GunnarRoadVisual").GetComponent<MeshFilter>());
+
+            GoodwoodStartTrees.Add(track.transform, run.gates[0]);
+
+            GoodwoodStartSpectators.Add(track.transform, run.gates[0]);
+            GoodwoodGrandstands.Add(track.transform, lap);
+            GoodwoodWoodland.Add(track.transform, lap);
+            GoodwoodBaleBoards.Add(track.transform, lap);
+
+            var mainBridge = GoodwoodMainBridge.Add(track.transform);
+            GoodwoodMainBridgeDressing.Add(track.transform, mainBridge.transform, lap);
+            GoodwoodStartlineBridge.Add(track.transform);
 
             run.staging = new GameObject("424 staging pose").transform;
             run.staging.SetParent(track.transform);

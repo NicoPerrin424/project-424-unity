@@ -23,6 +23,9 @@ namespace Perrinn424.AutopilotSystem
         private bool autoStart = false;
 
         [SerializeField]
+        private bool pointToPoint;
+
+        [SerializeField]
         private AutopilotStartup startup;
 
         [FormerlySerializedAs("positionCorrector")]
@@ -60,7 +63,7 @@ namespace Perrinn424.AutopilotSystem
             recordedLap = lap;
             benchmarkFinish = null; benchmarkSegment = 0;
             benchmarkTransponder = GetComponentInParent<Transponder>();
-            autopilotSearcher = HasReference && ControlLap != null ? new AutopilotSearcher(this, ControlLap) : null;
+            autopilotSearcher = HasReference && ControlLap != null ? new AutopilotSearcher(ControlLap, pointToPoint) : null;
             pathDrawer.recordedLap = lap;
             playingTime = 0; deltaTime = float.NaN;
         }
@@ -68,7 +71,7 @@ namespace Perrinn424.AutopilotSystem
         public override void OnEnableVehicle()
         {
             benchmarkTransponder = GetComponentInParent<Transponder>();
-            autopilotSearcher = HasReference && ControlLap != null ? new AutopilotSearcher(this, ControlLap) : null;
+            autopilotSearcher = HasReference && ControlLap != null ? new AutopilotSearcher(ControlLap, pointToPoint) : null;
             lateralCorrector.Init(vehicle.cachedRigidbody);
             timeCorrector.Init(vehicle.cachedRigidbody);
             startup.Init(vehicle);
@@ -119,7 +122,7 @@ namespace Perrinn424.AutopilotSystem
         public void ResetAfterReturnToStart()
         {
             if (IsOn) SetStatus(false);
-            autopilotSearcher = HasReference && ControlLap != null ? new AutopilotSearcher(this, ControlLap) : null;
+            autopilotSearcher = HasReference && ControlLap != null ? new AutopilotSearcher(ControlLap, pointToPoint) : null;
             startup.isStartUp = true;
             pathDrawer.index = 0;
             benchmarkSegment = 0;
@@ -134,12 +137,12 @@ namespace Perrinn424.AutopilotSystem
             playingTime = 0; deltaTime = 0;
         }
 
-        public void FinishTimingBenchmark(float elapsed)
+        public void FinishPointToPointRun(float elapsed)
         {
+            if (IsOn) SetStatus(false);
             if (!IsTimingBenchmark) return;
             playingTime = recordedLap.lapTime;
             benchmarkFinish = elapsed - playingTime;
-            if (IsOn) SetStatus(false);
             deltaTime = benchmarkFinish.Value;
         }
 

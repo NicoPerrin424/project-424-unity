@@ -4,27 +4,19 @@ namespace Perrinn424.AutopilotSystem
 {
     public class AutopilotSearcher : INearestSegmentSearcher
     {
-        private BaseAutopilot autopilot;
-
         private INearestSegmentSearcher segmentSearcher;
-        private AutopilotNearestNeighbourSearcher nearestNeighbourSearcher;
-
-        //private bool wasStartup;
-
-        public AutopilotSearcher(BaseAutopilot autopilot, RecordedLap recordedLap)
+        public AutopilotSearcher(RecordedLap recordedLap, bool pointToPoint)
         {
-            this.autopilot = autopilot;
-
             Path path = new Path(recordedLap);
             
             int lookBehind = (int)(1f * recordedLap.frequency); //seconds to samples
             int lookAhead = (int)(2f * recordedLap.frequency); //seconds to samples
-            HeuristicNearestNeighbor heuristicNN = new HeuristicNearestNeighbor(path, lookBehind, lookAhead, 6);
+            HeuristicNearestNeighbor heuristicNN = new HeuristicNearestNeighbor(path, lookBehind, lookAhead, 6, pointToPoint);
             SectorSearcherNearestNeighbor sectorSearcher = new SectorSearcherNearestNeighbor(path, 2, float.PositiveInfinity);
             AutopilotNearestNeighbourSearcher nearestNeighbourSearcher = new AutopilotNearestNeighbourSearcher(heuristicNN, sectorSearcher);
 
             IProjector projector = new CrossProductProjector();
-            segmentSearcher = new NearestSegmentComposed(nearestNeighbourSearcher, projector, path);
+            segmentSearcher = new NearestSegmentComposed(nearestNeighbourSearcher, projector, path, pointToPoint);
         }
 
         public void Search(Transform t)

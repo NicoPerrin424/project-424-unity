@@ -13,21 +13,28 @@ namespace Perrinn424.AutopilotSystem
         private BaseAutopilot autopilot;
 
 
-        void OnEnable ()
+        void OnEnable()
         {
-            InputManager.instance.runtime.disableForceFeedback = autopilot.IsOn;
+            autopilot.OnStatusChanged += UpdateForceFeedback;
+            UpdateForceFeedback(autopilot.IsOn);
         }
 
+        void OnDisable()
+        {
+            autopilot.OnStatusChanged -= UpdateForceFeedback;
+        }
 
         void Update()
         {
-            if (UnityInput.GetKeyDown(UnityKey.Q))
-            {
-                autopilot.ToggleStatus();
-                InputManager.instance.runtime.disableForceFeedback = autopilot.IsOn;
-            }
+            if (UnityInput.GetKeyDown(UnityKey.Q)) autopilot.ToggleStatus();
         }
 
+        private static void UpdateForceFeedback(bool autopilotOn)
+        {
+            // The VR menu owns force feedback while physics is paused.
+            if (Time.timeScale > 0f)
+                InputManager.instance.runtime.disableForceFeedback = autopilotOn;
+        }
 
         private void Reset()
         {

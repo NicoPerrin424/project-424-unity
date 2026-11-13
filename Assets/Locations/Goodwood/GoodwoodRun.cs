@@ -57,7 +57,7 @@ namespace Perrinn424
                     }
                     else if (i == gates.Length - 1 && timer.hasStarted)
                     {
-                        reference?.FinishTimingBenchmark(time - startCrossingTime);
+                        reference?.FinishPointToPointRun(time - startCrossingTime);
                         timer.FinishPointToPointRun(car, time);
                         StartCoroutine(ReturnToStart());
                     }

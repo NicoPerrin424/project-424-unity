@@ -11,13 +11,15 @@ namespace Perrinn424.AutopilotSystem
         private int behind;
         private int ahead;
         private readonly float tolerance = 4;
+        private readonly bool pointToPoint;
 
         private BruteForceSearcher bruteForceSearcher;
         private CrossProductProjector projector;
         private CircularIndex circularIndex;
 
-        public HeuristicNearestNeighbor(IReadOnlyList<Vector3> path, int behind, int ahead, float tolerance)
+        public HeuristicNearestNeighbor(IReadOnlyList<Vector3> path, int behind, int ahead, float tolerance, bool pointToPoint = false)
         {
+            this.pointToPoint = pointToPoint;
             this.path = path;
             this.behind = behind;
             this.ahead = ahead;
@@ -66,7 +68,8 @@ namespace Perrinn424.AutopilotSystem
             Vector3 nextButOneWaypoint = path[circularIndex + 2];
 
             //check if position is between the current waypoint and the next waypoint
-            if(IsInSegment(position, currentWaypoint, nextWaypoint, out float ratio))
+            if ((!pointToPoint || Index < path.Count - 1) &&
+                IsInSegment(position, currentWaypoint, nextWaypoint, out float ratio))
             {
                 if (ratio > 0.5f) //if ration is greater than 0.5, it's closer to the end
                 {
@@ -79,7 +82,8 @@ namespace Perrinn424.AutopilotSystem
             }
             //if the position is not between the current waypoint and the next, very likely it's going to be
             //between the next and the next but one
-            else if(IsInSegment(position, nextWaypoint, nextButOneWaypoint, out ratio) && ratio < 0.5f)
+            else if ((!pointToPoint || Index < path.Count - 2) &&
+                IsInSegment(position, nextWaypoint, nextButOneWaypoint, out ratio) && ratio < 0.5f)
             {
                 Index = circularIndex + 1;
                 Position = path[Index];
