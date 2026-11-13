@@ -95,16 +95,14 @@ public class Perrinn424VrDrivingMenuTests
             summary.GetWorldCorners(pillarCorners);
             Assert.That(camera.WorldToViewportPoint(pillarCorners[2]).x, Is.LessThan(.28f),
                 "The right edge of the lap summary must stay out of the central driving view.");
-            var view = typeof(VRInputSettings).GetField("view", Private).GetValue(vr);
-            var place = view.GetType().GetMethod("Place");
             var pillarPosition = summary.position;
             var initialRotation = camera.transform.localRotation;
             camera.transform.localRotation *= Quaternion.Euler(0, 20, 0);
-            place.Invoke(view, new object[] { camera });
+            Invoke(vr, "LateUpdate");
             Assert.That(Vector3.Distance(summary.position, pillarPosition), Is.LessThan(.0001f),
                 "Aiming the menu while looking aside must not move the pillar stack.");
             camera.transform.localRotation = initialRotation;
-            place.Invoke(view, new object[] { camera });
+            Invoke(vr, "LateUpdate");
             Assert.That(camera.WorldToViewportPoint(menuRect.position).x, Is.GreaterThan(.5f));
             Assert.That(cameraChoicesRect.anchoredPosition.y, Is.EqualTo(soloChoicesY));
 
@@ -186,6 +184,58 @@ public class Perrinn424VrDrivingMenuTests
     }
 
     [UnityTest]
+    public IEnumerator DisplayMenuControlsDrivingAndConfirmsExit()
+    {
+        EditorSceneManager.OpenScene(Scenes[0]);
+        var setup = Object.FindObjectOfType<InputSetupHandler>();
+        setup.fileName = Path.Combine(Path.GetTempPath(), "drive424-display-menu-" + System.Guid.NewGuid().ToString("N") + ".json");
+        foreach (var camera in Object.FindObjectsOfType<VRCamera>())
+        {
+            camera.autoInitializeVR = false;
+            camera.forceDeviceTrackingMode = false;
+        }
+        foreach (var provider in Object.FindObjectsOfType<DynismaInputProvider>()) provider.enabled = false;
+        yield return new EnterPlayMode();
+        yield return null;
+
+        var car = Object.FindObjectOfType<Perrinn424CarController>();
+        var autopilot = car.GetComponentInChildren<BaseAutopilot>();
+        var hatch = car.GetComponentInChildren<Perrinn424CadHatch>();
+        var button = Object.FindObjectsOfType<Button>().Single(b => b.name == "Menu");
+        var menu = button.transform.parent.Find("Desktop driving menu");
+        var confirmation = menu.parent.Find("Desktop exit confirmation");
+        button.onClick.Invoke();
+
+        Find(menu, "Autopilot: Off").onClick.Invoke();
+        Assert.That(autopilot.IsOn, Is.True);
+        Find(menu, "Autopilot: Off").onClick.Invoke();
+        Assert.That(autopilot.IsOn, Is.False);
+        var hatchButton = Find(menu, "Hatch & headrest off");
+        hatchButton.onClick.Invoke();
+        Assert.That(hatch.Fitted || hatch.HeadrestFitted, Is.False);
+        hatchButton.onClick.Invoke();
+        Assert.That(hatch.Fitted && hatch.HeadrestFitted, Is.True);
+
+        Find(menu, "Exit driving").onClick.Invoke();
+        Assert.That(menu.gameObject.activeSelf, Is.False);
+        Assert.That(confirmation.gameObject.activeSelf, Is.True);
+        Find(confirmation, "Back to menu").onClick.Invoke();
+        Assert.That(menu.gameObject.activeSelf, Is.True);
+        Assert.That(confirmation.gameObject.activeSelf, Is.False);
+        Assert.That(UnityEditor.EditorApplication.isPlaying, Is.True);
+
+        var reset = Find(menu, "Reset simulation");
+        Assert.That(reset.interactable, Is.True);
+        reset.onClick.Invoke();
+        Assert.That(menu.gameObject.activeSelf, Is.False);
+        yield return null;
+        yield return null;
+        Assert.That(car == null, Is.True, "Reset must reload the scene and replace the car.");
+        Assert.That(Object.FindObjectOfType<Perrinn424CarController>(), Is.Not.Null);
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
     public IEnumerator MenuControlsTheDrivingCarAndRestartsSimulation([ValueSource(nameof(Scenes))] string scene)
     {
         EditorSceneManager.OpenScene(scene);
@@ -218,7 +268,6 @@ public class Perrinn424VrDrivingMenuTests
             var hatch = car.GetComponentInChildren<Perrinn424CadHatch>();
             var body = car.GetComponent<Rigidbody>();
             var anchor = GameObject.Find("VR Menu Anchor").transform;
-            Quaternion cameraRotation = camera.transform.rotation;
             camera.transform.rotation = Quaternion.Euler(18, 42, -27);
             Click(vr, camera, Find(anchor, "Menu"));
             Assert.That(Vector3.Angle(anchor.up, Vector3.up), Is.LessThan(.01f), "Opening with a tilted headset must keep the menu level.");
@@ -226,8 +275,9 @@ public class Perrinn424VrDrivingMenuTests
             Invoke(vr, "LateUpdate");
             Assert.That(Vector3.Angle(anchor.up, Vector3.up), Is.LessThan(.01f), "Rig motion must not tilt the menu.");
             anchor.parent.rotation *= Quaternion.Inverse(Quaternion.Euler(8, 0, 12));
-            camera.transform.rotation = cameraRotation;
-            // Reopen facing forward for the full menu interaction and fit checks.
+            Invoke(vr, "LateUpdate");
+            // Measure fit from a neutral headset pose after the rig tilt check.
+            camera.transform.rotation = anchor.rotation;
             Click(vr, camera, Find(anchor, "Back to driving"));
             Click(vr, camera, Find(anchor, "Menu"));
             Assert.That(Time.timeScale, Is.Zero);

@@ -18,9 +18,7 @@ namespace VehiclePhysics.UI
         readonly Camera menuCamera;
         readonly RectTransform steeringNotice;
         readonly Text steeringNoticeText;
-        bool centred;
-        Vector3 menuHeading = Vector3.forward;
-        readonly Vector3 cockpitAnchorPosition;
+        Vector3 noticeHeading = Vector3.forward;
         readonly Quaternion cockpitAnchorRotation;
         public readonly GameObject launcher, home, firstUse, exitConfirmation, cameraChoices;
         public readonly InputSetupDialog dialog;
@@ -60,9 +58,11 @@ namespace VehiclePhysics.UI
             anchor = root.transform;
             menuCamera = camera;
             anchor.SetParent(camera.transform.parent, false);
-            Place(camera);
-            cockpitAnchorPosition = anchor.localPosition;
-            cockpitAnchorRotation = anchor.localRotation;
+            // The tracked camera moves inside this rig. Use the same cockpit pose
+            // for the launcher and every page, independent of the current headset pose.
+            anchor.localPosition = camera.stereoEnabled ? Vector3.zero : camera.transform.localPosition;
+            cockpitAnchorRotation = camera.stereoEnabled ? Quaternion.identity : camera.transform.localRotation;
+            KeepLevel();
             material = new Material(Resources.Load<Shader>("VRRecenterGuide"));
             white = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), Vector2.one * .5f);
 #if UNITY_2022_2_OR_NEWER
@@ -135,9 +135,8 @@ namespace VehiclePhysics.UI
 
             // Keep the stack on the cockpit rig when the menu is re-aimed to the driver's gaze.
             pillarRig = camera.transform.parent;
-            pillarRotation = camera.stereoEnabled ? Quaternion.identity : camera.transform.localRotation;
-            Vector3 eye = camera.stereoEnabled ? Vector3.zero : camera.transform.localPosition;
-            pillarPosition = eye + pillarRotation * LeftPillarOffset;
+            pillarRotation = cockpitAnchorRotation;
+            pillarPosition = anchor.localPosition + pillarRotation * LeftPillarOffset;
             pillarStack = Rect(ui.transform, "Left timing stack", 0, 0, 366, 490);
             pillarStack.localScale = Vector3.one * (PillarScale / worldScale);
             PlacePillarStack();
@@ -161,8 +160,8 @@ namespace VehiclePhysics.UI
 
             exitConfirmation = Rect(ui.transform, "Exit confirmation", 0, 240, 820, 370).gameObject;
             Panel(exitConfirmation.transform, 820, 370);
-            Label(exitConfirmation.transform, "Exit driving?", 48, 36, 724, 48, 34);
-            Label(exitConfirmation.transform, "This ends the current driving session.", 48, 108, 724, 60, 24);
+            Label(exitConfirmation.transform, VRDrivingActions.ExitTitle, 48, 36, 724, 48, 34);
+            Label(exitConfirmation.transform, VRDrivingActions.ExitMessage, 48, 108, 724, 60, 24);
             Button(exitConfirmation.transform, "Back to menu", 48, 240, 350, 64, () => ShowExitConfirmation(false));
             Button(exitConfirmation.transform, "Exit driving", 422, 240, 350, 64, exit);
             exitConfirmation.SetActive(false);
@@ -201,47 +200,31 @@ namespace VehiclePhysics.UI
             steeringNoticeText = noticeStyle.Label(steeringNotice, "", 8, 0, 544, 54, 24, Color.white,
                 FontStyle.Bold, TextAnchor.MiddleCenter);
             steeringNotice.gameObject.SetActive(false);
-            Application.onBeforeRender += FollowHeadLevel;
-        }
-
-        public void Place(Camera camera)
-        {
-            if (centred)
-            {
-                FollowHeadLevel();
-                return;
-            }
-            anchor.SetPositionAndRotation(camera.transform.position, camera.transform.rotation);
-            KeepLevel();
+            Application.onBeforeRender += PositionNotice;
         }
 
         public void KeepLevel()
         {
-            if (centred)
-            {
-                FollowHeadLevel();
-                return;
-            }
-            Vector3 forward = Vector3.ProjectOnPlane(anchor.forward, Vector3.up);
+            Quaternion rigRotation = anchor.parent ? anchor.parent.rotation : Quaternion.identity;
+            Quaternion cockpitRotation = rigRotation * cockpitAnchorRotation;
+            Vector3 forward = Vector3.ProjectOnPlane(cockpitRotation * Vector3.forward, Vector3.up);
             if (forward.sqrMagnitude < .0001f)
-                forward = Vector3.Cross(anchor.right, Vector3.up);
+                forward = Vector3.Cross(cockpitRotation * Vector3.right, Vector3.up);
             anchor.rotation = Quaternion.LookRotation(forward, Vector3.up);
             PlacePillarStack();
         }
 
         // Run after VRCamera updates the tracked pose for rendering.
         [BeforeRenderOrder(100)]
-        void FollowHeadLevel()
+        void PositionNotice()
         {
-            if (!centred && !steeringNotice.gameObject.activeSelf) return;
+            if (!steeringNotice.gameObject.activeSelf) return;
             var eye = menuCamera.transform;
             Vector3 forward = Vector3.ProjectOnPlane(eye.forward, Vector3.up);
             if (forward.sqrMagnitude >= .0001f)
-                menuHeading = forward.normalized;
-            Quaternion rotation = Quaternion.LookRotation(menuHeading, Vector3.up);
-            if (centred) anchor.SetPositionAndRotation(eye.position, rotation);
-            if (steeringNotice.gameObject.activeSelf)
-                steeringNotice.SetPositionAndRotation(eye.position + menuHeading * 1.35f + Vector3.up * .25f, rotation);
+                noticeHeading = forward.normalized;
+            Quaternion rotation = Quaternion.LookRotation(noticeHeading, Vector3.up);
+            steeringNotice.SetPositionAndRotation(eye.position + noticeHeading * 1.35f + Vector3.up * .25f, rotation);
         }
 
         void PlacePillarStack()
@@ -286,28 +269,12 @@ namespace VehiclePhysics.UI
 
         public void Show(bool settings, bool inputs, bool showFirstUse)
         {
-            bool showCentred = settings || inputs;
-            string notice = showCentred ? null : Drive424SteeringTest.Notice;
+            string notice = settings || inputs ? null : Drive424SteeringTest.Notice;
             steeringNotice.gameObject.SetActive(notice != null);
             if (notice != null)
             {
                 steeringNoticeText.text = notice;
-                FollowHeadLevel();
-            }
-            if (centred != showCentred)
-            {
-                centred = showCentred;
-                if (centred)
-                {
-                    menuHeading = anchor.forward;
-                    FollowHeadLevel();
-                }
-                else
-                {
-                    anchor.localPosition = cockpitAnchorPosition;
-                    anchor.localRotation = cockpitAnchorRotation;
-                    KeepLevel();
-                }
+                PositionNotice();
             }
             inputSetup.Refresh();
             if (!settings || inputs)
@@ -360,9 +327,8 @@ namespace VehiclePhysics.UI
 
         public void RefreshActions(VRDrivingActions actions, Button hovered)
         {
-            SetButton(autopilot, actions.AutopilotOn ? "Autopilot: On" : "Autopilot: Off", actions.AutopilotAvailable);
-            SetButton(hatch, actions.HatchOpen ? "Hatch & headrest on" : actions.HatchAvailable && !actions.CanOpenHatch
-                ? "Hatch & headrest off\nBelow 5 km/h" : "Hatch & headrest off", actions.HatchAvailable && (actions.HatchOpen || actions.CanOpenHatch));
+            SetButton(autopilot, actions.AutopilotLabel, actions.AutopilotAvailable);
+            SetButton(hatch, actions.HatchLabel, actions.HatchActionAvailable);
             resetSimulation.interactable = actions.CarAvailable;
             cameraChoices.SetActive(actions.CameraViewsAvailable);
             foreach (var pair in cameraButtons)
@@ -471,7 +437,7 @@ namespace VehiclePhysics.UI
 
         public void Dispose()
         {
-            Application.onBeforeRender -= FollowHeadLevel;
+            Application.onBeforeRender -= PositionNotice;
             if (steeringNotice) UnityEngine.Object.Destroy(steeringNotice.gameObject);
             BindTraffic(null);
             inputSetup.Dispose();

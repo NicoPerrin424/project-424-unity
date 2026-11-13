@@ -91,10 +91,11 @@ The convex body collider follows the chamfered Onshape `collider body` solid. It
 Stricter track-segment and reverse restrictions remain effective. The countdown pauses with
 the simulation, and the normal display returns when it expires.
 
-In VR, **Menu** opens the paused driving menu: Back to driving, Autopilot on/off,
-Re-center VR headset position, Hatch & headrest off/on, Reset simulation, Settings, Driving guide and Exit driving. The menu
-stays centred in the headset view, with a highlighted Back to driving action. While autopilot
-is on and the menu is closed, a vertical camera column beside Menu offers Cockpit,
+Both VR and display **Menu** offer Back to driving, Autopilot on/off, Hatch & headrest off/on,
+Reset simulation, Settings, Driving guide, Lap times when available, and Exit driving.
+In VR, opening the menu pauses driving. All pages stay fixed relative to the cockpit Menu button
+as you turn or move your head. VR also offers Re-center VR headset position.
+While autopilot is on and the VR menu is closed, a vertical camera column beside Menu offers Cockpit,
 Follow, Orbit, Fixed orbit, TV and Physics through the same controller pointer.
 Taking control returns to the cockpit. The shared camera cycle keeps a single
 Physics view from behind the car, on every circuit. The first fully

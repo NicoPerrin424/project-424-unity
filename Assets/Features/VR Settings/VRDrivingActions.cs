@@ -11,6 +11,9 @@ namespace VehiclePhysics.UI
     // Session-local actions use the same vehicle APIs as the driving controls.
     internal sealed class VRDrivingActions
     {
+        internal const string AutopilotUnavailableMessage = "Autopilot cannot engage here. Face the direction of travel.";
+        internal const string ExitTitle = "Exit driving?";
+        internal const string ExitMessage = "This ends the current driving session.";
         internal static Action ReloadPackagedCircuit;
 
         readonly VehicleBase car;
@@ -22,8 +25,8 @@ namespace VehiclePhysics.UI
 
         public VRDrivingActions(Camera camera)
         {
-            car = camera.GetComponentInParent<VehicleBase>();
-            var controller = camera.GetComponentInParent<VPCameraController>();
+            car = camera ? camera.GetComponentInParent<VehicleBase>() : null;
+            var controller = camera ? camera.GetComponentInParent<VPCameraController>() : null;
             if (car == null && controller != null && controller.target != null)
                 car = controller.target.GetComponentInParent<VehicleBase>();
             if (car == null)
@@ -37,6 +40,7 @@ namespace VehiclePhysics.UI
             autopilot = car.GetComponentInChildren<BaseAutopilot>();
             hatch = car.GetComponentInChildren<Perrinn424CadHatch>();
             body = car.GetComponent<Rigidbody>();
+            if (!camera) return;
             cameras = camera.GetComponentInParent<CameraController>();
             if (cameras == null || cameras.mainCamera != camera)
                 cameras = Array.Find(UnityEngine.Object.FindObjectsOfType<CameraController>(), controller => controller.mainCamera == camera);
@@ -51,6 +55,11 @@ namespace VehiclePhysics.UI
         public bool HatchOpen => HatchAvailable && (!hatch.Fitted || !hatch.HeadrestFitted);
         public bool CanOpenHatch => HatchAvailable && body != null
             && body.velocity.sqrMagnitude < Mathf.Pow(Perrinn424CadHatch.RemovalSpeedLimitKph / 3.6f, 2);
+
+        public string AutopilotLabel => AutopilotOn ? "Autopilot: On" : "Autopilot: Off";
+        public bool HatchActionAvailable => HatchAvailable && (HatchOpen || CanOpenHatch);
+        public string HatchLabel => HatchOpen ? "Hatch & headrest on" : HatchAvailable && !CanOpenHatch
+            ? "Hatch & headrest off\nBelow 5 km/h" : "Hatch & headrest off";
 
         public bool CameraViewsAvailable => AutopilotOn && cameras != null && cameras.isActiveAndEnabled;
         public CameraController.Mode CurrentCamera => cameras != null ? cameras.CurrentMode : CameraController.Mode.Driver;
@@ -105,7 +114,7 @@ namespace VehiclePhysics.UI
             UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(scene.path,
                 new LoadSceneParameters(LoadSceneMode.Single));
 #else
-            SceneManager.LoadScene(scene.path, LoadSceneMode.Single);
+            SceneManager.LoadScene(scene.buildIndex, LoadSceneMode.Single);
 #endif
         }
 

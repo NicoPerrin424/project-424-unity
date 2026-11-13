@@ -60,7 +60,6 @@ namespace VehiclePhysics.UI
             if (handler.isSetupOpen && !paused)
             {
                 returnToMenu = true;
-                view.Place(vrCamera);
                 PauseDriving();
             }
             if (paused && !settingsOpen && !handler.isSetupOpen)
@@ -173,7 +172,6 @@ namespace VehiclePhysics.UI
             if (camera == null || !camera.isActiveAndEnabled) return;
             camera.Recenter();
             pointer.Reset();
-            view.Place(vrCamera);
         }
 
         Camera FindCamera()
@@ -207,7 +205,6 @@ namespace VehiclePhysics.UI
         {
             dismissedPrompt = true;
             settingsOpen = true;
-            view.Place(vrCamera);
             PauseDriving();
             view.status.text = handler.saveError ?? "";
             view.Show(true, false, false);
@@ -235,7 +232,7 @@ namespace VehiclePhysics.UI
 
         void ToggleAutopilot()
         {
-            view.status.text = actions.ToggleAutopilot() ? "" : "Autopilot cannot engage here. Face the direction of travel.";
+            view.status.text = actions.ToggleAutopilot() ? "" : VRDrivingActions.AutopilotUnavailableMessage;
             actions.RefreshCameraAccess();
             view.RefreshActions(actions, pointer.Hovered);
         }

@@ -410,15 +410,22 @@ public class Perrinn424VrSettingsTests
             camera.transform.localRotation = Quaternion.Euler(20, 30, 12);
             camera.transform.localPosition += new Vector3(.1f, .08f, -.05f);
             Invoke(vr, "LateUpdate");
-            Vector3 center = panel.TransformPoint(panel.rect.center);
-            Vector3 levelForward = Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up).normalized;
-            Assert.That(Vector3.Distance(center, camera.transform.position + levelForward * 1.35f), Is.LessThan(.001f));
+            var fixedCenter = anchor.TransformPoint(new Vector3(0, 0, 1.35f));
+            Assert.That(Vector3.Distance(panel.TransformPoint(panel.rect.center), fixedCenter), Is.LessThan(.001f));
             Assert.That(Vector3.Angle(panel.up, Vector3.up), Is.LessThan(.01f));
-            Assert.That(Vector3.Angle(panel.forward, levelForward), Is.LessThan(.01f));
-            camera.transform.localRotation = Quaternion.Euler(90, 30, 12);
-            Invoke(vr, "LateUpdate");
-            Assert.That(Vector3.Angle(panel.forward, levelForward), Is.LessThan(.01f),
-                "Looking straight up retains the last level heading.");
+            Assert.That(Vector3.Angle(panel.forward, Vector3.forward), Is.LessThan(.01f));
+            var resume = home.GetComponentsInChildren<Button>().Single(b => b.name == "Back to driving");
+            foreach (float yaw in new[] { -30f, 35f, 70f })
+            {
+                camera.transform.localRotation = Quaternion.Euler(20, yaw, 12);
+                Click(vr, camera, resume);
+                Assert.That(Vector3.Distance(launch.transform.position, originalLauncher), Is.LessThan(.001f));
+                Click(vr, camera, launch);
+                Invoke(vr, "LateUpdate");
+                Assert.That(Vector3.Distance(panel.TransformPoint(panel.rect.center), fixedCenter), Is.LessThan(.001f),
+                    "Opening the menu from a different head pose must preserve its cockpit position.");
+                Assert.That(Vector3.Angle(panel.forward, Vector3.forward), Is.LessThan(.01f));
+            }
             camera.transform.localRotation = pose;
             camera.transform.localPosition = eye;
             Invoke(vr, "LateUpdate");
