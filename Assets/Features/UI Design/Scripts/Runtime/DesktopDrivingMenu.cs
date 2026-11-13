@@ -105,7 +105,7 @@ namespace Perrinn424.UI
         public void Update()
         {
             bool desktop = !VRCamera.IsVRActive();
-            string notice = desktop ? Drive424SteeringTest.Notice : null;
+            string notice = desktop ? Drive424SpecialTest.Notice : null;
             if (notice != null && !steeringNotice.gameObject.activeSelf) steeringNotice.SetAsLastSibling();
             steeringNotice.gameObject.SetActive(notice != null);
             if (notice != null)

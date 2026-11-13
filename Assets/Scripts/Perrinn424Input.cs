@@ -112,7 +112,7 @@ public class Perrinn424Input : VehicleBehaviour
 	Perrinn424InputUser m_input;
 	ForceFeedbackModelV1 m_ffbV1;
 	ForceFeedbackModelV2 m_ffbV2;
-	Drive424SteeringTest m_steeringTest;
+	Drive424SpecialTest m_specialTest;
 
 	InputDevice.ForceFeedback m_internalFF = new InputDevice.ForceFeedback();
 	bool m_ffEnabled = false;
@@ -121,22 +121,44 @@ public class Perrinn424Input : VehicleBehaviour
 	int m_steeringRevision;
 
 	internal bool TestWheelFeedbackActive => m_testWheelFeedback;
-	internal Drive424SteeringPlan SteeringTestPlan { get; } = new Drive424SteeringPlan();
-	internal Drive424SteeringModel SteeringTestModel => m_steeringTest?.Model ?? Drive424SteeringPlan.Baseline;
-	internal bool SteeringTestActive => m_steeringTest?.Active ?? false;
-	internal string SteeringTestStatus => m_steeringTest?.Status ?? "Test off";
+	internal Drive424TestPlan SteeringTestPlan { get; } = new Drive424TestPlan(Drive424TestKind.Steering);
+	internal Drive424TestPlan TrackGripTestPlan { get; } = new Drive424TestPlan(Drive424TestKind.TrackGrip);
+	internal Drive424TestKind SpecialTestKind { get; set; }
+	internal bool SteeringTestLogging { get; set; }
+	internal Drive424SteeringModel SteeringTestModel => m_specialTest?.Model ?? Drive424TestPlan.Baseline;
+	internal bool TrackGripModified => m_specialTest?.GripModified ?? false;
+	internal bool SpecialTestActive => m_specialTest?.Active ?? false;
+	internal string SpecialTestStatus => m_specialTest?.Status ?? "Test off";
 
-	internal bool ToggleSteeringTest()
+	internal bool ToggleSpecialTest(out string error)
 		{
-		if (SteeringTestActive)
+		error = null;
+		if (SpecialTestActive)
 			{
-			m_steeringTest.Stop("Test cancelled");
+			m_specialTest.Stop("Test cancelled");
 			return true;
 			}
 		var timer = FindObjectOfType<LapTimer>();
-		if (timer == null || !(vehicle is Perrinn424CarController car)) return false;
-		m_steeringTest?.Dispose();
-		m_steeringTest = new Drive424SteeringTest(car, timer, SteeringTestPlan);
+		if (!timer || !timer.isActiveAndEnabled || !(vehicle is Perrinn424CarController car))
+			{
+			error = "Timed driving unavailable";
+			return false;
+			}
+		var plan = SteeringTestPlan;
+		Drive424TrackGrip grip = null;
+		if (SpecialTestKind == Drive424TestKind.TrackGrip)
+			{
+			var manager = car.groundMaterialManager as VPGroundMaterialManager;
+			grip = manager ? new Drive424TrackGrip(manager) : null;
+			if (grip == null || !grip.Available)
+				{
+				error = "Track grip unavailable";
+				return false;
+				}
+			plan = TrackGripTestPlan;
+			}
+		m_specialTest?.Dispose();
+		m_specialTest = new Drive424SpecialTest(car, timer, plan, SteeringTestLogging, grip);
 		return true;
 		}
 	float m_wheelAngle;
@@ -179,8 +201,8 @@ public class Perrinn424Input : VehicleBehaviour
 
 	public override void OnDisableVehicle ()
 		{
-		m_steeringTest?.Dispose();
-		m_steeringTest = null;
+		m_specialTest?.Dispose();
+		m_specialTest = null;
 
 		// Stop force feedback
 
@@ -314,7 +336,7 @@ public class Perrinn424Input : VehicleBehaviour
 					m_wheelFeedback.Reset();
 				}
 			}
-		m_steeringTest?.Sample(car?.DirectRack?.Reaction ?? m_ffbV2.steeringRackLoad,
+		m_specialTest?.Sample(car?.DirectRack?.Reaction ?? m_ffbV2.steeringRackLoad,
 			m_ffEnabled && forceFeedback.force ? forceFeedback.forceMagnitude : 0, m_testWheelFeedback);
 		}
 

@@ -15,7 +15,7 @@ namespace VehiclePhysics.UI
         readonly DrivingMenuStyle style;
         readonly Sprite white;
         readonly bool isVr;
-        Action refreshSteeringTest;
+        Action refreshSpecialTest;
 
         public InputSetupView(InputSetupDialog source, Transform parent, Camera camera = null, Material material = null, float worldScale = 1, float fontDensity = 1)
         {
@@ -71,7 +71,7 @@ namespace VehiclePhysics.UI
 
         public void Refresh()
         {
-            refreshSteeringTest?.Invoke();
+            refreshSpecialTest?.Invoke();
             inputCanvas.enabled = !dialog.wheelDetectDialog.gameObject.activeSelf
                 && !dialog.pedalDetectDialog.gameObject.activeSelf && !dialog.buttonDetectDialog.gameObject.activeSelf;
         }
@@ -107,10 +107,10 @@ namespace VehiclePhysics.UI
                     : "Select Assign, then move your wheel, pedal or button.", 32, 724, 756, 46, 19);
             }
             dialog.closeButton = Button(dialog.transform, "Save & back to menu", 180, 788, 460, 46, null);
-            BuildSteeringTests();
+            BuildSpecialTests();
         }
 
-        void BuildSteeringTests()
+        void BuildSpecialTests()
         {
             bool unityFeedback = false;
             bool windows = Drive424WheelFeedback.Enabled;
@@ -125,16 +125,22 @@ namespace VehiclePhysics.UI
             var section = Rect(parent, "Special tests section", 0, 0, 820, height);
             style.Fill(section, DrivingMenuStyle.Background);
             Label(section, "Settings", 32, 20, 650, 46, 34);
-            Label(section, "Steering comparison", 32, 76, 330, 32, 25).color = DrivingMenuStyle.Accent;
+            Label(section, "Special tests", 32, 76, 330, 32, 25).color = DrivingMenuStyle.Accent;
             var testStatus = Label(section, "", 350, 76, 438, 32, 19);
             testStatus.alignment = TextAnchor.MiddleRight;
             testStatus.color = DrivingMenuStyle.Muted;
-            Label(section, "Starts at the next crossing. One CSV records the run.", 32, 112, 756, 34, 21);
             var content = Rect(section, "Lap plan", 0, 0, 820, height);
-            var lapPlan = new SteeringLapPlanView(section, content, style, isVr);
+            Perrinn424Input input = null;
+            bool recordSteering = false;
+            string activationError = null;
+            var lapPlan = new SpecialTestLapPlanView(section, content, style, isVr, kind =>
+            {
+                if (input) input.SpecialTestKind = kind;
+                activationError = null;
+            });
+            var logging = Button(content, "Steering test logging", 414, 112, 374, 44, null);
             var activate = style.Button(content, "Activate test", 553, 402, 235, 48, null, true);
             var activateLabel = activate.GetComponentInChildren<Text>();
-            Perrinn424Input input = null;
             CanvasGroup feedbackControls = null;
             Action<bool> chooseFeedback = null;
             if (windows)
@@ -194,15 +200,29 @@ namespace VehiclePhysics.UI
             open.onClick.AddListener(() =>
             {
                 input = UnityEngine.Object.FindObjectOfType<Perrinn424Input>();
-                lapPlan.Bind(input ? input.SteeringTestPlan : null);
+                activationError = null;
+                recordSteering = input && input.SteeringTestLogging;
+                lapPlan.Bind(input ? input.SteeringTestPlan : null, input ? input.TrackGripTestPlan : null,
+                    input ? input.SpecialTestKind : Drive424TestKind.Steering);
+                RefreshLogging();
                 RefreshTest();
                 Show(true);
                 if (!isVr && activate.IsInteractable() && UnityEngine.EventSystems.EventSystem.current != null)
                     UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(activate.gameObject);
             });
+            logging.onClick.AddListener(() =>
+            {
+                recordSteering = !recordSteering;
+                if (input) input.SteeringTestLogging = recordSteering;
+                RefreshLogging();
+            });
             activate.onClick.AddListener(() =>
             {
-                if (!input || !input.ToggleSteeringTest()) return;
+                if (!input || !input.ToggleSpecialTest(out activationError))
+                {
+                    RefreshTest();
+                    return;
+                }
                 Show(false);
                 dialog.closeButton.onClick.Invoke();
             });
@@ -211,14 +231,22 @@ namespace VehiclePhysics.UI
 
             void RefreshTest()
             {
-                bool running = input && input.SteeringTestActive;
-                testStatus.text = input ? input.SteeringTestStatus : "Timed driving unavailable";
+                bool running = input && input.SpecialTestActive;
+                testStatus.text = input ? activationError ?? input.SpecialTestStatus : "Timed driving unavailable";
+                logging.interactable = !running;
                 activate.interactable = input;
                 activateLabel.text = running ? "Cancel test" : "Activate test";
                 lapPlan.SetRunning(running);
                 if (feedbackControls) feedbackControls.interactable = !running;
             }
-            refreshSteeringTest = () =>
+            void RefreshLogging()
+            {
+                SetChoice(logging, recordSteering);
+                logging.GetComponentInChildren<Text>().text = recordSteering
+                    ? "Steering test logging  ·  On" : "Steering test logging  ·  Off";
+            }
+
+            refreshSpecialTest = () =>
             {
                 if (section.gameObject.activeInHierarchy) RefreshTest();
             };

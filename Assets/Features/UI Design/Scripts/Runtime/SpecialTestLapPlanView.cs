@@ -1,3 +1,4 @@
+using System;
 using Perrinn424;
 using Perrinn424.UI;
 using UnityEngine;
@@ -6,28 +7,34 @@ using UnityEngine.UI;
 
 namespace VehiclePhysics.UI
 {
-    internal sealed class SteeringLapPlanView
+    internal sealed class SpecialTestLapPlanView
     {
         const int RowsPerColumn = 6;
-        const int MaximumLaps = Drive424SteeringPlan.MaximumLaps;
-        readonly Drive424SteeringPlan preview = new Drive424SteeringPlan();
+        const int MaximumLaps = Drive424TestPlan.MaximumLaps;
+        readonly Drive424TestPlan steeringPreview = new Drive424TestPlan(Drive424TestKind.Steering);
+        readonly Drive424TestPlan gripPreview = new Drive424TestPlan(Drive424TestKind.TrackGrip);
         readonly Text[] lapLabels = new Text[MaximumLaps];
         readonly Button[] selectors = new Button[MaximumLaps];
         readonly Text[] modelLabels = new Text[MaximumLaps];
         readonly Button[] remove = new Button[MaximumLaps];
-        readonly Button add, comparison, baseline;
+        readonly Button add, comparison, baseline, test, cancel;
         readonly Text pickerTitle;
         readonly RectTransform picker;
         readonly CanvasGroup main;
-        readonly Button[] choices;
-        readonly Drive424SteeringModel[] models;
-        Drive424SteeringPlan plan;
+        readonly Button[] choices = new Button[9];
+        readonly Action<Drive424TestKind> testChanged;
+        Drive424TestPlan plan, steering, grip;
+        Button opener;
         int selected;
+        bool choosingTest;
         bool running;
 
-        internal SteeringLapPlanView(RectTransform section, RectTransform content, DrivingMenuStyle style, bool isVr)
+        internal SpecialTestLapPlanView(RectTransform section, RectTransform content, DrivingMenuStyle style, bool isVr,
+            Action<Drive424TestKind> testChanged)
         {
+            this.testChanged = testChanged;
             main = content.gameObject.AddComponent<CanvasGroup>();
+            test = style.Button(content, "Test type", 32, 112, 364, 44, () => OpenPicker(-1));
             for (int i = 0; i < MaximumLaps; i++)
             {
                 int row = i;
@@ -65,28 +72,21 @@ namespace VehiclePhysics.UI
             style.Fill(picker, DrivingMenuStyle.Background, !isVr);
             style.Fill(DrivingMenuStyle.Rect(picker, "Accent", 0, 0, 506, 4), DrivingMenuStyle.Accent);
             pickerTitle = style.Label(picker, "", 22, 14, 462, 38, 23, Color.white, FontStyle.Bold);
-            models = (Drive424SteeringModel[])System.Enum.GetValues(typeof(Drive424SteeringModel));
-            choices = new Button[models.Length];
-            for (int i = 0; i < models.Length; ++i)
+            for (int i = 0; i < choices.Length; i++)
             {
-                var model = models[i];
-                choices[i] = style.Button(picker, Drive424SteeringPlan.Label(model), 22, 57 + i * 48, 462, 42, () =>
-                {
-                    plan.Set(selected, model);
-                    ClosePicker();
-                    RefreshRows();
-                });
+                int option = i;
+                choices[i] = style.Button(picker, "", 22, 57, 462, 42, () => SelectOption(option));
             }
-            int cancelY = 65 + models.Length * 48;
-            picker.sizeDelta = new Vector2(picker.sizeDelta.x, cancelY + 62);
-            style.Button(picker, "Cancel model selection", 22, cancelY, 462, 42, ClosePicker)
-                .GetComponentInChildren<Text>().text = "Cancel";
-            Bind(null);
+            cancel = style.Button(picker, "Cancel model selection", 22, 65, 462, 42, ClosePicker);
+            cancel.GetComponentInChildren<Text>().text = "Cancel";
+            Bind(null, null, Drive424TestKind.Steering);
         }
 
-        internal void Bind(Drive424SteeringPlan selectedPlan)
+        internal void Bind(Drive424TestPlan steeringPlan, Drive424TestPlan gripPlan, Drive424TestKind kind)
         {
-            plan = selectedPlan ?? preview;
+            steering = steeringPlan ?? steeringPreview;
+            grip = gripPlan ?? gripPreview;
+            plan = kind == Drive424TestKind.TrackGrip ? grip : steering;
             ClosePicker();
             RefreshRows();
         }
@@ -101,12 +101,49 @@ namespace VehiclePhysics.UI
 
         void OpenPicker(int row)
         {
+            if (running || row >= plan.Count) return;
             selected = row;
-            if (running || selected < 0 || selected >= plan.Count) return;
-            pickerTitle.text = $"Lap {selected + 1} model";
+            choosingTest = row == -1;
+            opener = choosingTest ? test : selectors[row];
+            pickerTitle.text = choosingTest ? "Special test" : plan.Kind == Drive424TestKind.TrackGrip
+                ? $"Lap {row + 1} grip" : $"Lap {row + 1} model";
+            int count = choosingTest ? 2 : plan.OptionCount;
+            bool columns = count > 6;
+            for (int i = 0; i < choices.Length; i++)
+            {
+                var choice = choices[i];
+                choice.gameObject.SetActive(i < count);
+                if (i >= count) continue;
+                var rect = (RectTransform)choice.transform;
+                rect.anchoredPosition = new Vector2(22 + (columns ? i % 2 * 236 : 0),
+                    -(57 + (columns ? i / 2 : i) * 48));
+                float width = columns ? 226 : 462;
+                rect.sizeDelta = new Vector2(width, 42);
+                string label = choosingTest ? Drive424TestPlan.Name((Drive424TestKind)i) : plan.Label(i);
+                choice.name = label;
+                var text = choice.GetComponentInChildren<Text>();
+                text.text = label;
+                FitText(text, width, 21);
+            }
+            int cancelY = 65 + (columns ? (count + 1) / 2 : count) * 48;
+            ((RectTransform)cancel.transform).anchoredPosition = new Vector2(22, -cancelY);
+            picker.sizeDelta = new Vector2(picker.sizeDelta.x, cancelY + 62);
             main.interactable = false;
             picker.gameObject.SetActive(true);
-            EventSystem.current?.SetSelectedGameObject(choices[System.Array.IndexOf(models, plan[selected])].gameObject);
+            int current = choosingTest ? (int)plan.Kind : plan[row];
+            EventSystem.current?.SetSelectedGameObject(choices[current].gameObject);
+        }
+
+        void SelectOption(int option)
+        {
+            if (choosingTest)
+            {
+                plan = option == (int)Drive424TestKind.TrackGrip ? grip : steering;
+                testChanged(plan.Kind);
+            }
+            else plan.Set(selected, option);
+            ClosePicker();
+            RefreshRows();
         }
 
         void ClosePicker()
@@ -114,8 +151,9 @@ namespace VehiclePhysics.UI
             bool wasOpen = picker.gameObject.activeSelf;
             picker.gameObject.SetActive(false);
             main.interactable = true;
-            if (wasOpen)
-                EventSystem.current?.SetSelectedGameObject(selectors[selected].gameObject);
+            if (wasOpen && opener != null)
+                EventSystem.current?.SetSelectedGameObject(opener.gameObject);
+            opener = null;
         }
 
         void RefreshRows()
@@ -130,7 +168,7 @@ namespace VehiclePhysics.UI
                 if (!visible) continue;
 
                 int x = 32 + (i / RowsPerColumn) * 386;
-                int y = 149 + i % RowsPerColumn * 39;
+                int y = 163 + i % RowsPerColumn * 39;
                 var label = lapLabels[i].rectTransform;
                 label.anchoredPosition = new Vector2(x, -y);
                 lapLabels[i].text = $"Lap {i + 1}";
@@ -139,7 +177,7 @@ namespace VehiclePhysics.UI
                 modelRect.anchoredPosition = new Vector2(x + (compact ? 68 : 145), -y);
                 float modelWidth = compact ? 228 : 470;
                 modelRect.sizeDelta = new Vector2(modelWidth, 36);
-                modelLabels[i].text = Drive424SteeringPlan.Label(plan[i]) + "  ▾";
+                modelLabels[i].text = plan.Label(plan[i]) + "  ▾";
                 FitText(modelLabels[i], modelWidth, compact ? 17 : 21);
                 selectors[i].interactable = !running;
 
@@ -151,6 +189,8 @@ namespace VehiclePhysics.UI
                 remove[i].interactable = !running;
             }
 
+            test.GetComponentInChildren<Text>().text = Drive424TestPlan.Name(plan.Kind) + "  ▾";
+            test.interactable = !running;
             add.interactable = !running && plan.Count < MaximumLaps;
             comparison.interactable = baseline.interactable = !running;
         }

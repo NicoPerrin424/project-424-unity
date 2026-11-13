@@ -257,7 +257,7 @@ namespace VehiclePhysics.UI
 
         public void Show(bool settings, bool inputs, bool showFirstUse)
         {
-            string notice = settings || inputs ? null : Drive424SteeringTest.Notice;
+            string notice = settings || inputs ? null : Drive424SpecialTest.Notice;
             steeringNotice.gameObject.SetActive(notice != null);
             if (notice != null)
             {

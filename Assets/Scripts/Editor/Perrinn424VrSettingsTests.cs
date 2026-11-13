@@ -499,6 +499,22 @@ public class Perrinn424VrSettingsTests
             Assert.That(LapModel(4), Does.StartWith("Kinematic load transfer"));
             Click(vr, camera, Choice("All baseline"));
             Assert.That(LapModel(4), Does.StartWith("V2 baseline"));
+            Assert.That(Choice("Steering test logging").GetComponentInChildren<Text>().text, Does.EndWith("Off"));
+            Click(vr, camera, Choice("Steering test logging"));
+            Assert.That(Choice("Steering test logging").GetComponentInChildren<Text>().text, Does.EndWith("On"));
+            Click(vr, camera, Choice("Test type"));
+            Assert.That(Choice("Steering test logging").IsInteractable(), Is.False);
+            Click(vr, camera, Choice("Track grip"));
+            Assert.That(LapModel(1), Does.StartWith("100%"));
+            Click(vr, camera, Choice("Lap row 2 model"));
+            Click(vr, camera, Choice(82.5f.ToString("0.#") + "%"));
+            Assert.That(LapModel(2), Does.StartWith(82.5f.ToString("0.#") + "%"));
+            Click(vr, camera, Choice("Load comparison"));
+            Assert.That(LapModel(9), Does.StartWith("80%"));
+            Click(vr, camera, Choice("Test type"));
+            Click(vr, camera, Choice("Steering comparison"));
+            Assert.That(LapModel(4), Does.StartWith("V2 baseline"));
+            Assert.That(Choice("Steering test logging").GetComponentInChildren<Text>().text, Does.EndWith("On"));
             Click(vr, camera, Choice("Back to controls"));
             Assert.That(dialog.steeringSetup.button.gameObject.activeInHierarchy, Is.True);
 
@@ -688,6 +704,39 @@ public class Perrinn424VrSettingsTests
                 Assert.That(viewport.y, Is.InRange(.04f, .96f), "Save and header must fit vertically in the driving view.");
             }
             Capture(camera, "driver-controls");
+            var car = Object.FindObjectOfType<Perrinn424CarController>();
+            var surfaces = (VehiclePhysics.VPGroundMaterialManager)car.groundMaterialManager;
+            var baseline = surfaces.groundMaterials.Select(surface => surface.grip).ToArray();
+            float fallback = surfaces.fallback.grip;
+            Button SettingsButton(string name) => handler.activeDialog.GetComponentsInChildren<Button>()
+                .Single(button => button.name == name);
+            Click(vr, camera, SettingsButton("Special tests  ›"));
+            Click(vr, camera, SettingsButton("Test type"));
+            Click(vr, camera, SettingsButton("Track grip"));
+            Click(vr, camera, SettingsButton("Lap row 1 model"));
+            Click(vr, camera, SettingsButton("80%"));
+            Click(vr, camera, SettingsButton("Activate test"));
+            yield return null;
+            Invoke(vr, "UpdatePresentation");
+            Assert.That(surfaces.groundMaterials.Select(surface => surface.grip), Is.EqualTo(baseline),
+                "Arming keeps the current lap at baseline.");
+
+            var timer = Object.FindObjectOfType<VehiclePhysics.Timing.LapTimer>();
+            timer.OnTimerHit(car, 0, Time.fixedTime, 0f);
+            for (int i = 0; i < baseline.Length; i++)
+                Assert.That(surfaces.groundMaterials[i].grip, Is.EqualTo(baseline[i] * .8f).Within(1e-6));
+            Assert.That(surfaces.fallback.grip, Is.EqualTo(fallback * .8f).Within(1e-6));
+            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings"));
+            Click(vr, camera, SettingsButton("Special tests  ›"));
+            Assert.That(SettingsButton("Test type").IsInteractable(), Is.False);
+            Assert.That(SettingsButton("Steering test logging").IsInteractable(), Is.False);
+            Click(vr, camera, SettingsButton("Activate test"));
+            yield return null;
+            Invoke(vr, "UpdatePresentation");
+            Assert.That(surfaces.groundMaterials.Select(surface => surface.grip), Is.EqualTo(baseline));
+            Assert.That(surfaces.fallback.grip, Is.EqualTo(fallback));
+
+            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings"));
             Click(vr, camera, handler.activeDialog.steeringSetup.button);
             yield return null;
             Capture(camera, "driver-steering");
