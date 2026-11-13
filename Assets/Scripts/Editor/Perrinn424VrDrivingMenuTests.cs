@@ -224,6 +224,26 @@ public class Perrinn424VrDrivingMenuTests
         Assert.That(confirmation.gameObject.activeSelf, Is.False);
         Assert.That(UnityEditor.EditorApplication.isPlaying, Is.True);
 
+        var vr = Object.FindObjectOfType<InputSetupHandler>().GetComponent<VRInputSettings>();
+        vr.enabled = false;
+        var headsetCamera = Object.FindObjectsOfType<VRCamera>().Select(c => c.GetComponent<Camera>()).First(c => c.isActiveAndEnabled);
+        Invoke(vr, "Activate", headsetCamera);
+        try
+        {
+            var anchor = GameObject.Find("VR Menu Anchor").transform;
+            Click(vr, headsetCamera, Find(anchor, "Menu"));
+            var vrMenu = Find(anchor, "Back to driving").transform.parent;
+            var displayActions = menu.GetComponentsInChildren<Button>().Select(item => item.name);
+            var vrActions = vrMenu.GetComponentsInChildren<Button>().Select(item => item.name).ToArray();
+            Assert.That(vrActions, Does.Contain("Re-center VR headset position"));
+            Assert.That(vrActions.Where(name => name != "Re-center VR headset position"), Is.EqualTo(displayActions));
+            Click(vr, headsetCamera, Find(vrMenu, "Back to driving"));
+        }
+        finally
+        {
+            Invoke(vr, "Deactivate");
+        }
+
         var reset = Find(menu, "Reset simulation");
         Assert.That(reset.interactable, Is.True);
         reset.onClick.Invoke();

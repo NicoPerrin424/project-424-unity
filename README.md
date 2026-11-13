@@ -91,7 +91,7 @@ The convex body collider follows the chamfered Onshape `collider body` solid. It
 Stricter track-segment and reverse restrictions remain effective. The countdown pauses with
 the simulation, and the normal display returns when it expires.
 
-Both VR and display **Menu** offer Back to driving, Autopilot on/off, Hatch & headrest off/on,
+The shared driving menu definition gives VR and display **Menu** the same actions in the same order. Both offer Back to driving, Autopilot on/off, Hatch & headrest off/on,
 Reset simulation, Settings, Driving guide, Lap times when available, and Exit driving.
 In VR, opening the menu pauses driving. All pages stay fixed relative to the cockpit Menu button
 as you turn or move your head. VR also offers Re-center VR headset position.

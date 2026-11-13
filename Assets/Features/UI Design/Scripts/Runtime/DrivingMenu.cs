@@ -1,0 +1,64 @@
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.UI;
+using VehiclePhysics.UI;
+
+namespace Perrinn424.UI
+{
+    // Both presentations build these rows. A missing callback omits a
+    // mode-specific or circuit-specific action and gives its space to the row.
+    internal sealed class DrivingMenu
+    {
+        public const string Title = "Menu";
+        public const string BackLabel = "Back to menu";
+        public const string ExitLabel = "Exit driving";
+
+        readonly Button autopilot, hatch, reset;
+        readonly Text autopilotLabel, hatchLabel;
+        public Button Resume { get; }
+        public float Bottom { get; }
+
+        public DrivingMenu(DrivingMenuStyle style, Transform parent, Rect area, float rowHeight, float rowGap,
+            float columnGap, UnityAction resume, UnityAction toggleAutopilot, UnityAction toggleHatch,
+            UnityAction resetSimulation, UnityAction settings, UnityAction guide, UnityAction lapTimes,
+            UnityAction confirmExit, UnityAction recenter = null)
+        {
+            float top = area.y;
+            Resume = style.Button(parent, "Back to driving", area.x, top, area.width, rowHeight, resume, true);
+            top += rowHeight + rowGap;
+            if (recenter != null)
+            {
+                style.Button(parent, "Re-center VR headset position", area.x, top, area.width, rowHeight, recenter);
+                top += rowHeight + rowGap;
+            }
+
+            autopilot = style.Button(parent, "Autopilot: Off", area.x, top, area.width, rowHeight, toggleAutopilot);
+            top += rowHeight + rowGap;
+            float half = (area.width - columnGap) / 2;
+            hatch = style.Button(parent, "Hatch & headrest off", area.x, top, half, rowHeight, toggleHatch);
+            reset = style.Button(parent, "Reset simulation", area.x + half + columnGap, top, half, rowHeight, resetSimulation);
+            top += rowHeight + rowGap;
+
+            float width = lapTimes == null ? half : (area.width - 2 * columnGap) / 3;
+            style.Button(parent, "Settings", area.x, top, width, rowHeight, settings);
+            style.Button(parent, "Driving guide", area.x + width + columnGap, top, width, rowHeight, guide);
+            if (lapTimes != null)
+                style.Button(parent, "Lap times", area.x + 2 * (width + columnGap), top, width, rowHeight, lapTimes);
+            top += rowHeight + rowGap;
+            style.Button(parent, ExitLabel, area.x, top, area.width, rowHeight, confirmExit);
+            Bottom = top + rowHeight;
+
+            autopilotLabel = autopilot.GetComponentInChildren<Text>();
+            hatchLabel = hatch.GetComponentInChildren<Text>();
+        }
+
+        public void Refresh(VRDrivingActions actions)
+        {
+            autopilotLabel.text = actions.AutopilotLabel;
+            autopilot.interactable = actions.AutopilotAvailable;
+            hatchLabel.text = actions.HatchLabel;
+            hatch.interactable = actions.HatchActionAvailable;
+            reset.interactable = actions.CarAvailable;
+        }
+    }
+}

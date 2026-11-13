@@ -24,12 +24,7 @@ namespace Perrinn424.UI
         readonly RectTransform menu;
         readonly RectTransform exitConfirmation;
         readonly Button cancelExit;
-        readonly Button resume;
-        readonly Button autopilot;
-        readonly Button hatch;
-        readonly Button resetSimulation;
-        readonly Text autopilotLabel;
-        readonly Text hatchLabel;
+        readonly DrivingMenu menuActions;
         VRDrivingActions actions;
         readonly Text settingsStatus;
         readonly float menuHeight;
@@ -51,36 +46,30 @@ namespace Perrinn424.UI
             steeringNoticeText = style.Label(steeringNotice, "", 16, 5, 928, 87, 42, Color.white,
                 FontStyle.Bold, TextAnchor.MiddleCenter);
             steeringNotice.gameObject.SetActive(false);
-            launcher = style.Button(overlay.transform, "Menu", 0, 0, 174, 58, OpenMenu, true);
+            launcher = style.Button(overlay.transform, DrivingMenu.Title, 0, 0, 174, 58, OpenMenu, true);
             var launcherRect = (RectTransform)launcher.transform;
             launcherRect.anchorMin = launcherRect.anchorMax = launcherRect.pivot = Vector2.one;
             launcherRect.anchoredPosition = new Vector2(-20, -24);
             style.Fill(DrivingMenuStyle.Rect(launcherRect, "Accent", 0, 0, 4, 58), DrivingMenuStyle.Accent);
 
             var timer = UnityEngine.Object.FindObjectOfType<LapTimer>();
-            menuHeight = 454;
-            menu = DrivingMenuStyle.Rect(overlay.transform, "Desktop driving menu", 0, 0, 560, menuHeight);
+            menu = DrivingMenuStyle.Rect(overlay.transform, "Desktop driving menu", 0, 0, 560, 0);
             Center(menu);
             style.Fill(menu, DrivingMenuStyle.Background, true);
-            style.Label(menu, "Menu", 24, 16, 512, 42, 34, Color.white, FontStyle.Bold);
+            style.Label(menu, DrivingMenu.Title, 24, 16, 512, 42, 34, Color.white, FontStyle.Bold);
             style.Fill(DrivingMenuStyle.Rect(menu, "Header rule", 24, 69, 512, 2), DrivingMenuStyle.Line);
-            resume = style.Button(menu, "Back to driving", 24, 92, 512, 58, Close, true);
-            autopilot = style.Button(menu, "Autopilot: Off", 24, 162, 248, 58, ToggleAutopilot);
-            hatch = style.Button(menu, "Hatch & headrest off", 288, 162, 248, 58, ToggleHatch);
-            autopilotLabel = autopilot.GetComponentInChildren<Text>();
-            hatchLabel = hatch.GetComponentInChildren<Text>();
-            resetSimulation = style.Button(menu, "Reset simulation", 24, 232, 248, 58, ResetSimulation);
-            style.Button(menu, "Settings", 288, 232, 248, 58, OpenSettings);
-            style.Button(menu, "Driving guide", 24, 302, timer ? 248 : 512, 58, OpenGuide);
+            menuActions = new DrivingMenu(style, menu, new Rect(24, 92, 512, 0), 58, 12, 12,
+                Close, ToggleAutopilot, ToggleHatch, ResetSimulation, OpenSettings, OpenGuide,
+                timer ? (UnityEngine.Events.UnityAction)OpenLapTimes : null, OpenExitConfirmation);
             if (timer)
             {
-                style.Button(menu, "Lap times", 288, 302, 248, 58, OpenLapTimes);
                 lapTimes = new DrivingLapTimingView(style, launcherParent, overlay.transform, DrivingLapTiming.GetOrCreate(timer), OpenMenu);
                 Center(lapTimes.Root);
                 lapTimes.Root.gameObject.SetActive(false);
             }
-            style.Button(menu, "Exit driving", 24, 372, 512, 58, OpenExitConfirmation);
-            settingsStatus = style.Label(menu, "", 24, 438, 512, 58, 19, DrivingMenuStyle.Muted);
+            menuHeight = menuActions.Bottom + 24;
+            menu.sizeDelta = new Vector2(menu.sizeDelta.x, menuHeight);
+            settingsStatus = style.Label(menu, "", 24, menuActions.Bottom + 8, 512, 58, 19, DrivingMenuStyle.Muted);
             menu.gameObject.SetActive(false);
 
             exitConfirmation = DrivingMenuStyle.Rect(overlay.transform, "Desktop exit confirmation", 0, 0, 560, 220);
@@ -88,8 +77,8 @@ namespace Perrinn424.UI
             style.Fill(exitConfirmation, DrivingMenuStyle.Background, true);
             style.Label(exitConfirmation, VRDrivingActions.ExitTitle, 24, 16, 512, 42, 34, Color.white, FontStyle.Bold);
             style.Label(exitConfirmation, VRDrivingActions.ExitMessage, 24, 69, 512, 44, 21, DrivingMenuStyle.Muted);
-            cancelExit = style.Button(exitConfirmation, "Back to menu", 24, 136, 248, 58, OpenMenu);
-            style.Button(exitConfirmation, "Exit driving", 288, 136, 248, 58, ExitDriving);
+            cancelExit = style.Button(exitConfirmation, DrivingMenu.BackLabel, 24, 136, 248, 58, OpenMenu);
+            style.Button(exitConfirmation, DrivingMenu.ExitLabel, 288, 136, 248, 58, ExitDriving);
             exitConfirmation.gameObject.SetActive(false);
 
             guide = new DrivingGuideView(style, overlay.transform, 0, 0, OpenMenu);
@@ -177,17 +166,10 @@ namespace Perrinn424.UI
             if (actions == null || !actions.CarAvailable) actions = new VRDrivingActions(Camera.main);
             RefreshActions();
             SetStatus(inputSettings.saveError ?? "");
-            Show(menu, resume);
+            Show(menu, menuActions.Resume);
         }
 
-        void RefreshActions()
-        {
-            autopilotLabel.text = actions.AutopilotLabel;
-            autopilot.interactable = actions.AutopilotAvailable;
-            hatchLabel.text = actions.HatchLabel;
-            hatch.interactable = actions.HatchActionAvailable;
-            resetSimulation.interactable = actions.CarAvailable;
-        }
+        void RefreshActions() => menuActions.Refresh(actions);
 
         void SetStatus(string message)
         {

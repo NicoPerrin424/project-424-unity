@@ -24,8 +24,7 @@ namespace VehiclePhysics.UI
         public readonly InputSetupDialog dialog;
         public readonly VRSettingsCursor cursor;
         public readonly Text status;
-        public readonly Button resetHeadset, autopilot, hatch, resetSimulation;
-        readonly Button resume;
+        readonly DrivingMenu menuActions;
         readonly Dictionary<CameraController.Mode, Button> cameraButtons = new Dictionary<CameraController.Mode, Button>();
         public readonly Canvas canvas;
         readonly InputSetupView inputSetup;
@@ -89,7 +88,7 @@ namespace VehiclePhysics.UI
             var launchRect = (RectTransform)launcher.transform;
             launchRect.anchorMin = launchRect.anchorMax = new Vector2(.5f, .5f);
             launchRect.anchoredPosition = new Vector2(LauncherLeft, -190);
-            Button(launcher.transform, "Menu", 0, 0, LauncherWidth, 64, open);
+            Button(launcher.transform, DrivingMenu.Title, 0, 0, LauncherWidth, 64, open);
             cameraChoices = Rect(launcher.transform, "Autopilot cameras", 0, -CameraChoicesTop, LauncherWidth, 372).gameObject;
             int cameraIndex = 0;
             foreach (var mode in CameraController.SelectableModes)
@@ -106,34 +105,23 @@ namespace VehiclePhysics.UI
             Button(firstUse.transform, "Dismiss", 140, 82, 150, 34, () => firstUse.SetActive(false));
 
             home = Rect(ui.transform, "Driving menu", 0, 50, 820, 750).gameObject;
-            Panel(home.transform, 820, 750);
-            Label(home.transform, "Menu", 48, 22, 724, 48, 34);
-            resume = Button(home.transform, "Back to driving", 48, 80, 724, 84, close);
-            var resumeColors = resume.colors;
-            resumeColors.normalColor = new Color32(0, 95, 108, 255);
-            resume.colors = resumeColors;
-            resume.targetGraphic.color = resumeColors.normalColor;
-            var resumeText = resume.GetComponentInChildren<Text>();
-            resumeText.fontSize = 28;
-            resumeText.fontStyle = FontStyle.Bold;
-            autopilot = Button(home.transform, "Autopilot: Off", 48, 300, 724, 70, toggleAutopilot);
-            resetHeadset = Button(home.transform, "Re-center VR headset position", 48, 184, 724, 64, recenter);
-            hatch = Button(home.transform, "Hatch & headrest off", 48, 390, 350, 64, toggleHatch);
-            resetSimulation = Button(home.transform, "Reset simulation", 422, 390, 350, 64, reset);
-            var timing = UnityEngine.Object.FindObjectOfType<DrivingLapTiming>();
-            float menuButtonWidth = timing ? 224 : 350;
-            Button(home.transform, "Settings", 48, 478, menuButtonWidth, 64, controls);
-            Button(home.transform, "Driving guide", timing ? 298 : 422, 478, menuButtonWidth, 64, () => ShowGuide(true));
-            if (timing)
-                Button(home.transform, "Lap times", 548, 478, menuButtonWidth, 64, OpenLapTimes);
-            Button(home.transform, "Exit driving", 48, 590, 724, 58, () => ShowExitConfirmation(true));
-            status = Label(home.transform, "", 48, 674, 724, 60, 21);
+            Label(home.transform, DrivingMenu.Title, 48, 22, 724, 48, 34);
+            var timer = UnityEngine.Object.FindObjectOfType<VehiclePhysics.Timing.LapTimer>();
+            var timing = timer ? DrivingLapTiming.GetOrCreate(timer) : null;
+            var menuStyle = new DrivingMenuStyle(material);
+            menuActions = new DrivingMenu(menuStyle, home.transform, new Rect(48, 80, 724, 0), 64, 30, 26,
+                close, toggleAutopilot, toggleHatch, reset, controls, () => ShowGuide(true),
+                timing ? (UnityAction)OpenLapTimes : null, () => ShowExitConfirmation(true), recenter);
+            float panelHeight = menuActions.Bottom + 136;
+            ((RectTransform)home.transform).sizeDelta = new Vector2(820, panelHeight);
+            Panel(home.transform, 820, panelHeight);
+            status = Label(home.transform, "", 48, menuActions.Bottom + 60, 724, 60, 21);
             home.SetActive(false);
 
-            guide = new DrivingGuideView(new DrivingMenuStyle(material), ui.transform, 0, (850 - DrivingGuideView.Height) / 2f, () => ShowGuide(false));
+            guide = new DrivingGuideView(menuStyle, ui.transform, 0, (850 - DrivingGuideView.Height) / 2f, () => ShowGuide(false));
             guide.Root.gameObject.SetActive(false);
 
-            // Keep the stack on the cockpit rig when the menu is re-aimed to the driver's gaze.
+            // Keep the timing stack aligned with the cockpit rig.
             pillarRig = camera.transform.parent;
             pillarRotation = cockpitAnchorRotation;
             pillarPosition = anchor.localPosition + pillarRotation * LeftPillarOffset;
@@ -143,7 +131,7 @@ namespace VehiclePhysics.UI
 
             if (timing)
             {
-                lapTimes = new DrivingLapTimingView(new DrivingMenuStyle(material), pillarStack, ui.transform, timing, () => ShowLapTimes(false), 0);
+                lapTimes = new DrivingLapTimingView(menuStyle, pillarStack, ui.transform, timing, () => ShowLapTimes(false), 0);
                 trafficMount = lapTimes.TrafficMount;
                 const float detailScale = .84f;
                 lapTimes.Root.localScale = Vector3.one * detailScale;
@@ -162,8 +150,8 @@ namespace VehiclePhysics.UI
             Panel(exitConfirmation.transform, 820, 370);
             Label(exitConfirmation.transform, VRDrivingActions.ExitTitle, 48, 36, 724, 48, 34);
             Label(exitConfirmation.transform, VRDrivingActions.ExitMessage, 48, 108, 724, 60, 24);
-            Button(exitConfirmation.transform, "Back to menu", 48, 240, 350, 64, () => ShowExitConfirmation(false));
-            Button(exitConfirmation.transform, "Exit driving", 422, 240, 350, 64, exit);
+            Button(exitConfirmation.transform, DrivingMenu.BackLabel, 48, 240, 350, 64, () => ShowExitConfirmation(false));
+            Button(exitConfirmation.transform, DrivingMenu.ExitLabel, 422, 240, 350, 64, exit);
             exitConfirmation.SetActive(false);
 
             inputSetup = new InputSetupView(source, anchor, camera, material, worldScale);
@@ -327,9 +315,7 @@ namespace VehiclePhysics.UI
 
         public void RefreshActions(VRDrivingActions actions, Button hovered)
         {
-            SetButton(autopilot, actions.AutopilotLabel, actions.AutopilotAvailable);
-            SetButton(hatch, actions.HatchLabel, actions.HatchActionAvailable);
-            resetSimulation.interactable = actions.CarAvailable;
+            menuActions.Refresh(actions);
             cameraChoices.SetActive(actions.CameraViewsAvailable);
             foreach (var pair in cameraButtons)
             {
@@ -355,12 +341,6 @@ namespace VehiclePhysics.UI
             }
         }
 
-        static void SetButton(Button button, string label, bool available)
-        {
-            button.GetComponentInChildren<Text>().text = label;
-            button.interactable = available;
-        }
-
         public Button[] Buttons => pages[Page];
 
         public void RefreshButtons(Button hovered)
@@ -378,6 +358,7 @@ namespace VehiclePhysics.UI
         void Panel(Transform parent, float width, float height)
         {
             var panel = Rect(parent, "Panel", 0, 0, width, height);
+            panel.SetAsFirstSibling();
             Graphic(panel.gameObject, Background);
         }
 
