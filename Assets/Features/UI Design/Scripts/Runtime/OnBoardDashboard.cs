@@ -30,7 +30,7 @@ namespace Perrinn424.UI
         protected override void WriteDiffs()
         {
             float value = autopilot.HasReference ? Mathf.Clamp(autopilot.DeltaTime, -99.99f, 99.99f) : 0;
-            referenceDiffText.text = autopilot.HasReference ? value.ToString("+0.00;-0.00") : "--"; ;
+            referenceDiffText.text = autopilot.HasReference && !float.IsNaN(autopilot.DeltaTime) ? value.ToString("+0.00;-0.00") : "--"; ;
         }
 
         private void WriteDRS()

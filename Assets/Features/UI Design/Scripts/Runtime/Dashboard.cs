@@ -60,7 +60,7 @@ namespace Perrinn424.UI
 
         protected override void WriteDiffs()
         {
-            referenceDiffText.text = autopilot.HasReference ? autopilot.DeltaTime.ToString("+0.00 SEC;-0.00 SEC") : "--"; ;
+            referenceDiffText.text = autopilot.HasReference && !float.IsNaN(autopilot.DeltaTime) ? autopilot.DeltaTime.ToString("+0.00 SEC;-0.00 SEC") : "--"; ;
         }
 
         private void WriteBatteryInfo()

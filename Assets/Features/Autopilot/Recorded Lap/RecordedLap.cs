@@ -12,6 +12,8 @@ namespace Perrinn424.AutopilotSystem
         public List<Sample> samples;
         // Runtime references preserve measured time rather than assuming uniform samples.
         [System.NonSerialized] public List<float> sampleTimes;
+        [System.NonSerialized] public bool timingBenchmark;
+        [System.NonSerialized] public RecordedLap controlRecording;
         public float TimeAt(int start, int end, float ratio)
         {
             if (sampleTimes == null || sampleTimes.Count != Count) return (start + ratio) / frequency;

@@ -233,7 +233,14 @@ namespace Perrinn.Drive424
         {
             // Bundled assets have no verified compatibility identity yet.
             foreach (var manager in FindObjectsOfType<Perrinn424.LeMans.LeMansAutopilotManager>()) manager.SetSessionReference(sessionReference);
-            foreach (var autopilot in FindObjectsOfType<Perrinn424.AutopilotSystem.Autopilot>()) autopilot.SelectReference(sessionReference);
+            foreach (var autopilot in FindObjectsOfType<Perrinn424.AutopilotSystem.Autopilot>())
+            {
+                autopilot.SelectReference(sessionReference);
+                if (track != "goodwood") continue;
+                var controls = autopilot.GetComponent<Perrinn424.AutopilotSystem.AutopilotInputController>();
+                if (controls != null)
+                    controls.enabled = autopilot.HasReference && (!sessionReference.timingBenchmark || sessionReference.controlRecording != null);
+            }
             foreach (var display in FindObjectsOfType<Perrinn424.UI.ReferenceInformation>()) display.RefreshReference();
         }
 

@@ -69,6 +69,31 @@ namespace Perrinn424
             var body = car.GetComponent<Rigidbody>();
             Assert.That(run.timer.hasStarted, Is.False);
             run.timer.minLapTime = 0;
+            var autopilot = car.GetComponentInChildren<AutopilotSystem.Autopilot>();
+            var benchmark = ScriptableObject.CreateInstance<AutopilotSystem.RecordedLap>();
+            benchmark.lapTime = 42.46f;
+            benchmark.timingBenchmark = true;
+            benchmark.sampleTimes = new List<float> { 0f, benchmark.lapTime };
+            benchmark.samples = run.gates.Where((_, index) => index == 0 || index == run.gates.Length - 1)
+                .Select(gate => new AutopilotSystem.Sample { position = gate.position }).ToList();
+            autopilot.SelectReference(benchmark);
+            autopilot.ToggleStatus();
+            Assert.That(autopilot.IsOn, Is.False);
+            var controls = ScriptableObject.CreateInstance<AutopilotSystem.RecordedLap>();
+            controls.lapTime = 32.416f;
+            controls.frequency = 50f;
+            controls.sampleTimes = new List<float> { 0f, controls.lapTime };
+            controls.samples = new List<AutopilotSystem.Sample>
+            {
+                new AutopilotSystem.Sample { position = run.staging.position, rotation = run.staging.rotation, speed = 6f },
+                new AutopilotSystem.Sample { position = run.gates[0].position, rotation = run.staging.rotation, speed = 6f }
+            };
+            benchmark.controlRecording = controls;
+            autopilot.SelectReference(benchmark);
+            autopilot.ToggleStatus();
+            Assert.That(autopilot.IsOn, Is.True, "The recorded controls can engage Autopilot with the benchmark selected.");
+            Assert.That(autopilot.Duration, Is.EqualTo(42.46f), "The dashboard retains the GEN4 timing reference.");
+            autopilot.ToggleStatus();
             int begins = 0;
             int finishes = 0;
             float[] observedSplits = null;
@@ -82,6 +107,7 @@ namespace Perrinn424
                 valid = isValid;
                 observedSplits = (float[])splits.Clone();
                 Assert.That(observedSplits.Sum(), Is.EqualTo(time).Within(.02f));
+                Assert.That(autopilot.DeltaTime, Is.EqualTo(time - benchmark.lapTime).Within(.001f));
             };
 
             yield return WaitFor(.35f);

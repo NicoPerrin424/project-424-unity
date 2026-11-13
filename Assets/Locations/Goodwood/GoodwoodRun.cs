@@ -18,6 +18,8 @@ namespace Perrinn424
         public float[] gateWidths;
 
         Transponder transponder;
+        AutopilotSystem.Autopilot reference;
+        float startCrossingTime;
         Rigidbody body;
         Vector3 previous;
         bool hasPrevious;
@@ -28,6 +30,7 @@ namespace Perrinn424
         void Awake()
         {
             transponder = car.GetComponent<Transponder>();
+            reference = car.GetComponentInChildren<AutopilotSystem.Autopilot>(true);
             body = car.GetComponent<Rigidbody>();
             black = Texture2D.blackTexture;
         }
@@ -43,14 +46,22 @@ namespace Perrinn424
                 {
                     if (!Crosses(gates[i], gateWidths[i], previous, point, out float fraction)) continue;
                     float time = Time.fixedTime - Time.fixedDeltaTime * (1f - fraction);
-                    if (i == 0)
+                    if (i == 0 && !timer.hasStarted)
+                    {
                         timer.BeginPointToPointRun(car, time, Vector3.Distance(Vector3.Lerp(previous, point, fraction), point));
+                        if (timer.hasStarted)
+                        {
+                            startCrossingTime = time;
+                            reference?.BeginTimingBenchmark();
+                        }
+                    }
                     else if (i == gates.Length - 1 && timer.hasStarted)
                     {
+                        reference?.FinishTimingBenchmark(time - startCrossingTime);
                         timer.FinishPointToPointRun(car, time);
                         StartCoroutine(ReturnToStart());
                     }
-                    else if (i < gates.Length - 1 && timer.hasStarted)
+                    else if (i > 0 && i < gates.Length - 1 && timer.hasStarted)
                         timer.OnTimerHit(car, i, time, 0f);
                     break;
                 }

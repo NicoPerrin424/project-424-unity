@@ -61,9 +61,11 @@ class Connection(ThreadingHTTPServer):
         packaged=self.root.parent/'Base/Drive424.app/Contents/MacOS/Drive424'
         if self.platform=='macos' and packaged.is_file():self.player=packaged
         marker=(self.player.parent if self.platform=='windows' else self.player.parents[3])/'content-api.json'
+        self.reference_benchmark_api=False
         try:
             base=json.loads(marker.read_text());self.appearance_api=base.get('driverAppearanceApi')==1;self.reference_api=base.get('referenceApi')==1
             self.reference_fallback_api=base.get('referenceFallbackApi')==1
+            self.reference_benchmark_api=base.get('referenceBenchmarkApi')==1
             self.recording_session_api=base.get('recordingSessionApi')==2
         except (OSError,ValueError):self.appearance_api=False;self.reference_api=False;self.reference_fallback_api=False;self.recording_session_api=False
         self.session_api=locals().get('base',{}).get('liveSessionApi')==1
@@ -329,6 +331,7 @@ class Handler(BaseHTTPRequestHandler):
                     parts.append(part);remaining-=len(part)
                 data=b''.join(parts)
                 if len(data)!=length or self.cancelled() or server.token!=token or time.monotonic()>=server.expires:raise OSError('Reference transfer cancelled.')
+                if data[:8]==b'D424BEN1' and not server.reference_benchmark_api:raise ValueError('Update the base for timing benchmarks.')
                 if data[:8]==b'D424SRC1' and not server.reference_fallback_api:raise ValueError('Update the base for older references.')
                 reference=server.references.setdefault(track,ReferenceStore(store));digest=reference.save(data,expected)
                 return self.respond(200,{'reference':True,'referenceHash':digest},origin)
@@ -358,7 +361,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path=='/api/approve':
                     status,error=server.approve(self,origin,body)
                     if error:return self.respond(status,{'error':error},origin)
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/releases':
                     if server.running() or server.updater.expected is not None or set(body)-{'manifests','accountUid'}:raise ValueError('Close the simulation before selecting content.')
