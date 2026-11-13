@@ -7,7 +7,7 @@ using VehiclePhysics;
 public class Perrinn424CollisionPenalty : VehicleBehaviour
 {
     public const float MinimumPenaltySpeedKph = 20f;
-    public const float DurationSeconds = 5f;
+    public const float DurationSeconds = 4f;
     const float MinimumPenaltySpeed = MinimumPenaltySpeedKph / 3.6f;
 
     public BoxCollider bodyCollider;

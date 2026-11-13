@@ -52,9 +52,8 @@ namespace Perrinn424.EditorTools
                 background.color = new Color32(24, 13, 3, 255);
                 background.raycastTarget = false;
                 var amber = new Color32(255, 190, 65, 255);
-                AddText(rect, display.speedMps.font, "Collision", "COLLISION", .70f, .96f, 90, amber);
-                AddText(rect, display.speedMps.font, "Restriction", "SPEED LIMITED", .44f, .68f, 72, amber);
-                display.collisionCountdown = AddText(rect, display.speedMps.font, "Countdown", "5 s", .04f, .42f, 160, Color.white);
+                AddText(rect, display.speedMps.font, "Collision", "TRACK LIMITS", .57f, .94f, 90, amber);
+                display.collisionCountdown = AddText(rect, display.speedMps.font, "Countdown", $"{Perrinn424CollisionPenalty.DurationSeconds:0} s", .06f, .55f, 160, Color.white);
                 display.normalDisplay = normal.gameObject;
                 display.collisionDisplay = overlay;
                 normal.gameObject.SetActive(true);
