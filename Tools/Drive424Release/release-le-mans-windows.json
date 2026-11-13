@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/le-mans/45e37997a496429c77d5/StandaloneWindows64",
-  "id": "45e37997a496429c77d5",
+  "prefix": "drive-424/releases/le-mans/eabe4b1cc182b0d1bf2b/StandaloneWindows64",
+  "id": "eabe4b1cc182b0d1bf2b",
   "track": "le-mans",
   "platform": "windows",
-  "version": 17,
+  "version": 18,
   "files": {
     "v1/catalog.json": {
-      "size": 158488,
-      "sha256": "cc4ff8f16be485542e2be292c12be2abc46b330546fac954cb2b8f190550d784",
-      "object": "drive-424/releases/session-424-le-mans/cc4ff8f16be485542e2be292c12be2abc46b330546fac954cb2b8f190550d784/StandaloneWindows64/v1/catalog.json"
+      "size": 158484,
+      "sha256": "70b4788c9d8a00d4f381aa703132191e28714d29656c1ba0b2335c46c919982b",
+      "object": "drive-424/releases/session-424-le-mans/70b4788c9d8a00d4f381aa703132191e28714d29656c1ba0b2335c46c919982b/StandaloneWindows64/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_b0f7fe39f42d6726e1856a2c9bb2b234.bundle": {
       "size": 18146521,
@@ -39,10 +39,10 @@
       "sha256": "6f4308205a4319a33dedead35a22b78d02422fa3c48f93439bb5c7c58b38db94",
       "object": "drive-424/releases/le-mans-textures/6f4308205a4319a33dedead35a22b78d02422fa3c48f93439bb5c7c58b38db94/StandaloneWindows64/v1/le-mans-textures_assets_all_0612b3c8d457f36b711e2a7a514477f0.bundle"
     },
-    "v1/session-424-le-mans_scenes_all_e3e596bf05ab1feeaad7c8a73487b247.bundle": {
-      "size": 101397318,
-      "sha256": "b8ed70695a6b149bf569c0a95c05ef4c66dcf324fc043207a33c039bd0c54f69",
-      "object": "drive-424/releases/session-424-le-mans/b8ed70695a6b149bf569c0a95c05ef4c66dcf324fc043207a33c039bd0c54f69/StandaloneWindows64/v1/session-424-le-mans_scenes_all_e3e596bf05ab1feeaad7c8a73487b247.bundle"
+    "v1/session-424-le-mans_scenes_all_24618c6ef6887b6597a022c22f376c7e.bundle": {
+      "size": 101415293,
+      "sha256": "9e3c2c9bd36f13711d0a934e8d763cb1861272f507925cf393023fd54b5d9456",
+      "object": "drive-424/releases/session-424-le-mans/9e3c2c9bd36f13711d0a934e8d763cb1861272f507925cf393023fd54b5d9456/StandaloneWindows64/v1/session-424-le-mans_scenes_all_24618c6ef6887b6597a022c22f376c7e.bundle"
     },
     "car/car-settings.json": {
       "size": 120,
@@ -53,13 +53,13 @@
   "competition": {
     "schemaVersion": 1,
     "trackId": "le-mans",
-    "physicsRevision": "6",
+    "physicsRevision": "7",
     "setupRevision": "1",
     "geometryRevision": "3",
     "timingRevision": "1",
     "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":2.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
     "setupFingerprint": "b59f01f236fb250b2412177da25c3a3ec6de29c19b0594a7858dbcaa3d802cf5",
-    "id": "33f2fd38d3430d93ba02bb4c9a09f339bf186c3a94fb271c467587b4d32e2e69"
+    "id": "3c91ccd6d267fccaf116c1714aee5f575c102b35aa50ff901bfee5229c76972a"
   },
   "contentVersions": {
     "circuit": {

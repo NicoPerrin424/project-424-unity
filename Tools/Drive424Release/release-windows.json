@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/nordschleife/a88f5578b00cc008e711/StandaloneWindows64",
-  "id": "a88f5578b00cc008e711",
+  "prefix": "drive-424/releases/nordschleife/fd08e8117f8d471c7685/StandaloneWindows64",
+  "id": "fd08e8117f8d471c7685",
   "track": "nordschleife",
   "platform": "windows",
-  "version": 17,
+  "version": 18,
   "files": {
     "v1/catalog.json": {
-      "size": 125344,
-      "sha256": "f54c930b1356d7b4fb84c2fdd4b43c7c44a96da5e3181c7c94653b971aa84f82",
-      "object": "drive-424/releases/session-424-nordschleife/f54c930b1356d7b4fb84c2fdd4b43c7c44a96da5e3181c7c94653b971aa84f82/StandaloneWindows64/v1/catalog.json"
+      "size": 125340,
+      "sha256": "c2d851189fe4b494d20b953691097bca4c1fdb9e68448083f894304c42760917",
+      "object": "drive-424/releases/session-424-nordschleife/c2d851189fe4b494d20b953691097bca4c1fdb9e68448083f894304c42760917/StandaloneWindows64/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_3b330ac20e0f97e351095d7ca6c397ae.bundle": {
       "size": 18109597,
@@ -39,10 +39,10 @@
       "sha256": "82d7bf8ee95462189afab8c9b474f9fa45daaa284c29c81942a59f4d71d73a98",
       "object": "drive-424/releases/nordschleife-textures/82d7bf8ee95462189afab8c9b474f9fa45daaa284c29c81942a59f4d71d73a98/StandaloneWindows64/v1/nordschleife-textures_assets_all_3945108323c12c2e8eb7c603fb6a4377.bundle"
     },
-    "v1/session-424-nordschleife_scenes_all_935a620684d00cadcd0a7efea45cfeb2.bundle": {
-      "size": 9833197,
-      "sha256": "fcc13aa33e7f9460fe3f513f63ca42551afbe916c31c83adf135502458323fdd",
-      "object": "drive-424/releases/session-424-nordschleife/fcc13aa33e7f9460fe3f513f63ca42551afbe916c31c83adf135502458323fdd/StandaloneWindows64/v1/session-424-nordschleife_scenes_all_935a620684d00cadcd0a7efea45cfeb2.bundle"
+    "v1/session-424-nordschleife_scenes_all_a3cfd4ac331f11ad241138f46331733b.bundle": {
+      "size": 9836830,
+      "sha256": "9abb08e47cc2f7223a92b4df0dabd401b48cdd6addb7a07bb980a55004461f2f",
+      "object": "drive-424/releases/session-424-nordschleife/9abb08e47cc2f7223a92b4df0dabd401b48cdd6addb7a07bb980a55004461f2f/StandaloneWindows64/v1/session-424-nordschleife_scenes_all_a3cfd4ac331f11ad241138f46331733b.bundle"
     },
     "car/car-settings.json": {
       "size": 120,
@@ -53,13 +53,13 @@
   "competition": {
     "schemaVersion": 1,
     "trackId": "nordschleife",
-    "physicsRevision": "6",
+    "physicsRevision": "7",
     "setupRevision": "1",
     "geometryRevision": "2",
     "timingRevision": "1",
     "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":2.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
     "setupFingerprint": "b59f01f236fb250b2412177da25c3a3ec6de29c19b0594a7858dbcaa3d802cf5",
-    "id": "b92e82372d948e108688aa2d51ed92324033e71dd2fed419cc18dbec79ce923b"
+    "id": "1f6d4e57bb7b18e58b52a6c8379a3435f02726ded40203a6a8d3a242da1d6e4c"
   },
   "contentVersions": {
     "circuit": {
