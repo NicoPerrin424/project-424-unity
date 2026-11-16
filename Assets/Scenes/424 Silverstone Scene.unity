@@ -625,6 +625,12 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: d662a6661978fef43896328d79143b25, type: 3}
+--- !u!4 &2013940529 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6065491233493008921, guid: d662a6661978fef43896328d79143b25,
+    type: 3}
+  m_PrefabInstance: {fileID: 642021912}
+  m_PrefabAsset: {fileID: 0}
 --- !u!114 &665945834 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 8010647823718473626, guid: d3153a33fab519f428f31957a77c2572,
@@ -668,6 +674,11 @@ PrefabInstance:
   m_Modification:
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 6846771189330837305, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
+        type: 3}
+      propertyPath: trackLimitsColliderPrefix
+      value: PH_TRACK_
+      objectReference: {fileID: 0}
     - target: {fileID: 593583119749768284, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: m_IsActive
@@ -733,6 +744,11 @@ PrefabInstance:
       propertyPath: speedLimiterSegments.Array.size
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 6846771189330837305, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
+        type: 3}
+      propertyPath: trackLimitsSurface
+      value:
+      objectReference: {fileID: 2013940529}
     - target: {fileID: 2476090975396258033, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: m_Name

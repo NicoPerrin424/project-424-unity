@@ -101,6 +101,10 @@ namespace Perrinn424.EditorTools
             if (car != null)
             {
                 car.name = "PERRINN 424 Le Mans";
+                var trackLimits = new SerializedObject(car.GetComponent<Perrinn424CollisionPenalty>());
+                trackLimits.FindProperty("trackLimitsSurface").objectReferenceValue = trackRoot.transform.Find("Road");
+                trackLimits.FindProperty("trackLimitsColliderPrefix").stringValue = "";
+                trackLimits.ApplyModifiedPropertiesWithoutUndo();
                 Rigidbody rb = car.GetComponent<Rigidbody>();
                 if (rb != null)
                 {

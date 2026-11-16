@@ -169,6 +169,125 @@ public class SilverstoneCircuitTests
             Is.EqualTo("Assets/Scenes/424 Nordschleife Scene.unity"));
     }
 
+    static readonly string[] TrackLimitScenes =
+    {
+        "Assets/Scenes/424 Goodwood Scene.unity",
+        "Assets/Scenes/424 Le Mans Scene.unity",
+        "Assets/Scenes/424 Nordschleife Scene.unity",
+        ScenePath
+    };
+
+    [TestCase("Assets/Scenes/424 Goodwood Scene.unity", "GunnarRoad", "")]
+    [TestCase("Assets/Scenes/424 Le Mans Scene.unity", "Road", "")]
+    [TestCase("Assets/Scenes/424 Nordschleife Scene.unity", "Nordschleife Physics", "ROAD_PHYSICS_MAIN")]
+    [TestCase(ScenePath, "Silverstone Physics", "PH_TRACK_")]
+    [TestCase("Assets/Hardware Integrations/Dynisma/Scenes/03 424 Dynisma Cave Nordschleife Standalone.unity",
+        "Nordschleife Physics", "ROAD_PHYSICS_MAIN")]
+    public void TrackLimitsUseTheCircuitsRoadColliders(string scene, string rootName, string prefix)
+    {
+        EditorSceneManager.OpenScene(scene);
+        var car = Object.FindObjectOfType<Perrinn424CarController>();
+        var penalty = new SerializedObject(car.GetComponent<Perrinn424CollisionPenalty>());
+        var surface = penalty.FindProperty("trackLimitsSurface").objectReferenceValue as Transform;
+        Assert.That(surface, Is.Not.Null);
+        Assert.That(surface.name, Is.EqualTo(rootName));
+        Assert.That(penalty.FindProperty("trackLimitsColliderPrefix").stringValue, Is.EqualTo(prefix));
+        Assert.That(surface.GetComponentsInChildren<MeshCollider>().Any(collider =>
+            collider.enabled && !collider.isTrigger && collider.sharedMesh != null &&
+            collider.name.StartsWith(prefix, System.StringComparison.Ordinal)), Is.True);
+    }
+
+    [UnityTest]
+    [Timeout(60000)]
+    public IEnumerator FrontTrackProbesTriggerOnceAndRearm([ValueSource(nameof(TrackLimitScenes))] string scene)
+    {
+        EditorSceneManager.OpenScene(scene);
+        IsolateTestOutputs();
+        foreach (var run in Object.FindObjectsOfType<GoodwoodRun>(true)) run.enabled = false;
+        yield return new EnterPlayMode();
+        yield return ExerciseFrontTrackProbes();
+        yield return new ExitPlayMode();
+    }
+
+    static IEnumerator ExerciseFrontTrackProbes()
+    {
+        var car = Object.FindObjectOfType<Perrinn424CarController>();
+        var body = car.GetComponent<Rigidbody>();
+        body.constraints = RigidbodyConstraints.FreezeAll;
+        var penalty = car.GetComponent<Perrinn424CollisionPenalty>();
+        penalty.bodyCollider.enabled = false; // The speed restriction must come from the probes.
+        var serialized = new SerializedObject(penalty);
+        var surface = (Transform)serialized.FindProperty("trackLimitsSurface").objectReferenceValue;
+        var prefix = serialized.FindProperty("trackLimitsColliderPrefix").stringValue;
+        var probes = new[]
+        {
+            (Transform)serialized.FindProperty("leftTrackProbe").objectReferenceValue,
+            (Transform)serialized.FindProperty("rightTrackProbe").objectReferenceValue
+        };
+        Assert.That(penalty.Limiter, Is.EqualTo(1), "Spawning must not count as leaving the circuit.");
+
+        var reference = car.GetComponentInChildren<Autopilot>(true).recordedLap;
+        Assert.That(reference, Is.Not.Null);
+        Vector3? inside = null, straddling = null, outside = null;
+        Quaternion rotation = Quaternion.identity;
+        Vector3 across = Vector3.zero;
+        // Find a cross-section where the road ends and both probes can reach runoff.
+        for (int index = 100; index < Mathf.Min(reference.samples.Count, 1350) && outside == null; index += 250)
+        {
+            var sample = reference.samples[index];
+            rotation = sample.rotation;
+            across = rotation * Vector3.right;
+            inside = straddling = null;
+            for (int i = 0; i <= 200 && outside == null; i++)
+            {
+                Vector3 position = sample.position + across * (i * .1f);
+                body.transform.SetPositionAndRotation(position, rotation);
+                int hits = probes.Count(probe => Physics.RaycastAll(probe.position + Vector3.up * 1.5f,
+                    Vector3.down, 4, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore).Any(hit =>
+                        hit.collider is MeshCollider && hit.collider.transform.IsChildOf(surface) &&
+                        hit.collider.name.StartsWith(prefix, System.StringComparison.Ordinal)));
+                if (hits == 2) inside = position;
+                if (hits == 1 && inside.HasValue) straddling = position;
+                if (hits == 0 && straddling.HasValue) outside = position;
+            }
+        }
+        Assert.That(outside.HasValue, Is.True, "The scan should find each pose at the same track edge.");
+
+        void Place(Vector3 position)
+        {
+            body.position = position;
+            body.rotation = rotation;
+            body.transform.SetPositionAndRotation(position, rotation);
+            Physics.SyncTransforms();
+            body.WakeUp();
+        }
+
+        IEnumerator WaitForPhysics(float seconds)
+        {
+            double until = Time.fixedTimeAsDouble + seconds;
+            while (Time.fixedTimeAsDouble < until)
+                yield return null;
+        }
+
+        Place(inside.Value);
+        yield return WaitForPhysics(.06f);
+        Assert.That(penalty.Limiter, Is.EqualTo(1));
+        Place(straddling.Value - across * .4f);
+        yield return WaitForPhysics(.06f);
+        Assert.That(penalty.Limiter, Is.EqualTo(1), "One probe on track is enough.");
+        Place(outside.Value + across * .4f);
+        yield return WaitForPhysics(.06f);
+        Assert.That(penalty.Limiter, Is.EqualTo(.4f));
+        yield return WaitForPhysics(Perrinn424CollisionPenalty.DurationSeconds);
+        Assert.That(penalty.Limiter, Is.EqualTo(1), "An excursion triggers the timer once.");
+        Place(straddling.Value - across * .4f);
+        yield return WaitForPhysics(.06f);
+        Assert.That(penalty.Limiter, Is.EqualTo(1));
+        Place(outside.Value + across * .4f);
+        yield return WaitForPhysics(.06f);
+        Assert.That(penalty.Limiter, Is.EqualTo(.4f), "One probe returning re-arms the detector.");
+    }
+
     [UnityTest]
     [Timeout(240000)]
     public IEnumerator MasterCarCompletesAValidSilverstoneLap()

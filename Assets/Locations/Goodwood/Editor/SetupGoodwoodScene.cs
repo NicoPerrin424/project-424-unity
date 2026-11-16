@@ -66,6 +66,10 @@ namespace Perrinn424
             var grass = Surface("Grass");
             var barrier = Surface("Metal Barrier");
             var road = AddMesh(track.transform, "GunnarRoad", false, asphalt);
+            var trackLimits = new SerializedObject(car.GetComponent<Perrinn424CollisionPenalty>());
+            trackLimits.FindProperty("trackLimitsSurface").objectReferenceValue = road.transform;
+            trackLimits.FindProperty("trackLimitsColliderPrefix").stringValue = "";
+            trackLimits.ApplyModifiedPropertiesWithoutUndo();
             AddMesh(track.transform, "GunnarRoadVisual", true, null);
             AddMesh(track.transform, "GunnarFlint", true, barrier);
             AddMesh(track.transform, "GunnarHay", true, barrier);

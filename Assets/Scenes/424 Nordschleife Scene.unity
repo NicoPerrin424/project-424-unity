@@ -759,6 +759,16 @@ PrefabInstance:
   m_Modification:
     m_TransformParent: {fileID: 0}
     m_Modifications:
+    - target: {fileID: 6846771189330837305, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
+        type: 3}
+      propertyPath: trackLimitsSurface
+      value:
+      objectReference: {fileID: 2013940530}
+    - target: {fileID: 6846771189330837305, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
+        type: 3}
+      propertyPath: trackLimitsColliderPrefix
+      value: ROAD_PHYSICS_MAIN
+      objectReference: {fileID: 0}
     - target: {fileID: 104255385708066601, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: m_AnchorMax.y
@@ -4600,3 +4610,9 @@ PrefabInstance:
       objectReference: {fileID: 1314687603}
     m_RemovedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 82551522d2fc4e6448e536d034cfbe47, type: 3}
+--- !u!4 &2013940530 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 9182171949148928688, guid: 8a591ef50cd56bd4a88693c1323a91eb,
+    type: 3}
+  m_PrefabInstance: {fileID: 1669387851}
+  m_PrefabAsset: {fileID: 0}
