@@ -8,10 +8,12 @@ namespace Perrinn424
     {
         internal const float SlipLimit = 0.10f;
         private const float LaunchCutFraction = 0.25f;
+        private const float LaunchCutRampStartSpeed = 6f / 3.6f;
+        private const float LaunchSpeedCutFraction = 0.40f;
         private const float LaunchSpeed = 10f / 3.6f;
         private const float FullDriveAuthoritySpeed = 55f / 3.6f;
-        // Initial gains in kW per slip ratio, kW per ratio-second and kW-seconds per ratio.
-        private const float ProportionalGain = 300f;
+        // Gains shared by the front and rear axles, in kW per slip ratio, kW per ratio-second and kW-seconds per ratio.
+        private const float ProportionalGain = 900f;
         private const float IntegralGain = 400f;
         private const float DerivativeGain = 5f;
         private const float DerivativeTimeConstant = 0.05f;
@@ -48,8 +50,11 @@ namespace Perrinn424
 
             slip = estimatedSlip;
             step = deltaTime;
-            driveCutLimit = Mathf.Lerp(LaunchCutFraction, 1f,
-                Mathf.InverseLerp(LaunchSpeed, FullDriveAuthoritySpeed, estimatedSpeed));
+            driveCutLimit = estimatedSpeed < LaunchSpeed
+                ? Mathf.SmoothStep(LaunchCutFraction, LaunchSpeedCutFraction,
+                    Mathf.InverseLerp(LaunchCutRampStartSpeed, LaunchSpeed, estimatedSpeed))
+                : Mathf.Lerp(LaunchSpeedCutFraction, 1f,
+                    Mathf.InverseLerp(LaunchSpeed, FullDriveAuthoritySpeed, estimatedSpeed));
             stepCutFraction = 0f;
             stepRequestedKw = stepAppliedKw = stepCutKw = 0f;
             stepPowerSamples = 0;
