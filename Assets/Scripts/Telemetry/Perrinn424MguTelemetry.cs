@@ -29,12 +29,16 @@ public class Perrinn424MguTelemetry : VehicleBehaviour
 	public override void RegisterTelemetry ()
 		{
 		vehicle.telemetry.Register<Perrinn424Powertrain>(vehicle);
+		if (vehicle is Perrinn424CarController)
+			vehicle.telemetry.Register<SlipControlTelemetry>(vehicle);
 		}
 
 
 	public override void UnregisterTelemetry ()
 		{
 		vehicle.telemetry.Unregister<Perrinn424Powertrain>(vehicle);
+		if (vehicle is Perrinn424CarController)
+			vehicle.telemetry.Unregister<SlipControlTelemetry>(vehicle);
 		}
 
 
@@ -111,6 +115,45 @@ public class Perrinn424MguTelemetry : VehicleBehaviour
 			values[index+13] = rearMguTorque;
 			values[index+14] = frontMguRotorTorque;
 			values[index+15] = rearMguRotorTorque;
+			}
+		}
+
+
+	public class SlipControlTelemetry : Telemetry.ChannelGroup
+		{
+		public override int GetChannelCount () => 8;
+
+		public override Telemetry.PollFrequency GetPollFrequency () => Telemetry.PollFrequency.Normal;
+
+		public override void GetChannelInfo (Telemetry.ChannelInfo[] channels, Object instance)
+			{
+			var signedPower = new Telemetry.SemanticInfo();
+			signedPower.SetRangeAndFormat(-400, 400, "0.0", " kW");
+			var cutPower = new Telemetry.SemanticInfo();
+			cutPower.SetRangeAndFormat(0, 150, "0.0", " kW");
+			channels[0].SetNameAndSemantic("SlipControlDriveLimit", Telemetry.Semantic.SignedRatio);
+			channels[1].SetNameAndSemantic("SlipControlRegenLimit", Telemetry.Semantic.SignedRatio);
+			channels[2].SetNameAndSemantic("SlipControlRequestedPowerFront", Telemetry.Semantic.Custom, signedPower);
+			channels[3].SetNameAndSemantic("SlipControlRequestedPowerRear", Telemetry.Semantic.Custom, signedPower);
+			channels[4].SetNameAndSemantic("SlipControlAppliedPowerFront", Telemetry.Semantic.Custom, signedPower);
+			channels[5].SetNameAndSemantic("SlipControlAppliedPowerRear", Telemetry.Semantic.Custom, signedPower);
+			channels[6].SetNameAndSemantic("SlipControlPowerCutFront", Telemetry.Semantic.Custom, cutPower);
+			channels[7].SetNameAndSemantic("SlipControlPowerCutRear", Telemetry.Semantic.Custom, cutPower);
+			}
+
+		public override void PollValues (float[] values, int index, Object instance)
+			{
+			var car = (Perrinn424CarController)instance;
+			var front = car.ReadSlipControlPower(true);
+			var rear = car.ReadSlipControlPower(false);
+			values[index] = Perrinn424.AxleSlipPowerControl.SlipLimit;
+			values[index + 1] = -Perrinn424.AxleSlipPowerControl.SlipLimit;
+			values[index + 2] = front.RequestedKw;
+			values[index + 3] = rear.RequestedKw;
+			values[index + 4] = front.AppliedKw;
+			values[index + 5] = rear.AppliedKw;
+			values[index + 6] = front.CutKw;
+			values[index + 7] = rear.CutKw;
 			}
 		}
 

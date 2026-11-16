@@ -63,16 +63,17 @@ MonoBehaviour:
   timer: {fileID: 0}
   pathDrawer: {fileID: 4095416709289502213}
   autoStart: 0
+  pointToPoint: 0
   startup:
     rotationCorrector:
-      enabled: 1
+      enabled: 0
       kp: 100
       ki: 0
       kd: 100
       max: 5000
       mode: 0
     speedPercentage: 0.7
-    throttle: 0.7
+    throttle: 1
     isStartUp: 1
   lateralCorrector:
     enabled: 1

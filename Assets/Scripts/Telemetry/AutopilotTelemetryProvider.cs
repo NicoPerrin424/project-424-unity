@@ -13,7 +13,7 @@ namespace Perrinn424
 
 			public override int GetChannelCount()
 			{
-                return 14;
+                return 15;
             }
 
             public override void GetChannelInfo(Telemetry.ChannelInfo[] channelInfo, Object instance)
@@ -53,6 +53,7 @@ namespace Perrinn424
 				flagSemantic.SetRangeAndFormat(0, 1, "True;;False", "");
                 channelInfo[12].SetNameAndSemantic("AutopilotIsOn", Telemetry.Semantic.Custom, flagSemantic);
                 channelInfo[13].SetNameAndSemantic("AutopilotIsStartup", Telemetry.Semantic.Custom, flagSemantic);
+                channelInfo[14].SetNameAndSemantic("AutopilotStartupActive", Telemetry.Semantic.Custom, flagSemantic);
             }
 
 			public override Telemetry.PollFrequency GetPollFrequency()
@@ -84,6 +85,7 @@ namespace Perrinn424
 				//EDY: Why don't just use the three-section conditional format, "True;;False", instead of feeding the telemetry with formatting-related values?
 				values[index + 12] = autopilot.IsOn ? 1 : 0;
 				values[index + 13] = autopilot.IsStartup ? 1 : 0;
+                values[index + 14] = autopilot.IsOn && autopilot.IsStartup ? 1 : 0;
 			}
 		}
 	}

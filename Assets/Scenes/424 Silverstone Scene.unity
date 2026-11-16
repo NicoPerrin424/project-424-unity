@@ -625,12 +625,6 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: d662a6661978fef43896328d79143b25, type: 3}
---- !u!4 &2013940529 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 6065491233493008921, guid: d662a6661978fef43896328d79143b25,
-    type: 3}
-  m_PrefabInstance: {fileID: 642021912}
-  m_PrefabAsset: {fileID: 0}
 --- !u!114 &665945834 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 8010647823718473626, guid: d3153a33fab519f428f31957a77c2572,
@@ -655,18 +649,6 @@ RectTransform:
     type: 3}
   m_PrefabInstance: {fileID: 1920204440}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &772789292 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 2292733907331487657, guid: 8b88624d1f8e64345a093a515559c5bb,
-    type: 3}
-  m_PrefabInstance: {fileID: 2292733907632866181}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 10016e5318ec6114a970a233f6ecf5d3, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!1001 &773184381
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -674,11 +656,6 @@ PrefabInstance:
   m_Modification:
     m_TransformParent: {fileID: 0}
     m_Modifications:
-    - target: {fileID: 6846771189330837305, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
-        type: 3}
-      propertyPath: trackLimitsColliderPrefix
-      value: PH_TRACK_
-      objectReference: {fileID: 0}
     - target: {fileID: 593583119749768284, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: m_IsActive
@@ -744,11 +721,6 @@ PrefabInstance:
       propertyPath: speedLimiterSegments.Array.size
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 6846771189330837305, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
-        type: 3}
-      propertyPath: trackLimitsSurface
-      value:
-      objectReference: {fileID: 2013940529}
     - target: {fileID: 2476090975396258033, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: m_Name
@@ -973,6 +945,16 @@ PrefabInstance:
       propertyPath: regenPowerSegments.Array.size
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 6846771189330837305, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
+        type: 3}
+      propertyPath: trackLimitsSurface
+      value: 
+      objectReference: {fileID: 2013940529}
+    - target: {fileID: 6846771189330837305, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
+        type: 3}
+      propertyPath: trackLimitsColliderPrefix
+      value: PH_TRACK_
+      objectReference: {fileID: 0}
     - target: {fileID: 7027594521070015738, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
         type: 3}
       propertyPath: m_IsActive
@@ -1024,18 +1006,6 @@ GameObject:
     type: 3}
   m_PrefabInstance: {fileID: 773184381}
   m_PrefabAsset: {fileID: 0}
---- !u!114 &773184384 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 4431790063855590246, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
-    type: 3}
-  m_PrefabInstance: {fileID: 773184381}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: ecfffc18ce3aa4b4f95d46ba88aa1212, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!114 &773184385 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 2476090975454418223, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,
@@ -1231,6 +1201,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 255636f5d1d7ea349a411d44605e8e04, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  fullUI: []
+  fullScreen: []
   drivingMenuAnchor: {fileID: 1754182328}
   drivingMenuInputSettings: {fileID: 531594964}
 --- !u!114 &1308062752
@@ -1761,12 +1733,12 @@ PrefabInstance:
     - target: {fileID: 2973885201336558946, guid: c19cbd8910834b3ca77d3fb002758b72,
         type: 3}
       propertyPath: telemetryTools
-      value:
+      value: 
       objectReference: {fileID: 773184385}
     - target: {fileID: 2973885201336558946, guid: c19cbd8910834b3ca77d3fb002758b72,
         type: 3}
       propertyPath: telemetryDisplay
-      value:
+      value: 
       objectReference: {fileID: 481756789}
     - target: {fileID: 4251215812570826035, guid: c19cbd8910834b3ca77d3fb002758b72,
         type: 3}
@@ -1887,24 +1859,6 @@ RectTransform:
     type: 3}
   m_PrefabInstance: {fileID: 1754182327}
   m_PrefabAsset: {fileID: 0}
---- !u!223 &1754182330 stripped
-Canvas:
-  m_CorrespondingSourceObject: {fileID: 4251215812570826028, guid: c19cbd8910834b3ca77d3fb002758b72,
-    type: 3}
-  m_PrefabInstance: {fileID: 1754182327}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &1754182332 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 2973885201336558946, guid: c19cbd8910834b3ca77d3fb002758b72,
-    type: 3}
-  m_PrefabInstance: {fileID: 1754182327}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: d43ade5c680516a49b500262138b0cdc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!1001 &1754939003
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2967,6 +2921,12 @@ PrefabInstance:
       objectReference: {fileID: 0}
     m_RemovedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 0e1be3f5a2f5eac4895bfe427e8e68d8, type: 3}
+--- !u!4 &2013940529 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 6065491233493008921, guid: d662a6661978fef43896328d79143b25,
+    type: 3}
+  m_PrefabInstance: {fileID: 642021912}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &2024981865
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3046,12 +3006,6 @@ PrefabInstance:
       objectReference: {fileID: 1314687603}
     m_RemovedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: d3153a33fab519f428f31957a77c2572, type: 3}
---- !u!4 &2024981866 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 7979358929002497292, guid: d3153a33fab519f428f31957a77c2572,
-    type: 3}
-  m_PrefabInstance: {fileID: 2024981865}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1 &2045818338 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 7113533818119133861, guid: f4b41eff2d99ceb45bcfc5a4a5e57b1e,

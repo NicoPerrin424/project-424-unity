@@ -1,0 +1,168 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 1032675510, guid: b8535f898910b5d4ebb7a7c6a7dded9b, type: 3}
+  m_Name: Slip Control
+  m_EditorClassIdentifier:
+  settings:
+    templateName: Slip Control
+    verticalRange: 10
+    channels:
+    - name: Speed
+      displayName:
+      labelOffset: 0
+      displayOrigin: 0
+      displayRange: 10
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.5019608, g: 0.69803923, b: 0.27058825, a: 1}
+    - name: KFEstimatedSpeed
+      displayName: KF Speed
+      labelOffset: -1
+      displayOrigin: 0
+      displayRange: 10
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.38, g: 0.8, b: 0.79, a: 0.7}
+    - name: Throttle
+      displayName: Throttle
+      labelOffset: 2
+      displayOrigin: 8.45
+      displayRange: 1.05
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.34, g: 0.96, b: 0.37, a: 0.8}
+    - name: Brake
+      displayName: Brake
+      labelOffset: 1
+      displayOrigin: 8.45
+      displayRange: 1.05
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.96, g: 0.35, b: 0.3, a: 0.8}
+    - name: AutopilotStartupActive
+      displayName: Autopilot Recovery
+      labelOffset: 0
+      displayOrigin: 8.2
+      displayRange: 0.21
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.7, g: 0.79, b: 0.87, a: 1}
+    - name: KFEstimatedSlipRatioFront
+      displayName: Front Estimated Slip
+      labelOffset: 2
+      displayOrigin: 6.55
+      displayRange: 1.65
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.976, g: 0.65, b: 0.22, a: 1}
+    - name: KFEstimatedSlipRatioRear
+      displayName: Rear Estimated Slip
+      labelOffset: 1
+      displayOrigin: 6.55
+      displayRange: 1.65
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.76, g: 0.55, b: 0.98, a: 1}
+    - name: SlipControlDriveLimit
+      displayName: Drive Limit
+      labelOffset: 0
+      displayOrigin: 6.55
+      displayRange: 1.65
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.77, g: 0.8, b: 0.84, a: 0.72}
+    - name: SlipControlRegenLimit
+      displayName: Regen Limit
+      labelOffset: -1
+      displayOrigin: 6.55
+      displayRange: 1.65
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.77, g: 0.8, b: 0.84, a: 0.72}
+    - name: SlipControlRequestedPowerFront
+      displayName: Front Requested Power
+      labelOffset: 2
+      displayOrigin: 3.75
+      displayRange: 1.48
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.976, g: 0.65, b: 0.22, a: 0.48}
+    - name: SlipControlRequestedPowerRear
+      displayName: Rear Requested Power
+      labelOffset: 1
+      displayOrigin: 3.75
+      displayRange: 1.48
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.76, g: 0.55, b: 0.98, a: 0.48}
+    - name: SlipControlAppliedPowerFront
+      displayName: Front Applied Power
+      labelOffset: 0
+      displayOrigin: 3.75
+      displayRange: 1.48
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.976, g: 0.65, b: 0.22, a: 1}
+    - name: SlipControlAppliedPowerRear
+      displayName: Rear Applied Power
+      labelOffset: -1
+      displayOrigin: 3.75
+      displayRange: 1.48
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.76, g: 0.55, b: 0.98, a: 1}
+    - name: SlipControlPowerCutFront
+      displayName: Front Power Cut
+      labelOffset: 1
+      displayOrigin: 0.5
+      displayRange: 1.5
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.976, g: 0.65, b: 0.22, a: 1}
+    - name: SlipControlPowerCutRear
+      displayName: Rear Power Cut
+      labelOffset: 0
+      displayOrigin: 0.5
+      displayRange: 1.5
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.76, g: 0.55, b: 0.98, a: 1}

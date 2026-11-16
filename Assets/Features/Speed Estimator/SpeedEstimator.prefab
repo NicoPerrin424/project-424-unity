@@ -79,10 +79,12 @@ MonoBehaviour:
   channels:
     channels:
     - AccelerationLong
-    - WheelSpinFL
-    - WheelSpinFR
-    - WheelSpinRL
-    - WheelSpinRR
+    - Throttle
+    - Brake
+    - nWheelFL
+    - nWheelFR
+    - nWheelRL
+    - nWheelRR
 --- !u!114 &2353373484725641781
 MonoBehaviour:
   m_ObjectHideFlags: 0

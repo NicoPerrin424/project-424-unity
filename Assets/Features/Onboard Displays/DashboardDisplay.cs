@@ -25,6 +25,8 @@ namespace Perrinn424
         //public Text rearMGURpm;
         public Text totalElecPower;
         public Image drsImage;
+        public Image frontPowerCutImage;
+        public Image rearPowerCutImage;
         public Image autopilotImage;
         public Text minIndicator;
         //public Text elecTorqueBal;
@@ -52,9 +54,13 @@ namespace Perrinn424
         Battery m_battery;
         Perrinn424CollisionPenalty m_collisionPenalty;
         bool m_showingCollision;
+        Perrinn424CarController m_car;
+        float m_frontCutPhase;
+        float m_rearCutPhase;
 
         public override void OnEnableVehicle ()
         {
+            m_car = vehicle as Perrinn424CarController;
             m_lapTimer = FindObjectOfType<LapTimer>();
             m_autopilot = vehicle.GetComponentInChildren<BaseAutopilot>();
             m_battery = vehicle.GetComponentInChildren<Battery>();
@@ -76,12 +82,15 @@ namespace Perrinn424
             if (m_lapTimer != null)
                 m_lapTimer.onBeginLap -= BeginLap;
             ShowCollision(false);
+            UpdatePowerCutBars(0f, 0f);
         }
 
         public override void UpdateVehicle ()
         {
             float remaining = m_collisionPenalty != null ? m_collisionPenalty.RemainingSeconds : 0;
             ShowCollision(remaining > 0);
+            bool showCut = !m_showingCollision && m_car != null;
+            UpdatePowerCutBars(showCut ? m_car.FrontPowerCutFraction : 0f, showCut ? m_car.RearPowerCutFraction : 0f);
             if (m_showingCollision)
             {
                 collisionCountdown.text = Mathf.CeilToInt(remaining).ToString() + " s";
@@ -230,6 +239,29 @@ namespace Perrinn424
                         timeDifference.text = " 0.00";
                     }
                 }
+            }
+        }
+
+        void UpdatePowerCutBars(float frontCut, float rearCut)
+        {
+            UpdatePowerCutBar(frontPowerCutImage, frontCut, ref m_frontCutPhase);
+            UpdatePowerCutBar(rearPowerCutImage, rearCut, ref m_rearCutPhase);
+        }
+
+        static void UpdatePowerCutBar(Image bar, float cut, ref float phase)
+        {
+            if (bar == null) return;
+
+            if (cut > 0f && cut < 1f)
+            {
+                float frequency = Mathf.Lerp(0.8f, 2.8f, cut);
+                bar.enabled = phase < 0.5f;
+                phase = Mathf.Repeat(phase + Time.deltaTime * frequency, 1f);
+            }
+            else
+            {
+                phase = 0f;
+                bar.enabled = cut >= 1f;
             }
         }
 

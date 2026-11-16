@@ -77,6 +77,9 @@ Drive 424 packages Nordschleife and Silverstone as downloadable content for a sh
 4. The car starts in **D** (drive), with the startup brake applied until either pedal is pressed beyond 10%.
 5. Drive!
 
+With the Kalman speed estimator active, the 424 limits estimated axle slip in forward gear. Each axle reduces its current electric motor demand above +10% slip in drive or below −10% in regen. The controller is inactive below 1 m/s or when its estimate is unavailable. Drive cuts are capped at 25% through 10 km/h of estimated speed, then ramp up to full authority by 55 km/h.
+On the mini dash, the left amber bar indicates the front axle and the right indicates the rear. They flash faster as the cut grows and stay lit at a full cut. The white DRS bar stays centred.
+
 Body contact with track barriers or markers at 20 km/h or above applies a 0.4 powertrain limiter for four seconds.
 The mini dash shows the warning and countdown. Further qualifying track contact restarts it.
 The powertrain limiter applies to qualifying track contact. All detected body contact

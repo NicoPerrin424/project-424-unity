@@ -11,6 +11,7 @@ using UnityEngine;
 using EdyCommonTools;
 using VehiclePhysics;
 using Perrinn424;
+using Perrinn424.SpeedEstimatorSystem;
 
 
 // Assignments of the custom channel for the 424 in the data bus
@@ -123,6 +124,17 @@ public class Perrinn424CarController : VehicleBase
 	[System.NonSerialized]
 	public float regenPowerGain = 1.0f;
 
+	public bool axleSlipControl = true;
+	public float FrontPowerCutFraction => m_frontPowertrain?.slipControl.CutFraction ?? 0f;
+	public float RearPowerCutFraction => m_rearPowertrain?.slipControl.CutFraction ?? 0f;
+	internal KFSpeedEstimator SpeedEstimator { get; set; }
+
+	internal (float RequestedKw, float AppliedKw, float CutKw) ReadSlipControlPower (bool front)
+		{
+		var powertrain = front ? m_frontPowertrain : m_rearPowertrain;
+		return powertrain?.slipControl.Power ?? default;
+		}
+
 	// Mostly internal settings not exposed in the inspector
 
 	[System.NonSerialized]
@@ -184,14 +196,29 @@ public class Perrinn424CarController : VehicleBase
 		{
 		public MguCore mgu;
 		public Differential differential;
+		public readonly AxleSlipPowerControl slipControl;
 
 		Wheel m_leftWheel;
 		Wheel m_rightWheel;
 
 
-		public Powertrain (Wheel leftWheelBlock, Wheel rightWheelBlock)
+		public Powertrain (Wheel leftWheelBlock, Wheel rightWheelBlock, MguTorqueProvider torqueProvider)
 			{
-			mgu = new MguCore();
+			slipControl = new AxleSlipPowerControl(torqueProvider.MguTorque);
+			mgu = new MguCore
+				{
+				// Wrap a local provider so this car and axle own all slip-control state.
+				provider = new MguTorqueProvider
+					{
+					MaxRpm = torqueProvider.MaxRpm,
+					MguTorqueRange = torqueProvider.MguTorqueRange,
+					Inertia = torqueProvider.Inertia,
+					MguTorque = slipControl.RequestTorque,
+					Efficiency = torqueProvider.Efficiency,
+					InternalFriction = torqueProvider.InternalFriction,
+					HydraulicTorque = torqueProvider.HydraulicTorque
+					}
+				};
 			differential = new Differential();
 
 			Block.Connect(leftWheelBlock, differential, 0);
@@ -379,12 +406,10 @@ public class Perrinn424CarController : VehicleBase
 
 		DualMguTorqueMapBase dualTorqueMap = torqueMap != null? torqueMap.GetDualMguTorqueMap() : new DualMguTorqueMap();
 
-        m_frontPowertrain = new Powertrain(wheels[0], wheels[1]);
-		m_frontPowertrain.mgu.provider = dualTorqueMap.TorqueProviderFront();
+		m_frontPowertrain = new Powertrain(wheels[0], wheels[1], dualTorqueMap.TorqueProviderFront());
 		m_frontPowertrain.differential.settings = frontDifferential;
 
-        m_rearPowertrain = new Powertrain(wheels[2], wheels[3]);
-		m_rearPowertrain.mgu.provider = dualTorqueMap.TorqueProviderRear();
+		m_rearPowertrain = new Powertrain(wheels[2], wheels[3], dualTorqueMap.TorqueProviderRear());
 		m_rearPowertrain.differential.settings = rearDifferential;
 
 		// Configure ground tracking
@@ -622,6 +647,17 @@ public class Perrinn424CarController : VehicleBase
 		// Apply received inputs to car elements
 
 		if (brakePressed) m_throttlePosition = 0.0f;
+		float frontSlip = float.NaN;
+		float rearSlip = float.NaN;
+		float estimatedSpeed = 0f;
+		if (axleSlipControl && m_gear == 1 && ignitionInput >= 0 && SpeedEstimator)
+			{
+			SpeedEstimator.GetEstimatedAxleSlip(out frontSlip, out rearSlip);
+			estimatedSpeed = SpeedEstimator.KFSpeed;
+			}
+		m_frontPowertrain.slipControl.BeginStep(frontSlip, estimatedSpeed, Time.fixedDeltaTime);
+		m_rearPowertrain.slipControl.BeginStep(rearSlip, estimatedSpeed, Time.fixedDeltaTime);
+
 		m_frontPowertrain.SetInputs(m_gear, m_throttlePosition, m_brakePosition, effectiveLimiter, powerBalanceOffset, regenPowerGain);
 		m_rearPowertrain.SetInputs(m_gear, m_throttlePosition, m_brakePosition, effectiveLimiter, powerBalanceOffset, regenPowerGain);
 
@@ -737,11 +773,9 @@ public class Perrinn424CarController : VehicleBase
 
 		// Driving aids
 
-		// TODO: Implement TC with electric motors.
-		// bool tcsEngaged =
-			// m_frontPowertrain.directDrive.sensorLoad < m_frontPowertrain.directDrive.motorInput && m_frontPowertrain.directDrive.maxRpm < maxDriveRpm
-			// || m_rearPowertrain.directDrive.sensorLoad < m_rearPowertrain.directDrive.motorInput && m_rearPowertrain.directDrive.maxRpm < maxDriveRpm;
-		bool tcsEngaged = false;
+		m_frontPowertrain.slipControl.CompleteStep();
+		m_rearPowertrain.slipControl.CompleteStep();
+		bool tcsEngaged = m_frontPowertrain.slipControl.DriveCutActive || m_rearPowertrain.slipControl.DriveCutActive;
 		vehicleData[VehicleData.TcsEngaged] = tcsEngaged ? 1 : 0;
 
 		// Aided steering must be stored separately from the input vector for preventing

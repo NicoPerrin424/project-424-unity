@@ -8,6 +8,8 @@ namespace Perrinn424.SpeedEstimatorSystem
 {
     public class KFSpeedEstimator : VehicleBehaviour
     {
+        private const float MinimumSlipSpeed = 1f; // m/s
+        private const string WheelChannel = "nWheelFL";
 
         [SerializeField]
         private LapTimer lapTimer;
@@ -15,123 +17,114 @@ namespace Perrinn424.SpeedEstimatorSystem
         [SerializeField]
         private Channels channels;
 
-        /// <summary>
-        /// Kalman Filter Speed in m/s
-        /// </summary>
-        public float KFSpeed => kfSpeed/3.6f;
-        public float KFError => kfError;
-
+        public float KFSpeed => (float)filter.Speed;
+        public float KFError { get; private set; }
         public float EstimatedLapDistance { get; private set; }
 
+        private readonly SpeedKalmanFilter filter = new SpeedKalmanFilter();
+        private Telemetry.ChannelGroupInfo wheelTelemetry;
+        private int lastWheelFrame;
+        private double lastUpdate = double.NegativeInfinity;
 
-        private float kfSpeed;
-        private float kfError;
-        private float absError;
-        private bool longitudinalAccelerationGreaterThanZero;
-
-        private void Start()
+        public void GetEstimatedAxleSlip(out float front, out float rear)
         {
-            channels.Reset(vehicle);
-            Assert.IsTrue(channels.AreAllChannelsValid(), "KFSpeedEstimator channels are not valid. Please check");
+            front = rear = float.NaN;
+            float speed = KFSpeed;
+            if (!isActiveAndEnabled || !filter.Initialized || !(speed >= MinimumSlipSpeed)
+                || !IsFinite(speed) || Time.fixedTimeAsDouble - lastUpdate > 2 * Time.fixedDeltaTime
+                || !(vehicle is Perrinn424CarController car))
+                return;
+
+            int[] motorData = car.data.Get(Channel.Custom);
+            front = EstimateSlip(speed, motorData[Perrinn424Data.FrontMguBase + Perrinn424Data.Rpm],
+                car.frontDifferential.gearRatio);
+            rear = EstimateSlip(speed, motorData[Perrinn424Data.RearMguBase + Perrinn424Data.Rpm],
+                car.rearDifferential.gearRatio);
+        }
+
+        private static float EstimateSlip(float speed, int motorMilliRpm, float finalDriveRatio)
+        {
+            if (!(finalDriveRatio > 0) || !IsFinite(finalDriveRatio))
+                return float.NaN;
+
+            double axleSpeed = motorMilliRpm * (SpeedKalmanFilter.RpmToMetresPerSecond / 1000.0) / finalDriveRatio;
+            return (float)((axleSpeed - speed) / speed);
         }
 
         public override void OnEnableVehicle()
         {
-            lapTimer.onBeginLap += LapBeginEventHandler;
-        }
-
-        private void LapBeginEventHandler()
-        {
-            EstimatedLapDistance = 0;
+            filter.Reset();
+            lastUpdate = double.NegativeInfinity;
+            if (vehicle is Perrinn424CarController car)
+                car.SpeedEstimator = this;
+            wheelTelemetry = null;
+            lastWheelFrame = -1;
+            KFError = 0;
+            if (lapTimer != null)
+                lapTimer.onBeginLap += ResetLapDistance;
         }
 
         public override void OnDisableVehicle()
         {
-            lapTimer.onBeginLap -= LapBeginEventHandler;
+            if (vehicle is Perrinn424CarController car && car.SpeedEstimator == this)
+                car.SpeedEstimator = null;
+            if (lapTimer != null)
+                lapTimer.onBeginLap -= ResetLapDistance;
         }
 
+        private void ResetLapDistance()
+        {
+            EstimatedLapDistance = 0;
+        }
 
         public override void FixedUpdateVehicle()
         {
-            GetKFByChannels();
-            EstimatedLapDistance += KFSpeed * Time.deltaTime;
+            var telemetry = vehicle.telemetry;
+            int frame = telemetry.latest.frame;
+            if (frame <= 0)
+                return;
 
-        }
-
-        private void GetKFByChannels()
-        {
-            float localAccelerationG = channels.GetValue(0); // G
-            float wheelSpeedFL = channels.GetValue(1); //kph
-            float wheelSpeedFR = channels.GetValue(2); //kph
-            float wheelSpeedRL = channels.GetValue(3); //kph
-            float wheelSpeedRR = channels.GetValue(4); //kph
-
-            kfSpeed = CalculateKFSpeed(kfSpeed, wheelSpeedFL, wheelSpeedFR, wheelSpeedRL, wheelSpeedRR, localAccelerationG);
-            kfError = CalculateKFError(kfSpeed, vehicle.speed * 3.6f);
-            absError = Mathf.Abs(kfSpeed - vehicle.speed * 3.6f);
-
-            longitudinalAccelerationGreaterThanZero = localAccelerationG > 0;
-        }
-
-        //private void GetKFByVehicle()
-        //{
-        //    Vector3 localAcceleration = vehicle.localAcceleration;
-        //    float longitudinalAcceleration = localAcceleration.z;
-
-        //    float[] wheelSpeed = new float[4];
-        //    for (int i = 0; i < vehicle.wheelCount; i++)
-        //    {
-        //        float wheelRadius = vehicle.GetWheelRadius(i);
-        //        WheelState ws = vehicle.wheelState[i];
-
-        //        wheelSpeed[i] = ws.angularVelocity * wheelRadius * 3.6f;
-        //    }
-
-        //    KFSpeed = CalculateKFSpeed(KFSpeed, wheelSpeed[0], wheelSpeed[1], wheelSpeed[2], wheelSpeed[3], longitudinalAcceleration / 9.81f);
-        //    KFError = CalculateKFError(KFSpeed, vehicle.speed * 3.6f);
-        //    absError = Mathf.Abs(KFSpeed - vehicle.speed * 3.6f);
-
-        //    longitudinalAccelerationGreaterThanZero = longitudinalAcceleration > 0;
-        //}
-
-        /// <summary>
-        /// KFSpeed
-        /// </summary>
-        /// <param name="previousKFSpeed">kph</param>
-        /// <param name="wheelSpeedFL">kph</param>
-        /// <param name="wheelSpeedFR">kph</param>
-        /// <param name="wheelSpeedRL">kph</param>
-        /// <param name="wheelSpeedRR">kph</param>
-        /// <param name="longitudinalAcceleration">G</param>
-        /// <returns>kph</returns>
-        private static float CalculateKFSpeed(
-            float previousKFSpeed,
-            float wheelSpeedFL, float wheelSpeedFR, float wheelSpeedRL, float wheelSpeedRR,
-            float longitudinalAcceleration)
-        {
-            float averageWheelSpeed = wheelSpeedFL + wheelSpeedFR + wheelSpeedRL + wheelSpeedRR;
-            averageWheelSpeed /= 4;
-            float KFSpeedCandidate = previousKFSpeed + longitudinalAcceleration * Time.deltaTime * 9.81f * 3.6f;
-            if (longitudinalAcceleration > 0)
+            if (wheelTelemetry == null)
             {
-                return Mathf.Min(averageWheelSpeed, KFSpeedCandidate);
+                channels.Reset(vehicle);
+                bool valid = channels.AreAllChannelsValid();
+                Assert.IsTrue(valid, "KFSpeedEstimator channels are not valid. Please check");
+                if (!valid)
+                    return;
+
+                wheelTelemetry = telemetry.channels[telemetry.GetChannelIndex(WheelChannel)].group;
             }
-            else
+
+            double acceleration = channels.GetValue(0) * 9.81;
+            double throttle = channels.GetValue(1) / 100.0;
+            double brake = channels.GetValue(2) / 100.0;
+            if (!IsFinite(acceleration) || !IsFinite(throttle) || !IsFinite(brake))
+                return;
+
+            float step = Time.fixedDeltaTime;
+            filter.Predict(step, acceleration);
+
+            // VPP holds the previous RPM values between polls. Use each polled frame once.
+            int wheelInterval = wheelTelemetry.updateInterval;
+            if (wheelInterval > 0 && frame % wheelInterval == 0 && frame != lastWheelFrame)
             {
-                return Mathf.Max(averageWheelSpeed, KFSpeedCandidate);
+                lastWheelFrame = frame;
+                float frontLeft = channels.GetValue(3);
+                float frontRight = channels.GetValue(4);
+                float rearLeft = channels.GetValue(5);
+                float rearRight = channels.GetValue(6);
+                if (IsFinite(frontLeft) && IsFinite(frontRight) && IsFinite(rearLeft) && IsFinite(rearRight))
+                    filter.CorrectFromWheels(frontLeft, frontRight, rearLeft, rearRight, acceleration, throttle, brake);
             }
+
+            lastUpdate = Time.fixedTimeAsDouble;
+            EstimatedLapDistance += KFSpeed * step;
+            KFError = 100f * (KFSpeed - vehicle.speed) / Mathf.Max(10f / 3.6f, vehicle.speed);
         }
 
-        /// <summary>
-        /// KFError
-        /// </summary>
-        /// <param name="KFSpeed">kph</param>
-        /// <param name="speed">kph</param>
-        /// <returns></returns>
-        private static float CalculateKFError(float KFSpeed, float speed)
+        private static bool IsFinite(double value)
         {
-            float error = KFSpeed - speed;
-            return 100f * (error / Mathf.Max(10f, speed));
+            return !double.IsNaN(value) && !double.IsInfinity(value);
         }
-    } 
+    }
 }
