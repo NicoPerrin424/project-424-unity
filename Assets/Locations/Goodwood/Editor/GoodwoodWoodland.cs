@@ -48,6 +48,8 @@ namespace Perrinn424
 
             var woodland = new GameObject(Name);
             woodland.transform.SetParent(track, false);
+            var clearance = new GoodwoodTreeClearance(
+                track.Find("GunnarRoadVisual").GetComponent<MeshFilter>(), road, woodland.transform);
             var distance = LapDistances(lap);
             var random = new Random(24619);
             var house = track.Find("GunnarHouse").GetComponent<MeshCollider>();
@@ -129,7 +131,7 @@ namespace Perrinn424
                     }
                 }
                 if (trees.Count == 0) throw new InvalidOperationException($"No ground found for {stand.Name} trees.");
-                SaveStand(woodland.transform, stand.Name, trees, material);
+                SaveStand(woodland.transform, stand.Name, trees, material, clearance);
                 Debug.Log($"Goodwood woodland: {stand.Name}, {trees.Count} trees.");
             }
             float Range(float min, float max) => Mathf.Lerp(min, max, (float)random.NextDouble());
@@ -194,10 +196,12 @@ namespace Perrinn424
             return Mathf.Min(index < 0 ? ~index : index, distance.Length - 1);
         }
 
-        static void SaveStand(Transform woodland, string name, List<CombineInstance> trees, Material material)
+        static void SaveStand(Transform woodland, string name, List<CombineInstance> trees, Material material,
+            GoodwoodTreeClearance clearance)
         {
             var mesh = new Mesh { name = name };
             mesh.CombineMeshes(trees.ToArray());
+            clearance.Trim(mesh);
             foreach (var tree in trees) Object.DestroyImmediate(tree.mesh);
             string path = Directory + "Woodland " + name + ".asset";
             var saved = AssetDatabase.LoadAssetAtPath<Mesh>(path);
