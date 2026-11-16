@@ -5268,6 +5268,10 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 1
       objectReference: {fileID: 0}
+    - target: {fileID: 100004, guid: 960137887299cfb4caccce8c1b6d104d, type: 3}
+      propertyPath: m_Name
+      value: ROAD_PHYSICS_MAIN_SECOND_CAROUSEL
+      objectReference: {fileID: 0}
     - target: {fileID: 100438, guid: 960137887299cfb4caccce8c1b6d104d, type: 3}
       propertyPath: m_IsActive
       value: 0

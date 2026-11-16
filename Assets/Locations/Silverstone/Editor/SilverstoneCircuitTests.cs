@@ -209,6 +209,43 @@ public class SilverstoneCircuitTests
         yield return new ExitPlayMode();
     }
 
+    [UnityTest]
+    [Timeout(60000)]
+    public IEnumerator NordschleifeSecondCarouselKeepsTheLimiterOff()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/424 Nordschleife Scene.unity");
+        IsolateTestOutputs();
+        yield return new EnterPlayMode();
+
+        var car = Object.FindObjectOfType<Perrinn424CarController>();
+        var body = car.GetComponent<Rigidbody>();
+        var penalty = car.GetComponent<Perrinn424CollisionPenalty>();
+        body.constraints = RigidbodyConstraints.FreezeAll;
+        penalty.bodyCollider.enabled = false;
+
+        // Recorded poses on the asphalt approach, banked concrete, and asphalt exit.
+        var poses = new[]
+        {
+            (new Vector3(-1720.8060f, 70.0905f, 219.1406f), new Quaternion(.048675f, .147879f, -.113315f, -.981286f)),
+            (new Vector3(-1723.6520f, 70.5464f, 226.5217f), new Quaternion(.042145f, .217119f, -.078334f, -.972084f)),
+            (new Vector3(-1728.3210f, 70.8528f, 236.3051f), new Quaternion(.017358f, .264173f, -.038926f, -.963533f))
+        };
+
+        foreach (var (position, rotation) in poses)
+        {
+            body.position = position;
+            body.rotation = rotation;
+            body.transform.SetPositionAndRotation(position, rotation);
+            Physics.SyncTransforms();
+            body.WakeUp();
+            double until = Time.fixedTimeAsDouble + .06;
+            while (Time.fixedTimeAsDouble < until)
+                yield return null;
+            Assert.That(penalty.Limiter, Is.EqualTo(1), $"Unexpected track limits penalty at {position}.");
+        }
+        yield return new ExitPlayMode();
+    }
+
     static IEnumerator ExerciseFrontTrackProbes()
     {
         var car = Object.FindObjectOfType<Perrinn424CarController>();
