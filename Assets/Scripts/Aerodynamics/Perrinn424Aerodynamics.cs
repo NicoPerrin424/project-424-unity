@@ -168,46 +168,18 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 		return false;
     }
 
-	// Function Name: CalcAeroCoeff
-	// This function calculates a given aerodynamic coefficient based on:
-	//
-	//	 [IN]	aeroSetting [AeroSettings]
-	//	 [IN]	heave [mm]
-	//	 [IN]	pitch [mm]
-	//	 [IN]	yawAngle_deg [deg]
-	//	 [IN]	steerAngle_deg [deg]
-	//	 [IN]	rollAngle_deg [deg]
-	//	 [IN]	DRS [-]
-	//	 [IN]	flapAngle_deg [deg]
-	//
-	//	 [OUT]	SCn [m2]
-
-	float CalcAeroCoeff(AeroSettings aeroSetting, float heave, float pitch, float yawAngle_deg, float steerAngle_deg, float rollAngle_deg, float DRSpos, float flapAngle_deg)
+	static float CalcAeroCoeff(AeroSettings aeroSetting, float heave, float pitch, float yawAngle, float steerAngle, float rollAngle, float drsPosition, float flapAngle)
 	{
-		// Assigning return variable
-		float SCn;
-
-		// Checking limits before calculating forces
-		heave = Mathf.Clamp(heave, 35, 205);
-		pitch = Mathf.Clamp(pitch, -30, 50);
-		DRSpos = Mathf.Clamp(DRSpos, 0, 1);
-		flapAngle_deg = Mathf.Clamp(flapAngle_deg, -15, 15);
-		yawAngle_deg = Mathf.Clamp(Math.Abs(yawAngle_deg), 0, 10);
-		steerAngle_deg = Mathf.Clamp(Math.Abs(steerAngle_deg), 0, 20);
-		rollAngle_deg = Mathf.Clamp(Math.Abs(rollAngle_deg), 0, 3);
-
-		// Calculate total force
-		SCn = aeroSetting.constantHeavePitch +
-			  aeroSetting.heaveCoefficient * heave +
-			  aeroSetting.heave2Coefficient * heave * heave +
-			  aeroSetting.pitchCoefficient * pitch +
-			  aeroSetting.pitch2Coefficient * pitch * pitch +
-			  aeroSetting.absoluteYawCoefficient * yawAngle_deg +
-			  aeroSetting.absoluteSteerCoefficient * steerAngle_deg +
-			  aeroSetting.absoluteRollCoefficient * rollAngle_deg +
-			  aeroSetting.dRS_Coefficient * DRSpos +
-			  aeroSetting.frontFlapCoefficient * flapAngle_deg;
-		return SCn;
+		return aeroSetting.constantHeavePitch +
+		       aeroSetting.heaveCoefficient * heave +
+		       aeroSetting.heave2Coefficient * heave * heave +
+		       aeroSetting.pitchCoefficient * pitch +
+		       aeroSetting.pitch2Coefficient * pitch * pitch +
+		       aeroSetting.absoluteYawCoefficient * yawAngle +
+		       aeroSetting.absoluteSteerCoefficient * steerAngle +
+		       aeroSetting.absoluteRollCoefficient * rollAngle +
+		       aeroSetting.dRS_Coefficient * drsPosition +
+		       aeroSetting.frontFlapCoefficient * flapAngle;
 	}
 
 
@@ -335,24 +307,33 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 		// Clip flap angle to maximum slew rate to avoid numerical instability
 		flapAngle += Mathf.Max(-Time.deltaTime * frontFlapMaxSlewRate, Mathf.Min(Time.deltaTime * frontFlapMaxSlewRate, flapAngleDesired - flapAngle));
 
+		// All three coefficient maps use the same input limits.
+		float clampedHeave = Mathf.Clamp(heave, 35, 205);
+		float clampedPitch = Mathf.Clamp(pitch, -30, 50);
+		float clampedYaw = Mathf.Clamp(Math.Abs(yawAngle), 0, 10);
+		float clampedSteer = Mathf.Clamp(Math.Abs(steeringAngle), 0, 20);
+		float clampedRoll = Mathf.Clamp(Math.Abs(rollAngle), 0, 3);
+		float clampedDrs = Mathf.Clamp(DRS, 0, 1);
+		float clampedFlap = Mathf.Clamp(flapAngle, -15, 15);
+
 		// Calculating aero forces
 		if (front.applicationPoint != null)
 		{
-			SCzFront = CalcAeroCoeff(front, heave, pitch, yawAngle, steeringAngle, rollAngle, DRS, flapAngle);
+			SCzFront = CalcAeroCoeff(front, clampedHeave, clampedPitch, clampedYaw, clampedSteer, clampedRoll, clampedDrs, clampedFlap);
 			Vector3 VEC_SCzFront = -SCzFront * frontPressure * front.applicationPoint.up;
 			rb.AddForceAtPosition(VEC_SCzFront, front.applicationPoint.position);
 		}
 
 		if (rear.applicationPoint != null)
 		{
-			SCzRear = CalcAeroCoeff(rear, heave, pitch, yawAngle, steeringAngle, rollAngle, DRS, flapAngle);
+			SCzRear = CalcAeroCoeff(rear, clampedHeave, clampedPitch, clampedYaw, clampedSteer, clampedRoll, clampedDrs, clampedFlap);
 			Vector3 VEC_SCzRear = -SCzRear * rearPressure * rear.applicationPoint.up;
 			rb.AddForceAtPosition(VEC_SCzRear, rear.applicationPoint.position);
 		}
 
 		if (drag.applicationPoint != null)
 		{
-			SCx = CalcAeroCoeff(drag, heave, pitch, yawAngle, steeringAngle, rollAngle, DRS, flapAngle);
+			SCx = CalcAeroCoeff(drag, clampedHeave, clampedPitch, clampedYaw, clampedSteer, clampedRoll, clampedDrs, clampedFlap);
 			Vector3 VEC_SCx = -SCx * dragPressure * drag.applicationPoint.forward;
 			rb.AddForceAtPosition(VEC_SCx, drag.applicationPoint.position);
 		}
