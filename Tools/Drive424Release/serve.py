@@ -54,6 +54,7 @@ class Connection(ThreadingHTTPServer):
         self.laps=LapStore()
         self.lap_lock=threading.Lock()
         self.active_track=None
+        self.recording_drive=None
         self.active_store=self.store
         self.player=self.root.parent/'Base/Drive424.exe' if self.platform=='windows' else self.root.parent.parent/'Builds/Drive424/Nordschleife/Player/Drive424.app/Contents/MacOS/Drive424'
         shared=self.root.parent.parent/'Builds/Drive424/Base/Player/Drive424.app/Contents/MacOS/Drive424'
@@ -157,7 +158,7 @@ class Connection(ThreadingHTTPServer):
         if not isinstance(track,str) or track not in self.stores:raise ValueError('Unknown circuit.')
         return self.stores[track]
 
-    def status(self,track='nordschleife',owner=None,cancelled=lambda:False,lap_history=False):
+    def status(self,track='nordschleife',owner=None,cancelled=lambda:False,lap_history=False,finished_drive_id=None):
         result=self.selected(track).status()
         result['baseCompatible']=self.base_compatible(track)
         result['runningTrack']=self.active_track if self.running() else None
@@ -165,7 +166,17 @@ class Connection(ThreadingHTTPServer):
         if result.get('state')=='running' and self.reference_loaded is not None:result['referenceState']=self.reference_loaded
         if owner is not None and (not lap_history or result['runningTrack'] is None):
             competitions={name:competition_definition(store.config['competition'],name)['id'] for name,store in self.stores.items() if 'competition' in store.config}
-            if lap_history:result['lapHistory']=self.laps.history(owner,competitions,cancelled)
+            if lap_history:
+                drive = self.recording_drive
+                match = (drive is not None and owner == drive['accountUid'] and finished_drive_id == drive['sessionId']
+                         and drive['trackId'] in competitions and competitions[drive['trackId']] == drive['competition']['id']
+                         and self.stores[drive['trackId']].config['id'] == drive['releaseId'])
+                scope = (drive['sessionId'], drive['trackId'], drive['releaseId']) if match else None
+                history = self.laps.history(owner, competitions, cancelled, drive=scope)
+                result['lapHistory'] = {key: value for key, value in history.items() if key != 'driveBest'}
+                if finished_drive_id:
+                    best = history.get('driveBest')
+                    result['finishedDrive'] = {'sessionId': scope[0], 'releaseId': scope[2], 'lap': best} if best else None
             else:result['lapDiscovery']=self.laps.today(owner,competitions,cancelled)
         return result
 
@@ -213,6 +224,7 @@ class Connection(ThreadingHTTPServer):
         if state['state']!='ready':return state
         if not self.base_compatible(track):raise ValueError('A compatible base application is required.')
         if not self.player.is_file():raise ValueError('The Drive 424 base application is not installed.')
+        self.recording_drive=None
         result=store.root/('opened.json' if track=='nordschleife' else 'opened-'+track+'.json');result.unlink(missing_ok=True)
         catalog=store.content/'v1/catalog.json'
         expected=store.config['files']['v1/catalog.json']['sha256']
@@ -228,6 +240,7 @@ class Connection(ThreadingHTTPServer):
             reference=self.references.setdefault(track,ReferenceStore(store))
             reference_arguments=reference.launch_arguments()
         session_arguments=[]
+        context=None
         # Unity verifies driver appearance against the account in this session.
         if owner is not None:
             if not self.recording_session_api:
@@ -264,8 +277,12 @@ class Connection(ThreadingHTTPServer):
             if handoff:handoff.close()
             self.pending=None
             if presentation_arguments:(store.root/'driver-appearance.json').unlink(missing_ok=True)
+        self.recording_drive=context if context and context['competition'] else None
         foreground(self.player,self.app.pid)
-        return self.status(track)
+        status=self.status(track)
+        if self.recording_drive and status['state']=='running':
+            status['recordingSessionId']=context['sessionId']
+        return status
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -361,7 +378,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path=='/api/approve':
                     status,error=server.approve(self,origin,body)
                     if error:return self.respond(status,{'error':error},origin)
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'lapAutoPostProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/releases':
                     if server.running() or server.updater.expected is not None or set(body)-{'manifests','accountUid'}:raise ValueError('Close the simulation before selecting content.')
@@ -415,10 +432,14 @@ class Handler(BaseHTTPRequestHandler):
                             self.wfile.write(data[offset:offset+65536])
                         return
                 elif url.path=='/api/status':
-                    if set(body)-{'track','accountUid','lapHistory'} or ('lapHistory' in body and body['lapHistory'] is not True):
+                    drive_id=body.get('finishedDriveId')
+                    if (set(body)-{'track','accountUid','lapHistory','finishedDriveId'}
+                            or ('lapHistory' in body and body['lapHistory'] is not True)
+                            or ('finishedDriveId' in body and (body.get('lapHistory') is not True or 'accountUid' not in body
+                                or not isinstance(drive_id,str) or not re.fullmatch('[a-f0-9]{32}',drive_id)))):
                         raise ValueError('Invalid status request.')
                     owner=account_uid(body['accountUid']) if 'accountUid' in body else None
-                    result=server.status(body.get('track','nordschleife'),owner,self.cancelled,body.get('lapHistory',False))
+                    result=server.status(body.get('track','nordschleife'),owner,self.cancelled,body.get('lapHistory',False),drive_id)
                 else:
                     if set(body)-{'action','track','accountUid','appearance','pair'} or body.get('action') not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
                     if body['action']=='prepare-update':

@@ -66,6 +66,26 @@ class LapDiscoveryTests(unittest.TestCase):
         self.assertEqual(self.store.today('other', self.competitions)['candidates'], [])
         self.assertEqual(self.store.today('driver', {'nordschleife': 'f'*64})['candidates'], [])
 
+    def test_finished_drive_ranks_only_eligible_laps_from_its_exact_session_and_release(self):
+        for number in range(1, 20):
+            self.lap(number, sessionId='9'*32, lapTime=300+number,
+                     towVersion=1, towPeak=0, towCount=1).with_suffix('.tow').write_bytes(b'\0'*4)
+        for number, seconds, patch in (
+            (20, 420, {}), (21, 405, {}), (22, 379, {'collisionObserved': True}),
+            (23, 390, {'releaseId': 'f'*20}), (24, 380, {'accountUid': 'other'}),
+            (25, 370, {'towPeak': .02}), (26, 365, {'towCount': 2}),
+        ):
+            metadata = dict(lapTime=seconds, towVersion=1, towPeak=0, towCount=1)
+            metadata.update(patch)
+            self.lap(number, **metadata).with_suffix('.tow').write_bytes(b'\0'*4)
+        drive = ('c'*32, 'nordschleife', 'd'*20)
+        result = self.store.history('driver', self.competitions, drive=drive)
+        self.assertTrue(result['complete'])
+        self.assertEqual(result['driveBest']['lapId'], format(21, '032x'))
+        self.assertIsNone(self.store.history('driver', self.competitions, drive=('0'*32, *drive[1:]))['driveBest'])
+        self.assertNotIn('driveBest', self.store.history('driver', self.competitions, lambda: True, drive=drive))
+        self.assertNotIn('driveBest', self.store.history('driver', self.competitions))
+
     def test_week_history_reports_reasons_and_respects_the_account_and_calendar(self):
         oldest = datetime(2026, 11, 1, 1, tzinfo=timezone.utc)
         best = self.lap(1, recordedLocalDate='2026-11-01', timeStamp=int(oldest.timestamp()), lapTime=390,
@@ -222,6 +242,25 @@ class LapDiscoveryTests(unittest.TestCase):
             self.assertEqual(code, 200);self.assertFalse(status['lapDiscovery']['available'])
             self.assertEqual(call('status', {'accountUid': 'perrinn-key-v1-'+'a'*64}, token)[0], 400)
             self.assertEqual(call('status', {'accountUid': 'driver', 'path': '../private'}, token)[0], 400)
+            self.assertEqual(call('status', {'accountUid': 'driver', 'finishedDriveId': 'c'*32}, token)[0], 400)
+            from unittest.mock import Mock, patch
+            definition = {'id': self.competitions['nordschleife']}
+            server.store.config['competition'] = definition
+            server.recording_drive = dict(accountUid='driver', trackId='nordschleife', sessionId='c'*32,
+                                          releaseId=config['id'], competition=definition)
+            self.lap(1, releaseId=config['id'], towVersion=1, towPeak=0, towCount=1).with_suffix('.tow').write_bytes(b'\0'*4)
+            request = {'accountUid': 'driver', 'lapHistory': True, 'finishedDriveId': 'c'*32}
+            server.active_track = 'nordschleife'
+            server.app = Mock()
+            with patch('serve.competition_definition', return_value=definition):
+                server.app.poll.return_value = None
+                self.assertNotIn('finishedDrive', call('status', request, token)[1])
+                server.app.poll.return_value = 0
+                self.assertIsNone(call('status', dict(request, accountUid='other'), token)[1]['finishedDrive'])
+                self.assertIsNone(call('status', dict(request, finishedDriveId='d'*32), token)[1]['finishedDrive'])
+                finished = call('status', request, token)[1]['finishedDrive']
+                self.assertEqual(finished['sessionId'], 'c'*32)
+                self.assertEqual(finished['lap']['lapId'], format(1, '032x'))
             server.expires = 0
             self.assertEqual(call('status', {'accountUid': 'driver'}, token)[0], 401)
         finally:

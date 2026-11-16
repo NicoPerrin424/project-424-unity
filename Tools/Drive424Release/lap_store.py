@@ -110,10 +110,10 @@ class LapStore:
     def today(self, owner, competitions, cancelled=lambda: False):
         return self.discover(owner, competitions, self.days()[:1], cancelled, history=False)
 
-    def history(self, owner, competitions, cancelled=lambda: False):
-        return self.discover(owner, competitions, self.days(), cancelled, history=True)
+    def history(self, owner, competitions, cancelled=lambda: False, *, drive=None):
+        return self.discover(owner, competitions, self.days(), cancelled, history=True, drive=drive)
 
-    def discover(self, owner, competitions, dates, cancelled, *, history):
+    def discover(self, owner, competitions, dates, cancelled, *, history, drive=None):
         account_uid(owner)
         result = {'date': dates[0], 'available': history or bool(competitions), 'complete': True,
                   'checked': 0, 'rows' if history else 'candidates': []}
@@ -130,11 +130,13 @@ class LapStore:
                     folders.append((date, directory, stamp.st_mtime_ns, stamp.st_ctime_ns))
         except (OSError, ValueError):
             return dict(result, complete=False, error='Recording directory is unavailable.')
-        key = (dates, owner, tuple(sorted(competitions.items())), tuple(folders))
+        key = (dates, owner, tuple(sorted(competitions.items())), tuple(folders), drive)
         cached = self.history_cache if history else (self.cache_key, self.cached)
         if cached and cached[0] == key:return cached[1]
         deadline = self.clock() + 10
         rows = {}
+        drive_best = None
+        def fastest(lap):return lap['lapTime'], lap['lapId']
         visited = 0
         try:
             for date, directory, _, _ in folders:
@@ -156,7 +158,12 @@ class LapStore:
                             if len(raw) > MAX_METADATA:continue
                             data = json.loads(raw)
                             row = (self.summary if history else self.candidate)(data, entry.name, directory, owner, date, competitions)
-                            if row:rows.setdefault(row['trackId'], []).append(row)
+                            if row:
+                                rows.setdefault(row['trackId'], []).append(row)
+                                if (drive and not row['reason']
+                                        and drive == (data.get('sessionId'), row['trackId'], data.get('releaseId'))
+                                        and (drive_best is None or fastest(row) < fastest(drive_best))):
+                                    drive_best = row
                         except (OSError, ValueError, TypeError, KeyError):continue
         except InterruptedError:
             return dict(result, complete=False, error='Recording discovery cancelled.')
@@ -166,7 +173,6 @@ class LapStore:
             result.update(complete=False, error='Could not read local recordings.')
         for track in sorted(rows):
             laps = rows[track]
-            fastest = lambda lap: (lap['lapTime'], lap['lapId'])
             if history:
                 best = sorted((lap for lap in laps if not lap['reason']), key=fastest)[:3]
                 selected = {lap['lapId'] for lap in best}
@@ -175,6 +181,7 @@ class LapStore:
                 result['rows'].extend(best + latest)
             else:
                 result['candidates'].append(min(laps, key=fastest))
+        if drive and result['complete']:result['driveBest'] = drive_best
         if history:self.history_cache = (key, result)
         else:self.cache_key, self.cached = key, result
         return result
