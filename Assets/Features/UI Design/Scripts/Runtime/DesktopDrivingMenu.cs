@@ -105,6 +105,13 @@ namespace Perrinn424.UI
         public void Update()
         {
             bool desktop = !VRCamera.IsVRActive();
+            // Desktop driving always uses the OS pointer, even with all pages closed.
+            // Recover after focus changes or a previous VR cursor capture.
+            if (desktop)
+            {
+                if (Cursor.lockState != CursorLockMode.None) Cursor.lockState = CursorLockMode.None;
+                if (!Cursor.visible) Cursor.visible = true;
+            }
             string notice = desktop ? Drive424SpecialTest.Notice : null;
             if (notice != null && !steeringNotice.gameObject.activeSelf) steeringNotice.SetAsLastSibling();
             steeringNotice.gameObject.SetActive(notice != null);
