@@ -160,7 +160,8 @@ namespace VehiclePhysics.UI
             view.RefreshButtons(pointer.Hovered);
             var target = VRSettingsPointer.Pick(view.Page, view.Buttons, ray, out Vector3 point);
             pointer.Step(target, down, up);
-            view.cursor.gameObject.SetActive(target != null || !view.cursor.mouse);
+            // Keep the active pointer visible between controls so the menu can be found.
+            view.cursor.gameObject.SetActive(true);
             view.cursor.transform.parent.SetPositionAndRotation(point - ray.direction * .005f, view.anchor.rotation);
             view.cursor.SetVerticesDirty();
             if (!view.firstUse.activeSelf) dismissedPrompt = true;

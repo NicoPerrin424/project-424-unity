@@ -433,6 +433,11 @@ public class Perrinn424VrSettingsTests
             var cursor = anchor.GetComponentInChildren<VRSettingsCursor>(true);
             var besideMenu = new Ray(camera.transform.position + camera.transform.right * .2f,
                 (camera.transform.forward + camera.transform.right * .7f).normalized);
+            cursor.mouse = true;
+            Invoke(vr, "ProcessPointer", besideMenu, false, false);
+            Assert.That(cursor.gameObject.activeSelf, Is.True, "The VR mouse arrow must remain visible away from buttons so the driver can find the menu.");
+            Assert.That(Vector3.Distance(besideMenu.origin, cursor.transform.position), Is.LessThanOrEqualTo(3.01f));
+            Assert.That(home.activeSelf, Is.True, "Moving the mouse away must not activate or dismiss anything.");
             Invoke(vr, "ProcessControllerPointer", besideMenu, false, false);
             var beam = GameObject.Find("VR Controller Pointer").GetComponent<LineRenderer>();
             Assert.That(beam.enabled, Is.True);

@@ -20,12 +20,12 @@ lift & coast. Each assignment opens its calibration panel with **Confirm**,
 **Restart** and **Cancel** controls. Confirm becomes available once a control has
 been detected (and an analog control has a usable range).
 
-- Move the mouse to position the visible VR arrow; press and release the left
-  mouse button on a control to select it.
+- Move the mouse to position the VR arrow, which stays visible between controls
+  so Menu can be found. Press and release the left mouse button on a control to select it.
 - Point either tracked controller at a control and press/release its trigger.
   After 2.5 seconds without mouse activity, controller pointing takes over.
-  Head gaze and dwell selection are disabled. The aim marker and controller ray
-  appear only over an interactive target; no gaze indicator remains while driving.
+  The active controller aim marker and ray remain visible away from controls.
+  Head gaze and dwell selection are disabled.
 - Wheel range, force feedback and damping have **− / +** buttons usable with
   mouse or controllers. No slider dragging or keyboard is required.
 - Select **Save & back to driving** to save to the existing `InputSetup.json`.

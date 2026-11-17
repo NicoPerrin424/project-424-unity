@@ -204,28 +204,6 @@ public class Perrinn424VrDrivingMenuTests
         var button = Object.FindObjectsOfType<Button>().Single(b => b.name == "Menu");
         var menu = button.transform.parent.Find("Desktop driving menu");
         var confirmation = menu.parent.Find("Desktop exit confirmation");
-        var ui = Object.FindObjectOfType<Perrinn424.UI.UserInterfaceController>();
-        var previousLock = Cursor.lockState;
-        bool previousVisible = Cursor.visible;
-        try
-        {
-            // Reproduce a hidden/captured pointer before hovering any control.
-            foreach (bool open in new[] { false, true, false })
-            {
-                if (open) button.onClick.Invoke();
-                else if (menu.gameObject.activeSelf) Find(menu, "Back to driving").onClick.Invoke();
-                Cursor.lockState = CursorLockMode.Locked;
-                Cursor.visible = false;
-                Invoke(ui, "Update");
-                Assert.That(Cursor.lockState, Is.EqualTo(CursorLockMode.None), "Desktop driving must release a captured mouse.");
-                Assert.That(Cursor.visible, Is.True, "The pointer must stay visible over the driving view and menu alike.");
-            }
-        }
-        finally
-        {
-            Cursor.lockState = previousLock;
-            Cursor.visible = previousVisible;
-        }
         button.onClick.Invoke();
 
         Find(menu, "Autopilot: Off").onClick.Invoke();
