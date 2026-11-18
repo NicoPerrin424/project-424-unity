@@ -43,6 +43,11 @@ namespace Perrinn424.CameraSystem
         private CameraFovController m_fovController;
         private CircularIterator<Mode> m_modeIterator;
         private float m_savedCameraFov;
+        private Transform m_helmetTarget;
+        private Renderer[] m_helmetRenderers = new Renderer[0];
+        private bool[] m_helmetSuppressed = new bool[0];
+        private Camera m_helmetHiddenFor;
+
 
 
         private void OnEnable()
@@ -53,10 +58,59 @@ namespace Perrinn424.CameraSystem
             m_fovController = mainCamera.GetComponent<CameraFovController>();
             m_savedCameraFov = mainCamera.fieldOfView;
             UpdateMode();
+            Camera.onPreCull += BeforeCameraRender;
+            Camera.onPostRender += AfterCameraRender;
         }
 
         private void OnDisable()
         {
+            Camera.onPreCull -= BeforeCameraRender;
+            Camera.onPostRender -= AfterCameraRender;
+            RestoreHelmet();
+        }
+
+        private void BeforeCameraRender(Camera camera)
+        {
+            if (camera != mainCamera) return;
+            SetHelmetVisibility(camera, VRCamera.IsVRActive() && CurrentMode == Mode.Driver);
+        }
+
+        // Hide only the viewed car's helmet for the cockpit render. Other cars,
+        // desktop, rear-view feeds and external camera modes retain their visuals.
+        private void SetHelmetVisibility(Camera camera, bool hide)
+        {
+            RestoreHelmet();
+            if (!hide || camera != mainCamera || m_vppController == null) return;
+            var target = m_vppController.target;
+            if (target != m_helmetTarget)
+            {
+                m_helmetTarget = target;
+                var car = target ? target.GetComponentInParent<VehicleBase>() : null;
+                var helmet = car ? car.transform.Find("Meshes/424_Helmet") : null;
+                m_helmetRenderers = helmet ? helmet.GetComponentsInChildren<Renderer>(true) : new Renderer[0];
+                m_helmetSuppressed = new bool[m_helmetRenderers.Length];
+            }
+            for (int i = 0; i < m_helmetRenderers.Length; i++)
+            {
+                var renderer = m_helmetRenderers[i];
+                if (!renderer) continue;
+                m_helmetSuppressed[i] = renderer.forceRenderingOff;
+                renderer.forceRenderingOff = true;
+            }
+            m_helmetHiddenFor = camera;
+        }
+
+        private void AfterCameraRender(Camera camera)
+        {
+            if (camera == m_helmetHiddenFor) RestoreHelmet();
+        }
+
+        private void RestoreHelmet()
+        {
+            if (!m_helmetHiddenFor) return;
+            for (int i = 0; i < m_helmetRenderers.Length; i++)
+                if (m_helmetRenderers[i]) m_helmetRenderers[i].forceRenderingOff = m_helmetSuppressed[i];
+            m_helmetHiddenFor = null;
         }
 
         public void SetMode(Mode mode)
