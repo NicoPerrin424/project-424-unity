@@ -23,6 +23,7 @@ namespace Perrinn.Drive424
             public Drive424PairCollisions Collisions;
             public Texture2D Avatar;
             public bool AvatarAttempted;
+            public string GapText = "—";
         }
         readonly Dictionary<string, Car> cars = new Dictionary<string, Car>();
         readonly Dictionary<string, Texture2D> avatarCache = new Dictionary<string, Texture2D>();
@@ -78,30 +79,41 @@ namespace Perrinn.Drive424
         }
         void Update() {
             if (!canvas || !owner) return;
-            // Hide stale entries immediately; calculation/text changes stay at 1 Hz.
-            bool fresh = false;
-            foreach (var car in cars.Values) if (car.Pose && car.Fresh != null && car.Fresh()) { fresh = true; break; }
-            bool visible = fresh && Time.timeScale > 0;
+            // Presence follows the registered clone, not the 250 ms physics gate.
+            bool present = false;
+            foreach (var car in cars.Values) if (car.Pose) { present = true; break; }
+            bool visible = present && Time.timeScale > 0;
             canvas.enabled = visible && !Mounted;
             panel.gameObject.SetActive(visible);
+            bool removed = false;
             for (int i = 0; i < rows.Length; i++)
-                if (rowIds[i] != null && (!cars.TryGetValue(rowIds[i], out var shown) || !shown.Pose || shown.Fresh == null || !shown.Fresh())) rows[i].SetActive(false);
+                if (rowIds[i] != null && (!cars.TryGetValue(rowIds[i], out var shown) || !shown.Pose)) {
+                    removed |= rows[i].activeSelf;
+                    rows[i].SetActive(false);
+                }
             if (!visible) return;
-            if (Time.unscaledTime < nextRefresh) { UpdateCollisionIndicators(); return; }
+            if (Time.unscaledTime < nextRefresh) {
+                if (removed) LayoutRows();
+                UpdateRowStatus();
+                UpdateCollisionIndicators();
+                return;
+            }
             nextRefresh = Time.unscaledTime + 1; // Never catch up missed refreshes.
             var current = autopilot ? autopilot.recordedLap : null;
             if (current != reference) { reference = current; trace = current ? new Drive424TrafficTrace(current) : null; }
             selection.Clear();
             float ownTime = 0;
             bool ownValid = trace != null && trace.TryTime(owner.position, out ownTime);
-            int unavailable = 0;
             foreach (var pair in cars) {
                 var car = pair.Value;
-                if (!car.Pose || car.Fresh == null || !car.Fresh()) continue;
-                if (ownValid && trace.TryTime(car.Pose.position, out float otherTime))
-                    selection.Consider(new Drive424TrafficEntry { Id = pair.Key, Driver = car.Driver, Gap = Drive424TrafficTrace.Gap(ownTime, otherTime, reference.lapTime) });
-                else unavailable++;
+                if (!car.Pose) continue;
+                float gap = float.NaN;
+                if (car.Fresh?.Invoke() == true && ownValid && trace.TryTime(car.Pose.position, out float otherTime))
+                    gap = Drive424TrafficTrace.Gap(ownTime, otherTime, reference.lapTime);
+                car.GapText = Drive424TrafficTrace.FormatGap(gap);
+                selection.Consider(new Drive424TrafficEntry { Id = pair.Key, Driver = car.Driver, Gap = gap });
             }
+            selection.Complete();
             for (int i = 0; i < 4; i++) {
                 var entry = selection.Rows[i];
                 rowIds[i] = entry.HasValue ? entry.Value.Id : null;
@@ -109,7 +121,7 @@ namespace Perrinn.Drive424
                 if (!entry.HasValue) continue;
                 var value = entry.Value;
                 string name = string.IsNullOrWhiteSpace(value.Driver.displayName) ? "Driver" : value.Driver.displayName;
-                names[i].text = name; gaps[i].text = Drive424TrafficTrace.FormatGap(value.Gap);
+                names[i].text = name;
                 float nameWidth = Mathf.Min(DriverNameWidth, names[i].preferredWidth);
                 Rect(collisionIndicators[i].rectTransform, DriverNameX + nameWidth + 4, 0, 20, 36);
                 initials[i].text = Initials(name);
@@ -121,11 +133,26 @@ namespace Perrinn.Drive424
                 photos[i].texture = avatar; photos[i].enabled = avatar;
                 initials[i].enabled = !avatar;
             }
-            // No ordering is invented when the reference/projection is unavailable.
-            status.text = unavailable > 0 ? "Gap unavailable" : "";
-            status.gameObject.SetActive(unavailable > 0);
+            UpdateRowStatus();
             LayoutRows();
             UpdateCollisionIndicators();
+        }
+
+        void UpdateRowStatus() {
+            bool waiting = false, unavailable = false;
+            for (int i = 0; i < rows.Length; i++) {
+                if (!rows[i].activeSelf) continue;
+                var car = cars[rowIds[i]];
+                bool fresh = car.Fresh?.Invoke() == true;
+                // Never show an old numeric gap after a stale interval, even if
+                // fresh packets return before the next bounded 1 Hz projection.
+                if (!fresh) car.GapText = "—";
+                gaps[i].text = fresh ? car.GapText : "…";
+                waiting |= !fresh;
+                unavailable |= fresh && car.GapText == "—";
+            }
+            status.text = waiting ? "Waiting for updates" : unavailable ? "Gap unavailable" : "";
+            status.gameObject.SetActive(waiting || unavailable);
         }
 
         void UpdateCollisionIndicators() {
