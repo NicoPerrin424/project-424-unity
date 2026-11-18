@@ -337,20 +337,29 @@ namespace VehiclePhysics.UI
 
         void BuildWheel(WheelDetectDialog detection)
         {
-            Prepare(detection.transform, 820, 500);
+            Prepare(detection.transform, 820, 560);
             Label(detection.transform, "Assign steering", 32, 22, 756, 44, 32);
-            Label(detection.transform, Drive424WheelFeedback.Enabled
-                ? "Turn the wheel 180° right, then 180° left.\nCheck the response, then select Confirm."
-                : "Turn the wheel fully right, then fully left.\nCheck the response, then select Confirm.", 32, 86, 756, 64, 23);
+            detection.calibrationInstruction = Drive424WheelFeedback.Enabled
+                ? "Turn the wheel 180° right, then 180° left."
+                : "Turn the wheel fully right, then fully left.";
+            detection.instructionText = Label(detection.transform, detection.calibrationInstruction, 32, 86, 756, 72, 23);
             detection.deviceText = Label(detection.transform, "", 32, 168, 756, 40, 21);
             detection.controlText = Label(detection.transform, "", 32, 214, 756, 40, 21);
-            detection.wheelLeftImage = Meter(detection.transform, 54, 292, 342, 26);
-            detection.wheelRightImage = Meter(detection.transform, 424, 292, 342, 26);
-            Label(detection.transform, "Left", 54, 324, 342, 32, 20);
-            Label(detection.transform, "Right", 424, 324, 342, 32, 20);
-            detection.cancelButton = Button(detection.transform, "Cancel", 32, 402, 230, 58, null);
-            detection.restartButton = Button(detection.transform, "Restart", 294, 402, 230, 58, null);
-            detection.okButton = Button(detection.transform, "Confirm", 556, 402, 230, 58, null);
+            // A single centre-origin scale: left grows leftward, right grows rightward.
+            detection.wheelLeftImage = Meter(detection.transform, 54, 292, 356, 26);
+            detection.wheelLeftImage.fillOrigin = (int)Image.OriginHorizontal.Right;
+            detection.wheelRightImage = Meter(detection.transform, 410, 292, 356, 26);
+            style.Fill(Rect(detection.transform, "Steering centre", 409, 288, 2, 34), DrivingMenuStyle.Muted);
+            Label(detection.transform, "← Left", 54, 260, 240, 32, 20);
+            var right = Label(detection.transform, "Right →", 526, 260, 240, 32, 20);
+            right.alignment = TextAnchor.MiddleRight;
+            detection.responseText = Label(detection.transform, "Centre", 54, 332, 712, 34, 23);
+            detection.responseText.alignment = TextAnchor.MiddleCenter;
+            detection.reverseButton = Button(detection.transform, "Reverse direction", 210, 394, 400, 52, null);
+            detection.reverseButton.gameObject.SetActive(false);
+            detection.cancelButton = Button(detection.transform, "Cancel", 32, 472, 230, 58, null);
+            detection.restartButton = Button(detection.transform, "Restart", 294, 472, 230, 58, null);
+            detection.okButton = Button(detection.transform, "Check direction", 556, 472, 230, 58, null);
         }
 
         void BuildPedal(PedalDetectDialog detection)

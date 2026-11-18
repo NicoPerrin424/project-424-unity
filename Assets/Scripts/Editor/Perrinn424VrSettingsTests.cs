@@ -540,6 +540,16 @@ public class Perrinn424VrSettingsTests
             yield return null;
             Capture(camera, "steering");
             Click(vr, camera, wheel.okButton);
+            Assert.That(wheel.gameObject.activeSelf, Is.True, "Checking direction must not save the binding.");
+            Assert.That(wheel.assigned, Is.False);
+            foreach (int sample in new[] { 0, -32767, 0, 32767, 0 })
+            {
+                hardware.state.analog[0] = sample;
+                Invoke(wheel, "Update");
+            }
+            Assert.That(wheel.okButton.IsInteractable(), Is.True);
+            Capture(camera, "steering-verified");
+            Click(vr, camera, wheel.okButton);
             yield return null;
             Assert.That(wheel.gameObject.activeSelf, Is.False);
             Invoke(dialog, "Update");

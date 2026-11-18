@@ -1,4 +1,4 @@
-﻿//--------------------------------------------------------------
+//--------------------------------------------------------------
 //      Vehicle Physics Pro: advanced vehicle physics kit
 //          Copyright © 2011-2020 Angel Garcia "Edy"
 //        http://vehiclephysics.com | @VehiclePhysics
@@ -34,6 +34,13 @@ public class WheelDetectDialog : InputDetectionDialogBase
 	public Button okButton;
 	public Button cancelButton;
 	public Button restartButton;
+	public Button reverseButton;
+	public Text instructionText;
+	public Text responseText;
+	public string calibrationInstruction = "Turn fully right, then fully left.";
+
+	readonly SteeringDirectionCheck m_check = new SteeringDirectionCheck();
+	bool m_inverted;
 
 
 	InputAxis m_testAxis = new InputAxis("Test Axis");
@@ -49,9 +56,11 @@ public class WheelDetectDialog : InputDetectionDialogBase
 
 	void OnEnable ()
 		{
+		EnsureFeedbackUI();
 		UITools.AddListener(okButton, OnAccept);
 		UITools.AddListener(cancelButton, OnCancel);
 		UITools.AddListener(restartButton, OnRestart);
+		UITools.AddListener(reverseButton, OnReverse);
 		OnRestart();
 		}
 
@@ -61,6 +70,7 @@ public class WheelDetectDialog : InputDetectionDialogBase
 		UITools.RemoveListener(okButton, OnAccept);
 		UITools.RemoveListener(cancelButton, OnCancel);
 		UITools.RemoveListener(restartButton, OnRestart);
+		UITools.RemoveListener(reverseButton, OnReverse);
 
 		// Our temporary binding doesn't count against this as the action
 		// is not part of any registered user.
@@ -76,7 +86,7 @@ public class WheelDetectDialog : InputDetectionDialogBase
 
 	void Update ()
 		{
-		if (InputManager.instance.DetectPressedControl(ref m_tmpControl, ref m_tmpDevice))
+		if (!m_check.Active && InputManager.instance.DetectPressedControl(ref m_tmpControl, ref m_tmpDevice))
 			{
 			if (m_testAxis.FindBinding(m_tmpDevice, m_tmpControl) == null)
 				{
@@ -179,6 +189,7 @@ public class WheelDetectDialog : InputDetectionDialogBase
 						}
 					}
 
+				m_inverted = false;
 				// Show device and control names
 
 				if (m_controlDetected || m_firstControlDetected)
@@ -197,12 +208,10 @@ public class WheelDetectDialog : InputDetectionDialogBase
 
 		if (m_controlDetected || m_firstControlDetected)
 			{
-			UpdateBinding();
-
 			// Monitor min / max values in analog controls
 
 			bool isAnalog = control.type == ControlType.Analog;
-			if (isAnalog)
+			if (isAnalog && !m_check.Active)
 				{
 				if (m_direction == 0)
 					{
@@ -224,7 +233,8 @@ public class WheelDetectDialog : InputDetectionDialogBase
 						if (rawValue < m_minValue) m_minValue = rawValue;
 						SetBindingValue("min", m_minValue);
 						SetBindingValue("max", m_maxValue);
-						SetBindingValue("invert", false);
+						m_inverted = false;
+						SetBindingValue("invert", m_inverted);
 						}
 					else
 						{
@@ -232,43 +242,24 @@ public class WheelDetectDialog : InputDetectionDialogBase
 						if (rawValue > m_minValue) m_minValue = rawValue;
 						SetBindingValue("min", m_maxValue);
 						SetBindingValue("max", m_minValue);
-						SetBindingValue("invert", true);
+						m_inverted = true;
+						SetBindingValue("invert", m_inverted);
 						}
 
-					UITools.SetText(minValueText, m_minValue.ToString());
-					UITools.SetText(maxValueText, m_maxValue.ToString());
+					UITools.SetText(minValueText, "Left");
+					UITools.SetText(maxValueText, "Right");
 					}
 				}
 
 			UITools.SetVisible(minValueText, isAnalog && m_direction != 0);
 			UITools.SetVisible(maxValueText, isAnalog && m_direction != 0);
 
-			// Update image
-
-			if (isAnalog && m_direction == 0)
-				{
-				UITools.SetImageFill(wheelRightImage, 0.0f);
-				UITools.SetImageFill(wheelLeftImage, 0.0f);
-				}
-			else
-				{
-				float value = m_testAxis.Value();
-				if (value >= 0.0f)
-					{
-					UITools.SetImageFill(wheelRightImage, m_testAxis.Value());
-					UITools.SetImageFill(wheelLeftImage, 0.0f);
-					}
-				else
-					{
-					UITools.SetImageFill(wheelRightImage, 0.0f);
-					UITools.SetImageFill(wheelLeftImage, -m_testAxis.Value());
-					}
-				}
 			}
 
-		// Detect Esc
-		if (okButton != null)
-			okButton.interactable = m_controlDetected && (control.type != ControlType.Analog || m_direction != 0);
+		UpdateBinding();
+		float response = m_testAxis.Value();
+		m_check.Sample(response);
+		RefreshFeedback(response);
 
 		if (UnityInput.GetKeyDown(cancelKey))
 			OnCancel();
@@ -340,10 +331,75 @@ public class WheelDetectDialog : InputDetectionDialogBase
 		InputManager.instance.TakeControlSnapshot();
 
 		m_direction = 0;
+		m_inverted = false;
+		m_check.Reset();
 		assigned = false;
-		if (okButton != null) okButton.interactable = false;
 		m_firstControlDetected = false;
 		m_controlDetected = false;
+		RefreshFeedback(0);
+		if (okButton != null) okButton.interactable = false;
+		}
+
+
+	// The original prefab is also used without the desktop/VR presentation builder.
+	void EnsureFeedbackUI ()
+		{
+		if (instructionText != null) return;
+		var caption = transform.Find("Caption");
+		if (caption != null) instructionText = caption.GetComponent<Text>();
+		responseText = controlText;
+		if (restartButton == null || reverseButton != null) return;
+		reverseButton = Instantiate(restartButton, transform);
+		reverseButton.name = "Reverse direction";
+		reverseButton.onClick = new Button.ButtonClickedEvent();
+		UITools.SetText(reverseButton.GetComponentInChildren<Text>(), "Reverse direction");
+		var rect = (RectTransform)reverseButton.transform;
+		rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, 0);
+		rect.anchoredPosition = new Vector2(0, 64);
+		rect.sizeDelta = new Vector2(210, 30);
+		((RectTransform)transform).sizeDelta = new Vector2(509.4f, 310);
+		((RectTransform)restartButton.transform).sizeDelta = new Vector2(140, 30);
+		if (okButton != null) ((RectTransform)okButton.transform).sizeDelta = new Vector2(140, 30);
+		if (cancelButton != null)
+			{
+			var cancel = (RectTransform)cancelButton.transform;
+			cancel.sizeDelta = new Vector2(140, 30);
+			cancel.anchoredPosition = new Vector2(-178, 20);
+			}
+		}
+
+
+	bool CanCheck ()
+		{
+		return m_controlDetected && m_testAxis.activeBindings.Count > 0
+			&& (control.type != ControlType.Analog || m_direction != 0);
+		}
+
+	void RefreshFeedback (float value)
+		{
+		float preview = CanCheck() ? value : 0;
+		UITools.SetImageFill(wheelLeftImage, Mathf.Max(0, -preview));
+		UITools.SetImageFill(wheelRightImage, Mathf.Max(0, preview));
+		UITools.SetText(instructionText, m_check.Active ? m_check.Instruction : calibrationInstruction);
+		UITools.SetText(responseText, !CanCheck() ? "Move a steering control to begin."
+			: Mathf.Abs(value) <= SteeringDirectionCheck.CentreTolerance ? "Centre"
+			: (value < 0 ? "← Left " : "Right → ") + Mathf.RoundToInt(Mathf.Abs(value) * 100) + "%");
+		if (okButton != null)
+			{
+			okButton.interactable = CanCheck() && (!m_check.Active || m_check.CanSave(value));
+			UITools.SetText(okButton.GetComponentInChildren<Text>(), m_check.Active ? "Save steering" : "Check direction");
+			}
+		if (reverseButton != null) reverseButton.gameObject.SetActive(m_check.Active);
+		}
+
+	void OnReverse ()
+		{
+		if (!m_check.Active || !CanCheck()) return;
+		m_inverted = !m_inverted;
+		SetBindingValue("invert", m_inverted);
+		m_check.Begin();
+		UpdateBinding();
+		RefreshFeedback(m_testAxis.Value());
 		}
 
 
@@ -355,7 +411,16 @@ public class WheelDetectDialog : InputDetectionDialogBase
 
 	void OnAccept ()
 		{
-		assigned = m_controlDetected;
+		if (!CanCheck()) return;
+		if (!m_check.Active)
+			{
+			m_check.Begin();
+			RefreshFeedback(m_testAxis.Value());
+			return;
+			}
+		UpdateBinding();
+		if (!m_check.CanSave(m_testAxis.Value())) return;
+		assigned = true;
 		if (m_testAxis.activeBindings.Count > 0)
 			settings = m_testAxis.activeBindings[0].ReadSettings();
 
