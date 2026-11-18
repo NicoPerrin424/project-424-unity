@@ -30,7 +30,9 @@ namespace Perrinn.Drive424
     }
     public static class Drive424PairProtocol
     {
-        public const int Header = 96, TimedHeader = 120, Mac = 32;
+        public const int Header = 96, TimedHeader = 120, VisualHeader = 128, Mac = 32;
+        public enum RearLightMode : byte { Unknown, Off, Steady, Flashing }
+        public static int LiveHeader(byte[] packet) => packet[45] == 2 ? VisualHeader : TimedHeader;
         public struct State
         {
             public uint sequence, ackSequence;
@@ -41,23 +43,32 @@ namespace Perrinn.Drive424
             public short steer, gear;
             public ushort throttle, brake;
             public bool lift;
+            public RearLightMode rearLightMode;
+            public float rearLightPhase, drsAngle;
+            public bool hasDrsAngle;
             public int slot;
             public Vector3 position, velocity, angularVelocity;
             public Quaternion rotation;
         }
-        public static byte[] Encode(State state, byte[] ticket, byte[] key, byte direction = 0)
+        public static byte[] Encode(State state, byte[] ticket, byte[] key, byte direction = 0, bool visual = false)
         {
-            int header = state.timed ? TimedHeader : Header;
+            if (visual && !state.timed) throw new ArgumentException("Visual snapshots require timing.");
+            int header = visual ? VisualHeader : state.timed ? TimedHeader : Header;
             var bytes = new byte[header + ticket.Length + Mac];
             using (var writer = new BinaryWriter(new MemoryStream(bytes))) {
                 writer.Write(new byte[] { 68, 52, 80, 49 }); writer.Write(direction); writer.Write((ushort)ticket.Length);
                 writer.Write(state.sequence); writer.Write(state.sentAt); writer.Write(state.steer);
                 writer.Write(state.throttle); writer.Write(state.brake); writer.Write(state.gear); writer.Write(state.lift);
                 Write(writer, state.position); writer.Write(Mathf.DeltaAngle(0, state.rotation.eulerAngles.y));
-                writer.Write((byte)state.slot); writer.Write((byte)(state.timed ? 1 : 0)); writer.Write(new byte[2]); writer.Write(state.sourceTime);
+                writer.Write((byte)state.slot); writer.Write((byte)(visual ? 2 : state.timed ? 1 : 0)); writer.Write(new byte[2]); writer.Write(state.sourceTime);
                 writer.Write(state.rotation.x); writer.Write(state.rotation.y); writer.Write(state.rotation.z); writer.Write(state.rotation.w);
                 Write(writer, state.velocity); Write(writer, state.angularVelocity);
                 if (state.timed) { writer.Write(state.ackSequence); writer.Write(state.ackReceivedAt); writer.Write(state.poseAge); writer.Write(state.simulationRate); }
+                if (visual) {
+                    writer.Write((byte)state.rearLightMode); writer.Write((byte)(state.hasDrsAngle ? 1 : 0));
+                    writer.Write((ushort)Mathf.RoundToInt((state.rearLightMode == RearLightMode.Flashing ? Mathf.Repeat(state.rearLightPhase, .25f) / .25f : 0) * 65535));
+                    writer.Write(state.hasDrsAngle ? state.drsAngle : 0);
+                }
                 writer.Write(ticket);
             }
             Sign(bytes, key); return bytes;
@@ -73,9 +84,9 @@ namespace Perrinn.Drive424
             state = default;
             if (bytes == null || bytes.Length < Header + Mac || bytes[0] != 68 || bytes[1] != 52
                 || bytes[2] != (live ? 83 : 80) || bytes[3] != 49 || bytes[4] != 1
-                || bytes[5] != 0 || bytes[6] != 0 || bytes[45] > 1 || bytes[46] != 0 || bytes[47] != 0) return false;
-            if (live ? bytes[44] >= 5 || bytes[44] == ownSlot || bytes[45] != 1
-                || bytes.Length < TimedHeader + 24 + Mac || bytes.Length > TimedHeader + 24 + 144 + Mac
+                || bytes[5] != 0 || bytes[6] != 0 || bytes[45] > (live ? 2 : 1) || bytes[46] != 0 || bytes[47] != 0) return false;
+            if (live ? bytes[44] >= 5 || bytes[44] == ownSlot || bytes[45] < 1
+                || bytes.Length < LiveHeader(bytes) + 24 + Mac || bytes.Length > LiveHeader(bytes) + 24 + 144 + Mac
                 : bytes[44] != 1 - ownSlot || bytes.Length != (bytes[45] == 1 ? TimedHeader : Header) + Mac) return false;
             if (!Verify(bytes, key)) return false;
             using (var reader = new BinaryReader(new MemoryStream(bytes))) {
@@ -85,8 +96,17 @@ namespace Perrinn.Drive424
                 reader.ReadSingle(); state.slot = reader.ReadByte(); reader.ReadBytes(3); state.sourceTime = reader.ReadDouble();
                 state.rotation = new Quaternion(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
                 state.velocity = Read(reader); state.angularVelocity = Read(reader);
-                state.timed = bytes[45] == 1;
+                state.timed = bytes[45] >= 1;
                 if (state.timed) { state.ackSequence = reader.ReadUInt32(); state.ackReceivedAt = reader.ReadDouble(); state.poseAge = reader.ReadDouble(); state.simulationRate = reader.ReadSingle(); }
+            }
+            if (live && bytes[45] == 2) {
+                state.rearLightMode = (RearLightMode)bytes[120]; state.hasDrsAngle = bytes[121] == 1;
+                state.rearLightPhase = BitConverter.ToUInt16(bytes, 122) / 65535f * .25f;
+                state.drsAngle = BitConverter.ToSingle(bytes, 124);
+                if (bytes[120] > 3 || bytes[121] > 1
+                    || (state.rearLightMode != RearLightMode.Flashing && state.rearLightPhase != 0)
+                    || !Finite(state.drsAngle) || Math.Abs(state.drsAngle) > 180
+                    || (!state.hasDrsAngle && state.drsAngle != 0)) return false;
             }
             if (state.timed && (!Finite(state.ackReceivedAt) || state.ackReceivedAt < 0
                 || (state.ackSequence == 0) != (state.ackReceivedAt == 0)

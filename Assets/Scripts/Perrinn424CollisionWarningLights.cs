@@ -37,6 +37,17 @@ public class Perrinn424CollisionWarningLights : MonoBehaviour
         SetLamps(warning ? (simulationTime - m_startedAt) % .25 < .125 : braking);
     }
 
+    // Describe the local controller's output, including its existing flash phase.
+    // The relay/remote renderer never decides whether a warning should be active.
+    public void CaptureVisualState(double simulationTime, out bool flashing, out bool steady, out float phase)
+    {
+        flashing = isActiveAndEnabled && m_warning;
+        steady = false;
+        if (isActiveAndEnabled && !flashing && lamps != null)
+            foreach (var lamp in lamps) if (lamp != null && lamp.enabled) { steady = true; break; }
+        phase = flashing ? Mathf.Repeat((float)(simulationTime - m_startedAt), .25f) : 0;
+    }
+
     void OnDisable()
     {
         m_warning = false;
