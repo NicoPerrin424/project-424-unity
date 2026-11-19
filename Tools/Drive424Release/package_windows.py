@@ -45,6 +45,12 @@ def verify_runtime_data(player):
         raise ValueError('Windows player requires complete local Addressables startup data for Windows.')
 
 
+def copy_player(source, destination):
+    # Unity's generated symbols and crash/log output are not runtime payload.
+    shutil.copytree(source, destination, ignore=shutil.ignore_patterns(
+        '*_BurstDebugInformation_DoNotShip', 'mono_crash.*', '*.dmp', '*.log'))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--update-public-key', type=Path, help='Pinned release key; defaults to update-public-key.json')
@@ -76,7 +82,7 @@ def main():
     stage = output / 'InstallerSource'
     if stage.exists():raise ValueError('Keep or remove the previous owned Setup output before rebuilding.')
     stage.mkdir()
-    shutil.copytree(build_root / 'Player', stage / 'Base')
+    copy_player(build_root / 'Player', stage / 'Base')
     connection = stage / 'Connection'
     connection.mkdir()
     for name in SOURCES + ('release-windows.json', 'uninstall_windows.py'):

@@ -69,3 +69,8 @@ onshape-credentials*.json
 
 # Local third-party geometry for the Goodwood preview.
 /Assets/Locations/Goodwood/Geometry/
+
+# Python test/tool caches
+__pycache__/
+*.pyc
+*.pyo

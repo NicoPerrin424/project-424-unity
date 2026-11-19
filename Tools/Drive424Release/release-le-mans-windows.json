@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/le-mans/bb09608948964e7c4a27/StandaloneWindows64",
-  "id": "bb09608948964e7c4a27",
+  "prefix": "drive-424/releases/le-mans/c22a107c7a7b8ac82096/StandaloneWindows64",
+  "id": "c22a107c7a7b8ac82096",
   "track": "le-mans",
   "platform": "windows",
-  "version": 21,
+  "version": 22,
   "files": {
     "v1/catalog.json": {
-      "size": 158484,
-      "sha256": "98ecf0898638bc477f46543df295b11e5fceebc94eac205307c992eeadc68e0a",
-      "object": "drive-424/releases/session-424-le-mans/98ecf0898638bc477f46543df295b11e5fceebc94eac205307c992eeadc68e0a/StandaloneWindows64/v1/catalog.json"
+      "size": 158480,
+      "sha256": "33202e0b27e34646e92ce55e69405e970733dd8ef4b59e3aa365eea255f5f645",
+      "object": "drive-424/releases/session-424-le-mans/33202e0b27e34646e92ce55e69405e970733dd8ef4b59e3aa365eea255f5f645/StandaloneWindows64/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_b0f7fe39f42d6726e1856a2c9bb2b234.bundle": {
       "size": 18146521,
@@ -29,20 +29,20 @@
       "sha256": "2cacc5b5b68c95384192260848b7ca4eb7eeef00b6670eba638ac1d0cdf23135",
       "object": "drive-424/releases/session-424-le-mans/2cacc5b5b68c95384192260848b7ca4eb7eeef00b6670eba638ac1d0cdf23135/StandaloneWindows64/v1/drive424-shared-shaders_unitybuiltinshaders_324e227f4b323aaf1e182533418541cf.bundle"
     },
-    "v1/le-mans-geometry_assets_all_7809df838993202939de070b204984b0.bundle": {
-      "size": 176013947,
-      "sha256": "97db180e6049a5cdffc415559614ec491b787c30588c7c48a30ed06330319141",
-      "object": "drive-424/releases/le-mans-geometry/97db180e6049a5cdffc415559614ec491b787c30588c7c48a30ed06330319141/StandaloneWindows64/v1/le-mans-geometry_assets_all_7809df838993202939de070b204984b0.bundle"
+    "v1/le-mans-geometry_assets_all_4d539115d8f81b17820066ce410e9a5d.bundle": {
+      "size": 175544621,
+      "sha256": "1c61fe8616c721716f68092ba9e915d2a9aad7d176c5729b0ede39c7b7375f25",
+      "object": "drive-424/releases/le-mans-geometry/1c61fe8616c721716f68092ba9e915d2a9aad7d176c5729b0ede39c7b7375f25/StandaloneWindows64/v1/le-mans-geometry_assets_all_4d539115d8f81b17820066ce410e9a5d.bundle"
     },
     "v1/le-mans-textures_assets_all_0612b3c8d457f36b711e2a7a514477f0.bundle": {
       "size": 180443375,
       "sha256": "6f4308205a4319a33dedead35a22b78d02422fa3c48f93439bb5c7c58b38db94",
       "object": "drive-424/releases/le-mans-textures/6f4308205a4319a33dedead35a22b78d02422fa3c48f93439bb5c7c58b38db94/StandaloneWindows64/v1/le-mans-textures_assets_all_0612b3c8d457f36b711e2a7a514477f0.bundle"
     },
-    "v1/session-424-le-mans_scenes_all_4c514a9bc9e24493f6b22eeae26db6dd.bundle": {
-      "size": 101430370,
-      "sha256": "d92b4e45b9bfd029ae5ba845f1f99972c353e48b07ec9f57cf4493920d68d065",
-      "object": "drive-424/releases/session-424-le-mans/d92b4e45b9bfd029ae5ba845f1f99972c353e48b07ec9f57cf4493920d68d065/StandaloneWindows64/v1/session-424-le-mans_scenes_all_4c514a9bc9e24493f6b22eeae26db6dd.bundle"
+    "v1/session-424-le-mans_scenes_all_49b8209593176f8eb1a380addb3ac1ff.bundle": {
+      "size": 101256377,
+      "sha256": "d8d2ad710c0812c7f4198f3cde09a2edc18030e6aeb2876232aa54de9ffd4c5b",
+      "object": "drive-424/releases/session-424-le-mans/d8d2ad710c0812c7f4198f3cde09a2edc18030e6aeb2876232aa54de9ffd4c5b/StandaloneWindows64/v1/session-424-le-mans_scenes_all_49b8209593176f8eb1a380addb3ac1ff.bundle"
     },
     "car/car-settings.json": {
       "size": 120,
@@ -63,8 +63,8 @@
   },
   "contentVersions": {
     "circuit": {
-      "id": "7ae3a7ca89084b1c88b9914f4a80889adb6e5f94f7444a6681770610d25ece84",
-      "publishedAt": "2026-11-11T17:02:58.599Z"
+      "id": "fe91f16796c1c309cb8fd28c014ca9024ee99e680b5d8ded2b2e5b991a97adb3",
+      "publishedAt": "2026-11-19T15:54:35.013Z"
     },
     "carModel": {
       "id": "ba34ee39e9f2df42e590e472e196bd18e4d0b25acf5dbefa9a45c56b2c61a147",
