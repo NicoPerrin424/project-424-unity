@@ -13,6 +13,7 @@ namespace Perrinn.Drive424
         readonly Drive424TrafficDisplay display;
         readonly Autopilot autopilot;
         readonly LapTimer timer;
+        readonly Drive424GridHold grid = new Drive424GridHold();
         double gridded, missed, noticeUntil;
         string notice;
         public bool CancellationVisible => Drive424PairClient.Now < noticeUntil;
@@ -22,7 +23,7 @@ namespace Perrinn.Drive424
             car = owner; connection = live; display = hud;
             autopilot = owner.GetComponentInChildren<Autopilot>(true);
             timer = UnityEngine.Object.FindObjectOfType<LapTimer>();
-            car.RaceGridHold = Step;
+            car.RaceGridHold = EvaluateHold;
         }
         public bool Step()
         {
@@ -32,8 +33,8 @@ namespace Perrinn.Drive424
             if (!connection.Running || (Held && !clock.Fresh(now))) { Abort(true); return false; }
             if (!clock.Fresh(now)) { display.ShowRace(null, 0, false); return false; }
             double utc = clock.Utc(now), start = clock.StartAt;
-            if (Held && start != gridded) { Abort(false); return false; }
-            if (Held && utc >= start) Held = false;
+            EvaluateHold();
+            if (CancellationVisible) return false;
             if (start > 0 && utc >= start - 30000 && utc < start && gridded != start && missed != start) {
                 // A late/reconnected driver, slow clock handshake or delayed grid packet cannot join this start.
                 if (utc > start - 29000) missed = start;
@@ -41,28 +42,35 @@ namespace Perrinn.Drive424
                 else if (Drive424RaceGrid.TryPose(car, clock.Rank, out var position, out var rotation)) {
                     if (autopilot && autopilot.IsOn) autopilot.ToggleStatus();
                     timer?.InvalidateLap();
-                    car.Reposition(position, rotation);
-                    var body = car.GetComponent<Rigidbody>();
-                    body.velocity = body.angularVelocity = Vector3.zero;
-                    gridded = start; Held = true;
+                    gridded = start;
+                    grid.Place(car, position, rotation);
+                    Held = true;
                 } else {
                     missed = start; notice = "Start cancelled · Grid unavailable";
                     noticeUntil = now + 5; display.ShowRace(notice, 0, false); return false;
                 }
             }
             if (Held && autopilot && autopilot.IsOn) autopilot.ToggleStatus();
-            int seconds = (int)Math.Ceiling((start - utc) / 1000);
-            bool green = start > 0 && seconds <= 0 && seconds > -5;
-            string label = start <= 0 || seconds > 60 || seconds <= -5 ? null
-                : green ? "Go" : seconds > 30 ? "Grid in " + (seconds - 30) + " s"
-                : missed == start ? "Start in " + seconds + " s · Next grid" : "Start in " + seconds + " s";
-            display.ShowRace(label, seconds > 0 && seconds <= 5 ? 6 - seconds : 0, green);
+            var phase = Drive424RacePhase.At(start, utc);
+            string label = phase.Label;
+            if (missed == start && utc < start && utc >= start - 30000) label += " · Next grid";
+            display.ShowRace(label, phase.Reds, phase.Green, phase.Cue);
+            return Held;
+        }
+        bool EvaluateHold()
+        {
+            if (!Held) return false;
+            double now = Drive424PairClient.Now;
+            var clock = connection.Race;
+            if (!connection.Running || !clock.Fresh(now)) Abort(true);
+            else if (clock.StartAt != gridded) Abort(false);
+            else if (clock.Utc(now) >= gridded) { Held = false; grid.Release(); }
             return Held;
         }
         public void Abort(bool disconnected)
         {
             bool wasHeld = Held;
-            Held = false;
+            Held = false; grid.Release();
             if (gridded != 0) missed = gridded;
             if (disconnected && connection.Running) connection.Dispose();
             if (wasHeld) {
@@ -71,6 +79,6 @@ namespace Perrinn.Drive424
                 display.ShowRace(notice, 0, false);
             }
         }
-        public void Release() { Held = false; if (car) car.RaceGridHold = null; }
+        public void Release() { Held = false; grid.Release(); if (car) car.RaceGridHold = null; }
     }
 }

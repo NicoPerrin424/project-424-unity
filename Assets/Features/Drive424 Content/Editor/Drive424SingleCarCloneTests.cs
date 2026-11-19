@@ -106,7 +106,7 @@ public sealed class Drive424SingleCarCloneTests
         runtime.EditorUseTestGap=true;
         var pending=new System.Collections.Generic.Queue<(double At,Drive424PairProtocol.State State)>();
         uint sequence=0;double nextSend=0;
-        GameObject root=null;int rootId=0,bodyId=0;float maximumResumeSpeed=0;bool injected=false;int injectedFaults=0;double nextFault=0;
+        bool[] originalProbes=null;GameObject root=null;int rootId=0,bodyId=0;float maximumResumeSpeed=0;bool injected=false;int injectedFaults=0;double nextFault=0;
         int schedulerWarnings=0;
         Application.LogCallback watchScheduler=(message,stack,type)=> {
             if(message.Contains("RaycastScheduler"))schedulerWarnings++;
@@ -122,7 +122,7 @@ public sealed class Drive424SingleCarCloneTests
                 Drive424CloneDetailLevel.Physics,Drive424CloneDetailLevel.Predicted,Drive424CloneDetailLevel.Hidden,Drive424CloneDetailLevel.Physics};
             for(int cycle=0;cycle<gaps.Length;cycle++) {
                 runtime.EditorTestGap=gaps[cycle];
-                runtime.SetEditorCloneRendering(levels[cycle]==Drive424CloneDetailLevel.Physics);
+                runtime.SetEditorCloneRendering(levels[cycle]!=Drive424CloneDetailLevel.Hidden);
                 double end=Drive424PairClient.Now+(sustained?25:cycle==0?3:1.5);
                 int frames=0,controls=-1,contacts=-1;bool reached=false,pinSeen=false;
                 while(Drive424PairClient.Now<end && frames++<(sustained?100000:1000)) {
@@ -148,7 +148,7 @@ public sealed class Drive424SingleCarCloneTests
                     reached=true;
                     var current=runtime.EditorCloneCar(1);
                     if(!root){
-                        root=current;rootId=root.GetInstanceID();bodyId=root.GetComponent<Rigidbody>().GetInstanceID();
+                        root=current;originalProbes=root.GetComponentsInChildren<ReflectionProbe>(true).Select(probe=>probe.enabled).ToArray();Assert.That(originalProbes.Length,Is.GreaterThan(0));rootId=root.GetInstanceID();bodyId=root.GetComponent<Rigidbody>().GetInstanceID();
                         var view=Drive424CloneCameraView.Create(source.transform);view.Follow(root.transform);
                         typeof(Drive424LiveFeedback).GetField("cloneView",Hidden).SetValue(feedback,view);
                         typeof(Drive424LiveFeedback).GetField("cameraSlot",Hidden).SetValue(feedback,1);
@@ -180,7 +180,8 @@ public sealed class Drive424SingleCarCloneTests
                         Assert.That(root.GetComponentsInChildren<Rigidbody>(true).All(b=>b.isKinematic&&!b.detectCollisions),Is.True);
                         Assert.That(root.GetComponentsInChildren<Collider>(true).All(c=>!c.enabled),Is.True);
                         Assert.That(root.GetComponentsInChildren<AudioSource>(true).All(a=>!a.enabled),Is.True);
-                        Assert.That(root.GetComponentsInChildren<ReflectionProbe>(true).All(a=>!a.enabled),Is.True);
+                        var probes=root.GetComponentsInChildren<ReflectionProbe>(true);
+                        for(int probe=0;probe<probes.Length;probe++)Assert.That(probes[probe].enabled,Is.EqualTo(originalProbes[probe] && input.PresentationVisible),"Visible graphics-only clones retain their reflections");
                         Assert.That(detail.SuspendedActorCount,Is.GreaterThan(1),"Includes generated wheel actors");
                         if(controls>=0){Assert.That(input.PositionUpdates,Is.EqualTo(controls));Assert.That(input.CollisionCount,Is.EqualTo(contacts));}
                         controls=input.PositionUpdates;contacts=input.CollisionCount;

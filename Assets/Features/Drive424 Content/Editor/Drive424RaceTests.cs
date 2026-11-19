@@ -130,6 +130,55 @@ namespace Perrinn.Drive424.EditorTools
             live.Dispose();Assert.That(race.Step(),Is.False);Assert.That(race.CancellationVisible,Is.True);
             race.Release();Assert.That(car.RaceGridHold,Is.Null);Object.DestroyImmediate(hud);
         }
+        [Test] public void MinuteWarningAndBothFiveLightSequencesShareTheGreenDeadline()
+        {
+            const double start = 1800000300000;
+            Assert.That(Drive424RacePhase.At(start,start-240000).Label,Is.EqualTo("Next race in 4 min"));
+            Assert.That(Drive424RacePhase.At(start,start-90000).Label,Is.EqualTo("Grid in 60 s"));
+            for(int seconds=5;seconds>0;seconds--) {
+                var grid=Drive424RacePhase.At(start,start-30000-seconds*1000);
+                Assert.That(grid.Reds,Is.EqualTo(seconds));Assert.That(grid.Green,Is.False);
+                var race=Drive424RacePhase.At(start,start-seconds*1000);
+                Assert.That(race.Reds,Is.EqualTo(6-seconds));Assert.That(race.Cue,Is.Not.EqualTo(grid.Cue));
+            }
+            Assert.That(Drive424RacePhase.At(start,start-30000).Reds,Is.Zero);
+            Assert.That(Drive424RacePhase.At(start,start).Green,Is.True);
+        }
+        [Test] public void EachCountdownCueSoundsOnceAndGreenUsesItsOwnCue()
+        {
+            var owner=new GameObject("Race audio test");var audio=new Drive424RaceAudio(owner);
+            try {
+                audio.Step("1:grid:5",false);audio.Step("1:grid:5",false);
+                audio.Step("1:grid:4",false);audio.Step(null,false);
+                audio.Step("1:start:5",false);audio.Step("1:green:0",true);audio.Step("1:green:0",true);
+                Assert.That(audio.CueCount,Is.EqualTo(4));
+            } finally {audio.Dispose();Object.DestroyImmediate(owner);}
+        }
+        [UnityTest] [Timeout(120000)] public IEnumerator MovingCarArrivesOnGridWithEveryPhysicsActorStopped()
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+            foreach(var platform in Object.FindObjectsOfType<Perrinn424.MotionSystemsPlatform>(true))platform.enabled=false;
+            foreach(var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>(true))writer.enabled=false;
+            yield return new EnterPlayMode();yield return CheckMovingGrid();yield return new ExitPlayMode();
+        }
+        IEnumerator CheckMovingGrid()
+        {
+            AudioListener.volume=0;
+            var car=Object.FindObjectOfType<Perrinn424CarController>();
+            var pilot=car.GetComponentInChildren<Autopilot>(true);if(pilot && pilot.IsOn)pilot.ToggleStatus();
+            yield return null;
+            Assert.That(Drive424RaceGrid.TryPose(car,1,out var position,out var rotation),Is.True);
+            var hold=new Drive424GridHold();
+            foreach(var body in car.GetComponentsInChildren<Rigidbody>(true))if(!body.isKinematic){body.velocity=new Vector3(70,2,30);body.angularVelocity=new Vector3(.3f,2,.4f);}
+            hold.Place(car,position,rotation);car.RaceGridHold=()=>true;
+            var actors=car.GetComponentsInChildren<Rigidbody>(true);
+            Assert.That(actors.Length,Is.GreaterThan(1));
+            foreach(var body in actors)if(!body.isKinematic){Assert.That(body.velocity.magnitude,Is.LessThan(.001f));Assert.That(body.angularVelocity.magnitude,Is.LessThan(.001f));}
+            float end=Time.realtimeSinceStartup+.5f;
+            while(Time.realtimeSinceStartup<end) {yield return null;Assert.That(Vector3.Distance(car.GetComponent<Rigidbody>().position,position),Is.LessThan(.005f));}
+            hold.Release();car.RaceGridHold=null;
+            Assert.That(car.GetComponent<Rigidbody>().constraints,Is.Not.EqualTo(RigidbodyConstraints.FreezeAll));
+        }
         [UnityTearDown] public IEnumerator Cleanup()
         {
             if(Application.isPlaying)yield return new ExitPlayMode();

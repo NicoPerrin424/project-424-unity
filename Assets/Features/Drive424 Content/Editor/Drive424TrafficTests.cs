@@ -150,6 +150,14 @@ public sealed class Drive424TrafficTests
             var panel = Field<RectTransform>(display, "panel");
             Assert.That(rows.Count(row => row.activeSelf), Is.EqualTo(2));
             Assert.That(gaps[1].text, Is.EqualTo("−5.0 s"));
+            foreach(string countdown in new[]{"Next race in 4 min","Grid in 60 s","Start in 5 s","Go"}) {
+                display.ShowRace(countdown,3,false);Refresh(display,true);
+                Assert.That(rows.Count(row=>row.activeSelf),Is.EqualTo(2),"Countdown must preserve the driver list");
+                Assert.That(gaps[1].text,Is.EqualTo("−5.0 s"));
+                var raceRect=Field<GameObject>(display,"racePanel").GetComponent<RectTransform>();
+                Assert.That(raceRect.anchoredPosition.y-raceRect.rect.height,Is.GreaterThanOrEqualTo(rows[1].GetComponent<RectTransform>().anchoredPosition.y));
+            }
+            display.ShowRace(null,0,false);Refresh(display,true);
             ahead.transform.position = new Vector3(1000, 0, 0);
             Refresh(display, true);
             Assert.That(rows.Count(row => row.activeSelf), Is.EqualTo(2));

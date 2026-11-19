@@ -63,6 +63,10 @@ namespace Perrinn.Drive424
             input.PresentationVisible=RenderEnabled && Level!=Drive424CloneDetailLevel.Hidden
                 && (Level==Drive424CloneDetailLevel.Physics || PredictionValid);
             rendering.SetEnabled(input.PresentationVisible);
+            for (int i = 0; i < probes.Length; i++) if (probes[i]) {
+                bool visible = probeEnabled[i] && input.PresentationVisible;
+                if (probes[i].enabled != visible) probes[i].enabled = visible;
+            }
         }
         void SuspendPresentation()
         {
@@ -75,7 +79,6 @@ namespace Perrinn.Drive424
             if(audio){audio.SetFreshness(false);audio.enabled=false;}
             sources=car.GetComponentsInChildren<AudioSource>(true);audioEnabled=new bool[sources.Length];
             for(int i=0;i<sources.Length;i++){audioEnabled[i]=sources[i].enabled;sources[i].Stop();sources[i].enabled=false;}
-            for(int i=0;i<probes.Length;i++)if(probes[i])probes[i].enabled=false;
         }
         void ResumePresentation()
         {
@@ -83,7 +86,6 @@ namespace Perrinn.Drive424
             for(int i=0;i<lights.Length;i++)if(lights[i])lights[i].enabled=lightsEnabled[i];
             if(audio)audio.enabled=true;
             if(sources!=null)for(int i=0;i<sources.Length;i++)if(sources[i])sources[i].enabled=audioEnabled[i];
-            for(int i=0;i<probes.Length;i++)if(probes[i])probes[i].enabled=probeEnabled[i];
         }
         public void Step(Vector3 observer,double now)
         {
