@@ -25,7 +25,10 @@ namespace VehiclePhysics.UI
 
         public VRDrivingActions(Camera camera)
         {
-            car = camera ? camera.GetComponentInParent<VehicleBase>() : null;
+#if UNITY_EDITOR
+            car = Drive424EditorCameraOwner.Resolve(camera);
+#endif
+            if (car == null) car = camera ? camera.GetComponentInParent<VehicleBase>() : null;
             var controller = camera ? camera.GetComponentInParent<VPCameraController>() : null;
             if (car == null && controller != null && controller.target != null)
                 car = controller.target.GetComponentInParent<VehicleBase>();

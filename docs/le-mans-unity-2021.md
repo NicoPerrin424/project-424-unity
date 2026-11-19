@@ -17,6 +17,9 @@ and Built-in Render Pipeline. The project and package versions follow master.
    input compatibility API. Automatic pit detection uses the imported lane bounds.
 
 The recorded reference is `Assets/Locations/Le Mans/Data/Le Mans_reference.asset`.
+Autopilot and lap delta share the 2:56.225 leaderboard lap recorded on 16 November
+2026 (8,812 samples at 50 Hz). Its verified source package SHA-256 is
+`661aba99276f23940572b87e8331ccc86968ca06da5d2e25aae3c9fd6de14e6b`.
 The map, three-sector timing, telemetry and autopilot are bound to the Le Mans
 scene. Nordschleife-specific DRS, regeneration and speed-limit segments are cleared
 on the Le Mans car instance; the shared vehicle prefab is unchanged.
@@ -47,13 +50,13 @@ broadcast cameras are siblings of the moving output controller, preserving their
 authored world positions. Camera names and sector numbers follow the original TV
 prefab identities, never child iteration order; the scene repair helper matches
 those identities by their fixed positions. The
-current selected 176.300-second recorded lap was relocated from the source replay
-folder into Le Mans/Data, retaining its GUID.
+reference asset in Le Mans/Data retains its original GUID so saved scene and
+scene-rebuild bindings use the same recording.
 
 The scenes were rebuilt and saved by Unity 2021 rather than copied from Unity 6.
 The port uses Unity 2021 physics, object-search and Cinemachine 2 APIs. The master autopilot and track-map implementations remain unchanged. Le Mans scripts use the existing `SelectReference` and `ToggleStatus` APIs; existing map-offset behavior is retained.
 Large OBJ assets are stored losslessly in `Tools/LeMansGeometry/*.obj.gz` using
-ordinary Git. The editor restores the exact original OBJ bytes, GUIDs and importer
+ordinary Git. The editor restores the committed OBJ bytes, GUIDs and importer
 settings; generated OBJ files are ignored by Git, and their `.meta` files remain
 tracked. The archives are all below GitHub's 100 MiB regular-file limit.
 
@@ -89,9 +92,19 @@ Timing gate placement is documented in [le-mans-timing.md](le-mans-timing.md).
 Fixed opaque and cutout environment meshes opt into static batching. Movable track-limit
 markers, rigid bodies and transparent glass are excluded. A conservative material and
 planarity check removes shadow casting only from upward-facing planar road surfaces;
-they still receive shadows. Geometry, materials, scenery shadows and shared quality settings
-remain unchanged. `LeMansGraphicsOptimisation` applies the same policy when rebuilding scenes.
-Batching trades additional mesh memory for lower rendering overhead.
+they still receive shadows. Materials, scenery shadows and shared quality settings remain
+unchanged. Batching trades additional mesh memory for lower rendering overhead.
+
+Repeated opaque/cutout building faces are removed from the source OBJ; transparent and
+opposite-facing faces remain. Preview replacement-source cleanup with
+`python3 Tools/LeMansGeometry/remove_duplicate_building_faces.py`; use `--write` to apply,
+then follow the geometry repacking workflow above. The tool rejects unsupported material
+shaders and tangent-dependent material variants for separate review.
+
+Both saved scenes disable one renderer in each of the twelve confirmed duplicate runoff
+pairs. `LeMansGraphicsOptimisation` reapplies this policy during scene rebuilding, verifying
+matching geometry, vertex attributes, materials, transforms and rendering state first.
+Changed pairs stay visible and produce a warning. Their GameObjects and colliders remain.
 
 ## Validation
 
@@ -108,4 +121,4 @@ Unity -batchmode -nographics -projectPath <project> -runTests \
 
 The master integration passes 17 Le Mans/content-layout/car-settings tests, including a complete valid timed autopilot lap. Windows driving, wheel/VR hardware and optional pit sequences require their own platform checks.
 
-For Drive 424, run `python3 Tools/Drive424Release/build.py --track le-mans` (add `--platform windows` for Windows). The release uses independent circuit geometry/textures and the shared car source. Additional track shaders can repack the car geometry bundle; unchanged textures and car settings retain their hashes. The manifest has no lap competition, so this release does not post laps or replace the authored reference through the leaderboard. [Release operations](../Tools/Drive424Release/README.md) owns packaging and publication.
+For Drive 424, run `python3 Tools/Drive424Release/build.py --track le-mans` (add `--platform windows` for Windows). The release uses independent circuit geometry/textures and the shared car source. Additional track shaders can repack the car geometry bundle; unchanged textures and car settings retain their hashes. The manifest carries the exported lap competition definition; publication and competition registration use the shared release workflow. [Release operations](../Tools/Drive424Release/README.md) owns packaging and publication.

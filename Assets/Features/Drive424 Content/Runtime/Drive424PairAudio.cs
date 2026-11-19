@@ -11,6 +11,14 @@ namespace Perrinn.Drive424
         MGUAudioUpdater[] motors;
         VPTireAudio[] tires;
         Drive424PairInput input;
+#if UNITY_EDITOR
+        bool editorMotorMuted;
+        public void SetEditorMotorMuted(bool muted)
+        {
+            if (editorMotorMuted == muted) return;
+            editorMotorMuted = muted; SetFreshness(input != null && input.Fresh);
+        }
+#endif
 
         public void Initialize(MGUAudioUpdater[] remoteMotors, VPTireAudio[] remoteTires, Drive424PairInput remoteInput)
         {
@@ -43,9 +51,14 @@ namespace Perrinn.Drive424
 
         public void SetFreshness(bool fresh)
         {
+            fresh &= input != null && input.PhysicsActive;
             if (motors == null) return;
+            bool motorFresh = fresh;
+#if UNITY_EDITOR
+            motorFresh &= !editorMotorMuted;
+#endif
             foreach (var motor in motors)
-                if (motor != null && motor.enabled != fresh) motor.enabled = fresh;
+                if (motor != null && motor.enabled != motorFresh) motor.enabled = motorFresh;
             foreach (var tire in tires)
                 if (tire != null && tire.enabled != fresh) tire.enabled = fresh;
         }

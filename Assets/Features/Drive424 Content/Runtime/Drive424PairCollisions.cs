@@ -25,7 +25,7 @@ namespace Perrinn.Drive424
         public enum GateReason { Unconfigured, Stale, PredictionInvalid, TrackingError, Settling, Overlap, BoundsUnavailable, Enabled }
         public GateReason Reason { get; private set; }
         public enum Blocker { NoClone, Enabled, Stale, InvalidPrediction, TrackingError,
-            Confidence, BoundsCheckPending, Overlap, BoundsUnavailable, PositionRecovery, ControllerReset }
+            Confidence, BoundsCheckPending, Overlap, BoundsUnavailable, PositionRecovery, ControllerReset, DetailSuspended }
         public Blocker CurrentBlocker { get; private set; }
         public Drive424PairPredictionFailure GatePredictionFailure { get; private set; }
         public event Action<Blocker, Drive424PairPredictionFailure> ContactDisabled;
@@ -42,15 +42,17 @@ namespace Perrinn.Drive424
         }
         void FixedUpdate()
         {
+            if (input != null && !input.PhysicsActive) return;
             // Paired controls evaluate the gate on their selected control tick.
             // Freshness failure remains immediate even between those ticks.
             if (input == null || !input.Fresh) Evaluate(false, Drive424PairClient.Now, float.PositiveInfinity);
         }
         public void SuspendForRecovery(Blocker blocker = Blocker.PositionRecovery,
-            Drive424PairPredictionFailure failure = Drive424PairPredictionFailure.None)
+            Drive424PairPredictionFailure failure = Drive424PairPredictionFailure.None, bool forceCollisionUpdate = false)
         {
             confidence.Reset(); nextBoundsCheck = 0;
             SetGate(GateReason.Settling, blocker, failure);
+            if (forceCollisionUpdate && configured) IsColliding = true;
             SetCollisions(false);
         }
         void SetGate(GateReason reason, Blocker blocker,
@@ -62,9 +64,12 @@ namespace Perrinn.Drive424
         }
         public void Evaluate(bool fresh, double now, float predictionError, Drive424PairPredictionFailure failure = Drive424PairPredictionFailure.None)
         {
+            if (input != null && !input.PhysicsActive) {
+                SuspendForRecovery(Blocker.DetailSuspended); return;
+            }
+
             if (!configured || ownedBody == null || remoteBody == null) return;
             LastPredictionError = predictionError;
-            if (input != null && input.RecoveryPending) { SuspendForRecovery(); return; }
             if (failure == Drive424PairPredictionFailure.None && input != null) failure = input.PredictionFailure;
             bool ready = confidence.Observe(fresh, predictionError, now, failure == Drive424PairPredictionFailure.AgeTooOld);
             bool invalid = float.IsInfinity(predictionError) || float.IsNaN(predictionError) || predictionError < 0;

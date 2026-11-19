@@ -31,6 +31,7 @@ namespace Perrinn.Drive424
         public bool HasAcceleration { get; private set; }
         float previousInterval;
         Vector3 previousIntervalVelocity;
+        public bool Relocated { get; private set; }
         public bool HasReference { get; private set; }
         public bool HasVelocity { get; private set; }
         Drive424TrackingReference candidate;
@@ -77,6 +78,7 @@ namespace Perrinn.Drive424
         void Accept(Drive424TrackingReference value, double time, Drive424TrackingReference previous,
             double previousTime, bool velocityKnown, bool continuous = true)
         {
+            Relocated=!continuous;
             float interval = velocityKnown ? (float)(time - previousTime) : 0;
             Vector3 intervalVelocity = velocityKnown ? (value.position - previous.position) / interval : Vector3.zero;
             Vector3 velocity = intervalVelocity;
@@ -111,30 +113,13 @@ namespace Perrinn.Drive424
             Reference = value; SimulationTime = time; HasReference = true; hasCandidate = false;
         }
 
-        public void PredictMotion(float seconds, out Vector3 position, out Vector3 velocity,
-            out float heading, out float yawRate)
-        {
-            seconds = float.IsNaN(seconds) ? 0 : Mathf.Clamp(seconds, 0, MaximumMotionInterval);
-            // Interval velocity belongs at its midpoint. Move it to the latest
-            // pose before extrapolating, so P and D refer to the same instant.
-            Vector3 endVelocity = Vector3.ClampMagnitude(Velocity + Acceleration * (.5f * previousInterval), 150);
-            if (Reference.hasHorizontalVelocity) {
-                // Supplied X/Z velocity is already at the reference instant.
-                endVelocity.x = Velocity.x; endVelocity.z = Velocity.z;
-                endVelocity = Vector3.ClampMagnitude(endVelocity, 150);
-            }
-            float endYawRate = Mathf.Clamp(YawRate + YawAcceleration * (.5f * previousInterval), -360, 360);
-            position = Reference.position + endVelocity * seconds + .5f * Acceleration * seconds * seconds;
-            velocity = Vector3.ClampMagnitude(endVelocity + Acceleration * seconds, 150);
-            heading = Mathf.DeltaAngle(0, Reference.heading + endYawRate * seconds + .5f * YawAcceleration * seconds * seconds);
-            yawRate = Mathf.Clamp(endYawRate + YawAcceleration * seconds, -360, 360);
-        }
 
         public void Reset()
         {
             Reference = candidate = default; SimulationTime = candidateTime = 0; observed = 0;
             previousIntervalVelocity = Vector3.zero;
             Velocity = Acceleration = Vector3.zero; YawRate = YawAcceleration = previousInterval = 0;
+            Relocated=false;
             HasReference = HasVelocity = HasAcceleration = hasCandidate = false;
         }
     }

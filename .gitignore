@@ -49,7 +49,14 @@ BuildLog.htm
 
 /Telemetry/
 /.vsconfig
-mono_crash.*.json
+mono_crash.*
+/sysinfo.txt
+/TestResults/
+/TestResults*.xml
+/Assets/FiveCarBenchmark/
+/Assets/FiveCarBenchmark.meta
+/Assets/Editor/CloneComparisonPlayerCompile.cs
+/Assets/Editor/CloneComparisonPlayerCompile.cs.meta
 
 # Defence in depth; the Onshape tool stores actual keys outside the repository.
 onshape-credentials*.json

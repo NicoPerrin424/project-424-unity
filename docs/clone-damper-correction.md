@@ -4,7 +4,7 @@
 
 ## Default clone behaviour
 
-`Drive424PhysicsClone` adds one fresh, enabled correction after stripping copied scripts and before activating the clone. Existing source addons are stripped and recreated; source opt-out state and counters are not shared. The source car is not modified. To opt out on a clone, clear `enableCorrection` on that clone after construction.
+`Drive424PairClone` adds one fresh, enabled correction after stripping copied scripts and before activating the clone. Existing source addons are stripped and recreated; source opt-out state and counters are not shared. The source car is not modified. To opt out on a clone, clear `enableCorrection` on that clone after construction.
 
 At the current 500 Hz reference the callback returns without changing wheel coefficients. Enabling the component by default therefore does not retune the car or activate 250 Hz behaviour. The experimental compensation is applied only if a supported coarser timestep is subsequently selected.
 

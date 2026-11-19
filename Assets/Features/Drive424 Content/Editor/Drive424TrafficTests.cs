@@ -122,6 +122,10 @@ public sealed class Drive424TrafficTests
         (T)typeof(Drive424TrafficDisplay).GetField(name, Hidden).GetValue(display);
     static void Refresh(Drive424TrafficDisplay display, bool projection) {
         typeof(Drive424TrafficDisplay).GetField("nextRefresh", Hidden).SetValue(display, projection ? 0f : float.PositiveInfinity);
+        if(projection) {
+            typeof(Drive424TrafficDisplay).GetField("nextGapRefresh",Hidden).SetValue(display,0d);
+            typeof(Drive424TrafficDisplay).GetMethod("RefreshGaps",Hidden).Invoke(display,new object[]{Drive424PairClient.Now});
+        }
         typeof(Drive424TrafficDisplay).GetMethod("Update", Hidden).Invoke(display, null);
     }
     [Test] public void ThreeCarDisplayKeepsRowsThroughProjectionFailureAndShortPacketGaps() {
@@ -190,5 +194,37 @@ public sealed class Drive424TrafficTests
         Assert.That(Drive424TrafficDisplay.SmallImage(png), Is.True);
         png[16] = 1; Assert.That(Drive424TrafficDisplay.SmallImage(png), Is.False);
         Assert.That(Drive424TrafficDisplay.Initials("Alex Driver"), Is.EqualTo("AD"));
+    }
+    [Test] public void AvailabilityIconsAccumulateAndClearWithoutCoveringNamesOrGap()
+    {
+        var owner=new GameObject("Indicator owner");owner.SetActive(false);
+        var remote=new GameObject("Indicator remote");remote.SetActive(false);
+        var display=owner.AddComponent<Drive424TrafficDisplay>();
+        try {
+            remote.AddComponent<Rigidbody>();var input=remote.AddComponent<Drive424PairInput>();
+            var gate=remote.AddComponent<Drive424PairCollisions>();
+            typeof(Drive424PairCollisions).GetField("<IsColliding>k__BackingField",Hidden).SetValue(gate,true);
+            display.Initialize(owner.transform);
+            display.Register("peer",remote.transform,new Drive424TrafficDriver{displayName="A very long driver name that must not overlap indicators"},()=>true);
+            Refresh(display,true);
+            var rows=Field<GameObject[]>(display,"rows");int slot=Array.FindIndex(rows,row=>row.activeSelf);
+            var icons=Field<Drive424TrafficStatusIcon[][]>(display,"indicators")[slot];
+            Assert.That(icons.All(icon=>icon.canvasRenderer!=null),Is.True,"Every status graphic must have a CanvasRenderer");
+            Assert.That(icons.All(icon=>!icon.enabled),Is.True,"No indicators when all capabilities are available");
+            typeof(Drive424PairCollisions).GetField("<IsColliding>k__BackingField",Hidden).SetValue(gate,false);
+            Refresh(display,false);Assert.That(icons[0].enabled,Is.True);Assert.That(icons[1].enabled,Is.False);
+            typeof(Drive424PairCollisions).GetField("<IsColliding>k__BackingField",Hidden).SetValue(gate,true);
+            input.SetPhysicsActive(false);Refresh(display,false);
+            Assert.That(icons[0].enabled,Is.True);Assert.That(icons[1].enabled,Is.True);Assert.That(icons[2].enabled,Is.False);
+            typeof(Drive424PairInput).GetProperty("PresentationVisible").GetSetMethod(true).Invoke(input,new object[]{false});
+            Refresh(display,false);Assert.That(icons.All(icon=>icon.enabled),Is.True);
+            input.SetPhysicsActive(true);
+            typeof(Drive424PairInput).GetProperty("PresentationVisible").GetSetMethod(true).Invoke(input,new object[]{true});
+            Refresh(display,false);Assert.That(icons.All(icon=>!icon.enabled),Is.True);
+            var gap=Field<Text[]>(display,"gaps")[slot].rectTransform;
+            var name=Field<Text[]>(display,"names")[slot].rectTransform.parent.GetComponent<RectTransform>();
+            Assert.That(name.anchoredPosition.x+name.rect.width,Is.LessThanOrEqualTo(icons[0].rectTransform.anchoredPosition.x));
+            Assert.That(icons[2].rectTransform.anchoredPosition.x+icons[2].rectTransform.rect.width,Is.LessThanOrEqualTo(gap.anchoredPosition.x));
+        } finally {UnityEngine.Object.DestroyImmediate(owner);UnityEngine.Object.DestroyImmediate(remote);}
     }
 }

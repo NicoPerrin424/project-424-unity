@@ -24,6 +24,24 @@ class PreparationTests(unittest.TestCase):
         self.addCleanup(lambda: shutil.rmtree(self.output, ignore_errors=True))
         self.tool = Path(__file__).resolve().parent
 
+    def test_prepared_workspace_removes_only_retired_feature_scripts(self):
+        relative=Path('Assets/Features/Drive424 Content')
+        source=self.root/'source';workspace=self.root/'workspace'
+        origin=source/relative;target=workspace/relative
+        origin.mkdir(parents=True);target.mkdir(parents=True)
+        (origin/'Clone.cs').write_text('current model')
+        (origin/'Clone.cs.meta').write_text('guid: retained')
+        (target/'OldPid.cs').write_text('retired')
+        (target/'OldPid.cs.meta').write_text('guid: retired')
+        (target/'Clone.cs').write_text('old copy')
+        (target/'Car.asset').write_text('preserved configuration')
+        build.sync_drive424_scripts(source,workspace)
+        self.assertFalse((target/'OldPid.cs').exists())
+        self.assertFalse((target/'OldPid.cs.meta').exists())
+        self.assertEqual((target/'Clone.cs').read_text(),'current model')
+        self.assertEqual((target/'Clone.cs.meta').read_text(),'guid: retained')
+        self.assertEqual((target/'Car.asset').read_text(),'preserved configuration')
+
     def args(self, path, *extra):
         return prepare_release.arguments(['--path', path, '--output', str(self.output), *extra])
 

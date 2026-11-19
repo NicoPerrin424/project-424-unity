@@ -71,7 +71,7 @@ public sealed class Drive424DamperStepCorrectionTests
             sourceCorrection.enableCorrection = false;
             var car = source.GetComponent<Perrinn424CarController>();
             int originalSubsteps = car.solverSubsteps;
-            using (var clone = new Drive424PhysicsClone(car, null)) {
+            using (var clone = Drive424SharedCloneFixture.Create(car)) {
                 var corrections = clone.Root.GetComponentsInChildren<Drive424DamperStepCorrection>(true);
                 Assert.That(corrections.Length, Is.EqualTo(1));
                 Assert.That(corrections[0].enableCorrection, Is.True);

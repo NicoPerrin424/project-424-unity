@@ -1,212 +1,217 @@
+using System.Collections;
 using UnityEngine;
 using VehiclePhysics;
-using Perrinn424.AutopilotSystem;
 
 namespace Perrinn.Drive424
 {
-    // Remote inputs only. Local contact impulses are left to the physics solver.
+    // One clone: predicted planar pose after physics; physical heave, tilt and suspension.
     public sealed class Drive424PairInput : VehicleBehaviour
     {
         public Drive424PairClient Client;
         public Perrinn424CarController Owner;
-        public PositionCorrector Front, Rear;
-        public Drive424PairTrackingMode TrackingMode = Drive424PairTrackingMode.CloneTracking;
-        public Drive424PairClockMode ClockMode = Drive424PairClockMode.PhysicsStepTime;
-        public Drive424PairControlRate ControlRate { get; private set; } = Drive424PairControlRate.Hz50;
-        readonly Drive424PairControlCadence cadence = new Drive424PairControlCadence();
-        Drive424TrackingTarget cachedTarget;
-        bool hasTarget;
-        float cachedAge, lastControlError = float.PositiveInfinity;
-        double predictionValidUntil;
-        Drive424PairPredictionFailure lastPredictionFailure = Drive424PairPredictionFailure.ControllerReset;
-        public Drive424PairPredictionFailure PredictionFailure => !Fresh ? Drive424PairPredictionFailure.NoFreshSnapshot
-            : hasTarget && Drive424PairClient.Now > predictionValidUntil ? Drive424PairPredictionFailure.CachedTargetExpired : lastPredictionFailure;
-        public int ExpiryRefreshes { get; private set; }
-        public int ExpiryFailures { get; private set; }
-        public uint TargetSequence { get; private set; }
-        uint attemptedTrackingSequence, attemptedPeerSequence;
-        bool attemptedTarget;
-        public int FreshReferenceRetries { get; private set; }
-        public int FreshReferenceRecoveries { get; private set; }
-        public int ControlUpdates { get; private set; }
-        public float ControlStep { get; private set; }
-        public bool SetControlRate(Drive424PairControlRate rate)
-        {
-            Drive424PairControlCadence.Hertz(rate);
-            if (rate == ControlRate) return false;
-            ControlRate = rate; ResetTrackingControl(); return true;
-        }
-        void ResetTrackingControl(
-            Drive424PairCollisions.Blocker blocker = Drive424PairCollisions.Blocker.ControllerReset,
-            Drive424PairPredictionFailure failure = Drive424PairPredictionFailure.None,
-            bool preserveCollisionConfidence = false)
-        {
-            recovery.Reset(); recoverySequence = 0; RecoveryPending = false; CorrectionActive = false;
-            cadence.Reset(); hasTarget = false; lastControlError = float.PositiveInfinity; lastPredictionFailure = Drive424PairPredictionFailure.ControllerReset;
-            Front?.Reset(); Rear?.Reset();
-            if (!preserveCollisionConfidence) Collisions?.SuspendForRecovery(blocker, failure);
-        }
-        public bool SetTrackingOptions(Drive424PairTrackingMode mode, Drive424PairClockMode clock)
-        {
-            if (!System.Enum.IsDefined(typeof(Drive424PairTrackingMode), mode)
-                || !System.Enum.IsDefined(typeof(Drive424PairClockMode), clock)) throw new System.ArgumentOutOfRangeException();
-            if (TrackingMode == mode && ClockMode == clock) return false;
-            TrackingMode = mode; ClockMode = clock;
-            ResetTrackingControl(); return true;
-        }
+        public Drive424PairClockMode ClockMode => Drive424PairClockMode.PhysicsStepTime;
+        public bool PhysicsActive {get;private set;}=true;
+        public bool PresentationVisible {get;internal set;}=true;
+        public event System.Action PhysicsStateChanged;
+        public float CorrectionSmoothingMilliseconds => Drive424CorrectionSmoothing.DefaultMilliseconds;
+        readonly Drive424CloneCadence cadence=new Drive424CloneCadence();
+        readonly Drive424CorrectionSmoothing motionSmoothing=new Drive424CorrectionSmoothing();
+        public int PositionUpdates {get;private set;}
+        public Drive424CloneRecoverySettings RecoverySettings=new Drive424CloneRecoverySettings();
+        public int PhysicsRecoveryCount {get;private set;}
+        public Drive424CloneRecoveryAxes LastPhysicsRecoveryAxes {get;private set;}
+        public double LastPhysicsRecoveryAt {get;private set;}=double.NegativeInfinity;
+        double nextPhysicsRecovery;
+        public System.Func<Drive424TrackingTarget,bool> PhysicsRecovery;
+        public float ControlStep {get;private set;}
+        public uint TargetSequence {get;private set;}
+        public Drive424PairCollisions Collisions {get;set;}
+        public int ContactCount {get;private set;}
+        public int CollisionCount {get;private set;}
+        public Vector3 LastCollisionImpulse {get;private set;}
+        public bool Fresh => Client!=null && Client.Running && Client.HasFreshSnapshot;
+        public Drive424PairPredictionFailure PredictionFailure => !Fresh?Drive424PairPredictionFailure.NoFreshSnapshot
+            :hasTarget && Drive424PairClient.Now>validUntil?Drive424PairPredictionFailure.CachedTargetExpired:failure;
+        public float PredictionError => hasTarget && Fresh && Drive424PairClient.Now<=validUntil?lastError:float.PositiveInfinity;
+
+        VehicleBase physicsVehicle;
         Rigidbody body;
-        readonly Drive424TrackingRecovery recovery = new Drive424TrackingRecovery();
-        uint recoverySequence;
-        public int PositionResetCount { get; private set; }
-        public bool RecoveryPending { get; private set; }
-        public Drive424PairCollisions Collisions { get; set; }
-        public int ContactCount { get; private set; }
-        public int CollisionCount { get; private set; }
-        public Vector3 LastCollisionImpulse { get; private set; }
-        public bool CorrectionActive { get; private set; }
-        public bool Fresh => Client != null && Client.Running && Client.HasSnapshot && Drive424PairClient.Now - Client.ReceivedAt <= .25;
+        struct ActorMotion {
+            public Rigidbody Body;
+            public Vector3 Position,Velocity,Omega,Center;
+            public Quaternion Rotation;
+        }
+        ActorMotion[] actors;
+        void CacheActors()
+        {
+            var bodies=GetComponentsInChildren<Rigidbody>(true);actors=new ActorMotion[bodies.Length];
+            for(int i=0;i<bodies.Length;i++)actors[i].Body=bodies[i];
+        }
+        Coroutine positionRoutine;
+        static readonly WaitForFixedUpdate AfterPhysics=new WaitForFixedUpdate();
+        Drive424TrackingTarget target;
+        bool hasTarget;
+        float targetAge,lastError=float.PositiveInfinity;
+        double validUntil;
+        Drive424PairPredictionFailure failure=Drive424PairPredictionFailure.ControllerReset;
+        void ResetPrediction(Drive424PairCollisions.Blocker blocker=Drive424PairCollisions.Blocker.ControllerReset)
+        {
+            motionSmoothing.Reset();cadence.Reset();
+            hasTarget=false;lastError=float.PositiveInfinity;failure=Drive424PairPredictionFailure.ControllerReset;
+            Collisions?.SuspendForRecovery(blocker);
+        }
+        public void SetPhysicsActive(bool active)
+        {
+            if(PhysicsActive==active)return;
+            PhysicsActive=active;ResetPrediction(Drive424PairCollisions.Blocker.DetailSuspended);RefreshPositionRoutine();PhysicsStateChanged?.Invoke();
+        }
         public override void OnEnableVehicle()
         {
-            body = vehicle.GetComponent<Rigidbody>(); Front?.Init(body); Rear?.Init(body);
-            vehicle.onBeforeUpdateBlocks += BeforeBlocks;
+            physicsVehicle=vehicle;body=vehicle.GetComponent<Rigidbody>();CacheActors();vehicle.onBeforeUpdateBlocks+=BeforeBlocks;RefreshPositionRoutine();
         }
-        public override void OnDisableVehicle() { vehicle.onBeforeUpdateBlocks -= BeforeBlocks; Front?.Reset(); Rear?.Reset(); }
-        public override void ApplyVehicleInput() { Apply((Perrinn424CarController)vehicle, Fresh, Client == null ? default : Client.Latest); }
+        public override void OnDisableVehicle(){actors=null;StopPositionRoutine();vehicle.onBeforeUpdateBlocks-=BeforeBlocks;}
+        void StopPositionRoutine(){if(positionRoutine!=null)StopCoroutine(positionRoutine);positionRoutine=null;}
+        void RefreshPositionRoutine()
+        {
+            if(!Application.isPlaying || !isActiveAndEnabled || !PhysicsActive){StopPositionRoutine();return;}
+            if(positionRoutine==null)positionRoutine=StartCoroutine(PositionAfterPhysics());
+        }
+        IEnumerator PositionAfterPhysics()
+        {
+            while(true){yield return AfterPhysics;if(PhysicsActive)StepPositionPin(Drive424PairClient.Now,Time.fixedDeltaTime);}
+        }
+        public override void ApplyVehicleInput(){if(PhysicsActive)Apply((Perrinn424CarController)vehicle,Fresh,Client==null?default:Client.Latest);}
         void BeforeBlocks()
         {
+            if(!PhysicsActive)return;
             ApplyVehicleInput();
-            StepTracking(Drive424PairClient.Now, Time.fixedTimeAsDouble, Time.fixedDeltaTime);
+            if(!Fresh){hasTarget=false;lastError=float.PositiveInfinity;failure=Drive424PairPredictionFailure.NoFreshSnapshot;Collisions?.Evaluate(false,Drive424PairClient.Now,lastError,failure);}
         }
-        void StepTracking(double now, double simulationTime, float physicsStep)
+        void StepPositionPin(double now,float physicsStep)
         {
-            if (!Fresh) {
-                ResetTrackingControl(Drive424PairCollisions.Blocker.Stale, Drive424PairPredictionFailure.NoFreshSnapshot);
-                lastPredictionFailure = Drive424PairPredictionFailure.NoFreshSnapshot;
-                Collisions?.Evaluate(false, now, float.PositiveInfinity); return;
+            if(!cadence.Tick(Time.fixedTimeAsDouble,physicsStep,out physicsStep,
+                hasTarget && now>validUntil))return;
+#if UNITY_EDITOR
+            using(Drive424CloneProfile.Constraint.Measure()) {
+#endif
+            if(!body)body=GetComponent<Rigidbody>();
+            uint sequence=0;
+            bool valid=body && Drive424PairTargetPrediction.TryPredict(Client,ClockMode,now,Time.fixedTimeAsDouble,
+                out target,out targetAge,out validUntil,out sequence,out failure);
+            if(!body){failure=Drive424PairPredictionFailure.NoBody;sequence=0;}
+            hasTarget=valid;
+            if(!valid){lastError=float.PositiveInfinity;Collisions?.Evaluate(Fresh,now,lastError,failure);return;}
+            var collisionTarget=target;
+            target=SmoothTarget(target,sequence);
+            TargetSequence=sequence;PositionUpdates++;ControlStep=physicsStep;
+            RecoverPhysics(now,target);
+            if(!PhysicsActive)return;
+            var pinned=target.position;pinned.y=body.position.y;
+            var rotation=Drive424ClonePose.HeadingRotation(body.rotation,target.rotation.eulerAngles.y);
+            if(PlanarPredictionError(body.position,body.rotation,body.centerOfMass.y,transform.lossyScale,pinned,rotation)
+                >Drive424PairCollisions.MaximumPredictionError)Collisions?.SuspendForRecovery();
+            PinPosition(target);
+            lastError=PlanarPredictionError(body.position,body.rotation,body.centerOfMass.y,transform.lossyScale,collisionTarget.position,Drive424ClonePose.HeadingRotation(body.rotation,collisionTarget.rotation.eulerAngles.y));
+            Collisions?.Evaluate(Fresh,now,lastError,failure);
+#if UNITY_EDITOR
             }
-            bool expired = hasTarget && now > predictionValidUntil;
-            bool latestNeeded = Drive424PairTracking.UsesOriginalPrediction(TrackingMode) || Drive424PairTracking.UsesFullAttitude(TrackingMode);
-            bool newReference = Client.TrackingState.sequence != attemptedTrackingSequence
-                || (latestNeeded && Client.Latest.sequence != attemptedPeerSequence);
-            bool earlyRetry = !hasTarget && attemptedTarget && lastPredictionFailure != Drive424PairPredictionFailure.ControllerReset && newReference;
-            Drive424TrackingTarget target = default; bool valid = false;
-            if (expired) {
-                // Refresh from the current accepted reference before declaring the held target invalid.
-                valid = ComputeTrackingTarget(now, out target, out cachedAge);
-                if (!valid) {
-                    ExpiryFailures++; var failure = lastPredictionFailure;
-                    ResetTrackingControl(Drive424PairCollisions.Blocker.InvalidPrediction, failure,
-                        preserveCollisionConfidence: failure == Drive424PairPredictionFailure.AgeTooOld);
-                    lastPredictionFailure = failure;
-                    Collisions?.Evaluate(true, now, float.PositiveInfinity, failure); return;
+#endif
+        }
+
+        Drive424TrackingTarget SmoothTarget(Drive424TrackingTarget target,uint sequence)
+        {
+            return motionSmoothing.Apply(new Drive424CorrectionSmoothing.Frame {
+                Target=target,Acceleration=Client.ClonePrediction.Acceleration,AngularAcceleration=Client.ClonePrediction.AngularAcceleration,
+                ReferenceSequence=sequence,PoseSequence=sequence,Epoch=Client.ReferenceEpoch,
+                MotionTime=Time.fixedTimeAsDouble,RenderTime=Time.fixedUnscaledTimeAsDouble,
+                SourceRateRatio=Client.TrackingTimeAnchor.localRate>0?Client.TrackingState.simulationRate/Client.TrackingTimeAnchor.localRate:1
+            },true,CorrectionSmoothingMilliseconds);
+        }
+        void RecoverPhysics(double now,Drive424TrackingTarget predicted)
+        {
+            var axes=Drive424CloneRecovery.Evaluate(body.position,body.rotation,
+                body.GetPointVelocity(body.position),body.angularVelocity,predicted,RecoverySettings);
+            if(axes==Drive424CloneRecoveryAxes.None)return;
+            if(now<nextPhysicsRecovery)return;
+            if(PhysicsRecovery?.Invoke(predicted)!=true)return;
+            // The existing LOD path resumes and restarts prediction/contact state in Update.
+            PhysicsRecoveryCount++;LastPhysicsRecoveryAxes=axes;LastPhysicsRecoveryAt=now;
+            nextPhysicsRecovery=now+.25; // One full recovery per window, including different failing axes.
+        }
+        void PinPosition(Drive424TrackingTarget predicted)
+        {
+            if(!body)body=GetComponent<Rigidbody>();
+            var position=predicted.position;position.y=body.position.y;
+            float yaw=predicted.rotation.eulerAngles.y;
+            var rotation=Drive424ClonePose.HeadingRotation(body.rotation,yaw);
+            // Match planar motion while retaining physical heave, pitch and roll.
+            var rootVelocity=body.GetPointVelocity(body.position);
+            rootVelocity.x=predicted.velocity.x;rootVelocity.z=predicted.velocity.z;
+            var heading=Quaternion.Euler(0,yaw,0);
+            var rates=Quaternion.Inverse(Quaternion.Euler(0,body.rotation.eulerAngles.y,0))*body.angularVelocity;
+            rates.y=(Quaternion.Inverse(heading)*predicted.angularVelocity).y;
+            ApplyRigidMotion(position,rotation,rootVelocity,heading*rates);
+        }
+        void ApplyRigidMotion(Vector3 position,Quaternion rotation,Vector3 rootVelocity,Vector3 omega)
+        {
+#if UNITY_EDITOR
+            using var measurement=Drive424CloneProfile.Transport.Measure();
+#endif
+            if(actors==null)CacheActors();
+            var oldPosition=body.position;var oldRotation=body.rotation;
+            var oldVelocity=body.GetPointVelocity(oldPosition);var oldOmega=body.angularVelocity;
+            var turn=rotation*Quaternion.Inverse(oldRotation);
+            // Snapshot every actor first: moving the parent must not affect the input
+            // used to transport a child. Preserve all relative suspension motion.
+            for(int i=0;i<actors.Length;i++) {
+                var actor=actors[i].Body;if(!actor)continue;
+                actors[i].Position=actor.position;actors[i].Rotation=actor.rotation;
+                actors[i].Velocity=actor.velocity;actors[i].Omega=actor.angularVelocity;
+                actors[i].Center=actor.worldCenterOfMass;
+            }
+            for(int i=0;i<actors.Length;i++) {
+                var old=actors[i];var actor=old.Body;if(!actor)continue;
+                var relativeVelocity=old.Velocity-oldVelocity-Vector3.Cross(oldOmega,old.Center-oldPosition);
+                var centerOffset=turn*(old.Center-oldPosition);
+                actor.MovePosition(position+turn*(old.Position-oldPosition));
+                actor.MoveRotation(turn*old.Rotation);
+                if(actor.isKinematic)continue;
+                actor.angularVelocity=omega+turn*(old.Omega-oldOmega);
+                actor.velocity=rootVelocity+Vector3.Cross(omega,centerOffset)+turn*relativeVelocity;
+            }
+            // VPP retains a contact point to calculate tyre deformation. Transport
+            // that history as well, rather than turning a reanchor into tyre slip.
+            if(physicsVehicle!=null && physicsVehicle.wheelState!=null) {
+                foreach(var wheel in physicsVehicle.wheelState) {
+                    if(!(wheel.wheelCol?.api is KinematicWheelCollider api))continue;
+                    var correction=position-oldPosition;
+                    if(wheel.grounded) {
+                        Vector3 point=wheel.wheelContact.point;
+                        correction=position+turn*(point-oldPosition)-point;
+                    }
+                    api.Reposition(correction);
                 }
-                ExpiryRefreshes++; // An exceptional early control tick, with actual elapsed PID time.
-            }
-            if (!cadence.Tick(ControlRate, simulationTime, physicsStep, out float controlStep, expired || earlyRetry)) {
-                if (CorrectionActive && Front != null && Rear != null) Drive424AxleTracking.Hold(body, Front, Rear);
-                return;
-            }
-            ControlUpdates++; ControlStep = controlStep;
-            if (earlyRetry) FreshReferenceRetries++;
-            if (!expired) valid = ComputeTrackingTarget(now, out target, out cachedAge);
-            if (earlyRetry && valid) FreshReferenceRecoveries++;
-            cachedTarget = target; hasTarget = valid;
-            lastControlError = valid ? PlanarPredictionError(body.position, body.rotation, body.centerOfMass.y,
-                transform.lossyScale, target.position, target.rotation) : float.PositiveInfinity;
-            Collisions?.Evaluate(Fresh, now, lastControlError);
-            uint sequence = Client == null ? 0 : Client.Tracking.Reference.sequence;
-            bool newRecoveryReference = valid && sequence != recoverySequence;
-            if (newRecoveryReference) recoverySequence = sequence;
-            bool recovering = RecoverPosition(valid, newRecoveryReference,
-                Client == null ? 0 : Client.Tracking.SimulationTime, target);
-            if (!valid || recovering || Front == null || Rear == null) {
-                CorrectionActive = false; Front?.Reset(); Rear?.Reset(); return;
-            }
-            CorrectionActive = true;
-            Drive424AxleTracking.Apply(body, transform.lossyScale, Front, Rear, target, controlStep);
-        }
-        // Returns true while force tracking must wait, including the reset step.
-        public bool RecoverPosition(bool valid, bool newReference, double simulationTime, Drive424TrackingTarget target)
-        {
-            if (body == null) body = GetComponent<Rigidbody>();
-            float error = body == null ? float.PositiveInfinity : Vector3.Distance(body.position, target.position);
-            bool reset = recovery.ShouldReset(valid, newReference, simulationTime, error);
-            RecoveryPending = valid && !float.IsNaN(error) && !float.IsInfinity(error)
-                && error > Drive424TrackingRecovery.PositionResetDistance;
-            if (!RecoveryPending) return false;
-            // Disable before changing pose, independent of FixedUpdate ordering.
-            Collisions?.SuspendForRecovery();
-            CorrectionActive = false; Front?.Reset(); Rear?.Reset();
-            if (!reset) return true;
-            Quaternion rotation = Drive424AxleTracking.HeadingRotation(body.rotation, target.rotation.eulerAngles.y);
-            Vector3 velocity = body.velocity, angularVelocity = body.angularVelocity;
-            if (vehicle != null) vehicle.Reposition(target.position, rotation);
-            body.position = target.position; body.rotation = rotation;
-            body.velocity = velocity; body.angularVelocity = angularVelocity;
-            Front?.Reset(); Rear?.Reset(); PositionResetCount++; RecoveryPending = false;
-            return true;
-        }
-        bool TryTarget(out Vector3 position, out Quaternion rotation, out Vector3 velocity, out Vector3 omega)
-        {
-            bool valid = TryTrackingTarget(Drive424PairClient.Now, out var target, out _);
-            position = target.position; rotation = target.rotation; velocity = target.velocity; omega = target.angularVelocity;
-            return valid;
-        }
-        public bool TryTrackingTarget(double now, out Drive424TrackingTarget target, out float seconds)
-        {
-            target = cachedTarget; seconds = cachedAge;
-            return hasTarget && Fresh && now <= predictionValidUntil;
-        }
-        bool ComputeTrackingTarget(double now, out Drive424TrackingTarget target, out float seconds)
-        {
-            target = default; seconds = 0;
-            attemptedTarget = true; attemptedTrackingSequence = Client == null ? 0 : Client.TrackingState.sequence;
-            attemptedPeerSequence = Client == null ? 0 : Client.Latest.sequence;
-            lastPredictionFailure = Drive424PairPredictionFailure.None;
-            if (!Fresh) { lastPredictionFailure = Drive424PairPredictionFailure.NoFreshSnapshot; return false; }
-            if (body == null) body = GetComponent<Rigidbody>();
-            if (body == null) { lastPredictionFailure = Drive424PairPredictionFailure.NoBody; return false; }
-            bool originalPrediction = Drive424PairTracking.UsesOriginalPrediction(TrackingMode);
-            bool fullAttitude = Drive424PairTracking.UsesFullAttitude(TrackingMode);
-            float cloneSeconds = 0, originalSeconds = 0;
-            if (!originalPrediction) {
-                if (!Client.Tracking.HasVelocity) { lastPredictionFailure = Drive424PairPredictionFailure.NoVelocity; return false; }
-                if (now - Client.TrackingReceivedAt > .25) { lastPredictionFailure = Drive424PairPredictionFailure.AcceptedReferenceStale; return false; }
-                if (!Drive424PairPredictionTime.TryAge(ClockMode, Client.Clock, Client.TrackingState, now, Time.fixedTimeAsDouble,
-                    Client.TrackingTimeAnchor, out cloneSeconds, out lastPredictionFailure)) return false;
-            }
-            if ((originalPrediction || fullAttitude) && !Drive424PairPredictionTime.TryAge(ClockMode, Client.Clock, Client.Latest,
-                now, Time.fixedTimeAsDouble, Client.LatestTimeAnchor, out originalSeconds, out lastPredictionFailure)) return false;
-            TargetSequence = originalPrediction ? Client.Latest.sequence : Client.TrackingState.sequence;
-            seconds = originalPrediction ? originalSeconds : cloneSeconds;
-            double wallAge = originalPrediction ? originalSeconds / Client.Latest.simulationRate : cloneSeconds / Client.TrackingState.simulationRate;
-            if (fullAttitude) wallAge = System.Math.Max(wallAge, originalSeconds / Client.Latest.simulationRate);
-            predictionValidUntil = now + System.Math.Max(0, .15 - wallAge);
-            target = Drive424PairTracking.Predict(TrackingMode, Client.Tracking, Client.Prediction, cloneSeconds, originalSeconds, body.rotation);
-            return true;
-        }
-        // Same target, scale, Rigidbody pose and planar projection as CorrectPlanarAtPoint.
-        public float PredictionError {
-            get {
-                return hasTarget && Fresh && Drive424PairClient.Now <= predictionValidUntil
-                    ? lastControlError : float.PositiveInfinity;
             }
         }
-        public static float PlanarPredictionError(Vector3 current, Quaternion currentRotation, float height, Vector3 scale, Vector3 target, Quaternion targetRotation)
+
+        public bool TryTrackingTarget(double now,out Drive424TrackingTarget value,out float age)
         {
-            Vector3 up = currentRotation * Vector3.up;
-            Vector3 front = Vector3.Scale(new Vector3(0, height, 0), scale);
-            Vector3 rear = Vector3.Scale(new Vector3(0, height, -3), scale);
-            Vector3 frontError = target + targetRotation * front - current - currentRotation * front;
-            Vector3 rearError = target + targetRotation * rear - current - currentRotation * rear;
-            return Mathf.Max(Vector3.ProjectOnPlane(frontError, up).magnitude, Vector3.ProjectOnPlane(rearError, up).magnitude);
+            value=target;age=targetAge;return hasTarget && Fresh && now<=validUntil;
         }
-        void OnCollisionEnter(Collision collision) { Contact(collision); }
-        void OnCollisionStay(Collision collision) { Contact(collision); }
+        // Front/rear chassis probes still bound collision tracking; there are no PID forces.
+        public static float PlanarPredictionError(Vector3 current,Quaternion currentRotation,float height,Vector3 scale,Vector3 predicted,Quaternion predictedRotation)
+        {
+            Vector3 up=currentRotation*Vector3.up;
+            Vector3 front=Vector3.Scale(new Vector3(0,height,0),scale),rear=Vector3.Scale(new Vector3(0,height,-3),scale);
+            return Mathf.Max(Vector3.ProjectOnPlane(predicted+predictedRotation*front-current-currentRotation*front,up).magnitude,
+                Vector3.ProjectOnPlane(predicted+predictedRotation*rear-current-currentRotation*rear,up).magnitude);
+        }
+        void OnCollisionEnter(Collision collision){Contact(collision);}
+        void OnCollisionStay(Collision collision){Contact(collision);}
         void Contact(Collision collision)
         {
-            CollisionCount++; LastCollisionImpulse = collision.impulse;
-            if (Owner != null && collision.collider.GetComponentInParent<Perrinn424CarController>() == Owner) ContactCount++;
+            CollisionCount++;LastCollisionImpulse=collision.impulse;
+            if(Owner && collision.collider.GetComponentInParent<Perrinn424CarController>()==Owner)ContactCount++;
         }
         public static void Apply(Perrinn424CarController car, bool fresh, Drive424PairProtocol.State state)
         {

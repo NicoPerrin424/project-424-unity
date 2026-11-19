@@ -1,0 +1,290 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Threading;
+using NUnit.Framework;
+using Perrinn.Drive424;
+using Perrinn.Drive424.Editor;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+using Object = UnityEngine.Object;
+
+public sealed class Drive424SingleCarCloneTests
+{
+    static readonly byte[] Ticket=Enumerable.Repeat((byte)9,100).ToArray(),Key=Enumerable.Range(0,32).Select(i=>(byte)i).ToArray();
+    const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.NonPublic;
+    static Drive424EchoAdmission Admission(UdpClient relay) => new Drive424EchoAdmission {
+        host="127.0.0.1",port=((IPEndPoint)relay.Client.LocalEndPoint).Port,expiresAt=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+60000,
+        ticket=Convert.ToBase64String(Ticket),key=Convert.ToBase64String(Key)
+    };
+    static Drive424PairProtocol.State Motion() => new Drive424PairProtocol.State {
+        position=new Vector3(4,5,6),rotation=Quaternion.Euler(7,30,4),velocity=new Vector3(12,2,-3),angularVelocity=new Vector3(.1f,.2f,.3f),
+        steer=123,throttle=456,gear=2
+    };
+    static void Reply(UdpClient relay,byte[] packet,IPEndPoint peer)
+    {
+        packet[4]=1;
+        using(var hmac=new HMACSHA256(Key)) {
+            var hash=hmac.ComputeHash(packet,0,packet.Length-Drive424InputProtocol.Mac);
+            Buffer.BlockCopy(hash,0,packet,packet.Length-hash.Length,hash.Length);
+        }
+        relay.Send(packet,packet.Length,peer);
+    }
+    [Test] public void FullMotionIsPublishedOnlyForTheMatchingAuthenticatedEchoAndClearsOnStop()
+    {
+        using var relay=new UdpClient(new IPEndPoint(IPAddress.Loopback,0));relay.Client.ReceiveTimeout=1000;
+        using var client=new Drive424InputClient(Admission(relay));Assert.That(client.Start(),Is.True);
+        var original=Motion();var controls=Drive424InputMotion.Controls(original);client.Step(controls,false,original);
+        IPEndPoint peer=null;var request=relay.Receive(ref peer);
+        Assert.That(request.Length,Is.EqualTo(Drive424InputProtocol.VelocityHeader+Ticket.Length+Drive424InputProtocol.Mac),"No wire fields were added");
+        Assert.That(client.HasReturnedMotion,Is.False);
+        var altered=(byte[])request.Clone();altered[28]^=1;Reply(relay,altered,peer);Thread.Sleep(5);
+        var current=Motion();current.position+=Vector3.one*100;client.Step(Drive424InputMotion.Controls(current),true,current);
+        Assert.That(client.HasReturnedMotion,Is.False,"A signed but changed echoed position must not release local motion");
+        Reply(relay,request,peer);double deadline=Drive424InputClient.Now+1;
+        while(!client.HasReturnedMotion&&Drive424InputClient.Now<deadline){client.Step(Drive424InputMotion.Controls(current),true,current);Thread.Sleep(1);}
+        Assert.That(client.HasReturnedMotion,Is.True);
+        Assert.That(client.LatestMotion.position,Is.EqualTo(original.position));Assert.That(client.LatestMotion.velocity,Is.EqualTo(original.velocity));
+        Assert.That(client.LatestMotion.angularVelocity,Is.EqualTo(original.angularVelocity));Assert.That(client.LatestMotion.rotation,Is.EqualTo(original.rotation));
+        Assert.That(client.LatestMotion.sequence,Is.EqualTo(client.Latest.sequence));
+        client.Stop();Assert.That(client.HasReturnedMotion,Is.False);
+    }
+    [Test] public void InconsistentOrNonFiniteLocalMotionNeverReachesThePeer()
+    {
+        var motion=Motion();var controls=Drive424InputMotion.Controls(motion);motion.velocity.y=float.NaN;
+        Assert.That(Drive424InputMotion.Matches(controls,motion),Is.False);
+        using var echo=Drive424LiveConnection.CreateEditorEcho();double now=Drive424PairClient.Now;
+        motion.sequence=1;motion.sentAt=now;motion.sourceTime=Time.fixedTimeAsDouble;motion.simulationRate=1;motion.timed=true;
+        Assert.That(echo.AcceptEditorEcho(motion,now),Is.False);Assert.That(echo.Peer(1).HasSnapshot,Is.False);
+    }
+    [Test] public void EchoContainerHasOnePeerAndNoSocketAndRejectsStaleMotion()
+    {
+        using var echo=Drive424LiveConnection.CreateEditorEcho();Assert.That(echo.Running,Is.True);Assert.That(echo.IsEditorEcho,Is.True);
+        Assert.That(typeof(Drive424LiveConnection).GetField("socket",Hidden).GetValue(echo),Is.Null);
+        Assert.That(echo.Peer(0),Is.Null);Assert.That(echo.Peer(1),Is.Not.Null);
+        for(int i=2;i<Drive424LiveConnection.Capacity;i++)Assert.That(echo.Peer(i),Is.Null);
+        var motion=Motion();double now=Drive424PairClient.Now;motion.sequence=1;motion.sentAt=now-1;motion.sourceTime=Time.fixedTimeAsDouble;motion.simulationRate=1;motion.timed=true;
+        Assert.That(echo.AcceptEditorEcho(motion,now),Is.False);
+        echo.Dispose();Assert.That(echo.Running,Is.False);
+    }
+    [UnityTest] public IEnumerator OneProductionRootSuspendsAndResumesAllPhysicsWhileDriving()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/424 Le Mans Scene.unity");yield return new EnterPlayMode();
+        for(int i=0;i<4;i++)yield return null;
+        yield return ExerciseTiersAfterReload();
+        yield return new ExitPlayMode();
+    }
+    [UnityTest] public IEnumerator SustainedPhysicsRemainsVerticallyStableThroughTheFirstCorners()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/424 Le Mans Scene.unity");yield return new EnterPlayMode();
+        for(int i=0;i<4;i++)yield return null;
+        yield return ExerciseTiersAfterReload(true);
+        yield return new ExitPlayMode();
+    }
+    [UnityTest] public IEnumerator TimingCorrectionsCannotKickThePhysicalSuspension()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/424 Le Mans Scene.unity");yield return new EnterPlayMode();
+        for(int i=0;i<4;i++)yield return null;
+        yield return ExerciseTiersAfterReload(true,true);
+        yield return new ExitPlayMode();
+    }
+    // Allocate captured locals after EnterPlayMode; Unity does not serialize C# closures.
+    static IEnumerator ExerciseTiersAfterReload(bool sustained=false,bool timingJitter=false)
+    {
+        var source=GameObject.Find("PERRINN 424 Le Mans").GetComponent<Perrinn424CarController>();
+        int originalId=source.GetInstanceID();
+        int previousFrameRate=Application.targetFrameRate,previousVsync=QualitySettings.vSyncCount;
+        QualitySettings.vSyncCount=0;Application.targetFrameRate=120;
+        using var echo=Drive424LiveConnection.CreateEditorEcho();
+        var runtime=Drive424LiveRuntime.AttachEditorEcho(source,echo);
+        runtime.EditorUseTestGap=true;
+        var pending=new System.Collections.Generic.Queue<(double At,Drive424PairProtocol.State State)>();
+        uint sequence=0;double nextSend=0;
+        GameObject root=null;int rootId=0,bodyId=0;float maximumResumeSpeed=0;bool injected=false;int injectedFaults=0;double nextFault=0;
+        int schedulerWarnings=0;
+        Application.LogCallback watchScheduler=(message,stack,type)=> {
+            if(message.Contains("RaycastScheduler"))schedulerWarnings++;
+        };
+        Application.logMessageReceived+=watchScheduler;
+        double measureAfter=Drive424PairClient.Now+4,nextMeasure=0,sumHeightSquared=0;int heightSamples=0;float peakHeight=0;int corrections=0;
+        var feedback=source.gameObject.AddComponent<Drive424LiveFeedback>();feedback.Session=runtime;
+        var presentation=source.gameObject.AddComponent<Drive424ClonePresentationProbe>();presentation.Runtime=runtime;
+        source.GetComponentInChildren<Perrinn424.AutopilotSystem.Autopilot>().ToggleStatus();
+        try {
+            float[] gaps=sustained?new float[]{0}:new float[]{0,0,0,1.5f,6,0,-3,-9,0};
+            var levels=sustained?new[]{Drive424CloneDetailLevel.Physics}:new[]{Drive424CloneDetailLevel.Physics,Drive424CloneDetailLevel.Physics,Drive424CloneDetailLevel.Physics,Drive424CloneDetailLevel.Predicted,Drive424CloneDetailLevel.Hidden,
+                Drive424CloneDetailLevel.Physics,Drive424CloneDetailLevel.Predicted,Drive424CloneDetailLevel.Hidden,Drive424CloneDetailLevel.Physics};
+            for(int cycle=0;cycle<gaps.Length;cycle++) {
+                runtime.EditorTestGap=gaps[cycle];
+                runtime.SetEditorCloneRendering(levels[cycle]==Drive424CloneDetailLevel.Physics);
+                double end=Drive424PairClient.Now+(sustained?25:cycle==0?3:1.5);
+                int frames=0,controls=-1,contacts=-1;bool reached=false,pinSeen=false;
+                while(Drive424PairClient.Now<end && frames++<(sustained?100000:1000)) {
+                    double now=Drive424PairClient.Now;
+                    if(now>=nextSend) {
+                        var state=Drive424PairClient.Capture(source);state.sequence=++sequence;state.slot=1;
+                        state.sentAt=now;state.sourceTime=Time.fixedTimeAsDouble;state.timed=true;state.simulationRate=Time.timeScale;
+                        pending.Enqueue((now+.08,state));nextSend=now+.05;
+                    }
+                    while(pending.Count>0 && pending.Peek().At<=now) {
+                        var sent=pending.Dequeue();bool accepted=echo.AcceptEditorEcho(sent.State,now);
+                        Assert.That(accepted,Is.EqualTo(now-sent.State.sentAt<=.25),"Echo freshness after a test-runner hitch: age="+(now-sent.State.sentAt)+" velocity="+sent.State.velocity+" omega="+sent.State.angularVelocity);
+                        if(sustained && timingJitter && accepted && now>=measureAfter && sent.State.sequence%2==0 && corrections<30) {
+                            corrections++;
+                            var peer=echo.Peer(1);var anchor=peer.TrackingTimeAnchor;
+                            anchor.wallAge+=corrections%2==0?.015:-.015;
+                            typeof(Drive424PairClient).GetField("<TrackingTimeAnchor>k__BackingField",Hidden).SetValue(peer,anchor);
+                        }
+                    }
+                    Assert.That(pending.Count,Is.LessThanOrEqualTo(8));
+                    yield return null;
+                    var detail=runtime.EditorDetail(1);if(detail==null || detail.Level!=levels[cycle])continue;
+                    reached=true;
+                    var current=runtime.EditorCloneCar(1);
+                    if(!root){
+                        root=current;rootId=root.GetInstanceID();bodyId=root.GetComponent<Rigidbody>().GetInstanceID();
+                        var view=Drive424CloneCameraView.Create(source.transform);view.Follow(root.transform);
+                        typeof(Drive424LiveFeedback).GetField("cloneView",Hidden).SetValue(feedback,view);
+                        typeof(Drive424LiveFeedback).GetField("cameraSlot",Hidden).SetValue(feedback,1);
+                        presentation.Clone=root.transform;
+                        presentation.Proxy=((GameObject)typeof(Drive424CloneCameraView).GetField("proxy",Hidden).GetValue(view)).transform;
+                    }
+                    Assert.That(current.GetInstanceID(),Is.EqualTo(rootId));
+                    Assert.That(current.GetComponent<Rigidbody>().GetInstanceID(),Is.EqualTo(bodyId));
+                    Assert.That(Object.FindObjectsOfType<Perrinn424CarController>().Length,Is.EqualTo(2),"Original plus exactly one production clone");
+                    var car=root.GetComponent<Perrinn424CarController>();var input=root.GetComponent<Drive424PairInput>();
+                    Assert.That(car.asyncPhysicsQueries,Is.False,"Clone contacts must be queried from the current constrained pose");
+                    bool near=levels[cycle]==Drive424CloneDetailLevel.Physics;
+                    if(sustained && now>=measureAfter && now>=nextMeasure) {
+                        nextMeasure=now+.05;
+                        float heightError=car.transform.position.y-source.transform.position.y;
+                        sumHeightSquared+=heightError*heightError;peakHeight=Mathf.Max(peakHeight,Mathf.Abs(heightError));heightSamples++;
+                    }
+                    Assert.That(car.paused,Is.EqualTo(!near));Assert.That(input.PhysicsActive,Is.EqualTo(near));
+                    Assert.That(source.GetInstanceID(),Is.EqualTo(originalId));Assert.That(source.paused,Is.False);
+                    Assert.That(float.IsNaN(root.transform.position.x),Is.False);
+                    if(!near) {
+                        var lights=root.GetComponentsInChildren<Perrinn424CollisionWarningLights>(true);
+                        Assert.That(lights.Length,Is.GreaterThan(0));
+                        Assert.That(lights.All(l=>!l.enabled && l.lamps.All(r=>!r || !r.enabled)),Is.True,"Rear lights remain off across render frames");
+                        var aeros=root.GetComponentsInChildren<Perrinn424Aerodynamics>(true);
+                        Assert.That(aeros.Length,Is.GreaterThan(0));
+                        Assert.That(aeros.All(a=>!a.enabled && (!a.drsFlap || Quaternion.Angle(a.drsFlap.localRotation,Quaternion.Euler(a.drsClosedAngle,0,0))<.01f)),Is.True,"Distant DRS stays closed");
+                        Assert.That(Drive424LiveFeedback.CollisionStatus(detail.Level,input.Collisions),Does.Contain("physics disabled"));
+                        Assert.That(root.GetComponentsInChildren<Rigidbody>(true).All(b=>b.isKinematic&&!b.detectCollisions),Is.True);
+                        Assert.That(root.GetComponentsInChildren<Collider>(true).All(c=>!c.enabled),Is.True);
+                        Assert.That(root.GetComponentsInChildren<AudioSource>(true).All(a=>!a.enabled),Is.True);
+                        Assert.That(root.GetComponentsInChildren<ReflectionProbe>(true).All(a=>!a.enabled),Is.True);
+                        Assert.That(detail.SuspendedActorCount,Is.GreaterThan(1),"Includes generated wheel actors");
+                        if(controls>=0){Assert.That(input.PositionUpdates,Is.EqualTo(controls));Assert.That(input.CollisionCount,Is.EqualTo(contacts));}
+                        controls=input.PositionUpdates;contacts=input.CollisionCount;
+                    } else {
+                        Assert.That(root.GetComponent<Rigidbody>().isKinematic,Is.False);
+                        Assert.That(root.GetComponentsInChildren<Perrinn424CollisionWarningLights>(true).All(l=>l.enabled),Is.True);
+                        Assert.That(root.GetComponentsInChildren<Perrinn424Aerodynamics>(true).All(a=>a.enabled),Is.True);
+                        Assert.That(root.GetComponentsInChildren<Collider>(true).Any(c=>c.enabled),Is.True);
+                        {
+                            pinSeen|=input.PositionUpdates>0;
+                            if(input.PositionUpdates>0 && input.TryTrackingTarget(Drive424PairClient.Now,out var pinned,out _)) {
+                                var actual=current.GetComponent<Rigidbody>().position;
+                                var horizontalResidual=new Vector2(actual.x-pinned.position.x,actual.z-pinned.position.z);
+                                float interval=1f/Drive424CloneCadence.Hertz;
+                                float travelBound=new Vector2(pinned.velocity.x,pinned.velocity.z).magnitude*interval
+                                    +.5f*Drive424TrackingFilter.MaximumAcceleration*interval*interval+.003f;
+                                Assert.That(horizontalResidual.magnitude,Is.LessThan(travelBound),"Physical motion stays within one correction interval of the cached target");
+                            }
+                            Assert.That(Vector3.Distance(current.transform.position,source.transform.position),Is.LessThan(5),"Pinned clone stays near moving source: cycle="+cycle+" injected="+injected+" resets="+input.PhysicsRecoveryCount+" axes="+input.LastPhysicsRecoveryAxes+" clone="+current.transform.position+" source="+source.transform.position+" velocity="+current.GetComponent<Rigidbody>().velocity);
+                        }
+                        if(cycle==1 && injectedFaults<4 && now>=nextFault && input.PositionUpdates>5) {
+                            var actor=root.GetComponent<Rigidbody>();var raised=actor.position;raised.y+=2.5f;actor.position=raised;
+                            var angle=actor.rotation.eulerAngles;actor.rotation=Quaternion.Euler(angle.x,angle.y,angle.z+80);
+                            injected=true;injectedFaults++;nextFault=now+.3;
+                        }
+                        Assert.That(schedulerWarnings,Is.Zero,"Wheel contact queries must remain valid through suspension and recovery");
+                        // Measure ordinary tier resumes separately from the deliberate roll/height faults in cycle 1.
+                        if(cycle>2)maximumResumeSpeed=Mathf.Max(maximumResumeSpeed,root.GetComponent<Rigidbody>().velocity.magnitude);
+                    }
+                    if(levels[cycle]==Drive424CloneDetailLevel.Predicted && detail.PredictionValid) {
+                        Assert.That(Vector3.Distance(root.transform.position,detail.Prediction.position),Is.LessThan(.001f),"Plotted prediction must be the same smoothed/raw target used by the distant clone");
+                        Assert.That(Quaternion.Angle(root.transform.rotation,detail.Prediction.rotation),Is.LessThan(.01f));
+                    }
+                    if(levels[cycle]==Drive424CloneDetailLevel.Hidden) {
+                        Assert.That(root.GetComponentsInChildren<Renderer>(true).All(r=>r.forceRenderingOff && r.shadowCastingMode==UnityEngine.Rendering.ShadowCastingMode.Off),Is.True,"Hidden clones must not cast a remaining shadow");
+                        Assert.That(root.GetComponentsInChildren<Projector>(true).All(p=>!p.enabled),Is.True,"Hidden clone projectors must also be off");
+                    }
+                    if(cycle==4){detail.RefreshRendering();runtime.SetEditorCloneRendering(true);runtime.SetEditorCloneRendering(false);}
+                }
+                Assert.That(reached,Is.True,"Reached tier "+levels[cycle]);
+                if(levels[cycle]==Drive424CloneDetailLevel.Physics)
+                    Assert.That(pinSeen,Is.True,"Pinned a fresh prediction after startup/settling");
+            }
+            Assert.That(source.GetComponent<Rigidbody>().velocity.magnitude,Is.GreaterThan(1),"Source was driving during tier changes");
+            Assert.That(maximumResumeSpeed,Is.LessThan(120),"Resuming must not create an explosive wheel impulse");
+            if(!sustained)Assert.That(runtime.EditorDetail(1).Transitions,Is.GreaterThanOrEqualTo(6));
+            if(!sustained) {
+                Assert.That(injected,Is.True);
+                Assert.That(root.GetComponent<Drive424PairInput>().PhysicsRecoveryCount,Is.GreaterThan(0),"Recovered injected physical heave/roll instability");
+            }
+            if(!sustained)Assert.That(presentation.Samples,Is.GreaterThan(20));
+            Debug.Log("CLONE_CAMERA_PHASE maxFarError="+presentation.MaximumError+" samples="+presentation.Samples);
+            if(!sustained) {
+                Assert.That(presentation.HiddenSamples,Is.GreaterThan(20));
+                Assert.That(presentation.HiddenMaximumError,Is.LessThan(.001f),"Hidden camera must follow the current prediction, not the coarse vehicle pose");
+                Assert.That(presentation.HiddenRootUpdates,Is.LessThanOrEqualTo(Mathf.CeilToInt((float)presentation.HiddenSeconds*5)+4),"Observing the camera must retain the hidden vehicle's 5 Hz pose budget");
+                Assert.That(presentation.HiddenSamples,Is.GreaterThan(presentation.HiddenRootUpdates*2),"The camera must update faster than the hidden vehicle");
+                Debug.Log("HIDDEN_CAMERA samples="+presentation.HiddenSamples+" rootUpdates="+presentation.HiddenRootUpdates+" seconds="+presentation.HiddenSeconds+" error="+presentation.HiddenMaximumError);
+            }
+            if(!sustained)Assert.That(presentation.MaximumError,Is.LessThan(.001f),"Camera anchors must use the distant clone pose from this frame");
+            Debug.Log("UNIFIED_LOD transitions="+runtime.EditorDetail(1).Transitions+" actors="+runtime.EditorDetail(1).SuspendedActorCount+" resumeMaxSpeed="+maximumResumeSpeed);
+            if(sustained) {
+                Assert.That(heightSamples,Is.GreaterThan(100));
+                if(timingJitter)Assert.That(corrections,Is.EqualTo(30),"Exercise thirty bounded timing reanchors through the normal prediction path");
+                double rms=System.Math.Sqrt(sumHeightSquared/heightSamples);
+                Debug.Log("SUSTAINED_CLONE_HEIGHT rms="+rms+" peak="+peakHeight+" samples="+heightSamples+" corrections="+corrections+" resets="+root.GetComponent<Drive424PairInput>().PhysicsRecoveryCount);
+                Assert.That(rms,Is.LessThan(.05),"Sustained physics root-height RMS relative to original");
+                Assert.That(peakHeight,Is.LessThan(.25),"No recovery-induced launch through the first corners");
+                Assert.That(runtime.EditorCloneCar(1).GetComponent<Drive424PairInput>().PhysicsRecoveryCount,Is.Zero,"Ordinary road features must not trigger recovery");
+            }
+        } finally {
+            Application.targetFrameRate=previousFrameRate;QualitySettings.vSyncCount=previousVsync;
+            Application.logMessageReceived-=watchScheduler;if(presentation)Object.DestroyImmediate(presentation);if(feedback)Object.DestroyImmediate(feedback);if(runtime)Object.DestroyImmediate(runtime);}
+    }
+}
+
+[DefaultExecutionOrder(20000)]
+public sealed class Drive424ClonePresentationProbe:MonoBehaviour
+{
+    public Drive424LiveRuntime Runtime;
+    public Transform Clone,Proxy;
+    public int Samples;
+    public float MaximumError,HiddenMaximumError;
+    public int HiddenSamples,HiddenRootUpdates;
+    public double HiddenSeconds;
+    bool wasHidden;
+    double previousHiddenTime;
+    Vector3 previousHiddenPosition;
+    void LateUpdate()
+    {
+        var detail=Runtime?Runtime.EditorDetail(1):null;
+        if(Clone && Proxy && detail!=null && detail.Level==Drive424CloneDetailLevel.Predicted && detail.PredictionValid) {
+            Samples++;MaximumError=Mathf.Max(MaximumError,Vector3.Distance(Clone.position,Proxy.position));
+        }
+        bool hidden=Clone && Proxy && detail!=null && detail.Level==Drive424CloneDetailLevel.Hidden && detail.PredictionValid;
+        if(hidden) {
+            double now=Drive424PairClient.Now;HiddenSamples++;
+            HiddenMaximumError=Mathf.Max(HiddenMaximumError,Vector3.Distance(detail.Prediction.position,Proxy.position));
+            if(wasHidden) {
+                HiddenSeconds+=now-previousHiddenTime;
+                if(Vector3.Distance(previousHiddenPosition,Clone.position)>.0001f)HiddenRootUpdates++;
+            }
+            previousHiddenTime=now;previousHiddenPosition=Clone.position;
+        }
+        wasHidden=hidden;
+    }
+}

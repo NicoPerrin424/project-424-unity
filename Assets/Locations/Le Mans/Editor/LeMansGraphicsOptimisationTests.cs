@@ -72,4 +72,79 @@ public class LeMansGraphicsOptimisationTests
         Assert.That(GameObjectUtility.GetStaticEditorFlags(surface),
             Is.EqualTo(StaticEditorFlags.OccludeeStatic | StaticEditorFlags.BatchingStatic));
     }
+    [Test]
+    public void ExactRunoffDuplicateIsDisabledWhileObjectsAndCollidersRemain()
+    {
+        surface.name = "mesh_1660"; material.name = "greenconc";
+        surface.AddComponent<MeshCollider>().sharedMesh = mesh;
+        var duplicate = Object.Instantiate(surface, category.transform); duplicate.name = "mesh_1660.002";
+        LeMansGraphicsOptimisation.Apply(environment);
+        Assert.That(renderer.enabled, Is.True);
+        Assert.That(duplicate.GetComponent<MeshRenderer>().enabled, Is.False);
+        Assert.That(duplicate.activeSelf, Is.True);
+        Assert.That(duplicate.GetComponent<MeshCollider>().enabled, Is.True);
+        Assert.That(duplicate.GetComponent<MeshCollider>().sharedMesh, Is.SameAs(mesh));
+        Assert.That(environment.GetComponentsInChildren<Collider>().Length, Is.EqualTo(2));
+        Assert.That(LeMansDuplicateGeometry.DisableConfirmedRunoffDuplicates(environment), Is.Zero);
+    }
+    [Test]
+    public void AttributeAndFacingDifferencesAreNotTreatedAsDuplicateSurfaces()
+    {
+        surface.name = "mesh_1660"; material.name = "greenconc";
+        var duplicate = Object.Instantiate(surface, category.transform); duplicate.name = "mesh_1660.002";
+        var changed = Object.Instantiate(mesh);
+        try {
+            duplicate.GetComponent<MeshFilter>().sharedMesh = changed;
+            changed.uv = new[] { Vector2.zero, Vector2.right, Vector2.up };
+            Assert.That(LeMansDuplicateGeometry.SameSurface(renderer, duplicate.GetComponent<MeshRenderer>()), Is.False);
+            changed.uv = new Vector2[0]; changed.triangles = new[] { 0, 2, 1 };
+            Assert.That(LeMansDuplicateGeometry.SameSurface(renderer, duplicate.GetComponent<MeshRenderer>()), Is.False);
+            Assert.That(duplicate.GetComponent<MeshRenderer>().enabled, Is.True);
+        } finally { Object.DestroyImmediate(changed); }
+    }
+    [Test]
+    public void MaterialTransparencyAndMissingKeeperPreventDisabling()
+    {
+        surface.name = "mesh_1660"; material.name = "greenconc";
+        var duplicate = Object.Instantiate(surface, category.transform); duplicate.name = "mesh_1660.002";
+        renderer.forceRenderingOff = true;
+        Assert.That(LeMansDuplicateGeometry.SameSurface(renderer, duplicate.GetComponent<MeshRenderer>()), Is.False);
+        renderer.forceRenderingOff = false;
+        renderer.enabled = false;
+        Assert.That(LeMansDuplicateGeometry.DisableConfirmedRunoffDuplicates(environment), Is.Zero);
+        Assert.That(duplicate.GetComponent<MeshRenderer>().enabled, Is.True);
+        renderer.enabled = true; material.renderQueue = 3000;
+        Assert.That(LeMansDuplicateGeometry.SameSurface(renderer, duplicate.GetComponent<MeshRenderer>()), Is.False);
+        material.renderQueue = 2000; var other = new Material(material);
+        try {
+            duplicate.GetComponent<MeshRenderer>().sharedMaterial = other;
+            Assert.That(LeMansDuplicateGeometry.SameSurface(renderer, duplicate.GetComponent<MeshRenderer>()), Is.False);
+        } finally { Object.DestroyImmediate(other); }
+    }
+    [Test]
+    public void CyclicFaceOrderStillMatchesButMovedSurfacesDoNot()
+    {
+        material.name = "greenconc"; var duplicate = Object.Instantiate(surface, category.transform);
+        var changed = Object.Instantiate(mesh);
+        try {
+            changed.triangles = new[] { 1, 2, 0 }; duplicate.GetComponent<MeshFilter>().sharedMesh = changed;
+            Assert.That(LeMansDuplicateGeometry.SameSurface(renderer, duplicate.GetComponent<MeshRenderer>()), Is.True);
+            duplicate.transform.position += Vector3.up * .001f;
+            Assert.That(LeMansDuplicateGeometry.SameSurface(renderer, duplicate.GetComponent<MeshRenderer>()), Is.False);
+        } finally { Object.DestroyImmediate(changed); }
+    }
+}
+
+public class LeMansSavedRenderingTests
+{
+    [Test]
+    public void SavedScenesAlreadyHaveConfirmedDuplicateRenderersDisabled()
+    {
+        foreach (var path in new[] { "Assets/Scenes/424 Le Mans Scene.unity", "Assets/Locations/Le Mans/Le Mans Location Scene.unity" }) {
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(path);
+            var environment = GameObject.Find("Le Mans Environment");
+            Assert.That(environment, Is.Not.Null);
+            Assert.That(LeMansDuplicateGeometry.DisableConfirmedRunoffDuplicates(environment), Is.Zero, path);
+        }
+    }
 }

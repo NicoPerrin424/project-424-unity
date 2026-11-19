@@ -9,6 +9,7 @@ namespace Perrinn.Drive424
         sealed class Remote
         {
             public Drive424PairClone Clone;
+            public Action PhysicsChanged;
             public Collider[] Colliders;
             public uint Epoch;
             public double NextSpawn, WindowEnds;
@@ -24,7 +25,62 @@ namespace Perrinn.Drive424
         bool previousBackground, stopped;
         public bool Running => !stopped && connection?.Running == true;
         public Drive424LiveConnection Connection => connection;
+        public Drive424CloneDetailSettings DetailSettings { get; } = new Drive424CloneDetailSettings();
+        public Drive424CloneRecoverySettings RecoverySettings {get;}=new Drive424CloneRecoverySettings();
 #if UNITY_EDITOR
+        public Drive424PairInput EditorCloneInput(int slot)=>slot>=0 && slot<remotes.Length?remotes[slot]?.Clone?.Input:null;
+        int editorViewedSlot=-1;
+        public void SetEditorViewedClone(int slot)
+        {
+            editorViewedSlot=slot;
+            for(int i=0;i<remotes.Length;i++)
+                if(remotes[i]?.Clone?.Detail!=null)remotes[i].Clone.Detail.CameraObserved=i==slot;
+        }
+        public bool EditorSingleClone => connection?.IsEditorEcho==true;
+        public bool EditorSmoothingEnabled => true;
+        public float EditorSmoothingMilliseconds => Drive424CorrectionSmoothing.DefaultMilliseconds;
+        public bool EditorUseTestGap;
+        public int EditorTestSlot=1;
+        public float EditorTestGap;
+        public Drive424CloneDetail EditorDetail(int slot) => slot>=0 && slot<remotes.Length ? remotes[slot]?.Clone?.Detail : null;
+        public GameObject EditorCloneCar(int slot) => slot>=0 && slot<remotes.Length ? remotes[slot]?.Clone?.Root : null;
+        public bool EditorCloneRenderingEnabled { get; private set; } = true;
+        public void SetEditorCloneRendering(bool enabled)
+        {
+            if (EditorCloneRenderingEnabled == enabled) return;
+            EditorCloneRenderingEnabled = enabled;
+            GetComponent<Drive424CloneCapture>()?.MarkSettings();
+            foreach (var remote in remotes) {
+                if(remote?.Clone?.Detail!=null)remote.Clone.Detail.SetRendering(enabled);
+            }
+        }
+        public int EditorPhysicsCloneCount { get {
+            int count = 0;
+            foreach (var remote in remotes) if (remote?.Clone != null && (remote.Clone.Input?.PhysicsActive??true)) count++;
+            return count;
+        } }
+        public static Drive424LiveRuntime AttachEditorEcho(Perrinn424CarController car, Drive424LiveConnection echo)
+        {
+            if (car == null || echo == null || !echo.IsEditorEcho || !echo.Running
+                || car.GetComponent<Drive424LiveRuntime>()?.Running == true
+                || car.GetComponent<Drive424PairRuntime>()?.Running == true)
+                throw new InvalidOperationException("Stop the existing driving session before creating the clone.");
+            var runtime = Attach(car, new Drive424PairAdmission { slot = 0 }, "", "white", echo);
+            for (int slot = 2; slot < Drive424LiveConnection.Capacity; slot++) runtime.remotes[slot] = null;
+            return runtime;
+        }
+        public GameObject EditorViewCar(int slot)
+        {
+            var root=EditorCloneCar(slot);return root && root.activeInHierarchy?root:null;
+        }
+        // Actual rendered vehicle-root origin, matching recorded PositionX/Y/Z.
+        public GameObject EditorPhysicsCar(int slot)
+        {
+            if (slot < 0 || slot >= remotes.Length) return null;
+            var clone=remotes[slot]?.Clone;
+            var root=clone?.Root;
+            return root && root.activeInHierarchy && (clone.Input?.PhysicsActive??true) ? root : null;
+        }
         public bool TryGetLocalCollisionAvailability(int slot, out bool enabled)
         {
             var gate = remotes[slot]?.Clone?.Input?.Collisions;
@@ -86,6 +142,7 @@ namespace Perrinn.Drive424
                 if (remote.Clone != null && remote.Epoch != peer.ReferenceEpoch) Remove(slot);
                 if (remote.Clone == null && peer.HasFreshSnapshot && now >= remote.NextSpawn) TrySpawn(slot, peer, now);
             }
+            UpdateDetails();
         }
 
         void TrySpawn(int slot, Drive424PairClient peer, double now)
@@ -98,22 +155,55 @@ namespace Perrinn.Drive424
             if (remote.Creations >= 3) { remote.NextSpawn = remote.WindowEnds; return; }
             remote.NextSpawn = now + .25;
             var state = peer.Latest;
-            if (!Drive424PairClone.ClearSpawn(owner, state.position, state.rotation, false)) return;
+            bool allowSourceOverlap = false;
+#if UNITY_EDITOR
+            allowSourceOverlap = connection.IsEditorEcho;
+#endif
+            if (!Drive424PairClone.ClearSpawn(owner, state.position, state.rotation, allowSourceOverlap)) return;
             remote.Creations++;
             try {
                 remote.Clone = new Drive424PairClone(owner, peer);
+                remote.Clone.Input.RecoverySettings=RecoverySettings;
                 remote.Colliders = remote.Clone.Root.GetComponentsInChildren<Collider>(true);
+                remote.PhysicsChanged=()=> {
+                    for(int other=0;other<remotes.Length;other++)
+                        if(other!=slot && remotes[other]?.Clone!=null)SetContact(slot,other,false,true);
+                };
+                remote.Clone.Input.PhysicsStateChanged+=remote.PhysicsChanged;
                 if (remote.Colliders.Length > 128) throw new InvalidOperationException("Car collider budget exceeded.");
                 remote.Epoch = peer.ReferenceEpoch;
                 for (int other = 0; other < remotes.Length; other++)
                     if (other != slot && remotes[other]?.Clone != null) SetContact(slot, other, false, true);
                 var driver = connection.Driver(slot);
                 Drive424CarPaint.ApplyRemote(remote.Clone.Root, driver);
+                remote.Clone.Detail.Settings=DetailSettings;
+#if !UNITY_EDITOR
+                remote.Clone.Detail.RefreshRendering();
+#endif
+#if UNITY_EDITOR
+                remote.Clone.Detail.RefreshRendering();
+                remote.Clone.Detail.SetRendering(EditorCloneRenderingEnabled);
+#endif
                 traffic.Register(Key(slot), remote.Clone.Root.transform, driver, () => !stopped && remote.Clone?.Input.Fresh == true);
                 remote.NextSpawn = now + 5;
             } catch { Remove(slot); }
         }
 
+        void UpdateDetails()
+        {
+            if(stopped || !owner)return;
+            for(int slot=0;slot<remotes.Length;slot++) {
+                var remote=remotes[slot];if(remote?.Clone?.Detail==null)continue;
+                var detail=remote.Clone.Detail;
+#if UNITY_EDITOR
+                detail.CameraObserved=slot==editorViewedSlot;
+                detail.TestGap=EditorUseTestGap && slot==EditorTestSlot?EditorTestGap:float.NaN;
+#endif
+                detail.GapSeconds=traffic && traffic.TryGetGap(Key(slot),Drive424PairClient.Now,out var gap)?gap:float.NaN;
+                detail.Step(owner.transform.position,Drive424PairClient.Now);
+
+            }
+        }
         void FixedUpdate()
         {
             if (stopped) return;
@@ -122,17 +212,17 @@ namespace Perrinn.Drive424
             if (checkBounds) nextBounds = now + .05;
             for (int i = 0; i < remotes.Length; i++) {
                 var a = remotes[i];
-                if (a?.Clone == null) continue;
+                if (a?.Clone == null || !a.Clone.Input.PhysicsActive) continue;
                 for (int j = i + 1; j < remotes.Length; j++) {
                     var b = remotes[j];
-                    if (b?.Clone == null) continue;
+                    if (b?.Clone == null || !b.Clone.Input.PhysicsActive) continue;
                     if (!CanContact(a) || !CanContact(b)) SetContact(i, j, false);
                     else if (checkBounds && !contact[i, j] && Clear(a, b)) SetContact(i, j, true);
                 }
             }
         }
 
-        static bool CanContact(Remote car) => car.Clone.Input.Fresh && !car.Clone.Input.RecoveryPending
+        static bool CanContact(Remote car) => car.Clone.Input.Fresh
             && car.Clone.Input.PredictionFailure == Drive424PairPredictionFailure.None
             && car.Clone.Input.Collisions.IsColliding;
 
@@ -148,7 +238,7 @@ namespace Perrinn.Drive424
         {
             if (!force && contact[a, b] == enabled) return;
             foreach (var first in remotes[a].Colliders) foreach (var second in remotes[b].Colliders)
-                if (first && second && !first.isTrigger && !second.isTrigger) Physics.IgnoreCollision(first, second, !enabled);
+                if (first && second && first.enabled && second.enabled && !first.isTrigger && !second.isTrigger) Physics.IgnoreCollision(first, second, !enabled);
             contact[a, b] = contact[b, a] = enabled;
         }
 
@@ -157,6 +247,7 @@ namespace Perrinn.Drive424
             var remote = remotes[slot];
             if (remote?.Clone == null) return;
             if (traffic) traffic.Remove(Key(slot));
+            remote.Clone.Input.PhysicsStateChanged-=remote.PhysicsChanged;remote.PhysicsChanged=null;
             remote.Clone.Dispose(); remote.Clone = null; remote.Colliders = null;
             for (int i = 0; i < remotes.Length; i++) contact[slot, i] = contact[i, slot] = false;
         }
@@ -164,6 +255,9 @@ namespace Perrinn.Drive424
         void Stop()
         {
             if (stopped) return;
+#if UNITY_EDITOR
+            GetComponent<Drive424CloneCapture>()?.StopCapture();
+#endif
             stopped = true;
             for (int i = 0; i < remotes.Length; i++) Remove(i);
             connection?.Dispose(); connection = null;

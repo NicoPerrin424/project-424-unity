@@ -10,6 +10,19 @@ import tempfile
 from frozen_source import read_manifest, verify_project_copy
 
 
+def sync_drive424_scripts(source,workspace):
+    """A prepared build copy must not retain retired/renamed feature scripts."""
+    relative=Path('Assets/Features/Drive424 Content')
+    origin=source/relative
+    target=workspace/relative
+    if target.exists():
+        for script in target.rglob('*.cs'):
+            if not (origin/script.relative_to(target)).is_file():
+                script.unlink()
+                Path(str(script)+'.meta').unlink(missing_ok=True)
+    shutil.copytree(origin,target,dirs_exist_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workspace', type=Path)
@@ -74,19 +87,14 @@ def main():
     packages['dependencies']['com.unity.addressables'] = '1.21.21'
     manifest.write_text(json.dumps(packages, indent=2)+'\n')
     shutil.copytree(tool/'Unity', workspace/'Assets/Drive424Release', dirs_exist_ok=True)
-    shutil.copytree(tool.parent.parent/'Assets/Features/Drive424 Content', workspace/'Assets/Features/Drive424 Content', dirs_exist_ok=True)
+    sync_drive424_scripts(tool.parent.parent,workspace)
     # Prepared workspaces can retain files from the retired Windows sender logger.
     for retired in ('Assets/Features/Drive424 Content/Runtime/Drive424TimingCapture.cs',
                     'Assets/Resources/Drive424TimingCapturePublicKey.json'):
         (workspace/retired).unlink(missing_ok=True)
         (workspace/(retired+'.meta')).unlink(missing_ok=True)
-    pair_tuning=workspace/'Assets/StreamingAssets/Drive424PairPid.json'
-    pair_defaults=source/'ProjectSettings/Drive424ClonePid.json'
-    pair_tuning.parent.mkdir(parents=True,exist_ok=True)
-    if pair_defaults.is_file():
-        if pair_defaults.stat().st_size>8192:raise SystemExit('Pair tuning exceeds its limit.')
-        shutil.copy2(pair_defaults,pair_tuning)
-    else:pair_tuning.unlink(missing_ok=True)
+    (workspace/'Assets/StreamingAssets/Drive424PairPid.json').unlink(missing_ok=True)
+    (workspace/'Assets/StreamingAssets/Drive424PairPid.json.meta').unlink(missing_ok=True)
     if not args.base_only and not args.settings_only:
         identity = workspace/'Assets/AddressableAssetsData'
         if identity.exists(): shutil.rmtree(identity)

@@ -94,7 +94,14 @@ public class LeMans2021Tests
         var autopilot = car.GetComponentInChildren<Autopilot>();
         Assert.That(new SerializedObject(autopilot).FindProperty("timer").objectReferenceValue, Is.EqualTo(timer));
         Assert.That(new SerializedObject(autopilot).FindProperty("autoStart").boolValue, Is.False);
-        Assert.That(autopilot.recordedLap.name, Does.Contain("ideal_autopilot"));
+        var reference = AssetDatabase.LoadAssetAtPath<RecordedLap>(
+            "Assets/Locations/Le Mans/Data/Le Mans_reference.asset");
+        Assert.That(autopilot.recordedLap, Is.SameAs(reference));
+        Assert.That(reference.lapTime, Is.EqualTo(176.225418f).Within(.0001f));
+        Assert.That(reference.timestamp, Is.EqualTo(1794847921L));
+        Assert.That(reference.frequency, Is.EqualTo(50));
+        Assert.That(reference.Count, Is.EqualTo(8812));
+        Assert.That(car.GetComponentInChildren<PathDrawer>().recordedLap, Is.SameAs(reference));
         Assert.That(car.GetComponent<LeMansAutopilotManager>().autoEngageFromPit, Is.False);
         foreach (var map in Object.FindObjectsOfType<TrackMapUI>(true))
         {

@@ -21,7 +21,7 @@ namespace Perrinn.Drive424
         string previousSummary;
         bool saveFinalized;
         double nextSummary;
-        float peakError, peakFrontForceSquared, peakRearForceSquared;
+        float peakError;
         static readonly string[] GateNames = Enum.GetNames(typeof(Drive424PairCollisions.GateReason));
         string directory, previousGate;
 
@@ -46,14 +46,14 @@ namespace Perrinn.Drive424
             DetachGate();
             observedClone = null; cloneBody = null; previousGate = null;
             gates = new Drive424PairGateDiagnostics(); previousSummary = null; saveFinalized = false;
-            peakError = peakFrontForceSquared = peakRearForceSquared = 0;
+            peakError = 0;
             frames = fixedSteps = frameFixedSteps = maxFixedSteps = 0; maxFrameMs = 0; SavedPath = null;
             double now = Drive424PairClient.Now; nextSample = nextSummary = now;
             gc0 = GC.CollectionCount(0); gc1 = GC.CollectionCount(1); gc2 = GC.CollectionCount(2);
             metadata = new Drive424PairCapture.Metadata { unity = Application.unityVersion, appVersion = Application.version,
                 platform = Application.platform.ToString(), track = session.TrackId, slot = session.Slot,
                 scene = session.Owner.gameObject.scene.path, sourceRevision = revision, pidSha256 = pidHash,
-                editor = Application.isEditor, development = Debug.isDebugBuild, quality = QualitySettings.GetQualityLevel(), fixedDelta = Time.fixedDeltaTime, trackingMode = session.TrackingMode.ToString(), clockMode = session.ClockMode.ToString(), controlRate = session.ControlRate.ToString(), collisionThreshold = Drive424PairCollisions.MaximumPredictionError,
+                editor = Application.isEditor, development = Debug.isDebugBuild, quality = QualitySettings.GetQualityLevel(), fixedDelta = Time.fixedDeltaTime, trackingMode = "PredictedPlanar", clockMode = session.ClockMode.ToString(), controlRate = "Hz100", collisionThreshold = Drive424PairCollisions.MaximumPredictionError,
                 collisionErrorGraceMs = (float)(Drive424CollisionConfidence.ErrorGraceSeconds * 1000),
                 collisionAgeGraceMs = (float)(Drive424CollisionConfidence.AgeGraceSeconds * 1000) };
             capture = new Drive424PairCapture(now);
@@ -89,10 +89,7 @@ namespace Perrinn.Drive424
             if (collisions != null && !float.IsInfinity(collisions.LastPredictionError) && !float.IsNaN(collisions.LastPredictionError))
                 peakError = Mathf.Max(peakError, collisions.LastPredictionError);
             var input = observedClone?.Input;
-            if (input != null && input.CorrectionActive) {
-                peakFrontForceSquared = Mathf.Max(peakFrontForceSquared, input.Front.Force.sqrMagnitude);
-                peakRearForceSquared = Mathf.Max(peakRearForceSquared, input.Rear.Force.sqrMagnitude);
-            }
+
         }
         void ObserveClone()
         {
@@ -125,7 +122,7 @@ namespace Perrinn.Drive424
             if (now >= nextSummary) {
                 nextSummary = now + 1;
                 string summary = "state:" + previousGate + ";fresh=" + (input != null && input.Fresh)
-                    + ";correcting=" + (input != null && input.CorrectionActive) + ";prediction=" + valid;
+                    + ";correcting=" + false + ";prediction=" + valid;
                 if (summary != previousSummary) { Mark(summary); previousSummary = summary; }
             }
             var sample = new Drive424PairCapture.Sample {
@@ -134,7 +131,7 @@ namespace Perrinn.Drive424
                 predictedAngularVelocity = target.angularVelocity, referenceAngularVelocity = client.Latest.angularVelocity,
                 referenceSteer = client.Latest.steer, referenceThrottle = client.Latest.throttle, referenceBrake = client.Latest.brake,
                 referenceGear = client.Latest.gear, referenceLift = client.Latest.lift,
-                peakTrackingError = peakError, peakFrontForce = Mathf.Sqrt(peakFrontForceSquared), peakRearForce = Mathf.Sqrt(peakRearForceSquared),
+                peakTrackingError = peakError, peakFrontForce = 0, peakRearForce = 0,
                 gateTransitions = gates.Transitions, gateEnabledSeconds = gates.Seconds(Drive424PairCollisions.GateReason.Enabled),
                 gateErrorSeconds = gates.Seconds(Drive424PairCollisions.GateReason.TrackingError),
                 gateSettlingSeconds = gates.Seconds(Drive424PairCollisions.GateReason.Settling),
@@ -151,9 +148,9 @@ namespace Perrinn.Drive424
                 receiveAgeMs = client.HasSnapshot ? (now - client.ReceivedAt) * 1000 : -1, receiveGapMs = client.LastReceiveGap * 1000,
                 rttMs = client.Clock.RoundTrip * 1000, clockOffsetMs = client.Clock.Offset * 1000, clockReady = client.Clock.Ready,
                 predictionValid = valid, predictionMs = valid ? age * 1000 : -1, clone = cloneBody != null,
-                fresh = input != null && input.Fresh, correcting = input != null && input.CorrectionActive,
-                trackingMode = runtime.TrackingMode.ToString(), clockMode = runtime.ClockMode.ToString(), controlRate = runtime.ControlRate.ToString(),
-                controlUpdates = input?.ControlUpdates ?? 0, controlStep = input?.ControlStep ?? 0,
+                fresh = input != null && input.Fresh, correcting = false,
+                trackingMode = "PredictedPlanar", clockMode = runtime.ClockMode.ToString(), controlRate = "Hz100",
+                controlUpdates = input?.PositionUpdates ?? 0, controlStep = input?.ControlStep ?? 0,
                 collisionConfidence = collisions == null ? 0 : collisions.Confidence,
                 // Preserve the capture field for older readers. Remote car materials now stay as authored.
                 collisionVisualSolid = cloneBody != null,
@@ -162,14 +159,14 @@ namespace Perrinn.Drive424
                 acceptedSequence = client.TrackingState.sequence, targetSequence = input?.TargetSequence ?? 0,
                 acceptedReceiptAgeMs = (now - client.TrackingReceivedAt) * 1000,
                 predictionFailure = input == null ? "NoClone" : input.PredictionFailure.ToString(),
-                expiryRefreshes = input?.ExpiryRefreshes ?? 0, expiryFailures = input?.ExpiryFailures ?? 0,
-                freshReferenceRetries = input?.FreshReferenceRetries ?? 0, freshReferenceRecoveries = input?.FreshReferenceRecoveries ?? 0,
-                positionResets = input?.PositionResetCount ?? 0,
+                expiryRefreshes = 0, expiryFailures = 0,
+                freshReferenceRetries = 0, freshReferenceRecoveries = 0,
+                positionResets = 0,
                 contacts = input?.ContactCount ?? 0, collisionCallbacks = input?.CollisionCount ?? 0,
                 lastCollisionImpulse = input == null ? Vector3.zero : input.LastCollisionImpulse,
                 trackingError = input == null ? -1 : Finite(input.PredictionError),
-                frontError = input?.Front == null ? -1 : Finite(input.Front.Error), rearError = input?.Rear == null ? -1 : Finite(input.Rear.Error),
-                frontForce = input?.Front == null ? Vector3.zero : input.Front.Force, rearForce = input?.Rear == null ? Vector3.zero : input.Rear.Force,
+                frontError = -1, rearError = -1,
+                frontForce = Vector3.zero, rearForce = Vector3.zero,
                 collisionGate = previousGate ?? "NoClone", collisions = collisions != null && collisions.IsColliding,
                 ownerPosition = ownerBody.position, ownerRotation = ownerBody.rotation, ownerVelocity = ownerBody.velocity, ownerAngularVelocity = ownerBody.angularVelocity,
                 clonePosition = cloneBody == null ? Vector3.zero : cloneBody.position, cloneRotation = cloneBody == null ? Quaternion.identity : cloneBody.rotation,
@@ -182,7 +179,7 @@ namespace Perrinn.Drive424
             Latest = sample; int before = capture.SampleCount; capture.Add(sample, now);
             if (capture.SampleCount > before) journal.Add(sample, now);
             frames = fixedSteps = maxFixedSteps = 0; maxFrameMs = 0;
-            peakError = peakFrontForceSquared = peakRearForceSquared = 0;
+            peakError = 0;
             if (!Recording) SaveStopped();
         }
         static float Finite(float value) => float.IsNaN(value) || float.IsInfinity(value) ? -1 : value;

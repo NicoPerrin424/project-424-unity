@@ -1,3 +1,4 @@
+using Perrinn.Drive424;
 using System;
 using System.Collections;
 using System.IO;
@@ -273,8 +274,9 @@ public class Perrinn424CollisionPenaltyTests
 
             if (scene == Scenes[0])
             {
-                using (var opponent = new Drive424PhysicsClone(car, null))
+                using (var opponent = Drive424SharedCloneFixture.Create(car))
                 {
+                    opponent.Input.Collisions.enabled = false;
                     var opponentPenalty = opponent.Car.GetComponent<Perrinn424CollisionPenalty>();
                     var opponentBody = opponent.Car.GetComponent<Rigidbody>();
                     // Isolate body-to-body contact from the tire solver's contact cache.

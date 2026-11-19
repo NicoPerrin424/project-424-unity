@@ -41,6 +41,15 @@ public class Drive424GhostCarDetectionTests
         new GameObject("Second view", typeof(Camera)).transform.SetParent(second.transform);
         Assert.That(Drive424GhostCarDetection.Find(), Is.Null);
     }
+    [Test] public void CloneCameraKeepsTheLogicalDrivingCarWhenMultipleCarsExist()
+    {
+        Car("Other"); var driving = Car("Driving");
+        var view = new GameObject("Remote view", typeof(Camera)); view.tag = "MainCamera";
+        var owner = view.AddComponent<Perrinn.Drive424.Drive424EditorCameraOwner>(); owner.Owner = driving;
+        Assert.That(Drive424GhostCarDetection.Find(), Is.SameAs(driving.GetComponent<Rigidbody>()));
+        Object.DestroyImmediate(owner);
+        Assert.That(Drive424GhostCarDetection.Find(), Is.Null);
+    }
     [Test] public void DisabledAndInactiveCarsAreNotSelected()
     {
         var disabled = Car("Disabled"); disabled.enabled = false;

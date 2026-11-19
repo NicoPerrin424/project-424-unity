@@ -8,7 +8,7 @@ namespace Perrinn.Drive424.Editor
 {
     public sealed class Drive424InputClient : IDisposable
     {
-        struct Pending { public Drive424InputProtocol.State state; public double simulationTime; public bool echoed; }
+        struct Pending { public Drive424InputProtocol.State state; public double simulationTime; public bool echoed, hasMotion; public Drive424PairProtocol.State motion; }
         readonly Pending[] pending = new Pending[128];
         readonly float[] roundTrips = new float[128], sorted = new float[128];
         readonly byte[] ticket, key;
@@ -27,6 +27,8 @@ namespace Perrinn.Drive424.Editor
         public Drive424InputProtocol.State Latest { get; private set; }
         // Local metadata for the authenticated echoed pose; never sent over UDP.
         public double LatestSimulationTime { get; private set; }
+        public bool HasReturnedMotion { get; private set; }
+        public Drive424PairProtocol.State LatestMotion { get; private set; }
         public string Status { get; private set; } = "Off";
         public float Rtt { get; private set; }
         public float P95 { get; private set; }
@@ -52,11 +54,11 @@ namespace Perrinn.Drive424.Editor
                 confirmed = lost = tripCount = receiveWindow = uploadWindow = downloadWindow = 0;
                 Rtt = P95 = Jitter = ReceiveHz = Upload = Download = previousTrip = 0;
                 useHorizontalVelocity = negotiateHorizontalVelocity; formatConfirmed = !negotiateHorizontalVelocity; probePackets = 0; probeDeadline = 0;
-                started = lastReceive = nextSend = windowAt = Now; HasSnapshot = false; LatestSimulationTime = 0; Status = "Connecting…";
+                started = lastReceive = nextSend = windowAt = Now; HasSnapshot = HasReturnedMotion = false; LatestMotion = default; LatestSimulationTime = 0; Status = "Connecting…";
                 return true;
             } catch (SocketException) { Stop("Connection unavailable"); return false; }
         }
-        public void Step(Drive424InputProtocol.State controls, bool paused)
+        public void Step(Drive424InputProtocol.State controls, bool paused, Drive424PairProtocol.State? motion = null)
         {
             if (!Running) return;
             double now = Now;
@@ -83,7 +85,9 @@ namespace Perrinn.Drive424.Editor
                     previousTrip = trip; Rtt = tripCount == 1 ? trip : Mathf.Lerp(Rtt, trip, .1f);
                     if (!HasSnapshot || state.sequence > Latest.sequence) {
                         if (!formatConfirmed && now - state.sentAt <= .25) { useHorizontalVelocity = state.hasHorizontalVelocity; formatConfirmed = true; }
-                        Latest = state; LatestSimulationTime = original.simulationTime; HasSnapshot = true; lastReceive = now; Status = "Live"; }
+                        Latest = state; LatestSimulationTime = original.simulationTime; HasSnapshot = true;
+                        HasReturnedMotion = original.hasMotion; LatestMotion = original.hasMotion ? original.motion : default;
+                        lastReceive = now; Status = "Live"; }
                 }
                 if (paused) lastReceive = now;
                 if (now - lastReceive > 5) { Stop("No echo — try again"); return; }
@@ -103,7 +107,17 @@ namespace Perrinn.Drive424.Editor
                     if (pending[index].state.sequence > 0 && !pending[index].echoed) lost++;
                     var packet = Drive424InputProtocol.Encode(state, ticket, key);
                     lastSent = state;
-                    pending[index] = new Pending { state = state, simulationTime = Time.fixedTimeAsDouble };
+                    var entry = new Pending { state = state, simulationTime = Time.fixedTimeAsDouble };
+                    if (motion.HasValue) {
+                        var sample = motion.Value;
+                        if (!Drive424InputMotion.Matches(state, sample) || Time.timeScale <= 0 || Time.timeScale > 2)
+                            throw new ArgumentException("Full motion must match the sent echo sample at 0–2× simulation speed.");
+                        sample.sequence = state.sequence; sample.sentAt = state.sentAt; sample.slot = 1; sample.timed = true;
+                        sample.sourceTime = entry.simulationTime; sample.simulationRate = Time.timeScale;
+                        sample.poseAge = Math.Max(0, Math.Min(.25, (Time.timeAsDouble - Time.fixedTimeAsDouble) / sample.simulationRate));
+                        entry.motion = sample; entry.hasMotion = true;
+                    }
+                    pending[index] = entry;
                     socket.Send(packet, packet.Length); uploadWindow += packet.Length;
                 }
                 if (now - windowAt >= 1) {
@@ -126,7 +140,8 @@ namespace Perrinn.Drive424.Editor
                 } catch (SocketException) { }
                 socket.Close(); socket = null;
             }
-            HasSnapshot = false; LatestSimulationTime = 0; Status = status;
+            HasSnapshot = HasReturnedMotion = false; LatestMotion = default; LatestSimulationTime = 0; Status = status;
+            Array.Clear(pending, 0, pending.Length);
         }
         public void Dispose() { Stop(); Array.Clear(key, 0, key.Length); }
     }

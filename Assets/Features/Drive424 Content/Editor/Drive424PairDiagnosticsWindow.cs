@@ -12,7 +12,6 @@ namespace Perrinn.Drive424.Editor
     public sealed class Drive424PairDiagnosticsWindow : EditorWindow
     {
         [SerializeField] bool localWebsite;
-        [SerializeField] Drive424PairTrackingMode trackingMode = Drive424PairTrackingMode.CloneTracking;
         Perrinn424CarController car;
         Drive424GhostEditorBridge bridge;
         Drive424PairRuntime session;
@@ -20,10 +19,12 @@ namespace Perrinn.Drive424.Editor
         bool Connected => session != null || liveSession != null;
         Drive424PairRecorder recorder;
         Drive424LiveTimingRecorder liveRecorder;
+        Drive424LiveFeedback liveFeedback;
         Drive424EditorPairAppearance appearance;
         string scene, status = "Press Play in the session circuit, then connect your account.", lastPath;
         bool ownsBackground, previousBackground;
         double nextDetect, nextPaint;
+        Vector2 scroll;
         static readonly string[] Tracks = { "nordschleife", "silverstone", "le-mans" };
         static string OutputDirectory => Path.GetFullPath(Path.Combine(Application.dataPath, "../Logs/Drive424PairDiagnostics"));
         [MenuItem("PERRINN 424/Simulation/Multiplayer diagnostics", priority = 11)]
@@ -33,21 +34,10 @@ namespace Perrinn.Drive424.Editor
         void PlayState(PlayModeStateChange state) { if (state == PlayModeStateChange.ExitingPlayMode) Disconnect(); }
         void OnGUI()
         {
+            scroll=EditorGUILayout.BeginScrollView(scroll);
             using (new EditorGUI.DisabledScope(bridge != null || Connected)) {
                 car = (Perrinn424CarController)EditorGUILayout.ObjectField("Driving car", car, typeof(Perrinn424CarController), true);
                 localWebsite = EditorGUILayout.Toggle("Local website (port 4200)", localWebsite);
-
-            }
-            if (session != null && session.Running) trackingMode = session.TrackingMode;
-            using (new EditorGUI.DisabledScope(bridge != null || liveSession != null)) {
-                var mode = (Drive424PairTrackingMode)EditorGUILayout.EnumPopup("Tracking", trackingMode);
-                if (mode != trackingMode) { trackingMode = mode; if (session != null) session.SetTrackingOptions(mode, session.ClockMode); }
-                if (session != null && session.Running) {
-                    var clock = (Drive424PairClockMode)EditorGUILayout.EnumPopup("Clock", session.ClockMode);
-                    if (clock != session.ClockMode) session.SetTrackingOptions(session.TrackingMode, clock);
-                    var rate = (Drive424PairControlRate)EditorGUILayout.EnumPopup("Control rate", session.ControlRate);
-                    if (rate != session.ControlRate) session.SetControlRate(rate);
-                }
             }
             using (new EditorGUI.DisabledScope(!EditorApplication.isPlaying || EditorApplication.isPaused || car == null
                 || bridge != null || Connected || liveRecorder != null))
@@ -69,6 +59,11 @@ namespace Perrinn.Drive424.Editor
                 }
                 if (GUILayout.Button("Select remote car") && session.Clone?.Root != null) Selection.activeGameObject = session.Clone.Root;
             }
+            if (liveSession != null && liveSession.Running) {
+                EditorGUILayout.LabelField("Physics cars", liveSession.EditorPhysicsCloneCount.ToString());
+                EditorGUILayout.LabelField("Last frame", (Time.unscaledDeltaTime * 1000).ToString("F1") + " ms");
+
+            }
             if (liveRecorder?.Recording == true) {
                 EditorGUILayout.LabelField("Receiver timing", liveRecorder.Count + " / " + Drive424LiveTimingRecorder.MaximumSnapshots + " snapshots");
                 if (GUILayout.Button("Stop and save timing")) liveRecorder.Stop("user-stopped");
@@ -81,6 +76,7 @@ namespace Perrinn.Drive424.Editor
                 EditorGUILayout.SelectableLabel(lastPath, EditorStyles.wordWrappedLabel, GUILayout.Height(48));
                 if (GUILayout.Button("Show saved capture")) EditorUtility.RevealInFinder(lastPath);
             }
+            EditorGUILayout.EndScrollView();
         }
         void Connect()
         {
@@ -123,13 +119,15 @@ namespace Perrinn.Drive424.Editor
                         var driver = presentation.driverAppearance;
                         liveSession = Drive424LiveRuntime.Attach(car, admission, driver.displayName, driver.colourId, null);
                         if (!liveSession.Running) throw new InvalidOperationException();
+                        liveFeedback = car.gameObject.AddComponent<Drive424LiveFeedback>();
+                        liveFeedback.Session = liveSession;
                         accepted = true;
                         liveRecorder = new Drive424LiveTimingRecorder(liveSession, OutputDirectory, Drive424PairClient.Now);
                         lastPath = null;
                         status = "Recording Live Session receiver timing.";
                     } else {
                         attaching = true;
-                        Drive424PairRuntime.Attach(car, admission, trackingMode);
+                        Drive424PairRuntime.Attach(car, admission);
                         session = car.GetComponent<Drive424PairRuntime>();
                         accepted = true;
                         StartCapture();
@@ -137,6 +135,7 @@ namespace Perrinn.Drive424.Editor
                 } catch {
                     if (attaching && session == null && car != null) session = car.GetComponent<Drive424PairRuntime>();
                     if (session != null) { DestroyImmediate(session); session = null; }
+                    if (liveFeedback != null) { DestroyImmediate(liveFeedback); liveFeedback = null; }
                     if (liveSession != null) { DestroyImmediate(liveSession); liveSession = null; }
                     appearance?.Dispose(); appearance = null;
                     status = "Session was not accepted. Keep the car stopped and check that the browser session matches this circuit.";
@@ -158,18 +157,9 @@ namespace Perrinn.Drive424.Editor
             if (session == null || !session.Running) return;
             try {
                 if (recorder == null) recorder = car.gameObject.AddComponent<Drive424PairRecorder>();
-                recorder.Begin(session, OutputDirectory, SourceFingerprint(), PidHash());
-                var feedback = car.GetComponent<Drive424PairFeedback>();
-                if (feedback == null) feedback = car.gameObject.AddComponent<Drive424PairFeedback>();
-                feedback.Session = session; feedback.Recorder = recorder;
+                recorder.Begin(session, OutputDirectory, SourceFingerprint(), "not-used");
                 status = "Recording local diagnostics.";
             } catch { status = "Could not start capture. The paired session remains connected."; }
-        }
-        static string PidHash()
-        {
-            string path = Path.GetFullPath(Path.Combine(Application.dataPath, "../ProjectSettings/Drive424ClonePid.json"));
-            if (!File.Exists(path)) return "authored-defaults";
-            using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant();
         }
         static string SourceFingerprint()
         {
@@ -208,6 +198,7 @@ namespace Perrinn.Drive424.Editor
             }
             if (recorder != null) { recorder.Stop("editor-disconnected"); RememberCapture(); DestroyImmediate(recorder); recorder = null; }
             if (session != null) { DestroyImmediate(session); session = null; }
+            if (liveFeedback != null) { DestroyImmediate(liveFeedback); liveFeedback = null; }
             if (liveSession != null) { DestroyImmediate(liveSession); liveSession = null; }
             appearance?.Dispose(); appearance = null;
             bridge?.Dispose(); bridge = null;

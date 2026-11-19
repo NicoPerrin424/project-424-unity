@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 
 namespace Perrinn424.EditorTools
 {
-    // Authoring policy only. Does not change meshes, materials, colliders or quality settings.
+    // Authoring policy: batching, planar-road shadows and guarded duplicate renderers.
     public static class LeMansGraphicsOptimisation
     {
         static readonly HashSet<string> FlatMaterials = new HashSet<string>(StringComparer.Ordinal) {
@@ -66,6 +66,7 @@ namespace Perrinn424.EditorTools
                     GameObjectUtility.SetStaticEditorFlags(renderer.gameObject,
                         GameObjectUtility.GetStaticEditorFlags(renderer.gameObject) | StaticEditorFlags.BatchingStatic);
             }
+            LeMansDuplicateGeometry.DisableConfirmedRunoffDuplicates(environment);
         }
     }
 }

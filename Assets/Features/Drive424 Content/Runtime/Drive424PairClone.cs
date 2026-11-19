@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using UnityEngine;
 using VehiclePhysics;
 using VehiclePhysics.Timing;
-using Perrinn424.AutopilotSystem;
 using Perrinn424;
 using Object = UnityEngine.Object;
 
@@ -32,19 +31,13 @@ namespace Perrinn.Drive424
         public Perrinn424CarController Car { get; private set; }
         public Drive424PairInput Input { get; private set; }
         public Drive424PairLapProgress LapProgress { get; private set; }
+        public Drive424CloneDetail Detail { get; private set; }
         public string DisabledScripts { get; private set; }
         public static bool Keeps(Type type) => Allowed.Contains(type.FullName);
         public Drive424PairClone(Perrinn424CarController source, Drive424PairClient client)
         {
             if (source == null || source.GetComponent<Rigidbody>() == null) throw new ArgumentException("Select a 424 car.");
             if (source.GetComponentsInChildren<Collider>(true).Length > 128) throw new ArgumentException("Car collider budget exceeded.");
-            var autopilot = source.GetComponentInChildren<Autopilot>(true);
-            if (autopilot == null || autopilot.lateralCorrector == null)
-                throw new ArgumentException("Car one needs autopilot position-correction settings.");
-            // Copy serialized tuning, never car one's live PID history or rigidbody.
-            var corrector = JsonUtility.FromJson<PositionCorrector>(JsonUtility.ToJson(autopilot.lateralCorrector));
-            Drive424PairTuning.Apply(corrector);
-            corrector.PlanarForceLimitsEnabled = false;
             // Instantiate into an inactive hierarchy: no cloned OnEnable, device
             // registration, recorder or hardware output can run before stripping.
             var staging = new GameObject("Input clone staging"); staging.SetActive(false);
@@ -101,14 +94,15 @@ namespace Perrinn.Drive424
                 HideCockpitDisplayMeshes(Root);
                 foreach (var battery in Root.GetComponentsInChildren<Perrinn424.Battery>(true)) battery.lapTimer = null;
                 Car = Root.GetComponent<Perrinn424CarController>();
+                // The clone moves after physics and may pause/resume at any render tick.
+                // Query contacts from its current pose at the next physics step instead
+                // of retaining VPP's asynchronous post-physics batch across that boundary.
+                Car.asyncPhysicsQueries = false;
                 var body = Root.GetComponent<Rigidbody>();
                 body.position = client.Latest.position; body.rotation = client.Latest.rotation;
                 body.velocity = client.Latest.velocity; body.angularVelocity = client.Latest.angularVelocity;
                 body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-                Input = Root.AddComponent<Drive424PairInput>(); Input.Client = client; Input.Owner = source; Input.Front = corrector;
-                Input.Rear = JsonUtility.FromJson<PositionCorrector>(JsonUtility.ToJson(corrector));
-                Input.Rear.PlanarIntegralLimit = corrector.PlanarIntegralLimit;
-                Input.Rear.PlanarForceLimitsEnabled = false;
+                Input = Root.AddComponent<Drive424PairInput>(); Input.Client = client; Input.Owner = source;
                 foreach (var aero in Root.GetComponentsInChildren<Perrinn424Aerodynamics>(true))
                     aero.WakeAvailable = () => Input != null && Input.Fresh;
                 var motors = Root.GetComponentsInChildren<MGUAudioUpdater>(true);
@@ -116,10 +110,16 @@ namespace Perrinn.Drive424
                 Root.AddComponent<Drive424PairAudio>().Initialize(motors, tires, Input);
                 Root.transform.SetParent(source.transform.parent, true);
                 Root.SetActive(true);
+                // Give every owned actor the received rigid motion at creation, as on LOD resume.
+                foreach(var actor in Root.GetComponentsInChildren<Rigidbody>(true))if(!actor.isKinematic) {
+                    actor.velocity=client.Latest.velocity+Vector3.Cross(client.Latest.angularVelocity,actor.worldCenterOfMass-client.Latest.position);
+                    actor.angularVelocity=client.Latest.angularVelocity;
+                }
                 Root.AddComponent<Drive424PairCollisions>().Configure(source, Car, Input);
                 var ownedHull = source.GetComponent<Perrinn424CollisionPenalty>()?.bodyCollider;
                 var cloneHull = Car.GetComponent<Perrinn424CollisionPenalty>()?.bodyCollider;
                 if (ownedHull && cloneHull) bodyContact = new Drive424BodyContact(ownedHull, cloneHull);
+                Detail = new Drive424CloneDetail(Car, Input);
                 // Only this car pair is gated; track collisions and project layers are unchanged.
             } catch { Dispose(); throw; }
             finally { Object.DestroyImmediate(staging); }

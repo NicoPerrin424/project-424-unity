@@ -98,7 +98,7 @@ namespace Perrinn424.AerodynamicsSystem.Editor.Tests
         sealed class Cars : IDisposable
         {
             public readonly GameObject staging = new GameObject("Inactive wake test cars");
-            readonly List<Drive424PhysicsClone> clones = new List<Drive424PhysicsClone>();
+            readonly List<Drive424PairClone> clones = new List<Drive424PairClone>();
             readonly List<Perrinn424Aerodynamics> aeros = new List<Perrinn424Aerodynamics>();
             readonly Perrinn424CarController source;
             public Cars()
@@ -109,7 +109,7 @@ namespace Perrinn424.AerodynamicsSystem.Editor.Tests
             }
             public Perrinn424Aerodynamics Add(float z, float speed = 50)
             {
-                var clone = new Drive424PhysicsClone(source, null); clones.Add(clone);
+                var clone = Drive424SharedCloneFixture.Create(source); clones.Add(clone);
                 clone.Root.transform.SetParent(null, true);
                 var body = clone.Car.GetComponent<Rigidbody>();
                 body.position = new Vector3(0, 100, z); body.rotation = Quaternion.identity;

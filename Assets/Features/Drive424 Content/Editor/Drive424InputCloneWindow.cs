@@ -3,7 +3,6 @@ using System;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using VehiclePhysics;
 
 namespace Perrinn.Drive424.Editor
 {
@@ -19,9 +18,11 @@ namespace Perrinn.Drive424.Editor
         Drive424GhostEditorBridge bridge;
         Drive424EchoAdmission admission;
         Drive424InputClient client;
-        Drive424PhysicsClone clone;
-        readonly Drive424CloneError error = new Drive424CloneError();
+        Drive424LiveRuntime clone;
+        Drive424LiveFeedback feedback;
+        Drive424LiveConnection echo;
         bool ownsBackground, previousBackground;
+        uint lastMotion;
         string status = "Press Play, select car one, then connect your admin account.";
         double nextPaint, nextDetection;
         Vector2 scroll;
@@ -73,14 +74,9 @@ namespace Perrinn.Drive424.Editor
                     "Received {0:F1} Hz · loss {1:F1}% · jitter {2:F0} ms", client.ReceiveHz, client.Loss, client.Jitter));
                 EditorGUILayout.LabelField(string.Format(System.Globalization.CultureInfo.InvariantCulture,
                     "↑ {0:F1} kB/s · ↓ {1:F1} kB/s", client.Upload, client.Download));
-                bool showError = error.Fresh(Drive424InputClient.Now) && !EditorApplication.isPaused && Time.timeScale != 0;
-                EditorGUILayout.LabelField("Position error (returned)", showError
-                    ? error.PositionError.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) + " m" : "—");
-                EditorGUILayout.LabelField("Heading error", showError
-                    ? error.HeadingError.ToString("+0.0;-0.0;0.0", System.Globalization.CultureInfo.InvariantCulture) + "°" : "—");
-                if (age > 250) EditorGUILayout.HelpBox("Stale controls: car two is braking.", MessageType.Warning);
-                using (new EditorGUI.DisabledScope(clone == null))
-                    if (GUILayout.Button("Select car two")) Selection.activeGameObject = clone.Root;
+                var shown = clone ? clone.EditorViewCar(1) : null;
+                using (new EditorGUI.DisabledScope(!shown))
+                    if (GUILayout.Button("Select car two")) Selection.activeGameObject = shown;
             }
             EditorGUILayout.EndScrollView();
         }
@@ -103,16 +99,16 @@ namespace Perrinn.Drive424.Editor
                     || car.GetComponent<Rigidbody>().angularVelocity.magnitude > .1f) {
                     status = "Stop car one before creating car two."; return;
                 }
+                if (Time.timeScale <= 0 || Time.timeScale > 2) { status = "Use simulation speed above zero and at most 2×."; return; }
                 client = client ?? new Drive424InputClient(admission);
                 if (!client.Start()) { status = client.Status; return; }
-                clone = new Drive424PhysicsClone(car, client);
-                var feedback = clone.Root.AddComponent<Drive424CloneFeedback>();
-                feedback.Feedback = error; feedback.CloneInput = clone.Input;
-                feedback.CarOneBody = car.GetComponent<Rigidbody>();
-                status = "Car two is running on controls returned through London. Drive car one or enable its autopilot.";
-            } catch (Exception exception) {
-                StopClone("Could not create car two: " + exception.Message);
-            }
+                echo = Drive424LiveConnection.CreateEditorEcho();
+                clone = Drive424LiveRuntime.AttachEditorEcho(car, echo);
+                if (!clone.Running) throw new InvalidOperationException("Clone runtime did not start.");
+                feedback = car.gameObject.AddComponent<Drive424LiveFeedback>(); feedback.Session = clone;
+                lastMotion = 0;
+                status = "Waiting for the London echo. Drive car one or enable its autopilot; use Test gap in the Game-view panel to exercise detail levels.";
+            } catch (Exception exception) { StopClone("Could not create car two: " + exception.Message); }
         }
         void Tick()
         {
@@ -139,14 +135,18 @@ namespace Perrinn.Drive424.Editor
             if (bridge != null && !bridge.Waiting) { bridge.Dispose(); bridge = null; if (admission == null) Disconnect(); }
             if (admission != null && !admission.Valid) { Disconnect(); status = "Admission expired. Connect again."; }
             if (clone != null) {
-                if (!EditorApplication.isPlaying || car == null || !car.isActiveAndEnabled || clone.Root == null) {
-                    StopClone("Car context ended.");
+                if (!EditorApplication.isPlaying || car == null || !car.isActiveAndEnabled || !clone.Running || Time.timeScale > 2) {
+                    StopClone("Car context ended or simulation speed exceeded 2×.");
                 } else {
-                    client.Step(Drive424CloneInput.Capture(car), EditorApplication.isPaused || Time.timeScale == 0);
+                    bool paused = EditorApplication.isPaused || Time.timeScale == 0;
+                    var motion = Drive424PairClient.Capture(car);
+                    client.Step(Drive424InputMotion.Controls(motion), paused, motion);
                     if (!client.Running) StopClone(client.Status);
-                    else if (client.HasSnapshot && !EditorApplication.isPaused && Time.timeScale != 0) {
-                        var body = clone.Car.GetComponent<Rigidbody>();
-                        if (error.Sample(client.Latest, body.position, body.rotation, Drive424InputClient.Now)) Repaint();
+                    else if (!paused && client.HasReturnedMotion && client.LatestMotion.sequence != lastMotion) {
+                        if (echo.AcceptEditorEcho(client.LatestMotion, Drive424InputClient.Now)) {
+                            lastMotion = client.LatestMotion.sequence;
+                            status = "Car two is using returned snapshots. One production clone uses distance-based detail levels.";
+                        }
                     }
                 }
             }
@@ -157,7 +157,13 @@ namespace Perrinn.Drive424.Editor
             previousBackground = Application.runInBackground;
             Application.runInBackground = true; ownsBackground = true;
         }
-        void StopClone(string message) { error.Reset(); clone?.Dispose(); clone = null; client?.Stop(); status = message; }
+        void StopClone(string message)
+        {
+            if (feedback) DestroyImmediate(feedback); feedback = null;
+            if (clone) DestroyImmediate(clone); clone = null;
+            echo?.Dispose(); echo = null;
+            client?.Stop(); lastMotion = 0; status = message;
+        }
         void Disconnect()
         {
             bridge?.Dispose(); bridge = null; StopClone("Disconnected."); client?.Dispose(); client = null; admission = null; connectedScenePath = null;

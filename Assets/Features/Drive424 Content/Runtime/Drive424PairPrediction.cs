@@ -8,6 +8,8 @@ namespace Perrinn.Drive424
         Drive424PairProtocol.State latest;
         Vector3 acceleration, angularAcceleration;
         bool hasReference;
+        public Vector3 Acceleration => acceleration;
+        public Vector3 AngularAcceleration => angularAcceleration;
         public void Reset()
         {
             latest = default;

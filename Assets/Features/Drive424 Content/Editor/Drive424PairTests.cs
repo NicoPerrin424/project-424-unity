@@ -233,9 +233,9 @@ public sealed class Drive424PairTests
                     foreach (var remote in clone.Root.GetComponentsInChildren<Collider>(true))
                         if (!own.isTrigger && !remote.isTrigger) Assert.That(Physics.GetIgnoreCollision(own, remote), Is.True);
                 Assert.That(clone.Root.GetComponent<Rigidbody>().position, Is.EqualTo(new Vector3(0, 2, 12)));
-                Assert.That(clone.Input.Rear.PlanarIntegralLimit, Is.EqualTo(clone.Input.Front.PlanarIntegralLimit));
-                Assert.That(clone.Input.Front.PlanarForceLimitsEnabled, Is.False);
-                Assert.That(clone.Input.Rear.PlanarForceLimitsEnabled, Is.False);
+
+
+
             }
         } finally { UnityEngine.Object.DestroyImmediate(staging); }
     }
@@ -297,6 +297,11 @@ public sealed class Drive424PairTests
                 gate.SetFreshness(true);
                 Assert.That(motor.enabled, Is.True);
                 Assert.That(tire.enabled, Is.True);
+                gate.SetEditorMotorMuted(true); gate.SetFreshness(true);
+                Assert.That(motor.enabled, Is.False, "Graphics motor replaces only the remote motor");
+                Assert.That(tire.enabled, Is.True, "Physical tyre sound remains independent");
+                gate.SetEditorMotorMuted(false); gate.SetFreshness(true);
+                Assert.That(motor.enabled, Is.True, "Physics mode restores its own motor");
                 gate.SetFreshness(false);
                 Assert.That(motor.enabled, Is.False);
                 Assert.That(tire.enabled, Is.False);
@@ -405,7 +410,7 @@ public sealed class Drive424PairTests
         Assert.That(Drive424PairCollisions.ShouldEnable(false, false, 0), Is.False);
         Assert.That(Drive424PairCollisions.ShouldEnable(true, true, 0), Is.False);
     }
-    [Test] public void QuarterMetreGateMeasuresTheLargestActualPlanarPidPointError()
+    [Test] public void CollisionGateMeasuresTheLargestChassisProbeError()
     {
         Assert.That(Drive424PairCollisions.ShouldEnable(true, false, .4f), Is.True);
         Assert.That(Drive424PairCollisions.ShouldEnable(true, false, .4001f), Is.False);

@@ -43,45 +43,6 @@ namespace Perrinn.Drive424.EditorTools {
     Assert.That(fixture.rear.activeSelf,Is.False);LogAssert.NoUnexpectedReceived();
    }
   }
-  [Test] public void CloneTvViewHidesOnlyCarOneForTvAndPreservesCameraSettings() {
-   using(var fixture=new CameraFixture()) {
-    var source=GameObject.CreatePrimitive(PrimitiveType.Cube);
-    var clone=GameObject.CreatePrimitive(PrimitiveType.Cube);
-    var target=new GameObject("Unchanged TV target");
-    var virtualCameraObject=new GameObject("TV shot");
-    try {
-     var shot=virtualCameraObject.AddComponent<CinemachineVirtualCamera>();shot.LookAt=target.transform;
-     shot.Follow=source.transform;
-     var sourceRenderer=source.GetComponent<Renderer>();var cloneRenderer=clone.GetComponent<Renderer>();
-     var camera=fixture.controller.mainCamera;camera.fieldOfView=37;
-     using(var view=new Perrinn.Drive424.Editor.Drive424CloneTvView(source)) {
-      view.BeginCamera(camera);Assert.That(sourceRenderer.forceRenderingOff,Is.False);
-      fixture.controller.SetMode(CameraController.Mode.Tv);
-      view.BeginCamera(camera);
-      Assert.That(sourceRenderer.forceRenderingOff,Is.True);
-      Assert.That(cloneRenderer.forceRenderingOff,Is.False);
-      Assert.That(source.activeSelf,Is.True);
-      Assert.That(shot.LookAt,Is.EqualTo(target.transform));Assert.That(shot.Follow,Is.EqualTo(source.transform));
-      Assert.That(camera.fieldOfView,Is.EqualTo(37));
-      view.EndCamera(camera);Assert.That(sourceRenderer.forceRenderingOff,Is.False);
-      view.BeginCamera(camera);Assert.That(sourceRenderer.forceRenderingOff,Is.True);
-      // A different camera, including Scene view, still sees car one.
-      view.BeginCamera(null);Assert.That(sourceRenderer.forceRenderingOff,Is.False);
-      fixture.controller.SetMode(CameraController.Mode.Driver);
-      view.BeginCamera(camera);Assert.That(sourceRenderer.forceRenderingOff,Is.False);
-      fixture.controller.SetMode(CameraController.Mode.Tv);
-      view.BeginCamera(camera);
-     }
-     Assert.That(sourceRenderer.forceRenderingOff,Is.False,"Removing the clone restores visibility even during a render");
-     sourceRenderer.forceRenderingOff=true;
-     using(var view=new Perrinn.Drive424.Editor.Drive424CloneTvView(source)) {
-      view.BeginCamera(camera);view.EndCamera(camera);
-      Assert.That(sourceRenderer.forceRenderingOff,Is.True,"Preserve an already hidden renderer");
-     }
-    } finally {Object.DestroyImmediate(source);Object.DestroyImmediate(clone);Object.DestroyImmediate(target);Object.DestroyImmediate(virtualCameraObject);}
-    LogAssert.NoUnexpectedReceived();
-   }
-  }
   sealed class CameraFixture:System.IDisposable {
    readonly GameObject host,system;public readonly GameObject front,rear;public readonly CameraController controller;
    public CameraFixture() {

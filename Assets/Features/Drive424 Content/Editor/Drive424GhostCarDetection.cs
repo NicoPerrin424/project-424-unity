@@ -13,7 +13,9 @@ namespace Perrinn.Drive424.Editor
             && camera.cameraType == CameraType.Game && camera.targetTexture == null;
         static Rigidbody Target(Camera camera, CameraController[] controllers)
         {
-            var body = Body(camera.GetComponentInParent<VehicleBase>());
+            var body = Body(Drive424EditorCameraOwner.Resolve(camera));
+            if (body != null) return body;
+            body = Body(camera.GetComponentInParent<VehicleBase>());
             if (body != null) return body;
             var rig = camera.GetComponentInParent<VPCameraController>();
             if (rig != null && rig.isActiveAndEnabled && rig.target != null) {

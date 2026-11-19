@@ -116,7 +116,8 @@ namespace Perrinn424
             UpdateLegacyAudio(mgu, 1, MguSoundDynamics.Default);
         }
 
-        void UpdateLegacyAudio(MGUSettings mgu, float blend, MguSoundDynamics dynamics)
+        // Shared with the lightweight graphics car so the recorded gear layer keeps the same mix.
+        public static void UpdateLegacyAudio(MGUSettings mgu, float blend, MguSoundDynamics dynamics)
         {
             float gain = dynamics.VolumeFor(mgu.rpm, mgu.mechanical);
             if (blend <= 0 || gain <= 0) { mgu.audioSource.Stop(); return; }

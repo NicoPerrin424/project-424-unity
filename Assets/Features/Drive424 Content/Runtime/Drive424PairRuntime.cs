@@ -28,25 +28,7 @@ namespace Perrinn.Drive424
         public bool Running => !stopped && client != null && client.Running;
         public string TrackId { get; private set; }
         public int Slot { get; private set; }
-        public Drive424PairTrackingMode TrackingMode { get; private set; } = Drive424PairTrackingMode.CloneTracking;
-        public Drive424PairClockMode ClockMode { get; private set; } = Drive424PairClockMode.PhysicsStepTime;
-        public Drive424PairControlRate ControlRate { get; private set; } = Drive424PairControlRate.Hz50;
-        public void SetControlRate(Drive424PairControlRate rate)
-        {
-            Drive424PairControlCadence.Hertz(rate);
-            if (ControlRate == rate) return;
-            ControlRate = rate; clone?.Input.SetControlRate(rate);
-            DiagnosticEvent?.Invoke("control-rate:" + rate);
-        }
-        public void SetTrackingOptions(Drive424PairTrackingMode mode, Drive424PairClockMode clock)
-        {
-            if (!Enum.IsDefined(typeof(Drive424PairTrackingMode), mode)
-                || !Enum.IsDefined(typeof(Drive424PairClockMode), clock)) throw new ArgumentOutOfRangeException();
-            if (TrackingMode == mode && ClockMode == clock) return;
-            TrackingMode = mode; ClockMode = clock;
-            clone?.Input.SetTrackingOptions(mode, clock);
-            DiagnosticEvent?.Invoke("tracking-options:" + mode + ":" + clock);
-        }
+        public Drive424PairClockMode ClockMode => Drive424PairClockMode.PhysicsStepTime;
         public event Action<string> DiagnosticEvent;
         public static IEnumerator Receive(Action<Drive424PairAdmission> complete)
         {
@@ -88,22 +70,22 @@ namespace Perrinn.Drive424
             }
             return bytes;
         }
-        public static void Attach(Perrinn424CarController car, Drive424PairAdmission admission, Drive424PairTrackingMode trackingMode = Drive424PairTrackingMode.CloneTracking)
+        public static void Attach(Perrinn424CarController car, Drive424PairAdmission admission)
         {
             if (car == null || !admission.Valid) throw new InvalidOperationException("Driving session unavailable.");
-            Attach(car, admission, trackingMode, null);
+            Attach(car, admission, null);
         }
 
         internal static void AttachAfterReset(Perrinn424CarController car, Drive424PairAdmission admission, Drive424PairClient connection)
         {
-            Attach(car, admission, Drive424PairTrackingMode.CloneTracking, connection);
+            Attach(car, admission, connection);
         }
 
-        static void Attach(Perrinn424CarController car, Drive424PairAdmission admission, Drive424PairTrackingMode trackingMode, Drive424PairClient connection)
+        static void Attach(Perrinn424CarController car, Drive424PairAdmission admission, Drive424PairClient connection)
         {
             if (car.GetComponent<Drive424PairRuntime>() != null) throw new InvalidOperationException("A paired session already exists on this car.");
             var component = car.gameObject.AddComponent<Drive424PairRuntime>();
-            component.TrackId = admission.trackId; component.Slot = admission.slot; component.TrackingMode = trackingMode;
+            component.TrackId = admission.trackId; component.Slot = admission.slot;
             component.owner = car; component.scene = car.gameObject.scene.handle;
             component.previousBackground = Application.runInBackground; Application.runInBackground = true;
             // Separate the two starting cars on the centreline. The host keeps the authored start.
@@ -151,9 +133,8 @@ namespace Perrinn.Drive424
                 if (Drive424PairClone.ClearSpawn(owner, latest.position, latest.rotation, false)) {
                     try {
                         creations++; clone = new Drive424PairClone(owner, client); referenceEpoch = client.ReferenceEpoch;
-                        clone.Input.SetTrackingOptions(TrackingMode, ClockMode);
-                        clone.Input.SetControlRate(ControlRate);
                         Drive424CarPaint.ApplyRemote(clone.Root, remoteDriver);
+                        clone.Detail.RefreshRendering();
                         traffic.Register("remote-slot", clone.Root.transform, remoteDriver ?? new Drive424TrafficDriver { displayName = "Driver" },
                             () => !stopped && clone != null && clone.Input != null && clone.Input.Fresh);
                         DiagnosticEvent?.Invoke("clone-created");
@@ -162,6 +143,13 @@ namespace Perrinn.Drive424
                     catch { DiagnosticEvent?.Invoke("clone-create-failed"); StopPair(); Debug.LogWarning("Remote car could not be created; local driving remains available."); }
                 }
             }
+            UpdateDetail();
+        }
+        void UpdateDetail() {
+            if(stopped || !owner || clone==null)return;
+            double now=Drive424PairClient.Now;
+            clone.Detail.GapSeconds=traffic && traffic.TryGetGap("remote-slot",now,out var gap)?gap:float.NaN;
+            clone.Detail.Step(owner.transform.position,now);
         }
         void RemoveClone() {
             if (traffic) traffic.Remove("remote-slot");

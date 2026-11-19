@@ -1,0 +1,170 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using Cinemachine;
+using Perrinn424.CameraSystem;
+using UnityEngine;
+using VehiclePhysics;
+using Object = UnityEngine.Object;
+
+namespace Perrinn.Drive424
+{
+    // Retarget the existing output rig to camera-only anchors. No cameras, vehicle
+    // actors, controls or hardware handlers are cloned. Everything is session-owned.
+    public sealed class Drive424CloneCameraView : IDisposable
+    {
+        struct Shot { public CinemachineVirtualCameraBase Camera; public Transform LookAt, Follow; }
+        readonly CameraController controller;
+        readonly VPCameraController rig;
+        readonly Transform owner, originalTarget;
+        readonly VPCameraTarget originalConfig;
+        readonly CameraController.Mode originalMode;
+        readonly GameObject originalFront, originalRear;
+        readonly float originalFov;
+        readonly bool originalFollowVelocity;
+        readonly int originalIndex;
+        readonly List<Shot> shots = new List<Shot>();
+        readonly Dictionary<Transform, Transform> anchors = new Dictionary<Transform, Transform>();
+        Drive424EditorCameraOwner cameraOwner;
+        GameObject proxy;
+        Transform followed;
+        bool bound, disposed;
+        public bool Active => bound && !disposed;
+        public CameraController.Mode Mode => controller ? controller.CurrentMode : CameraController.Mode.Driver;
+
+        public static Drive424CloneCameraView Create(Transform owner)
+        {
+            if (!owner) throw new ArgumentException("Driving car unavailable.");
+            if (VehiclePhysics.VRCamera.IsVRActive()) throw new InvalidOperationException("Clone viewing is available in the desktop Game view.");
+            var controllers = Object.FindObjectsOfType<CameraController>();
+            if (controllers.Length > 16) throw new InvalidOperationException("Camera controller budget exceeded.");
+            CameraController selected = null;
+            foreach (var candidate in controllers) {
+                if (!candidate.isActiveAndEnabled || candidate.gameObject.scene != owner.gameObject.scene
+                    || !candidate.mainCamera || candidate.mainCamera.targetTexture || !candidate.tvCameraSystem) continue;
+                var vp = candidate.tvCameraSystem.GetComponent<VPCameraController>();
+                if (!vp || !vp.target || !vp.target.IsChildOf(owner)) continue;
+                if (selected) throw new InvalidOperationException("Choose a scene with one driving camera rig.");
+                selected = candidate;
+            }
+            if (!selected) throw new InvalidOperationException("The driving camera rig is unavailable.");
+            return new Drive424CloneCameraView(selected, owner);
+        }
+        public Drive424CloneCameraView(CameraController controller, Transform owner)
+        {
+            this.controller = controller; this.owner = owner;
+            if (!controller || !controller.mainCamera || !controller.tvCameraSystem || !owner)
+                throw new ArgumentException("Driving camera rig unavailable.");
+            rig = controller.tvCameraSystem.GetComponent<VPCameraController>();
+            if (!rig || !rig.target) throw new ArgumentException("Driving camera target unavailable.");
+            originalTarget = rig.target;
+            originalConfig = originalTarget.GetComponentInParent<VPCameraTarget>();
+            if (!originalConfig || !originalConfig.transform.IsChildOf(owner)) {
+                // Driving scenes target the vehicle root; the authored camera setup is
+                // on its Cameras child. Never search other cars or pick an ambiguous setup.
+                var configs = owner.GetComponentsInChildren<VPCameraTarget>(true);
+                if (configs.Length != 1) throw new ArgumentException("Driving camera configuration is missing or ambiguous.");
+                originalConfig = configs[0];
+            }
+            originalMode = controller.CurrentMode; originalFront = controller.physicsCameraFront; originalRear = controller.physicsCameraRear;
+            originalFov = controller.mainCamera.fieldOfView; originalFollowVelocity = rig.smoothFollow.followVelocity; originalIndex = rig.customCameraIndex;
+            try {
+                proxy = new GameObject("Remote car camera anchors"); proxy.SetActive(false);
+                proxy.transform.SetPositionAndRotation(owner.position, owner.rotation);
+                proxy.transform.localScale = owner.lossyScale;
+                var configObject = Anchor(originalConfig.transform).gameObject;
+                var config = configObject.AddComponent<VPCameraTarget>();
+                config.lookAtPoint = Anchor(originalConfig.lookAtPoint); config.attachToPoint = Anchor(originalConfig.attachToPoint);
+                config.driverCameraIsInterior = originalConfig.driverCameraIsInterior;
+                config.viewDistance = originalConfig.viewDistance; config.viewHeight = originalConfig.viewHeight;
+                config.viewDamping = originalConfig.viewDamping; config.viewMinDistance = originalConfig.viewMinDistance;
+                config.viewMinAngle = originalConfig.viewMinAngle; config.targetRadius = originalConfig.targetRadius;
+                config.useCustomCameras = originalConfig.useCustomCameras; config.currentCustomCamera = originalConfig.currentCustomCamera;
+                var source = originalConfig.customCameras ?? new VPCameraTarget.CustomCamera[0];
+                if (source.Length > 16) throw new InvalidOperationException("Custom camera budget exceeded.");
+                config.customCameras = new VPCameraTarget.CustomCamera[source.Length];
+                for (int i = 0; i < source.Length; i++) {
+                    var camera = source[i];
+                    config.customCameras[i] = new VPCameraTarget.CustomCamera { mode = camera.mode, reference = Anchor(camera.reference),
+                        enabled = camera.enabled, isInteriorCamera = camera.isInteriorCamera, isDriverCamera = camera.isDriverCamera,
+                        onEnableMessage = "", key = VersionCompatibility.UnityKey.None };
+                }
+                var all = Object.FindObjectsOfType<CinemachineVirtualCameraBase>(true);
+                if (all.Length > 256) throw new InvalidOperationException("TV camera budget exceeded.");
+                foreach (var camera in all) {
+                    if (camera.gameObject.scene != owner.gameObject.scene) continue;
+                    if ((camera.LookAt && camera.LookAt.IsChildOf(owner)) || (camera.Follow && camera.Follow.IsChildOf(owner)))
+                        shots.Add(new Shot { Camera = camera, LookAt = camera.LookAt, Follow = camera.Follow });
+                }
+                // Resolve every anchor before changing the live rig, so a budget/configuration
+                // failure leaves all original camera targets untouched.
+                foreach (var shot in shots) {
+                    if (shot.LookAt && shot.LookAt.IsChildOf(owner)) Anchor(shot.LookAt);
+                    if (shot.Follow && shot.Follow.IsChildOf(owner)) Anchor(shot.Follow);
+                }
+                var front = originalFront ? Anchor(originalFront.transform).gameObject : null;
+                var rear = originalRear ? Anchor(originalRear.transform).gameObject : null;
+                if (front) front.SetActive(false); if (rear) rear.SetActive(false);
+                if (controller.mainCamera.GetComponent<Drive424EditorCameraOwner>())
+                    throw new InvalidOperationException("The camera already has a view owner.");
+                cameraOwner = controller.mainCamera.gameObject.AddComponent<Drive424EditorCameraOwner>();
+                cameraOwner.Owner = owner.GetComponent<VehicleBase>();
+                bound = true;
+                controller.SetMode(CameraController.Mode.Driver);
+                controller.physicsCameraFront = front; controller.physicsCameraRear = rear;
+                rig.target = config.transform; rig.SetTargetConfig(config);
+                rig.smoothFollow.followVelocity = false; // Graphics have no Rigidbody; follow their heading.
+                foreach (var shot in shots) {
+                    if (!shot.Camera) continue;
+                    if (shot.LookAt && shot.LookAt.IsChildOf(owner)) shot.Camera.LookAt = anchors[shot.LookAt];
+                    if (shot.Follow && shot.Follow.IsChildOf(owner)) shot.Camera.Follow = anchors[shot.Follow];
+                }
+                proxy.SetActive(true);
+                controller.SetMode(originalMode); rig.ResetCamera();
+            } catch { Dispose(); throw; }
+        }
+        Transform Anchor(Transform source)
+        {
+            if (!source) return null;
+            if (anchors.TryGetValue(source, out var found)) return found;
+            if (!source.IsChildOf(owner)) throw new ArgumentException("Camera anchor is outside the driving car.");
+            if (anchors.Count >= 64) throw new InvalidOperationException("Camera anchor budget exceeded.");
+            var copy = new GameObject(source.name).transform; copy.SetParent(proxy.transform, false);
+            copy.localPosition = owner.InverseTransformPoint(source.position);
+            copy.localRotation = Quaternion.Inverse(owner.rotation) * source.rotation;
+            anchors.Add(source, copy); return copy;
+        }
+        public bool Follow(Transform target) => target && FollowPose(target,target.position,target.rotation);
+        public bool FollowPose(Transform target,Vector3 position,Quaternion rotation)
+        {
+            if (!Active || !target || !target.gameObject.activeInHierarchy || !proxy || !controller || !rig) return false;
+            proxy.transform.SetPositionAndRotation(position,rotation);
+            proxy.transform.localScale = target.lossyScale;
+            if (followed != target) { followed = target; rig.ResetCamera(); }
+            return true;
+        }
+        public void NextMode() { if (Active && controller) controller.NextMode(); }
+        public void Dispose()
+        {
+            if (disposed) return; disposed = true;
+            if (bound) {
+                if (controller) controller.SetMode(CameraController.Mode.Driver);
+                foreach (var shot in shots) if (shot.Camera) { shot.Camera.LookAt = shot.LookAt; shot.Camera.Follow = shot.Follow; }
+                if (controller) { controller.physicsCameraFront = originalFront; controller.physicsCameraRear = originalRear; }
+                if (rig) {
+                    rig.target = originalTarget;
+                    if (originalConfig) rig.SetTargetConfig(originalConfig);
+                    rig.smoothFollow.followVelocity = originalFollowVelocity;
+                }
+                if (controller) controller.SetMode(originalMode);
+                if (rig) { rig.customCameraIndex = originalIndex; rig.ResetCamera(); }
+                if (controller && controller.mainCamera) controller.mainCamera.fieldOfView = originalFov;
+            }
+            bound = false;
+            if (cameraOwner) Object.DestroyImmediate(cameraOwner); cameraOwner = null;
+            if (proxy) Object.DestroyImmediate(proxy); proxy = null;
+            anchors.Clear(); shots.Clear();
+        }
+    }
+}
+#endif

@@ -19,13 +19,27 @@ namespace Perrinn.Drive424
         readonly byte[][] leases = new byte[Capacity][];
         readonly double[] leaseTimes = new double[Capacity];
         readonly Drive424TrafficDriver[] drivers = new Drive424TrafficDriver[Capacity];
-        readonly Drive424LiveVisualState visualState = new Drive424LiveVisualState();
         UdpClient socket;
         uint sequence, pulseSequence;
         int sent;
-        double nextSend, lastAuthority, lastPoll, nextVisualProbe;
-        bool visualTransport;
-        public bool Running => socket != null;
+        double nextSend, lastAuthority, lastPoll;
+        #if UNITY_EDITOR
+        bool editorEcho;
+        public bool IsEditorEcho => editorEcho;
+        public static Drive424LiveConnection CreateEditorEcho() => new Drive424LiveConnection();
+        Drive424LiveConnection()
+        {
+            editorEcho = true; peers[1] = new Drive424PairClient();
+            drivers[1] = new Drive424TrafficDriver { displayName = "Car two", colourId = "white" };
+        }
+        public bool AcceptEditorEcho(Drive424PairProtocol.State state, double now) =>
+            editorEcho && Editor.Drive424InputMotion.Valid(state) && peers[1].AcceptEditorEcho(state, now);
+#endif
+        public bool Running => socket != null
+#if UNITY_EDITOR
+            || editorEcho
+#endif
+            ;
         public Drive424PairClient Peer(int slot) => peers[slot];
         public Drive424TrafficDriver Driver(int slot) => drivers[slot];
 
@@ -95,6 +109,9 @@ namespace Perrinn.Drive424
         {
             double now = Drive424PairClient.Now;
             if (!Running) return;
+#if UNITY_EDITOR
+            if (editorEcho) { peers[1].ForgetStalePeer(now); return; }
+#endif
             double pollGap = now - lastPoll;
             lastPoll = now;
             if (!admission.Valid || sent >= admission.PacketBudget || now - lastAuthority > 12) { Dispose(); return; }
@@ -103,18 +120,16 @@ namespace Perrinn.Drive424
                 for (int i = 0; i < 24 && socket.Available > 0; i++) {
                     IPEndPoint remote = null;
                     var bytes = socket.Receive(ref remote);
-                    if ((bytes.Length == 9 + Mac || (bytes.Length == 10 + Mac && bytes[9] == 2)) && bytes[0] == 68 && bytes[1] == 52 && bytes[2] == 83 && bytes[3] == 49
+                    if (bytes.Length == 9 + Mac && bytes[0] == 68 && bytes[1] == 52 && bytes[2] == 83 && bytes[3] == 49
                         && (bytes[4] == 3 || bytes[4] == 4) && Drive424PairProtocol.Verify(bytes, key)) {
                         uint acknowledged = BitConverter.ToUInt32(bytes, 5);
                         if (acknowledged <= pulseSequence || acknowledged > sequence) continue;
                         pulseSequence = acknowledged;
-                        if (bytes.Length == 10 + Mac) visualTransport = true;
                         if (bytes[4] == 4) { Dispose(); return; }
                         lastAuthority = now;
                         continue;
                     }
                     if (!Drive424PairProtocol.Decode(bytes, key, admission.slot, out var state, true)) continue;
-                    if (bytes[45] == 2) visualTransport = true;
                     int slot = state.slot;
                     int header = Drive424PairProtocol.LiveHeader(bytes);
                     double issuedAt = BitConverter.ToDouble(bytes, header + 16);
@@ -135,7 +150,6 @@ namespace Perrinn.Drive424
                 if (now < nextSend) return;
                 nextSend = now + .05;
                 var stateToSend = Drive424PairClient.Capture(car);
-                visualState.Capture(car, Time.fixedTimeAsDouble, ref stateToSend);
                 Send(stateToSend, now, false);
             } catch (SocketException) { Dispose(); }
               catch (ObjectDisposedException) { Dispose(); }
@@ -149,13 +163,9 @@ namespace Perrinn.Drive424
             state.sentAt = now; state.sourceTime = Time.fixedTimeAsDouble;
             state.simulationRate = Mathf.Clamp(Time.timeScale, .001f, 2);
             state.poseAge = Math.Max(0, Math.Min(.25, (Time.timeAsDouble - Time.fixedTimeAsDouble) / state.simulationRate));
-            // Probe inside the existing 20 Hz budget; old relays drop only this sample.
-            // Until a signed capability reply arrives, all other samples retain the old layout.
-            bool visual = visualTransport || (!stop && now >= nextVisualProbe);
-            if (visual && !visualTransport) nextVisualProbe = now + 5;
-            int header = visual ? Drive424PairProtocol.VisualHeader : Drive424PairProtocol.TimedHeader;
+            int header = Drive424PairProtocol.TimedHeader;
             int inputHeader = header + Capacity * 12;
-            var sample = Drive424PairProtocol.Encode(state, ticket, key, stop ? (byte)2 : (byte)0, visual);
+            var sample = Drive424PairProtocol.Encode(state, ticket, key, stop ? (byte)2 : (byte)0);
             var packet = new byte[inputHeader + ticket.Length + encryptedAppearance.Length + Mac];
             Array.Copy(sample, packet, header);
             packet[2] = 83;
@@ -175,6 +185,9 @@ namespace Perrinn.Drive424
 
         public void Dispose()
         {
+#if UNITY_EDITOR
+            if (editorEcho) { editorEcho = false; peers[1].ResetPeerLease(); return; }
+#endif
             if (!Running) return;
             try {
                 if (sent < admission.PacketBudget)

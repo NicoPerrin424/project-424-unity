@@ -12,7 +12,6 @@ namespace Perrinn.Drive424
         readonly Drive424PairAdmission admission;
         readonly byte[] key, ticket;
         public Drive424PairClock Clock { get; } = new Drive424PairClock();
-        public Drive424PairPrediction Prediction { get; } = new Drive424PairPrediction();
         public Drive424TrackingFilter Tracking { get; } = new Drive424TrackingFilter();
         public Drive424PairProtocol.State TrackingState { get; private set; }
         public double TrackingReceivedAt { get; private set; }
@@ -27,6 +26,7 @@ namespace Perrinn.Drive424
         public int RejectedCount { get; private set; }
         public int DrainLimitHits { get; private set; }
         public double LastReceiveGap { get; private set; }
+        public Drive424ClonePrediction ClonePrediction { get; } = new Drive424ClonePrediction();
         public uint ReferenceEpoch { get; private set; }
         double nextSend, lastReceive, lastSourceTime, lastPoll;
         public event Action<Drive424PairProtocol.State, double, double, uint> SnapshotProcessed;
@@ -83,6 +83,23 @@ namespace Perrinn.Drive424
             } catch (SocketException) { Status = "Driving connection unavailable"; Dispose(); }
               catch (ObjectDisposedException) { Dispose(); }
         }
+#if UNITY_EDITOR
+        internal bool AcceptEditorEcho(Drive424PairProtocol.State state, double now)
+        {
+            if (!peerOnly || double.IsNaN(now) || double.IsInfinity(now) || double.IsNaN(state.sentAt)
+                || double.IsInfinity(state.sentAt) || double.IsNaN(state.sourceTime) || double.IsInfinity(state.sourceTime)
+                || state.sourceTime < 0 || state.slot != 1 || !state.timed
+                || float.IsNaN(state.simulationRate) || float.IsInfinity(state.simulationRate) || state.simulationRate <= 0 || state.simulationRate > 2
+                || Time.timeScale <= 0 || now < state.sentAt || now - state.sentAt > .25
+                || state.sourceTime > Time.fixedTimeAsDouble || !Accept(state, now)) return false;
+            var anchor = new Drive424PairTimeAnchor { valid = true, sequence = state.sequence,
+                fixedTime = Time.fixedTimeAsDouble, localRate = Time.timeScale,
+                wallAge = (Time.fixedTimeAsDouble - state.sourceTime) / state.simulationRate };
+            LatestTimeAnchor = anchor;
+            if (TrackingState.sequence == state.sequence) TrackingTimeAnchor = anchor;
+            return true;
+        }
+#endif
         internal bool Accept(Drive424PairProtocol.State state, double now, double pollGap = 0)
         {
             if (state.sequence <= remoteSequence) return false;
@@ -90,10 +107,13 @@ namespace Perrinn.Drive424
             if (now > lastReceive) LastReceiveGap = remoteSequence == 0 ? 0 : now - lastReceive;
             if (HasSnapshot && state.sourceTime < lastSourceTime) ResetRemoteReference();
             Clock.Observe(state, now);
-            Prediction.Push(state);
             LatestTimeAnchor = Drive424PairPredictionTime.Capture(Clock, state, now, Time.fixedTimeAsDouble, Time.timeScale);
             if (Tracking.Push(Drive424TrackingReference.FromPair(state), state.sourceTime)) {
+                // A confirmed source relocation needs fresh physical height/suspension state.
+                // Recreate through the existing epoch path; never revive the removed PID recovery.
+                if(Tracking.Relocated){ReferenceEpoch++;ClonePrediction.Reset();}
                 TrackingState = state; TrackingReceivedAt = now; TrackingTimeAnchor = LatestTimeAnchor;
+                ClonePrediction.Push(state, ReferenceEpoch);
             }
             remoteSequence = state.sequence; lastSourceTime = state.sourceTime;
             Latest = state; ReceivedAt = lastReceive = now; HasSnapshot = true;
@@ -119,8 +139,7 @@ namespace Perrinn.Drive424
             LatestTimeAnchor = TrackingTimeAnchor = default;
             ReceivedAt = TrackingReceivedAt = 0;
             Clock.Reset();
-            Prediction.Reset();
-            Tracking.Reset();
+            Tracking.Reset(); ClonePrediction.Reset();
         }
         public static uint NextSequence(uint previous, long issuedAt, long utcNow) =>
             (uint)Math.Max(previous + 1L, Math.Max(1L, utcNow - issuedAt + 1));
@@ -133,7 +152,7 @@ namespace Perrinn.Drive424
                 throttle = (ushort)Mathf.RoundToInt(Mathf.Clamp01(car.throttlePosition) * 10000),
                 brake = (ushort)Mathf.RoundToInt(Mathf.Clamp01(car.brakePosition) * 10000),
                 gear = (short)Mathf.Clamp(car.gear + 1, 0, 2), lift = input[InputData.Retarder] != 0,
-                position = body.position, rotation = body.rotation, velocity = body.velocity, angularVelocity = body.angularVelocity
+                position = body.position, rotation = body.rotation, velocity = body.GetPointVelocity(body.position), angularVelocity = body.angularVelocity
             };
         }
         public void Dispose()
