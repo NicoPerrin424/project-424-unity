@@ -97,22 +97,6 @@ def install(*, show_completion=True, automated=False):
         python = root / 'Runtime/pythonw.exe'
         # Track the actual connection process so failed startup can stop only this child.
         server = root / 'Connection/serve.py'
-        def quote(value):
-            return "'" + str(value).replace("'", "''") + "'"
-        # Startup and desktop open the launcher. The Start menu also offers local revocation.
-        start_arguments = subprocess.list2cmdline(['-B', str(root / 'Connection/start_connection.py')])
-        script = ("$s=New-Object -ComObject WScript.Shell; "
-                  "$drive424Folders=@([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Startup')); "
-                  "foreach($drive424Folder in $drive424Folders) { "
-                  "$l=$s.CreateShortcut([IO.Path]::Combine($drive424Folder,'Drive 424.lnk')); "
-                  "$l.TargetPath=" + quote(python) + "; $l.Arguments=" + quote(start_arguments) +
-                  "; $l.WorkingDirectory=" + quote(root / 'Connection') + "; $l.Save() }; "
-                  "$programs=[Environment]::GetFolderPath('Programs'); "
-                  "$l=$s.CreateShortcut([IO.Path]::Combine($programs,'Drive 424 - Forget this browser.lnk')); "
-                  "$l.TargetPath=" + quote(python) + "; $l.Arguments=" + quote(start_arguments + ' --forget-browser') +
-                  "; $l.WorkingDirectory=" + quote(root / 'Connection') + "; $l.Save()")
-        powershell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
-        subprocess.run([str(powershell), '-NoProfile', '-NonInteractive', '-Command', script], check=True, timeout=10)
         register_start_link(root)
         with (root / 'connection.log').open('ab') as log:
             process = subprocess.Popen([str(python), '-B', str(server)], cwd=root / 'Connection', stdin=subprocess.DEVNULL,
@@ -139,7 +123,7 @@ def install(*, show_completion=True, automated=False):
         shutil.rmtree(stage, ignore_errors=True)
     for _, backup in backups:
         shutil.rmtree(backup,ignore_errors=True)
-    if show_completion:ctypes.windll.user32.MessageBoxW(None, 'Drive 424 is installed. Return to the Drive 424 page and click Connect.\n\nThe connection starts at Windows sign-in. Use Start connection on the page if needed.', 'Drive 424', 0)
+    if show_completion:ctypes.windll.user32.MessageBoxW(None, 'Drive 424 is installed. Return to the Drive 424 page and click Connect.\n\nOpen Drive 424 from the Start menu or drive from perrinn.com.', 'Drive 424', 0)
 
 
 if __name__ == '__main__':

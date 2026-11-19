@@ -24,6 +24,17 @@ class StartupTests(unittest.TestCase):
                     start_connection.main(arguments)
             self.assertEqual(start.call_count, 2)
 
+    def test_windows_start_menu_opens_the_fixed_page_and_starts_the_existing_helper(self):
+        with patch('start_connection.sys.platform', 'win32'), \
+                patch('start_connection.start', return_value=False) as start, \
+                patch('webbrowser.open', return_value=True) as page:
+            self.assertTrue(start_connection.main(['--open-page']))
+            start.assert_called_once_with()
+            page.assert_called_once_with('https://www.perrinn.com/drive-424')
+        with patch('start_connection.sys.platform', 'darwin'):
+            with self.assertRaises(ValueError):
+                start_connection.main(['--open-page'])
+
     def test_manual_start_reuses_existing_connection_without_replacing_approval(self):
         with patch('start_connection.socket.create_connection') as connect, patch('start_connection.subprocess.Popen') as spawn:
             self.assertFalse(start_connection.start(Path('/fixed/Connection')))

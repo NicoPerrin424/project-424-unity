@@ -37,6 +37,11 @@ def start(root=None):
 
 def main(arguments=None):
     arguments = sys.argv[1:] if arguments is None else arguments
+    if arguments == ['--open-page'] and sys.platform == 'win32':
+        import webbrowser
+        start()
+        webbrowser.open('https://www.perrinn.com/drive-424')
+        return True
     if arguments == ['--forget-browser'] and sys.platform == 'win32':
         from ctypes import windll
         try:

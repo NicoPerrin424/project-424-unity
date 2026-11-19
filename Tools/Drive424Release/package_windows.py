@@ -79,7 +79,7 @@ def main():
     shutil.copytree(build_root / 'Player', stage / 'Base')
     connection = stage / 'Connection'
     connection.mkdir()
-    for name in SOURCES + ('release-windows.json',):
+    for name in SOURCES + ('release-windows.json', 'uninstall_windows.py'):
         shutil.copy2(tool / name, connection / name)
     silver = tool / 'release-silverstone-windows.json'
     if silver.is_file():shutil.copy2(silver, connection / silver.name)
@@ -110,7 +110,7 @@ def main():
             if path.is_symlink() or len(files) >= 1024:raise ValueError('Unexpected setup file layout.')
             files[path.relative_to(stage).as_posix()] = {'size': path.stat().st_size, 'sha256': sha(path)}
     if sum(file['size'] for file in files.values()) > 1024 ** 3:raise ValueError('Setup exceeds 1 GiB expanded.')
-    identity=hashlib.sha256(json.dumps({'files':files,'installer':sha(stage/'Install.py')},sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    identity=hashlib.sha256(json.dumps({'files':files,'installer':sha(stage/'Install.py'),'installerUi':sha(tool/'windows-installer.nsi')},sort_keys=True,separators=(',',':')).encode()).hexdigest()
     version_file=connection/'launcher-id.txt';version_file.write_text(identity+'\n')
     files['Connection/launcher-id.txt']={'size':version_file.stat().st_size,'sha256':sha(version_file)}
     (stage / 'setup-files.json').write_text(json.dumps(files, sort_keys=True, indent=2) + '\n')
