@@ -45,6 +45,22 @@ class PreparationTests(unittest.TestCase):
     def args(self, path, *extra):
         return prepare_release.arguments(['--path', path, '--output', str(self.output), *extra])
 
+    def test_player_audio_rejects_muted_disabled_or_unknown_settings_without_modifying_them(self):
+        settings = self.root/'ProjectSettings/AudioManager.asset'
+        settings.parent.mkdir()
+        for volume, disabled in [('0', '0'), ('1', '1'), ('nan', '0'), ('invalid', '0'), ('-1', '0')]:
+            text = f'AudioManager:\n  m_Volume: {volume}\n  m_DisableAudio: {disabled}\n'
+            settings.write_text(text)
+            with self.assertRaisesRegex(SystemExit, 'Refusing a silent release'):
+                build.verify_release_audio(self.root)
+            self.assertEqual(settings.read_text(), text)
+        settings.write_text('AudioManager:\n')
+        with self.assertRaises(SystemExit):
+            build.verify_release_audio(self.root)
+        for volume in ['1', '0.5']:
+            settings.write_text(f'AudioManager:\n  m_Volume: {volume}\n  m_DisableAudio: 0\n')
+            build.verify_release_audio(self.root)
+
     def test_full_builds_one_base_per_platform_and_keeps_each_circuit_output(self):
         steps = prepare_release.plan(self.args('full'), self.tool)
         self.assertEqual(len(steps), 6)

@@ -3,11 +3,28 @@
 import argparse
 import json
 import os
+import math
+import re
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 from frozen_source import read_manifest, verify_project_copy
+
+
+def verify_release_audio(workspace):
+    """Reject diagnostic mute settings before they can enter a released player."""
+    settings = workspace/'ProjectSettings/AudioManager.asset'
+    text = settings.read_text()
+    volume = re.search(r'^\s*m_Volume:\s*(\S+)\s*$', text, re.MULTILINE)
+    disabled = re.search(r'^\s*m_DisableAudio:\s*(\S+)\s*$', text, re.MULTILINE)
+    try:
+        gain = float(volume.group(1)) if volume else float('nan')
+    except ValueError:
+        gain = float('nan')
+    if not math.isfinite(gain) or not 0 < gain <= 1 or not disabled or disabled.group(1) != '0':
+        raise SystemExit(f'Refusing a silent release: review master volume and enabled audio in {settings}. '
+                         'Muted diagnostic projects must not be used unchanged for player builds.')
 
 
 def sync_drive424_scripts(source,workspace):
@@ -108,6 +125,8 @@ def main():
                     for old,new in pins.items():text = text.replace(old,new)
                     asset.write_text(text.replace('nordschleife',args.track))
     environment = dict(os.environ, DRIVE424_TRACK=args.track, DRIVE424_REFRESH_LAYOUT='yes' if args.refresh_layout else 'no', DRIVE424_BUILD_OUTPUT=str(output), DRIVE424_SETTINGS_OUTPUT=str(output/'Settings/car-settings.json'))
+    if not args.content_only and not args.settings_only:
+        verify_release_audio(workspace)
     if args.runtime_data:environment['DRIVE424_RUNTIME_DATA'] = str(args.runtime_data.resolve())
     method = ('Perrinn.Drive424.EditorTools.Drive424CarSettingsExporter.Export' if args.settings_only
               else 'Drive424ReleaseBuilder.BuildBaseOnly' if args.base_only
