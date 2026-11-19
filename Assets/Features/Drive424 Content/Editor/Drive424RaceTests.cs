@@ -130,6 +130,61 @@ namespace Perrinn.Drive424.EditorTools
             live.Dispose();Assert.That(race.Step(),Is.False);Assert.That(race.CancellationVisible,Is.True);
             race.Release();Assert.That(car.RaceGridHold,Is.Null);Object.DestroyImmediate(hud);
         }
+        static readonly bool[] ResetGridStates = { false, true };
+        [UnityTest]
+        public IEnumerator ResetTransfersLiveSocketWhileOrdinaryDisconnectAndHeldGridStillCloseIt([ValueSource(nameof(ResetGridStates))] bool heldOnGrid)
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+            yield return new EnterPlayMode();
+            var parent = new GameObject("Inactive live reset fixture"); parent.SetActive(false);
+            bool background = Application.runInBackground;
+            Drive424LiveConnection connection = null;
+            const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            try {
+                var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
+                var source = Object.Instantiate(prefab, parent.transform);
+                var car = source.GetComponent<Perrinn424CarController>();
+                long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                var admission = new Drive424PairAdmission { version = 1, protocol = "D4S1", accountUid = "synthetic",
+                    sessionId = new string('a', 32), leaseId = new string('b', 32), trackId = "nordschleife", host = "34.153.161.55", port = 42486,
+                    slot = 0, issuedAt = now, expiresAt = now + 60000,
+                    key = Convert.ToBase64String(new byte[32]), ticket = Convert.ToBase64String(new byte[40]) };
+                using (var sink = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0))) {
+                    var runtime = Drive424LiveRuntime.Attach(car, admission, "Reset driver", "white", null);
+                    connection = runtime.Connection;
+                    var socket = (System.Net.Sockets.UdpClient)typeof(Drive424LiveConnection).GetField("socket", fields).GetValue(connection);
+                    socket.Connect((System.Net.IPEndPoint)sink.Client.LocalEndPoint);
+                    if (heldOnGrid) {
+                        var race = (Drive424RaceStart)typeof(Drive424LiveRuntime).GetField("race", fields).GetValue(runtime);
+                        typeof(Drive424RaceStart).GetProperty("Held").GetSetMethod(true).Invoke(race, new object[] { true });
+                        Assert.That(runtime.DetachForReset(), Is.Null, "Reset during a grid hold retains the existing cancellation behavior.");
+                        Assert.That(connection.Running, Is.False);
+                    } else {
+                        for (int reset = 0; reset < 2; reset++) {
+                            var retained = runtime.DetachForReset();
+                            Assert.That(retained, Is.SameAs(connection));
+                            Assert.That(connection.Running, Is.True, "Race cleanup must not close the transferred socket.");
+                            Assert.That(car.RaceGridHold, Is.Null);
+                            Object.DestroyImmediate(source);
+                            Assert.That(connection.Running, Is.True);
+                            source = Object.Instantiate(prefab, parent.transform);
+                            car = source.GetComponent<Perrinn424CarController>();
+                            runtime = Drive424LiveRuntime.Attach(car, admission, "Reset driver", "white", retained);
+                            Assert.That(runtime.Connection, Is.SameAs(connection));
+                            Assert.That(typeof(Drive424LiveConnection).GetField("socket", fields).GetValue(connection), Is.SameAs(socket));
+                            Assert.That(car.RaceGridHold, Is.Not.Null);
+                        }
+                        // Inactive fixtures need the callback Unity sends to an active car on scene exit.
+                        typeof(Drive424LiveRuntime).GetMethod("OnDisable", fields).Invoke(runtime, null);
+                        Assert.That(connection.Running, Is.False, "Ordinary scene exit must still disconnect.");
+                        Assert.That(runtime.DetachForReset(), Is.Null);
+                    }
+                }
+            } finally {
+                connection?.Dispose(); Object.DestroyImmediate(parent); Application.runInBackground = background;
+            }
+            yield return new ExitPlayMode();
+        }
         [Test] public void MinuteWarningAndBothFiveLightSequencesShareTheGreenDeadline()
         {
             const double start = 1800000300000;

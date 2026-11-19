@@ -128,6 +128,9 @@ namespace Perrinn.Drive424
             if (race?.Held == true) connection?.Dispose();
             var current = connection;
             connection = null;
+            // The race controller also holds the connection. Release its local grid
+            // state before cleanup so Abort cannot close the transferred socket.
+            race?.Release(); race = null;
             Stop();
             return current != null && current.Running ? current : null;
         }
