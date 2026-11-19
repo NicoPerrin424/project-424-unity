@@ -1,0 +1,138 @@
+using System;
+using System.Collections;
+using NUnit.Framework;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.TestTools;
+using VehiclePhysics;
+using Perrinn424.AutopilotSystem;
+using Object = UnityEngine.Object;
+
+namespace Perrinn.Drive424.EditorTools
+{
+    public sealed class Drive424RaceTests
+    {
+        static readonly byte[] Key = new byte[32];
+        static byte[] Control(uint sequence, uint revision, double sent, double server, double start, int rank = 1)
+        {
+            var bytes = new byte[78]; bytes[0]=68; bytes[1]=52; bytes[2]=83; bytes[3]=49; bytes[4]=6;
+            BitConverter.GetBytes(sequence).CopyTo(bytes,5); BitConverter.GetBytes(revision).CopyTo(bytes,9);
+            BitConverter.GetBytes(server).CopyTo(bytes,13); BitConverter.GetBytes(sent).CopyTo(bytes,21);
+            BitConverter.GetBytes(start).CopyTo(bytes,29); bytes[37]=(byte)rank;
+            BitConverter.GetBytes(server+10000).CopyTo(bytes,38); Drive424PairProtocol.Sign(bytes,Key);
+            return bytes;
+        }
+        [Test] public void ServerClockNeedsFreshAuthenticatedSamplesAndRejectsReplayAndStaleAuthority()
+        {
+            const double start = 1800000300000, epoch = 1800000000000;
+            var clock = new Drive424RaceClock();
+            for (uint i=1;i<=3;i++) Assert.That(clock.Observe(Control(i,1,i,epoch+i*1000+25,start),Key,i,i+.05),Is.True);
+            Assert.That(clock.Ready,Is.True); Assert.That(clock.Utc(3.05),Is.EqualTo(epoch+3050).Within(.001));
+            Assert.That(clock.Fresh(3.1),Is.True); Assert.That(clock.Fresh(6),Is.False);
+            Assert.That(clock.Observe(Control(3,1,3,epoch+3025,start),Key,3,3.05),Is.False);
+            Assert.That(clock.Observe(Control(4,0,4,epoch+4025,start),Key,4,4.05),Is.False);
+            var tampered=Control(4,2,4,epoch+4025,0,0);tampered[29]^=1;
+            Assert.That(clock.Observe(tampered,Key,4,4.05),Is.False);
+            Assert.That(clock.Observe(Control(4,2,4,epoch+4025,0,0),Key,4,4.05),Is.True);
+            Assert.That(clock.StartAt,Is.Zero); Assert.That(clock.Rank,Is.Zero);
+        }
+        [Test] public void FirstFiveGridPlacesAreSeparatedAndBehindTheTimingLine()
+        {
+            for(int rank=1;rank<=5;rank++) {
+                Assert.That(Drive424RaceGrid.Offset(rank).z,Is.LessThan(-5));
+                for(int other=1;other<rank;other++) Assert.That(Vector3.Distance(Drive424RaceGrid.Offset(rank),Drive424RaceGrid.Offset(other)),Is.GreaterThan(6));
+            }
+        }
+        [TestCase("Silverstone")]
+        [TestCase("Nordschleife")]
+        [TestCase("Le Mans")]
+        public void CircuitStartMarkerProvidesFiveClearSupportedPlaces(string circuit)
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 "+circuit+" Scene.unity");
+            var car=Object.FindObjectOfType<Perrinn424CarController>();
+            Assert.That(car,Is.Not.Null);
+            Physics.SyncTransforms();
+            for(int rank=1;rank<=5;rank++) Assert.That(Drive424RaceGrid.TryPose(car,rank,out _,out _),Is.True,"Grid place "+rank+" on "+circuit);
+        }
+        [UnityTest] [Timeout(120000)]
+        public IEnumerator StartupBrakeHoldIgnoresThrottleAndGearButPreservesSteeringUntilRelease()
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+            foreach(var platform in Object.FindObjectsOfType<Perrinn424.MotionSystemsPlatform>(true))platform.enabled=false;
+            foreach(var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>(true))writer.enabled=false;
+            yield return new EnterPlayMode();
+            yield return CheckHeldInputs();
+            yield return new ExitPlayMode();
+        }
+        IEnumerator CheckHeldInputs()
+        {
+            AudioListener.volume=0;
+            var car=Object.FindObjectOfType<Perrinn424CarController>();
+            var autopilot=car.GetComponentInChildren<Autopilot>(true);
+            if(autopilot && autopilot.IsOn)autopilot.ToggleStatus();
+            Assert.That(Drive424RaceGrid.TryPose(car,1,out var position,out var rotation),Is.True);
+            car.Reposition(position,rotation);car.GetComponent<Rigidbody>().velocity=Vector3.zero;
+            bool held=true;
+            car.RaceGridHold=()=>held;
+            car.onBeforeUpdateBlocks+=()=> {
+                var input=car.data.Get(Channel.Input);
+                input[InputData.Throttle]=10000;input[InputData.Brake]=0;input[InputData.Steer]=2500;
+                input[InputData.AutomaticGear]=held?(int)Gearbox.AutomaticGear.R:(int)Gearbox.AutomaticGear.D;
+            };
+            float until=Time.realtimeSinceStartup+.5f;
+            while(Time.realtimeSinceStartup<until)yield return null;
+            Assert.That(car.throttlePosition,Is.Zero);Assert.That(car.brakePosition,Is.EqualTo(.5f));
+            Assert.That(car.gear,Is.EqualTo(1));Assert.That(Mathf.Abs(car.steerAngle),Is.GreaterThan(1));
+            Assert.That(Vector3.Distance(car.GetComponent<Rigidbody>().position,position),Is.LessThan(.3f));
+            held=false;
+            until=Time.realtimeSinceStartup+.2f;while(Time.realtimeSinceStartup<until)yield return null;
+            Assert.That(car.throttlePosition,Is.GreaterThan(.9f));Assert.That(car.brakePosition,Is.Zero);
+            car.RaceGridHold=null;
+        }
+        [UnityTest] [Timeout(120000)]
+        public IEnumerator NativeProcedureGridsThenReleasesAtGreenAndAbortsOnlyTheDisconnectedDriver()
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+            foreach(var platform in Object.FindObjectsOfType<Perrinn424.MotionSystemsPlatform>(true))platform.enabled=false;
+            foreach(var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>(true))writer.enabled=false;
+            yield return new EnterPlayMode();
+            CheckProcedure();
+            yield return new ExitPlayMode();
+        }
+        void CheckProcedure()
+        {
+            var car=Object.FindObjectOfType<Perrinn424CarController>();
+            var hud=car.gameObject.AddComponent<Drive424TrafficDisplay>();hud.Initialize(car.transform);
+            var live=Drive424LiveConnection.CreateEditorEcho();
+            var race=new Drive424RaceStart(car,live,hud);
+            const double start=1800000300000;
+            double now=Drive424PairClient.Now;
+            // Three authenticated low-latency samples establish the server clock at grid time.
+            for(uint i=1;i<=3;i++) {
+                double sent=now-.1*(4-i);
+                Assert.That(live.Race.Observe(Control(i,1,sent,start-30100+(sent-now)*1000,start),Key,sent,sent+.05),Is.True);
+            }
+            // The next sample has the minimum delay and moves the test server timeline just onto the grid.
+            Assert.That(live.Race.Observe(Control(4,1,now-.01,start-29995,start),Key,now-.01,now),Is.True);
+            Assert.That(race.Step(),Is.True);Assert.That(race.Held,Is.True);
+            Assert.That(car.RaceGridHold(),Is.True);
+            Assert.That(live.Race.Observe(Control(5,1,now-.001,start+1,start),Key,now-.001,now),Is.True);
+            Assert.That(race.Step(),Is.False);Assert.That(race.Held,Is.False,"The shared green deadline releases the hold.");
+            race.Release(); live.Dispose();Object.DestroyImmediate(hud);
+            hud=car.gameObject.AddComponent<Drive424TrafficDisplay>();hud.Initialize(car.transform);
+            live=Drive424LiveConnection.CreateEditorEcho();race=new Drive424RaceStart(car,live,hud);
+            now=Drive424PairClient.Now;
+            for(uint i=1;i<=3;i++) {
+                double sent=now-.1*(4-i);
+                Assert.That(live.Race.Observe(Control(i,1,sent,start-29900+(sent-now)*1000,start),Key,sent,sent+.05),Is.True);
+            }
+            Assert.That(race.Step(),Is.True);
+            live.Dispose();Assert.That(race.Step(),Is.False);Assert.That(race.CancellationVisible,Is.True);
+            race.Release();Assert.That(car.RaceGridHold,Is.Null);Object.DestroyImmediate(hud);
+        }
+        [UnityTearDown] public IEnumerator Cleanup()
+        {
+            if(Application.isPlaying)yield return new ExitPlayMode();
+        }
+    }
+}

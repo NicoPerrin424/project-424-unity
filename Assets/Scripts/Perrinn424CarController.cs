@@ -170,6 +170,9 @@ public class Perrinn424CarController : VehicleBase
 	int m_prevGearMode;
 	int m_gear;
 	float m_understeerAngle;
+	// The same startup brake pressure is used during server-scheduled grid holds.
+	const float StartupBrakePosition = 0.5f;
+	[System.NonSerialized] public System.Func<bool> RaceGridHold;
 	bool m_drivingStarted;
 	bool m_waitForStandingStartPedals;
 	bool m_standingStartTransition;
@@ -586,7 +589,7 @@ public class Perrinn424CarController : VehicleBase
 				if (brakePosition > 0.1f || throttlePosition > 0.1f)
 					m_drivingStarted = true;
 				else
-					brakePosition = 0.5f;
+					brakePosition = StartupBrakePosition;
 				}
 
 			// Process gear mode preventing direction changes when the vehicle is not stopped
@@ -622,6 +625,18 @@ public class Perrinn424CarController : VehicleBase
 			if (settingsData[SettingsData.SteeringAidsOverride] != 2)
 				SteeringAids.Apply(this, steering, steeringAids, ref steerPosition);
 			m_steerAngle = steerPosition * steering.steeringWheelRange * 0.5f;
+			}
+
+		if (RaceGridHold?.Invoke() == true)
+			{
+			// Keep steering, ignore pedals/gear gestures and reuse the normal startup brake hold.
+			m_throttlePosition = 0.0f;
+			m_brakePosition = StartupBrakePosition;
+			m_gearMode = m_prevGearMode = (int)Gearbox.AutomaticGear.D;
+			m_gear = 1;
+			m_drivingStarted = true;
+			m_waitForStandingStartPedals = false;
+			m_pedalGearToggle.Reset();
 			}
 
 		bool brakePressed = m_brakePosition > brakePressureThreshold;

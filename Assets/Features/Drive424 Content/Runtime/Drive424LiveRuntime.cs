@@ -19,6 +19,7 @@ namespace Perrinn.Drive424
         readonly bool[,] contact = new bool[Drive424LiveConnection.Capacity, Drive424LiveConnection.Capacity];
         Drive424LiveConnection connection;
         Drive424TrafficDisplay traffic;
+        Drive424RaceStart race;
         Perrinn424CarController owner;
         int scene;
         double nextBounds;
@@ -102,6 +103,10 @@ namespace Perrinn.Drive424
                 runtime.connection = existing ?? new Drive424LiveConnection(admission, name, colour);
                 runtime.traffic = car.gameObject.AddComponent<Drive424TrafficDisplay>();
                 runtime.traffic.Initialize(car.transform);
+#if UNITY_EDITOR
+                if (!runtime.connection.IsEditorEcho)
+#endif
+                    runtime.race = new Drive424RaceStart(car, runtime.connection, runtime.traffic);
                 if (existing == null && admission.slot > 0) {
                     var body = car.GetComponent<Rigidbody>();
                     var start = body.position - body.rotation * Vector3.forward * (12 * admission.slot);
@@ -120,6 +125,7 @@ namespace Perrinn.Drive424
 
         public Drive424LiveConnection DetachForReset()
         {
+            if (race?.Held == true) connection?.Dispose();
             var current = connection;
             connection = null;
             Stop();
@@ -134,6 +140,7 @@ namespace Perrinn.Drive424
             }
             connection.Step(owner);
             if (!connection.Running) { Stop(); return; }
+            race?.Step();
             double now = Drive424PairClient.Now;
             for (int slot = 0; slot < remotes.Length; slot++) {
                 var remote = remotes[slot];
@@ -258,10 +265,16 @@ namespace Perrinn.Drive424
 #if UNITY_EDITOR
             GetComponent<Drive424CloneCapture>()?.StopCapture();
 #endif
+            bool showCancellation = race?.Held == true || race?.CancellationVisible == true;
+            race?.Abort(true);
+            race?.Release();
             stopped = true;
             for (int i = 0; i < remotes.Length; i++) Remove(i);
             connection?.Dispose(); connection = null;
-            if (traffic) { traffic.enabled = false; Destroy(traffic); }
+            if (traffic) {
+                if (showCancellation) Destroy(traffic, 5);
+                else { traffic.enabled = false; Destroy(traffic); }
+            }
             Application.runInBackground = previousBackground;
         }
         void OnDisable() { Stop(); }

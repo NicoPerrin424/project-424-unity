@@ -20,6 +20,9 @@ namespace Perrinn.Drive424
         readonly double[] leaseTimes = new double[Capacity];
         readonly Drive424TrafficDriver[] drivers = new Drive424TrafficDriver[Capacity];
         UdpClient socket;
+        public Drive424RaceClock Race { get; } = new Drive424RaceClock();
+        readonly double[] raceSends = new double[128];
+        double nextRaceHello;
         uint sequence, pulseSequence;
         int sent;
         double nextSend, lastAuthority, lastPoll;
@@ -120,6 +123,11 @@ namespace Perrinn.Drive424
                 for (int i = 0; i < 24 && socket.Available > 0; i++) {
                     IPEndPoint remote = null;
                     var bytes = socket.Receive(ref remote);
+                    if (bytes.Length == 78 && bytes[4] == 6) {
+                        uint ack = BitConverter.ToUInt32(bytes, 5);
+                        if (ack <= sequence) Race.Observe(bytes, key, raceSends[ack % 128], now);
+                        continue;
+                    }
                     if (bytes.Length == 9 + Mac && bytes[0] == 68 && bytes[1] == 52 && bytes[2] == 83 && bytes[3] == 49
                         && (bytes[4] == 3 || bytes[4] == 4) && Drive424PairProtocol.Verify(bytes, key)) {
                         uint acknowledged = BitConverter.ToUInt32(bytes, 5);
@@ -151,6 +159,15 @@ namespace Perrinn.Drive424
                 nextSend = now + .05;
                 var stateToSend = Drive424PairClient.Capture(car);
                 Send(stateToSend, now, false);
+                if (now >= nextRaceHello) {
+                    nextRaceHello = now + 5;
+                    var hello = new byte[8 + ticket.Length + Mac];
+                    hello[0] = 68; hello[1] = 52; hello[2] = 83; hello[3] = 49; hello[4] = 5;
+                    hello[5] = (byte)admission.slot;
+                    BitConverter.GetBytes((ushort)ticket.Length).CopyTo(hello, 6);
+                    ticket.CopyTo(hello, 8); Drive424PairProtocol.Sign(hello, key);
+                    socket.Send(hello, hello.Length);
+                }
             } catch (SocketException) { Dispose(); }
               catch (ObjectDisposedException) { Dispose(); }
         }
@@ -180,6 +197,7 @@ namespace Perrinn.Drive424
                 writer.Write(encryptedAppearance);
             }
             Drive424PairProtocol.Sign(packet, key);
+            raceSends[sequence % 128] = now;
             socket.Send(packet, packet.Length);
         }
 

@@ -96,7 +96,7 @@ namespace Perrinn.Drive424
             // Presence follows the registered clone, not the 250 ms physics gate.
             bool present = false;
             foreach (var car in cars.Values) if (car.Pose) { present = true; break; }
-            bool visible = present && Time.timeScale > 0;
+            bool visible = raceStatus != null || present && Time.timeScale > 0;
             canvas.enabled = visible && !Mounted;
             panel.gameObject.SetActive(visible);
             bool removed = false;
@@ -106,6 +106,14 @@ namespace Perrinn.Drive424
                     rows[i].SetActive(false);
                 }
             if (!visible) return;
+            bool showingRace = raceStatus != null;
+            heading.transform.parent.gameObject.SetActive(!showingRace);
+            if (showingRace) {
+                foreach (var row in rows) row.SetActive(false);
+                status.gameObject.SetActive(false);
+                LayoutRows();
+                return;
+            }
             if (Time.unscaledTime < nextRefresh) {
                 if (removed) LayoutRows();
                 UpdateRowStatus();
@@ -189,6 +197,21 @@ namespace Perrinn.Drive424
             }
         }
 
+        Text raceLabel;
+        readonly Image[] raceLights = new Image[5];
+        GameObject racePanel;
+        Texture2D lightTexture;
+        Sprite lightSprite;
+        string raceStatus;
+        public void ShowRace(string label, int reds, bool green) {
+            raceStatus = label;
+            if (!racePanel) return;
+            racePanel.SetActive(label != null);
+            raceLabel.text = label ?? "";
+            for (int i = 0; i < raceLights.Length; i++)
+                raceLights[i].color = green ? new Color32(16,185,129,255)
+                    : i < reds ? new Color32(239,68,68,255) : new Color32(52,69,82,255);
+        }
         Text heading, status;
         void Build() {
             var root = new GameObject("Relative traffic", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
@@ -239,6 +262,24 @@ namespace Perrinn.Drive424
             }
             status = Label(panel, "Unavailable", 0, 0, PanelWidth, 36, 17, TextAnchor.MiddleCenter);
             status.gameObject.SetActive(false);
+            racePanel = new GameObject("Race start", typeof(RectTransform), typeof(Image));
+            racePanel.transform.SetParent(panel, false);
+            racePanel.GetComponent<Image>().color = DrivingMenuStyle.Background;
+            racePanel.GetComponent<Image>().raycastTarget = false;
+            raceLabel = Label(racePanel.transform, "Countdown", 8, 8, PanelWidth - 16, 52, 24, TextAnchor.MiddleCenter);
+            lightTexture = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+            var pixels = new Color32[1024];
+            for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++)
+                pixels[y * 32 + x] = new Color32(255,255,255,(byte)((new Vector2(x-15.5f,y-15.5f)).sqrMagnitude <= 240 ? 255 : 0));
+            lightTexture.SetPixels32(pixels); lightTexture.Apply();
+            lightSprite = Sprite.Create(lightTexture, new Rect(0,0,32,32), new Vector2(.5f,.5f));
+            for (int i = 0; i < raceLights.Length; i++) {
+                var lamp = new GameObject("Start light " + (i + 1), typeof(RectTransform), typeof(Image));
+                lamp.transform.SetParent(racePanel.transform, false);
+                Rect((RectTransform)lamp.transform, 32 + i * 58, 76, 48, 48);
+                raceLights[i] = lamp.GetComponent<Image>(); raceLights[i].sprite = lightSprite; raceLights[i].raycastTarget = false;
+            }
+            racePanel.SetActive(false);
             SetVrPresentation(null, null);
         }
         internal void SetDesktopPresentation(RectTransform mount) {
@@ -272,6 +313,7 @@ namespace Perrinn.Drive424
         void LayoutRows() {
             float x = Mounted ? 0 : 20;
             float y = Mounted ? 0 : 140;
+            if (racePanel) Rect((RectTransform)racePanel.transform, x, y, PanelWidth, 148);
             Rect((RectTransform)heading.transform.parent, x, y, PanelWidth, 30);
             y += 32;
             for (int i = 0; i < rows.Length; i++) {
@@ -359,6 +401,8 @@ namespace Perrinn.Drive424
             if (panel) panel.gameObject.SetActive(false);
         }
         void OnDestroy() {
+            if (lightSprite) Destroy(lightSprite);
+            if (lightTexture) Destroy(lightTexture);
             foreach (var avatar in avatarCache.Values) if (avatar) Destroy(avatar);
             avatarCache.Clear(); avatarAttempts.Clear(); cars.Clear();
             if (Mounted && panel) Destroy(panel.gameObject);
