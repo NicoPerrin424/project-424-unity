@@ -178,6 +178,13 @@ namespace Perrinn.Drive424.EditorTools
             while(Time.realtimeSinceStartup<end) {yield return null;Assert.That(Vector3.Distance(car.GetComponent<Rigidbody>().position,position),Is.LessThan(.005f));}
             hold.Release();car.RaceGridHold=null;
             Assert.That(car.GetComponent<Rigidbody>().constraints,Is.Not.EqualTo(RigidbodyConstraints.FreezeAll));
+            end=Time.realtimeSinceStartup+.3f;
+            while(Time.realtimeSinceStartup<end) {
+                yield return null;
+                var body=car.GetComponent<Rigidbody>();
+                Assert.That(body.velocity.magnitude,Is.LessThan(3),"Releasing the held car must not restore an old-speed impulse");
+                Assert.That(Vector2.Distance(new Vector2(body.position.x,body.position.z),new Vector2(position.x,position.z)),Is.LessThan(.3f),"After green, allow ordinary suspension settling while rejecting retained road speed");
+            }
         }
         [UnityTearDown] public IEnumerator Cleanup()
         {
