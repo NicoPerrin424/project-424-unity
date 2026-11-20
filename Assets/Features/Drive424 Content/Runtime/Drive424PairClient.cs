@@ -49,6 +49,11 @@ namespace Perrinn.Drive424
             value.key = null; value.ticket = null;
             lastPoll = lastReceive = Now;
         }
+        internal void AttachAfterReset(Perrinn424CarController car)
+        {
+            if (!Running || admission == null || !admission.Valid) { Dispose(); return; }
+            Drive424PairRuntime.AttachAfterReset(car, admission, this);
+        }
         public void Step(Perrinn424CarController car)
         {
             if (!Running) return;

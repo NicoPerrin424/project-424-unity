@@ -21,6 +21,14 @@ namespace Perrinn.Drive424
         readonly Drive424TrafficDriver[] drivers = new Drive424TrafficDriver[Capacity];
         UdpClient socket;
         public Drive424RaceClock Race { get; } = new Drive424RaceClock();
+        internal void AttachAfterReset(Perrinn424CarController car)
+        {
+#if UNITY_EDITOR
+            if (editorEcho) { Drive424LiveRuntime.AttachEditorEcho(car, this); return; }
+#endif
+            if (!Running || !admission.Valid) { Dispose(); return; }
+            Drive424LiveRuntime.Attach(car, admission, "", "white", this);
+        }
         readonly double[] raceSends = new double[128];
         double nextRaceHello;
         uint sequence, pulseSequence;

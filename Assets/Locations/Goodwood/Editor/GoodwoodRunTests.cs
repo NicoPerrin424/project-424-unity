@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using Perrinn.Drive424;
 using NUnit.Framework;
 using Perrinn424.AutopilotSystem;
 using VehiclePhysics.InputManagement;
@@ -53,7 +54,7 @@ namespace Perrinn424
             Assert.That(run.gates[0].InverseTransformPoint(run.car.transform.position).z, Is.EqualTo(-1.4f).Within(.03f));
         }
 
-        [UnityTest, Timeout(90000)]
+        [UnityTest, Timeout(120000)]
         public IEnumerator DrivesAndReturnsToStaging()
         {
             EditorSceneManager.OpenScene(SetupGoodwoodScene.ScenePath);
@@ -70,6 +71,7 @@ namespace Perrinn424
         static IEnumerator VerifyDrive()
         {
             var run = Object.FindObjectOfType<GoodwoodRun>();
+            yield return FinishInitialStart(run);
             var autopilot = run.car.GetComponentInChildren<Autopilot>();
             var body = run.car.GetComponent<Rigidbody>();
             var controls = autopilot.GetComponent<AutopilotInputController>();
@@ -96,12 +98,12 @@ namespace Perrinn424
             Assert.That(Vector3.Distance(body.position, run.staging.position), Is.LessThan(2f));
             Assert.That(autopilot.IsOn, Is.False);
             Assert.That(InputManager.instance.runtime.disableForceFeedback, Is.False);
-            for (float until = Time.time + 1f; Time.time < until;) yield return null;
+            yield return WaitUntilOrFail(() => run.car.RaceGridHold?.Invoke() != true, 20f);
             autopilot.ToggleStatus();
             Assert.That(autopilot.IsOn, Is.True);
         }
 
-        [UnityTest, Timeout(60000)]
+        [UnityTest, Timeout(120000)]
         public IEnumerator Actual424RecordsSplitsAndContinuesGripPlanAfterReturningToStart()
         {
             EditorSceneManager.OpenScene(SetupGoodwoodScene.ScenePath);
@@ -115,9 +117,50 @@ namespace Perrinn424
             yield return new ExitPlayMode();
         }
 
+        [UnityTest, Timeout(15000)]
+        public IEnumerator CancellingReturnReleasesPhysicsAndFeedbackAndCanRestart()
+        {
+            EditorSceneManager.OpenScene(SetupGoodwoodScene.ScenePath);
+            foreach (var output in Object.FindObjectsOfType<MotionSystemsPlatform>(true)) output.enabled = false;
+            Object.FindObjectOfType<GoodwoodRun>().car.transform.Find("TelemetryLapWriter").gameObject.SetActive(false);
+            yield return new EnterPlayMode();
+            yield return VerifyReturnCancellation();
+            yield return new ExitPlayMode();
+        }
+
+        static IEnumerator VerifyReturnCancellation()
+        {
+            var run = Object.FindObjectOfType<GoodwoodRun>();
+            yield return FinishInitialStart(run);
+            var input = run.car.GetComponentInChildren<Perrinn424Input>();
+            var actors = run.car.GetComponentsInChildren<Rigidbody>(true);
+            var original = actors.Select(actor => actor.isKinematic).ToArray();
+            var transitionField = typeof(GoodwoodRun).GetField("transition", BindingFlags.Instance | BindingFlags.NonPublic);
+            for (int attempt = 0; attempt < 2; attempt++) {
+                run.StartCoroutine("ReturnToStart");
+                yield return WaitUntilOrFail(() => ((Drive424GridTransition)transitionField.GetValue(run)).Held, 4f);
+                Assert.That(input.TransitionFeedbackGain, Is.Zero);
+                if (attempt == 1) {
+                    yield return WaitUntilOrFail(() => !((Drive424GridTransition)transitionField.GetValue(run)).Active, 3f);
+                    Assert.That(((Drive424GridTransition)transitionField.GetValue(run)).Held, Is.True,
+                        "Finishing the visual fade must not release the car before green.");
+                    Assert.That(input.TransitionFeedbackGain, Is.EqualTo(1));
+                }
+                run.enabled = false;
+                Assert.That(input.TransitionFeedbackGain, Is.EqualTo(1));
+                Assert.That(run.car.RaceGridHold, Is.Null);
+                for (int i = 0; i < actors.Length; i++) Assert.That(actors[i].isKinematic, Is.EqualTo(original[i]));
+                run.enabled = true; // Also support disabling and re-enabling in the same frame.
+                yield return null;
+                Assert.That(run.car.GetComponents<Drive424TrafficDisplay>().Length, Is.EqualTo(1));
+
+            }
+        }
+
         static IEnumerator VerifyRuns()
         {
             var run = Object.FindObjectOfType<GoodwoodRun>();
+            yield return FinishInitialStart(run);
             var car = run.car;
             var input = car.GetComponentInChildren<Perrinn424Input>();
             var body = car.GetComponent<Rigidbody>();
@@ -219,14 +262,31 @@ namespace Perrinn424
             Assert.That(car.data.Get(Channel.Custom)[Perrinn424Data.BrakePosition], Is.EqualTo(500));
             Assert.That(begins, Is.EqualTo(1), "Held throttle must not launch the next run.");
             Assert.That(active.GetValue(input), Is.True, "The test stays armed through the return to staging.");
-            input.externalThrottle = 0;
-            yield return WaitFor(.2f);
-            autopilot.ToggleStatus();
-            Assert.That(autopilot.IsOn, Is.True, "The reference can engage again after staging.");
-            Assert.That(autopilot.IsStartup, Is.True);
-            autopilot.ToggleStatus();
-            input.externalThrottle = .65f;
-            yield return WaitUntilOrFail(() => begins == 2, 7f);
+            double green = (double)typeof(GoodwoodRun).GetField("greenAt", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(run);
+            Assert.That(green - Time.timeAsDouble, Is.InRange(10d, 15d), "Goodwood uses its own 15-second countdown after the fade.");
+            Assert.That(input.TransitionFeedbackGain, Is.EqualTo(1), "Feedback has returned with the driving view.");
+            var display = car.GetComponent<Drive424TrafficDisplay>();
+            Assert.That(display, Is.Not.Null, "Goodwood reuses the desktop/VR race-light display.");
+            float previousScale = Time.timeScale;
+            double paused = Time.timeAsDouble;
+            try {
+                Time.timeScale = 0;
+                float until = Time.realtimeSinceStartup + .15f;
+                while (Time.realtimeSinceStartup < until) yield return null;
+                Assert.That(Time.timeAsDouble, Is.EqualTo(paused).Within(.01), "The solo countdown pauses with driving.");
+                Assert.That(car.RaceGridHold(), Is.True);
+            } finally { Time.timeScale = previousScale; }
+            yield return WaitUntilOrFail(() => Time.timeAsDouble >= green - 4.5, 16f);
+            yield return null;
+            var lights = (UnityEngine.UI.Image[])typeof(Drive424TrafficDisplay).GetField("raceLights",
+                BindingFlags.Instance | BindingFlags.NonPublic).GetValue(display);
+            Assert.That(lights.Count(light => light.color.r > .8f && light.color.g < .5f), Is.EqualTo(1), "The final five lights match the race sequence.");
+            Assert.That(begins, Is.EqualTo(1));
+            Assert.That(body.velocity.magnitude, Is.LessThan(.01f), "The car cannot launch before green.");
+            // The accelerator remains held throughout; green must release it without a pedal reset.
+            yield return WaitUntilOrFail(() => begins == 2, 8f);
+            Assert.That(Time.timeAsDouble, Is.GreaterThanOrEqualTo(green));
+            Assert.That(car.RaceGridHold(), Is.False);
             Assert.That(finishes, Is.EqualTo(1));
             input.externalThrottle = 0;
             Assert.That(startGrips[0], Is.EqualTo(baselineGrip * .975f).Within(1e-6));
@@ -255,6 +315,14 @@ namespace Perrinn424
                 int expected = completedSectors + i;
                 yield return WaitUntilOrFail(() => sectors.Count == expected, 2f);
             }
+        }
+
+        static IEnumerator FinishInitialStart(GoodwoodRun run)
+        {
+            var field = typeof(GoodwoodRun).GetField("greenAt", BindingFlags.Instance | BindingFlags.NonPublic);
+            yield return WaitUntilOrFail(() => (double)field.GetValue(run) > 0, 5f);
+            field.SetValue(run, Time.timeAsDouble + .01);
+            yield return WaitUntilOrFail(() => run.car.RaceGridHold?.Invoke() != true, 2f);
         }
 
         static IEnumerator WaitFor(float seconds)

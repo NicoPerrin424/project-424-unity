@@ -96,6 +96,7 @@ namespace Perrinn.Drive424
             // Presence follows the registered clone, not the 250 ms physics gate.
             bool present = false;
             foreach (var car in cars.Values) if (car.Pose) { present = true; break; }
+            heading.transform.parent.gameObject.SetActive(present);
             bool visible = raceStatus != null || present && Time.timeScale > 0;
             canvas.enabled = visible && !Mounted;
             panel.gameObject.SetActive(visible);
@@ -313,7 +314,7 @@ namespace Perrinn.Drive424
             if (racePanel) Rect((RectTransform)racePanel.transform, x, y, PanelWidth, 88);
             if (raceStatus != null) y += 96;
             Rect((RectTransform)heading.transform.parent, x, y, PanelWidth, 30);
-            y += 32;
+            if (heading.transform.parent.gameObject.activeSelf) y += 32;
             for (int i = 0; i < rows.Length; i++) {
                 if (!rows[i].activeSelf) continue;
                 Rect((RectTransform)rows[i].transform, x, y, PanelWidth, 36);

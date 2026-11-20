@@ -116,6 +116,32 @@ public class Perrinn424Input : VehicleBehaviour
 
 	InputDevice.ForceFeedback m_internalFF = new InputDevice.ForceFeedback();
 	bool m_ffEnabled = false;
+	// Session-local attenuation; never changes saved wheel gains or device assignments.
+	float m_feedbackGain = 1f, m_transitionGain = 1f;
+	readonly System.Collections.Generic.Dictionary<object, float> m_transitionGains =
+		new System.Collections.Generic.Dictionary<object, float>();
+	public float TransitionFeedbackGain
+		{
+		get => Mathf.Min(m_feedbackGain, m_transitionGain);
+		set => m_feedbackGain = Mathf.Clamp01(value);
+		}
+	internal void SetTransitionFeedback(object owner, float gain)
+		{
+		if (!m_transitionGains.ContainsKey(owner) && m_transitionGains.Count >= 8)
+			throw new System.InvalidOperationException("Steering transition budget exceeded.");
+		m_transitionGains[owner] = float.IsNaN(gain) ? 0 : Mathf.Clamp01(gain);
+		RefreshTransitionFeedback();
+		}
+	internal void RemoveTransitionFeedback(object owner)
+		{
+		if (m_transitionGains.Remove(owner)) RefreshTransitionFeedback();
+		}
+	void RefreshTransitionFeedback()
+		{
+		m_transitionGain = 1;
+		foreach (float gain in m_transitionGains.Values) m_transitionGain = Mathf.Min(m_transitionGain, gain);
+		}
+	float m_raceFeedbackGain = 1f;
 	readonly Drive424WheelFeedback m_wheelFeedback = new Drive424WheelFeedback();
 	bool m_testWheelFeedback;
 	int m_steeringRevision;
@@ -336,8 +362,24 @@ public class Perrinn424Input : VehicleBehaviour
 					m_wheelFeedback.Reset();
 				}
 			}
+		if (m_ffEnabled) ApplyRaceTransitionFeedback(forceFeedback, Time.fixedUnscaledDeltaTime);
 		m_specialTest?.Sample(car?.DirectRack?.Reaction ?? m_ffbV2.steeringRackLoad,
 			m_ffEnabled && forceFeedback.force ? forceFeedback.forceMagnitude : 0, m_testWheelFeedback);
+		}
+
+
+	void ApplyRaceTransitionFeedback(InputDevice.ForceFeedback feedback, float elapsed)
+		{
+		float target = Mathf.Clamp01(TransitionFeedbackGain);
+		// Attenuate immediately with the picture, but also soften recovery if cleanup
+		// removes the transition midway through a fade. Never restore a torque step.
+		m_raceFeedbackGain = target < m_raceFeedbackGain ? target
+			: Mathf.MoveTowards(m_raceFeedbackGain, target, Mathf.Max(0, elapsed) * 1.5f);
+		feedback.forceMagnitude *= m_raceFeedbackGain;
+		feedback.damperCoefficient *= m_raceFeedbackGain;
+		feedback.frictionCoefficient *= m_raceFeedbackGain;
+		feedback.rumbleMagnitude *= m_raceFeedbackGain;
+		feedback.rumbleOffset *= m_raceFeedbackGain;
 		}
 
 

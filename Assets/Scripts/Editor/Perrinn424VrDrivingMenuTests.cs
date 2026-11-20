@@ -19,6 +19,12 @@ using Path = System.IO.Path;
 
 public class Perrinn424VrDrivingMenuTests
 {
+    static IEnumerator WaitForRestart()
+    {
+        float deadline = Time.realtimeSinceStartup + 10;
+        while (Drive424SimulationRestart.InProgress && Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.That(Drive424SimulationRestart.InProgress, Is.False, "The shared restart must complete.");
+    }
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
     static readonly string[] Scenes = new[] {
         "Assets/Scenes/424 Nordschleife Scene.unity",
@@ -248,8 +254,7 @@ public class Perrinn424VrDrivingMenuTests
         Assert.That(reset.interactable, Is.True);
         reset.onClick.Invoke();
         Assert.That(menu.gameObject.activeSelf, Is.False);
-        yield return null;
-        yield return null;
+        yield return WaitForRestart();
         Assert.That(car == null, Is.True, "Reset must reload the scene and replace the car.");
         Assert.That(Object.FindObjectOfType<Perrinn424CarController>(), Is.Not.Null);
         yield return new ExitPlayMode();
@@ -442,8 +447,7 @@ public class Perrinn424VrDrivingMenuTests
             Click(vr, camera, Find(home, "Reset simulation"));
             Assert.That(Time.timeScale, Is.EqualTo(oldTime), "Restart must resume simulation time.");
             Assert.That(home.gameObject.activeSelf, Is.False, "Restart must immediately close the menu.");
-            yield return null;
-            yield return null;
+            yield return WaitForRestart();
             var restartedCar = Object.FindObjectOfType<Perrinn424CarController>();
             Assert.That(car == null, Is.True, "Restart must replace the old scene, not recover the existing car.");
             Assert.That(restartedCar, Is.Not.Null);

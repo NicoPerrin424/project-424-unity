@@ -125,7 +125,6 @@ namespace Perrinn.Drive424
 
         public Drive424LiveConnection DetachForReset()
         {
-            if (race?.Held == true) connection?.Dispose();
             var current = connection;
             connection = null;
             // The race controller also holds the connection. Release its local grid
@@ -268,7 +267,7 @@ namespace Perrinn.Drive424
 #if UNITY_EDITOR
             GetComponent<Drive424CloneCapture>()?.StopCapture();
 #endif
-            bool showCancellation = race?.Held == true || race?.CancellationVisible == true;
+            bool showCancellation = race?.GridActive == true || race?.CancellationVisible == true;
             race?.Abort(true);
             race?.Release();
             stopped = true;

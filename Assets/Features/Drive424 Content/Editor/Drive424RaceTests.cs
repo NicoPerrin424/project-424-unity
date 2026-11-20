@@ -96,10 +96,10 @@ namespace Perrinn.Drive424.EditorTools
             foreach(var platform in Object.FindObjectsOfType<Perrinn424.MotionSystemsPlatform>(true))platform.enabled=false;
             foreach(var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>(true))writer.enabled=false;
             yield return new EnterPlayMode();
-            CheckProcedure();
+            yield return CheckProcedure();
             yield return new ExitPlayMode();
         }
-        void CheckProcedure()
+        IEnumerator CheckProcedure()
         {
             var car=Object.FindObjectOfType<Perrinn424CarController>();
             var hud=car.gameObject.AddComponent<Drive424TrafficDisplay>();hud.Initialize(car.transform);
@@ -114,7 +114,14 @@ namespace Perrinn.Drive424.EditorTools
             }
             // The next sample has the minimum delay and moves the test server timeline just onto the grid.
             Assert.That(live.Race.Observe(Control(4,1,now-.01,start-29995,start),Key,now-.01,now),Is.True);
-            Assert.That(race.Step(),Is.True);Assert.That(race.Held,Is.True);
+            var input = car.GetComponentInChildren<Perrinn424.Perrinn424Input>(true);
+            var before = car.GetComponent<Rigidbody>().position;
+            Assert.That(race.Step(),Is.False);Assert.That(race.Held,Is.False,"Placement waits until the fade covers the view.");
+            Assert.That(car.GetComponent<Rigidbody>().position,Is.EqualTo(before));
+            float deadline = Time.realtimeSinceStartup + 2;
+            while (!race.Held && Time.realtimeSinceStartup < deadline) { yield return null; race.Step(); }
+            Assert.That(race.Held,Is.True);
+            Assert.That(input.TransitionFeedbackGain, Is.Zero, "No steering kick while the car is placed.");
             Assert.That(car.RaceGridHold(),Is.True);
             Assert.That(live.Race.Observe(Control(5,1,now-.001,start+1,start),Key,now-.001,now),Is.True);
             Assert.That(race.Step(),Is.False);Assert.That(race.Held,Is.False,"The shared green deadline releases the hold.");
@@ -126,13 +133,149 @@ namespace Perrinn.Drive424.EditorTools
                 double sent=now-.1*(4-i);
                 Assert.That(live.Race.Observe(Control(i,1,sent,start-29900+(sent-now)*1000,start),Key,sent,sent+.05),Is.True);
             }
-            Assert.That(race.Step(),Is.True);
+            Assert.That(race.Step(),Is.False);
             live.Dispose();Assert.That(race.Step(),Is.False);Assert.That(race.CancellationVisible,Is.True);
             race.Release();Assert.That(car.RaceGridHold,Is.Null);Object.DestroyImmediate(hud);
         }
-        static readonly bool[] ResetGridStates = { false, true };
+        [Test] public void GridTransitionCoversBeforePlacementThenRevealsAndClearsOnCancellation()
+        {
+            var owner = new GameObject("Grid fade fixture");
+            var transition = new Drive424GridTransition(owner.transform);
+            try {
+                transition.Begin(10);
+                Assert.That(transition.Step(10, 1), Is.False);
+                Assert.That(transition.Opacity, Is.Zero);
+                Assert.That(transition.Step(10.375, 2), Is.False);
+                Assert.That(transition.Opacity, Is.EqualTo(.5f).Within(.001f));
+                Assert.That(transition.Step(10.75, 3), Is.False, "Present a black frame before moving the car.");
+                Assert.That(transition.Opacity, Is.EqualTo(1));
+                Assert.That(transition.Step(10.8, 4), Is.True);
+                transition.Placed(10.8);
+                transition.Step(10.9, 5);
+                Assert.That(transition.Opacity, Is.EqualTo(1));
+                transition.Step(11.5, 6);
+                Assert.That(transition.Opacity, Is.EqualTo(.5f).Within(.001f));
+                transition.Step(12.1, 7);
+                Assert.That(transition.Active, Is.False); Assert.That(transition.Opacity, Is.Zero);
+                transition.Begin(20); transition.Step(20.5, 8); transition.Clear();
+                Assert.That(transition.Active, Is.False); Assert.That(transition.Opacity, Is.Zero);
+                Assert.That(transition.Step(30, 9), Is.False, "Cancelled fades never place a car later.");
+            } finally { transition.Dispose(); Object.DestroyImmediate(owner); }
+        }
+        [Test] public void GridFadeAttenuatesEveryWheelEffectAndRecoversGraduallyAfterCleanup()
+        {
+            var root = new GameObject("Inactive wheel fade fixture"); root.SetActive(false);
+            var input = root.AddComponent<Perrinn424.Perrinn424Input>();
+            var apply = typeof(Perrinn424.Perrinn424Input).GetMethod("ApplyRaceTransitionFeedback",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            var feedback = new VehiclePhysics.InputManagement.InputDevice.ForceFeedback();
+            try {
+                input.TransitionFeedbackGain = .5f;
+                FillFeedback(feedback); apply.Invoke(input, new object[] { feedback, .01f });
+                Assert.That(feedback.forceMagnitude, Is.EqualTo(-.4f).Within(.001f));
+                Assert.That(feedback.damperCoefficient, Is.EqualTo(.3f).Within(.001f));
+                Assert.That(feedback.frictionCoefficient, Is.EqualTo(.2f).Within(.001f));
+                Assert.That(feedback.rumbleMagnitude, Is.EqualTo(.1f).Within(.001f));
+                Assert.That(feedback.rumbleOffset, Is.EqualTo(.05f).Within(.001f));
+                input.TransitionFeedbackGain = 0;
+                FillFeedback(feedback); apply.Invoke(input, new object[] { feedback, .01f });
+                Assert.That(feedback.forceMagnitude, Is.Zero); Assert.That(feedback.damperCoefficient, Is.Zero);
+                Assert.That(feedback.frictionCoefficient, Is.Zero); Assert.That(feedback.rumbleMagnitude, Is.Zero);
+                input.TransitionFeedbackGain = 1;
+                FillFeedback(feedback); apply.Invoke(input, new object[] { feedback, .25f });
+                Assert.That(feedback.forceMagnitude, Is.EqualTo(-.3f).Within(.001f), "Cleanup cannot jump to full torque.");
+                FillFeedback(feedback); apply.Invoke(input, new object[] { feedback, 1f });
+                Assert.That(feedback.forceMagnitude, Is.EqualTo(-.8f).Within(.001f));
+                Assert.That(feedback.rumbleFrequency, Is.EqualTo(40), "Only strength is attenuated.");
+            } finally { Object.DestroyImmediate(root); }
+        }
+        static void FillFeedback(VehiclePhysics.InputManagement.InputDevice.ForceFeedback feedback)
+        {
+            feedback.forceMagnitude = -.8f; feedback.damperCoefficient = .6f; feedback.frictionCoefficient = .4f;
+            feedback.rumbleMagnitude = .2f; feedback.rumbleOffset = .1f; feedback.rumbleFrequency = 40;
+        }
+        [UnityTest, Timeout(120000)]
+        public IEnumerator ResetRetainsEligibilityForTheSameAuthenticatedStart()
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+            foreach (var output in Object.FindObjectsOfType<Perrinn424.MotionSystemsPlatform>(true)) output.enabled = false;
+            foreach (var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>(true)) writer.enabled = false;
+            yield return new EnterPlayMode();
+            VerifyRetainedStart();
+            yield return new ExitPlayMode();
+        }
+        static void VerifyRetainedStart()
+        {
+            var car = Object.FindObjectOfType<Perrinn424CarController>();
+            var hud = car.gameObject.AddComponent<Drive424TrafficDisplay>(); hud.Initialize(car.transform);
+            var live = Drive424LiveConnection.CreateEditorEcho();
+            const double start = 1800000300000;
+            double now = Drive424PairClient.Now;
+            for (uint i = 1; i <= 3; i++) {
+                double sent = now - .1 * (4 - i);
+                Assert.That(live.Race.Observe(Control(i, 1, sent, start - 29900 + (sent - now) * 1000, start), Key, sent, sent + .05), Is.True);
+            }
+            var race = new Drive424RaceStart(car, live, hud);
+            Assert.That(race.Step(), Is.False);
+            Assert.That(race.GridActive, Is.True, "A retained connection can re-enter its assigned place before the late-join cutoff.");
+            Assert.That(live.Running, Is.True);
+            race.Release(); live.Dispose(); Object.DestroyImmediate(hud);
+        }
+        [Test] public void OverlappingTransitionsKeepFeedbackMutedUntilEveryCoverIsReleased()
+        {
+            var owner = new GameObject("Inactive transition ownership fixture"); owner.SetActive(false);
+            var input = owner.AddComponent<Perrinn424.Perrinn424Input>();
+            var grid = new Drive424GridTransition(owner.transform);
+            var reset = new Drive424GridTransition(owner.transform);
+            try {
+                grid.Cover();
+                reset.Begin(10); reset.Step(10.375, 1);
+                Assert.That(input.TransitionFeedbackGain, Is.Zero);
+                grid.Dispose();
+                Assert.That(input.TransitionFeedbackGain, Is.EqualTo(.5f).Within(.001f),
+                    "Removing the grid fade leaves the independent reset attenuation in place.");
+                reset.Cover();
+                Assert.That(input.TransitionFeedbackGain, Is.Zero);
+                reset.Dispose();
+                Assert.That(input.TransitionFeedbackGain, Is.EqualTo(1));
+            } finally { grid.Dispose(); reset.Dispose(); Object.DestroyImmediate(owner); }
+        }
+        static readonly double[] LateWindows = { 5.2, 4.8 };
+        [UnityTest, Timeout(120000)]
+        public IEnumerator LateGridArrivalUsesFiveSecondCutoff([ValueSource(nameof(LateWindows))] double seconds)
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+            foreach (var output in Object.FindObjectsOfType<Perrinn424.MotionSystemsPlatform>(true)) output.enabled = false;
+            foreach (var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>(true)) writer.enabled = false;
+            yield return new EnterPlayMode();
+            yield return VerifyLateGrid(seconds);
+            yield return new ExitPlayMode();
+        }
+        static IEnumerator VerifyLateGrid(double seconds)
+        {
+            var car = Object.FindObjectOfType<Perrinn424CarController>();
+            var hud = car.gameObject.AddComponent<Drive424TrafficDisplay>(); hud.Initialize(car.transform);
+            var live = Drive424LiveConnection.CreateEditorEcho();
+            const double start = 1800000300000;
+            double now = Drive424PairClient.Now;
+            for (uint i = 1; i <= 3; i++) {
+                double sent = now - .1 * (4 - i);
+                Assert.That(live.Race.Observe(Control(i, 1, sent, start - seconds * 1000 + (sent - now) * 1000, start), Key, sent, sent + .05), Is.True);
+            }
+            var race = new Drive424RaceStart(car, live, hud);
+            try {
+                race.Step();
+                Assert.That(race.GridActive, Is.EqualTo(seconds > 5));
+                if (seconds > 5) {
+                    float until = Time.realtimeSinceStartup + 2;
+                    while (!race.Held && Time.realtimeSinceStartup < until) { yield return null; race.Step(); }
+                    Assert.That(race.Held, Is.True, "Late placement still completes safely under the fade before green.");
+                }
+            } finally { race.Release(); live.Dispose(); Object.DestroyImmediate(hud); }
+        }
+        static readonly int[] ResetGridStates = { 0, 1, 2 };
         [UnityTest]
-        public IEnumerator ResetTransfersLiveSocketWhileOrdinaryDisconnectAndHeldGridStillCloseIt([ValueSource(nameof(ResetGridStates))] bool heldOnGrid)
+        public IEnumerator ResetTransfersLiveSocketIncludingHeldGridWhileOrdinaryDisconnectStillClosesIt([ValueSource(nameof(ResetGridStates))] int gridState)
         {
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
             yield return new EnterPlayMode();
@@ -154,11 +297,32 @@ namespace Perrinn.Drive424.EditorTools
                     connection = runtime.Connection;
                     var socket = (System.Net.Sockets.UdpClient)typeof(Drive424LiveConnection).GetField("socket", fields).GetValue(connection);
                     socket.Connect((System.Net.IPEndPoint)sink.Client.LocalEndPoint);
-                    if (heldOnGrid) {
+                    if (gridState != 0) {
                         var race = (Drive424RaceStart)typeof(Drive424LiveRuntime).GetField("race", fields).GetValue(runtime);
-                        typeof(Drive424RaceStart).GetProperty("Held").GetSetMethod(true).Invoke(race, new object[] { true });
-                        Assert.That(runtime.DetachForReset(), Is.Null, "Reset during a grid hold retains the existing cancellation behavior.");
-                        Assert.That(connection.Running, Is.False);
+                        if (gridState == 1)
+                            typeof(Drive424RaceStart).GetProperty("Held").GetSetMethod(true).Invoke(race, new object[] { true });
+                        else typeof(Drive424RaceStart).GetField("pending", fields).SetValue(race, 1d);
+                        const double start = 1800000300000;
+                        double clockNow = Drive424PairClient.Now;
+                        for (uint i = 1; i <= 3; i++) {
+                            double sent = clockNow - .1 * (4 - i);
+                            Assert.That(connection.Race.Observe(Control(i, 1, sent, start - 29900 + (sent - clockNow) * 1000, start), Key, sent, sent + .05), Is.True);
+                        }
+                        var retained = runtime.DetachForReset();
+                        Assert.That(retained, Is.SameAs(connection), "Reset retains both the driving connection and grid eligibility.");
+                        Assert.That(connection.Running, Is.True);
+                        Object.DestroyImmediate(source);
+                        source = Object.Instantiate(prefab, parent.transform);
+                        car = source.GetComponent<Perrinn424CarController>();
+                        typeof(Drive424LiveConnection).GetMethod("AttachAfterReset", fields).Invoke(connection, new object[] { car });
+                        runtime = source.GetComponent<Drive424LiveRuntime>();
+                        Assert.That(runtime.Connection, Is.SameAs(connection));
+                        var restoredRace = (Drive424RaceStart)typeof(Drive424LiveRuntime).GetField("race", fields).GetValue(runtime);
+                        restoredRace.Step();
+                        Assert.That(restoredRace.GridActive, Is.True, "Resetting on the grid retains eligibility for its existing place.");
+                        Assert.That(connection.Race.Rank, Is.EqualTo(1));
+
+
                     } else {
                         for (int reset = 0; reset < 2; reset++) {
                             var retained = runtime.DetachForReset();

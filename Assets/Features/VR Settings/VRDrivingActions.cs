@@ -4,7 +4,6 @@ using Perrinn424;
 using Perrinn424.CameraSystem;
 using Perrinn424.AutopilotSystem;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace VehiclePhysics.UI
 {
@@ -14,7 +13,6 @@ namespace VehiclePhysics.UI
         internal const string AutopilotUnavailableMessage = "Autopilot cannot engage here. Face the direction of travel.";
         internal const string ExitTitle = "Exit driving?";
         internal const string ExitMessage = "This ends the current driving session.";
-        internal static Action ReloadPackagedCircuit;
 
         readonly VehicleBase car;
         readonly BaseAutopilot autopilot;
@@ -103,23 +101,7 @@ namespace VehiclePhysics.UI
             hatch.SetHeadrestFitted(fitBoth);
         }
 
-        public static void ResetSimulation()
-        {
-            if (ReloadPackagedCircuit != null)
-            {
-                ReloadPackagedCircuit();
-                return;
-            }
-
-            var scene = SceneManager.GetActiveScene();
-#if UNITY_EDITOR
-            // Editor driving scenes need not be enabled in Build Settings.
-            UnityEditor.SceneManagement.EditorSceneManager.LoadSceneInPlayMode(scene.path,
-                new LoadSceneParameters(LoadSceneMode.Single));
-#else
-            SceneManager.LoadScene(scene.buildIndex, LoadSceneMode.Single);
-#endif
-        }
+        public static void ResetSimulation() => Drive424SimulationRestart.Request();
 
         public static void ExitDriving()
         {

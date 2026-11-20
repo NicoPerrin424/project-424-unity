@@ -568,7 +568,8 @@ public class Perrinn424CarController : VehicleBase
 				automaticGearInput = inputData[InputData.AutomaticGear] = (int)Gearbox.AutomaticGear.D;
 				m_setStandingStartDrive = false;
 				}
-			if (m_standingStartTransition || m_waitForStandingStartPedals)
+			bool standingStartHold = m_standingStartTransition || m_waitForStandingStartPedals;
+			if (standingStartHold)
 				{
 				m_waitForStandingStartPedals = m_standingStartTransition || throttlePosition > 0.1f || brakePosition > 0.1f;
 				throttlePosition = brakePosition = 0.0f;
@@ -615,7 +616,7 @@ public class Perrinn424CarController : VehicleBase
 
 			// Throttle: apply speed limit / cruise control
 			throttlePosition = SpeedControl.GetThrottle(speedControl, inputData, data.Get(Channel.Vehicle));
-			if (suppressThrottle) throttlePosition = 0.0f;
+			if (suppressThrottle || standingStartHold) throttlePosition = 0.0f;
 
 			m_throttlePosition = throttlePosition;
 			m_brakePosition = brakePosition;

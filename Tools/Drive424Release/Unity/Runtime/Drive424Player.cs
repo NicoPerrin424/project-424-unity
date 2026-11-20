@@ -26,11 +26,6 @@ namespace Perrinn.Drive424
         string resultPath, message = "Opening simulation…", track, sceneName;
         bool loaded, restarting, failed;
         IResourceLocation selectedScene;
-        UnityKey restartHotkey;
-        Drive424PairRuntime pairRuntime;
-        Drive424LiveRuntime liveRuntime;
-        Drive424LiveConnection restartingLive;
-        Drive424PairClient restartingConnection;
         string loadingStage = "Preparing simulation…";
         float loadingProgress = -1;
         GUIStyle loadingTitleStyle, loadingStageStyle;
@@ -130,8 +125,9 @@ namespace Perrinn.Drive424
                 referenceHash = referenceLoaded ? Argument("-drive424ReferenceSha256") : null;
             }
             SceneManager.sceneLoaded += PrepareCircuit;
+            Drive424SimulationRestart.ReloadCircuit = RestartCircuit;
+            Drive424SimulationRestart.CanRestart = CanRestart;
             yield return LoadCircuit();
-            VRDrivingActions.ReloadPackagedCircuit = RestartCircuit;
             loaded = true;
             WriteResult(true, appliedVehicles, sceneName);
             Debug.Log("DRIVE424_" + track.ToUpperInvariant() + "_OPENED vehicles=" + appliedVehicles);
@@ -142,21 +138,16 @@ namespace Perrinn.Drive424
             if (Argument("-drive424Verify") == "yes") Application.Quit(0);
         }
 
-        void Update()
-        {
-            if (loaded && !restarting && !failed && restartHotkey != UnityKey.None && UnityInput.GetKeyDown(restartHotkey))
-                RestartCircuit();
-        }
+        bool CanRestart() => loaded && !restarting && !failed;
 
-        void RestartCircuit()
+        IEnumerator RestartCircuit()
         {
-            if (!loaded || restarting || failed) return;
+            if (!loaded || restarting || failed) throw new InvalidOperationException("Simulation is not ready to restart.");
             restarting = true;
             message = "Restarting simulation…";
-            Time.timeScale = 0;
-            if (pairRuntime != null) restartingConnection = pairRuntime.DetachForReset();
-            if (liveRuntime != null) restartingLive = liveRuntime.DetachForReset();
-            StartCoroutine(Guard(LoadCircuit()));
+            yield return Guard(LoadCircuit());
+            if (failed) throw new InvalidOperationException(message);
+            restarting = false;
         }
 
         IEnumerator LoadCircuit()
@@ -191,36 +182,22 @@ namespace Perrinn.Drive424
             if (appliedVehicles != configuredCars.Length || Math.Abs(observedReverseLimiter - carSettings.reverseGearLimiter) > 0.000001f)
                 throw new InvalidOperationException("Car settings were not applied to the driving vehicle.");
             if (Drive424LapSession.Current?.competition != null) ApplySessionReference();
-            if (pairAdmission != null && (!restarting || restartingConnection != null || restartingLive != null))
+            if (pairAdmission != null && !restarting)
             {
                 if (configuredCars.Length != 1 || pairAdmission.accountUid != Drive424LapSession.Current?.accountUid)
                     throw new InvalidOperationException("Driving session account mismatch.");
                 var car = configuredCars[0];
                 if (pairAdmission.LiveSession)
-                {
-                    liveRuntime = Drive424LiveRuntime.Attach(car, pairAdmission, driverAppearance?.displayName,
-                        driverAppearance?.colourId, restartingLive);
-                    restartingLive = null;
-                }
-                else if (restarting)
-                {
-                    Drive424PairRuntime.AttachAfterReset(car, pairAdmission, restartingConnection);
-                    restartingConnection = null;
-                }
+                    Drive424LiveRuntime.Attach(car, pairAdmission, driverAppearance?.displayName,
+                        driverAppearance?.colourId, null);
                 else Drive424PairRuntime.Attach(car, pairAdmission);
-                pairRuntime = car.GetComponent<Drive424PairRuntime>();
             }
-            Time.timeScale = 1;
-            restarting = false;
+            if (!restarting) Time.timeScale = 1;
         }
 
         void PrepareCircuit(Scene scene, LoadSceneMode mode)
         {
             if (scene.name != sceneName) return;
-            // The authored shortcut normally reloads by build index. The packaged player owns this scene.
-            var shortcut = FindObjectOfType<SceneReload>();
-            restartHotkey = shortcut != null && shortcut.isActiveAndEnabled ? shortcut.hotkey : UnityKey.None;
-            if (shortcut != null) shortcut.enabled = false;
             foreach (var car in FindObjectsOfType<Perrinn424CarController>())
             {
                 carSettings.Apply(car);
@@ -276,10 +253,6 @@ namespace Perrinn.Drive424
                     failed = true;
                     message = error.Message;
                     Debug.LogError(message);
-                    restartingConnection?.Dispose();
-                    restartingLive?.Dispose();
-                    restartingLive = null;
-                    restartingConnection = null;
                     if (!loaded) WriteResult(false, 0, "");
                     Abort();
                     if (Application.isBatchMode) Application.Quit(1);
@@ -302,14 +275,13 @@ namespace Perrinn.Drive424
         void OnDestroy()
         {
             SceneManager.sceneLoaded -= PrepareCircuit;
-            if (VRDrivingActions.ReloadPackagedCircuit == RestartCircuit) VRDrivingActions.ReloadPackagedCircuit = null;
-            restartingConnection?.Dispose();
-            restartingLive?.Dispose();
+            if (Drive424SimulationRestart.ReloadCircuit == RestartCircuit) Drive424SimulationRestart.ReloadCircuit = null;
+            if (Drive424SimulationRestart.CanRestart == CanRestart) Drive424SimulationRestart.CanRestart = null;
             if (!loaded || restarting) Abort();
         }
         void OnGUI()
         {
-            if ((loaded && !restarting) || Application.isBatchMode) return;
+            if ((loaded && !failed) || Application.isBatchMode) return;
             if (loadingTitleStyle == null)
             {
                 loadingTitleStyle = new GUIStyle(GUI.skin.label) {
