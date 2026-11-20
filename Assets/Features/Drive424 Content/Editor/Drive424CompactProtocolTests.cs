@@ -28,13 +28,14 @@ public sealed class Drive424CompactProtocolTests
         const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
         void Set(string name,object value)=>typeof(Drive424LiveConnection).GetField(name,flags).SetValue(connection,value);
         Set("socket",socket);Set("key",Key);Set("ticket",new byte[100]);Set("encryptedAppearance",Array.Empty<byte>());
-        Set("peers",new Drive424PairClient[5]);
+        Set("peers",new Drive424PairClient[Drive424LiveConnection.Capacity]);
+        Set("raceSends",new double[128]);
         Set("admission",new Drive424PairAdmission{issuedAt=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),slot=0});
         var send=typeof(Drive424LiveConnection).GetMethod("Send",flags);
         foreach(double now in new[]{1d,7d}) {
             send.Invoke(connection,new object[]{new Drive424PairProtocol.State{rotation=Quaternion.identity},now,false});
             IPEndPoint endpoint=null;var bytes=server.Receive(ref endpoint);
-            Assert.That(bytes[45],Is.EqualTo(1));Assert.That(bytes.Length,Is.EqualTo(120+60+100+32));
+            Assert.That(bytes[45],Is.EqualTo(1));Assert.That(bytes.Length,Is.EqualTo(120+10*12+100+32));
             Assert.That(Drive424PairProtocol.Verify(bytes,Key),Is.True);
         }
     }

@@ -25,7 +25,7 @@ namespace Perrinn.Drive424
             if (ack <= sequence || version < revision || sent <= 0 || echo != sent || received < sent || received - sent > .5
                 || !Finite(server) || !Finite(start) || !Finite(until) || server < 0 || start < 0 || start % 300000 != 0
                 || (start != 0 && (start < server - 5000 || start > server + Drive424PairAdmission.Lifetime))
-                || until <= server || until > server + 10000 || rank > 5 || (rank > 0 && start == 0)) return false;
+                || until <= server || until > server + 10000 || rank > Drive424LiveConnection.Capacity || (rank > 0 && start == 0)) return false;
             int index = samples % offsets.Length;
             offsets[index] = server - (sent + received) * 500; delays[index] = received - sent;
             samples++;

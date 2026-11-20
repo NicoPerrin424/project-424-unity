@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using UnityEngine;
 namespace Perrinn.Drive424
 {
-    // Local value-only capture: <=4802 interval rows, <=256 setting events, <=4 peers/row.
+    // Local value-only capture: <=4802 interval rows, <=256 setting events, <=9 peers/row.
     // No network, identities or controls. File IO runs once on a background worker.
     public sealed class Drive424CloneCapture:MonoBehaviour
     {

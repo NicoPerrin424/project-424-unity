@@ -66,6 +66,15 @@ class PairSessionTests(unittest.TestCase):
         finally:handoff.close()
         self.assertFalse(handoff.thread.is_alive());self.assertEqual(handoff.nonce,'')
 
+    def test_live_session_accepts_all_ten_slots_and_rejects_an_eleventh(self):
+        now = int(time.time()*1000)
+        live = dict(self.value(), protocol='D4S1', leaseId='b'*32, issuedAt=now, expiresAt=now+120000)
+        for slot in range(10):
+            self.assertEqual(validate_pair(dict(live, slot=slot), 'driver', 'le-mans', now)['slot'], slot)
+        for slot in (-1, 10, True, 9.5):
+            with self.subTest(slot=slot), self.assertRaises(ValueError):
+                validate_pair(dict(live, slot=slot), 'driver', 'le-mans', now)
+
     def test_retired_timing_grant_is_rejected_for_both_admissions(self):
         now = int(time.time()*1000)
         pair = self.value()

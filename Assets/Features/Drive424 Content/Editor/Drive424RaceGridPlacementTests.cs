@@ -11,14 +11,14 @@ namespace Perrinn.Drive424.EditorTools
         [TestCase("Silverstone", "PH_TRACK_")]
         [TestCase("Le Mans", "01ASPH037")]
         [TestCase("Nordschleife", "ROAD_PHYSICS_MAIN17")]
-        public void FivePlacesUseSilverstoneSpacingAndRemainOnTheRacingSurface(string circuit, string roadPrefix)
+        public void TenPlacesUseSilverstoneSpacingAndRemainOnTheRacingSurface(string circuit, string roadPrefix)
         {
             EditorSceneManager.OpenScene("Assets/Scenes/424 " + circuit + " Scene.unity");
             var car = Object.FindObjectOfType<Perrinn424CarController>();
             Physics.SyncTransforms();
-            var positions = new Vector3[5];
-            var rotations = new Quaternion[5];
-            for (int i = 0; i < 5; i++) {
+            var positions = new Vector3[10];
+            var rotations = new Quaternion[10];
+            for (int i = 0; i < 10; i++) {
                 Assert.That(Drive424RaceGrid.TryPose(car, i + 1, out positions[i], out rotations[i]), Is.True);
                 var right = rotations[i] * Vector3.right;
                 var forward = rotations[i] * Vector3.forward;
@@ -37,7 +37,7 @@ namespace Perrinn.Drive424.EditorTools
                 Assert.That(Quaternion.Angle(rotations[0], rotations[i]), Is.LessThan(.01f));
             }
             Assert.That(Drive424RaceGrid.TryPose(car, 0, out _, out _), Is.False);
-            Assert.That(Drive424RaceGrid.TryPose(car, 6, out _, out _), Is.False);
+            Assert.That(Drive424RaceGrid.TryPose(car, 11, out _, out _), Is.False);
         }
 
         [TestCase("Silverstone", .65f)]

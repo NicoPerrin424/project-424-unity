@@ -36,9 +36,17 @@ namespace Perrinn.Drive424.EditorTools
             Assert.That(clock.Observe(Control(4,2,4,epoch+4025,0,0),Key,4,4.05),Is.True);
             Assert.That(clock.StartAt,Is.Zero); Assert.That(clock.Rank,Is.Zero);
         }
-        [Test] public void FirstFiveGridPlacesAreSeparatedAndBehindTheTimingLine()
+        [Test] public void TenthRacePlaceIsAcceptedButAnEleventhIsRejected()
         {
-            for(int rank=1;rank<=5;rank++) {
+            const double start = 1800000300000, epoch = 1800000000000;
+            var clock = new Drive424RaceClock();
+            Assert.That(clock.Observe(Control(1,1,1,epoch+1025,start,10),Key,1,1.05),Is.True);
+            Assert.That(clock.Rank,Is.EqualTo(10));
+            Assert.That(clock.Observe(Control(2,1,2,epoch+2025,start,11),Key,2,2.05),Is.False);
+        }
+        [Test] public void FirstTenGridPlacesAreSeparatedAndBehindTheTimingLine()
+        {
+            for(int rank=1;rank<=10;rank++) {
                 Assert.That(Drive424RaceGrid.Offset(rank).z,Is.LessThan(-5));
                 for(int other=1;other<rank;other++) Assert.That(Vector3.Distance(Drive424RaceGrid.Offset(rank),Drive424RaceGrid.Offset(other)),Is.GreaterThan(6));
             }
@@ -46,13 +54,13 @@ namespace Perrinn.Drive424.EditorTools
         [TestCase("Silverstone")]
         [TestCase("Nordschleife")]
         [TestCase("Le Mans")]
-        public void CircuitStartMarkerProvidesFiveClearSupportedPlaces(string circuit)
+        public void CircuitStartMarkerProvidesTenClearSupportedPlaces(string circuit)
         {
             EditorSceneManager.OpenScene("Assets/Scenes/424 "+circuit+" Scene.unity");
             var car=Object.FindObjectOfType<Perrinn424CarController>();
             Assert.That(car,Is.Not.Null);
             Physics.SyncTransforms();
-            for(int rank=1;rank<=5;rank++) Assert.That(Drive424RaceGrid.TryPose(car,rank,out _,out _),Is.True,"Grid place "+rank+" on "+circuit);
+            for(int rank=1;rank<=10;rank++) Assert.That(Drive424RaceGrid.TryPose(car,rank,out _,out _),Is.True,"Grid place "+rank+" on "+circuit);
         }
         [UnityTest] [Timeout(120000)]
         public IEnumerator StartupBrakeHoldIgnoresThrottleAndGearButPreservesSteeringUntilRelease()

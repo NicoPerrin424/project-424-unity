@@ -17,7 +17,7 @@ namespace Perrinn.Drive424
         public long PacketBudget => (expiresAt - SequenceOrigin) / 50;
         public bool LiveSession => protocol == "D4S1";
         public bool Valid => version == 1 && (LiveSession
-                ? slot >= 0 && slot < 5 && leaseId != null && System.Text.RegularExpressions.Regex.IsMatch(leaseId, "^[a-f0-9]{32}$")
+                ? slot >= 0 && slot < Drive424LiveConnection.Capacity && leaseId != null && System.Text.RegularExpressions.Regex.IsMatch(leaseId, "^[a-f0-9]{32}$")
                 : protocol == "D4P1" && (slot == 0 || slot == 1))
             && host == "34.153.161.55" && port == 42486 && !string.IsNullOrEmpty(accountUid)
             && sessionId != null && System.Text.RegularExpressions.Regex.IsMatch(sessionId, "^[a-f0-9]{32}$")
@@ -76,7 +76,7 @@ namespace Perrinn.Drive424
             if (bytes == null || bytes.Length < Header + Mac || bytes[0] != 68 || bytes[1] != 52
                 || bytes[2] != (live ? 83 : 80) || bytes[3] != 49 || bytes[4] != 1
                 || bytes[5] != 0 || bytes[6] != 0 || bytes[45] > 1 || bytes[46] != 0 || bytes[47] != 0) return false;
-            if (live ? bytes[44] >= 5 || bytes[44] == ownSlot || bytes[45] < 1
+            if (live ? bytes[44] >= Drive424LiveConnection.Capacity || bytes[44] == ownSlot || bytes[45] < 1
                 || bytes.Length < LiveHeader(bytes) + 24 + Mac || bytes.Length > LiveHeader(bytes) + 24 + 144 + Mac
                 : bytes[44] != 1 - ownSlot || bytes.Length != (bytes[45] == 1 ? TimedHeader : Header) + Mac) return false;
             if (!Verify(bytes, key)) return false;

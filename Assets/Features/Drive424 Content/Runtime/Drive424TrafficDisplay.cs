@@ -9,14 +9,14 @@ using UnityEngine.UI;
 
 namespace Perrinn.Drive424
 {
-    /// <summary>Read-only four-car awareness list shared by VR and monitor driving.</summary>
+    /// <summary>Read-only nine-car awareness list shared by VR and monitor driving.</summary>
     [DefaultExecutionOrder(1000)]
     public sealed class Drive424TrafficDisplay : MonoBehaviour
     {
         const int MaxCars = Drive424LiveConnection.Capacity - 1;
         const int DriverNameX = 42, DriverNameWidth = 144;
         internal const int PanelWidth = 346;
-        internal const int PanelHeight = 328;
+        internal const int PanelHeight = 518;
         sealed class Car {
             public Transform Pose;
             public Drive424PairClient Peer;
@@ -35,11 +35,13 @@ namespace Perrinn.Drive424
         readonly Dictionary<string, Texture2D> avatarCache = new Dictionary<string, Texture2D>();
         readonly HashSet<string> avatarAttempts = new HashSet<string>();
         readonly Drive424TrafficSelection selection = new Drive424TrafficSelection();
-        readonly Text[] names = new Text[4], gaps = new Text[4], initials = new Text[4];
-        readonly Drive424TrafficStatusIcon[][] indicators = new Drive424TrafficStatusIcon[4][];
-        readonly RawImage[] photos = new RawImage[4];
-        readonly GameObject[] rows = new GameObject[4];
-        readonly string[] rowIds = new string[4];
+        readonly Text[] names = new Text[MaxCars], gaps = new Text[MaxCars], initials = new Text[MaxCars];
+        readonly Drive424TrafficStatusIcon[][] indicators = new Drive424TrafficStatusIcon[MaxCars][];
+        readonly RawImage[] photos = new RawImage[MaxCars];
+        readonly GameObject[] rows = new GameObject[MaxCars];
+        readonly string[] rowIds = new string[MaxCars];
+        readonly int[] rowSides = new int[MaxCars];
+        string ownName;
         UnityWebRequest avatarRequest;
         Transform owner;
         Autopilot autopilot;
@@ -53,8 +55,9 @@ namespace Perrinn.Drive424
         RectTransform desktopMount, vrMount;
         Material vrMaterial;
         bool Mounted => vrMount || desktopMount;
-        public void Initialize(Transform drivingCar) {
+        public void Initialize(Transform drivingCar, string displayName = null) {
             owner = drivingCar;
+            ownName = displayName ?? drivingCar.GetComponent<Drive424DriverLabel>()?.DisplayName;
             autopilot = owner.GetComponentInChildren<Autopilot>();
             Build();
             BindDesktop();
@@ -116,10 +119,9 @@ namespace Perrinn.Drive424
         }
         void Update() {
             if (!canvas || !owner) return;
-            // Presence follows the registered clone, not the 250 ms physics gate.
+            // Peer presence is independent of clone creation and presentation.
             bool present = false;
             foreach (var car in cars.Values) if (Present(car)) { present = true; break; }
-            heading.transform.parent.gameObject.SetActive(present);
             bool visible = raceStatus != null || present && Time.timeScale > 0;
             canvas.enabled = visible && !Mounted;
             panel.gameObject.SetActive(visible);
@@ -143,9 +145,11 @@ namespace Perrinn.Drive424
                 selection.Consider(new Drive424TrafficEntry {Id=pair.Key,Driver=car.Driver,Gap=car.GapSeconds});
             }
             selection.Complete();
-            for (int i = 0; i < 4; i++) {
+            for (int i = 0; i < MaxCars; i++) {
                 var entry = selection.Rows[i];
-                rowIds[i] = entry.HasValue ? entry.Value.Id : null;
+                string id = entry.HasValue ? entry.Value.Id : null;
+                if(rowIds[i]!=id)rowSides[i]=0;
+                rowIds[i] = id;
                 rows[i].SetActive(entry.HasValue);
                 if (!entry.HasValue) continue;
                 var value = entry.Value;
@@ -191,21 +195,21 @@ namespace Perrinn.Drive424
         }
 
         void UpdateRowStatus() {
-            bool waiting = false, unavailable = false;
+            bool regroup = false;
             for (int i = 0; i < rows.Length; i++) {
                 if (!rows[i].activeSelf) continue;
                 var car = cars[rowIds[i]];
                 bool fresh = MotionAvailable(car,Drive424PairClient.Now);
                 // Never show an old numeric gap after a stale interval, even if
-                // fresh packets return before the next bounded 1 Hz projection.
+                // fresh packets return before the next bounded gap projection.
                 if (!fresh) {car.GapText = "—";car.GapSeconds=float.NaN;}
                 bool coasting=car.Peer!=null && !car.Peer.HasFreshSnapshot && fresh;
                 gaps[i].text = fresh ? (coasting && car.GapText!="—"?"≈ ":"")+car.GapText : "…";
-                waiting |= !fresh;
-                unavailable |= fresh && car.GapText == "—";
+                int side = fresh && !float.IsNaN(car.GapSeconds) && !float.IsInfinity(car.GapSeconds)
+                    ? (Mathf.Abs(car.GapSeconds)<.05f && rowSides[i]!=0 ? rowSides[i] : car.GapSeconds<0 ? -1 : 1) : 0;
+                regroup |= side!=rowSides[i];rowSides[i]=side;
             }
-            status.text = waiting ? "Waiting for updates" : unavailable ? "Gap unavailable" : "";
-            status.gameObject.SetActive(waiting || unavailable);
+            if(regroup)LayoutRows();
         }
 
         void UpdateAvailabilityIndicators() {
@@ -239,7 +243,8 @@ namespace Perrinn.Drive424
                 raceLights[i].color = green ? new Color32(16,185,129,255)
                     : i < reds ? new Color32(239,68,68,255) : new Color32(52,69,82,255);
         }
-        Text heading, status;
+        Text ownPositionText;
+        GameObject ownPosition, unknownDivider;
         void Build() {
             var root = new GameObject("Relative traffic", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             root.transform.SetParent(owner, false);
@@ -255,16 +260,23 @@ namespace Perrinn.Drive424
             var content = new GameObject("Traffic list", typeof(RectTransform));
             panel = (RectTransform)content.transform;
             content.SetActive(false);
-            var header = new GameObject("Relative times header", typeof(RectTransform), typeof(Image));
-            header.transform.SetParent(panel, false);
-            heading = Label(header.transform, "Relative times", 10, 0, PanelWidth - 20, 30, 20, TextAnchor.MiddleLeft);
-            heading.text = "Relative times";
-            heading.color = DrivingMenuStyle.Accent;
-            heading.fontStyle = FontStyle.Bold;
-            var background = header.GetComponent<Image>();
-            background.color = DrivingMenuStyle.Background;
-            background.raycastTarget = false;
-            for (int i = 0; i < 4; i++) {
+            ownPosition = new GameObject("Your position", typeof(RectTransform), typeof(Image));
+            ownPosition.transform.SetParent(panel,false);
+            var markerBackground=ownPosition.GetComponent<Image>();
+            markerBackground.color=new Color32(24,35,43,255);markerBackground.raycastTarget=false;
+            ownPositionText=Label(ownPosition.transform,"You",0,0,PanelWidth,24,14,TextAnchor.MiddleCenter);
+            var nameInfo=new System.Globalization.StringInfo((ownName??"").Trim());
+            string name=nameInfo.LengthInTextElements>18?nameInfo.SubstringByTextElements(0,18)+"…":nameInfo.String;
+            ownPositionText.text=string.IsNullOrWhiteSpace(name)?"You":name+" · You";
+            ownPositionText.color=new Color32(203,212,222,255);
+            float labelWidth=Mathf.Min(PanelWidth-32,Mathf.Ceil(ownPositionText.preferredWidth)+20);
+            float lineWidth=(PanelWidth-labelWidth)*.5f-8;
+            Rect(ownPositionText.rectTransform,(PanelWidth-labelWidth)*.5f,0,labelWidth,24);
+            Divider(ownPosition.transform,"Left rule",8,11,lineWidth);
+            Divider(ownPosition.transform,"Right rule",PanelWidth-8-lineWidth,11,lineWidth);
+            ownPosition.SetActive(false);
+            unknownDivider=Divider(panel,"Unplaced opponents",0,0,PanelWidth);unknownDivider.SetActive(false);
+            for (int i = 0; i < MaxCars; i++) {
                 var row = new GameObject("Traffic row " + i, typeof(RectTransform), typeof(Image));
                 row.transform.SetParent(panel, false); rows[i] = row;
                 var rowBackground = row.GetComponent<Image>(); rowBackground.color = DrivingMenuStyle.Background; rowBackground.raycastTarget = false;
@@ -288,8 +300,6 @@ namespace Perrinn.Drive424
                 gaps[i] = Label(row.transform, "Gap", 252, 0, 84, 36, 21, TextAnchor.MiddleRight);
                 row.SetActive(false);
             }
-            status = Label(panel, "Unavailable", 0, 0, PanelWidth, 36, 17, TextAnchor.MiddleCenter);
-            status.gameObject.SetActive(false);
             racePanel = new GameObject("Race start", typeof(RectTransform), typeof(Image));
             racePanel.transform.SetParent(panel, false);
             racePanel.GetComponent<Image>().color = DrivingMenuStyle.Background;
@@ -343,14 +353,32 @@ namespace Perrinn.Drive424
             float y = Mounted ? 0 : 140;
             if (racePanel) Rect((RectTransform)racePanel.transform, x, y, PanelWidth, 88);
             if (raceStatus != null) y += 96;
-            Rect((RectTransform)heading.transform.parent, x, y, PanelWidth, 30);
-            if (heading.transform.parent.gameObject.activeSelf) y += 32;
-            for (int i = 0; i < rows.Length; i++) {
-                if (!rows[i].activeSelf) continue;
-                Rect((RectTransform)rows[i].transform, x, y, PanelWidth, 36);
-                y += 38;
+            bool measured=false,unknown=false;
+            for(int i=0;i<rows.Length;i++)if(rows[i].activeSelf) {
+                measured|=rowSides[i]!=0;unknown|=rowSides[i]==0;
             }
-            Rect((RectTransform)status.transform, x, y, PanelWidth, 36);
+            ownPosition.SetActive(measured);unknownDivider.SetActive(measured && unknown);
+            float firstRowY=y;
+            PlaceRows(-1,x,ref y);
+            if(measured) {
+                if(y>firstRowY)y+=8;
+                Rect((RectTransform)ownPosition.transform,x,y,PanelWidth,24);y+=34;
+            }
+            PlaceRows(1,x,ref y);
+            if(measured && unknown) {
+                y+=10;Rect((RectTransform)unknownDivider.transform,x,y,PanelWidth,1);y+=9;
+            }
+            PlaceRows(0,x,ref y);
+        }
+        void PlaceRows(int side,float x,ref float y) {
+            for(int i=0;i<rows.Length;i++)if(rows[i].activeSelf && rowSides[i]==side) {
+                Rect((RectTransform)rows[i].transform,x,y,PanelWidth,36);y+=38;
+            }
+        }
+        static GameObject Divider(Transform parent,string name,float x,float y,float width) {
+            var go=new GameObject(name,typeof(RectTransform),typeof(Image));go.transform.SetParent(parent,false);
+            Rect((RectTransform)go.transform,x,y,Mathf.Max(0,width),1);
+            var image=go.GetComponent<Image>();image.color=new Color32(96,113,124,255);image.raycastTarget=false;return go;
         }
 
         static Text Label(Transform parent, string name, float x, float y, float w, float h, int size, TextAnchor alignment) {

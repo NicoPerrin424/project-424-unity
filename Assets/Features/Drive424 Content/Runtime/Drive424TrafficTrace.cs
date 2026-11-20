@@ -92,8 +92,8 @@ namespace Perrinn.Drive424
     /// <summary>All registered opponents, ordered by signed gap; unknowns keep their former order.</summary>
     public sealed class Drive424TrafficSelection
     {
-        public readonly Drive424TrafficEntry?[] Rows = new Drive424TrafficEntry?[4];
-        readonly List<Drive424TrafficEntry> entries = new List<Drive424TrafficEntry>(4);
+        public readonly Drive424TrafficEntry?[] Rows = new Drive424TrafficEntry?[Drive424LiveConnection.Capacity - 1];
+        readonly List<Drive424TrafficEntry> entries = new List<Drive424TrafficEntry>(Drive424LiveConnection.Capacity - 1);
         readonly Dictionary<string,int> previous = new Dictionary<string,int>();
         public void Clear() {
             previous.Clear();

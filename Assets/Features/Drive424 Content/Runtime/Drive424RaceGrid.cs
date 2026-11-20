@@ -11,7 +11,7 @@ namespace Perrinn.Drive424
         public static bool TryPose(Perrinn424CarController car, int rank, out Vector3 position, out Quaternion rotation)
         {
             position = default; rotation = Quaternion.identity;
-            if (!car || rank < 1 || rank > 5) return false;
+            if (!car || rank < 1 || rank > Drive424LiveConnection.Capacity) return false;
             var marks = Object.FindObjectsOfType<LapSectorMark>();
             if (marks.Length > 64) return false;
             LapSectorMark start = null;

@@ -25,7 +25,7 @@ public sealed class Drive424TrafficTests
         foreach(float gap in new[]{1f,2,3,4})selection.Consider(new Drive424TrafficEntry{Id=gap.ToString(),Gap=gap*direction});
         selection.Complete();
         Assert.That(selection.Rows.Count(row=>row.HasValue),Is.EqualTo(4));
-        Assert.That(selection.Rows.Select(row=>row.Value.Id).Distinct().Count(),Is.EqualTo(4));
+        Assert.That(selection.Rows.Where(row=>row.HasValue).Select(row=>row.Value.Id).Distinct().Count(),Is.EqualTo(4));
     }
     [Test] public void ProjectionUsesMeasuredTimingRejectsOffTrackAndSeparatesBridgeHeights() {
         var lap = ScriptableObject.CreateInstance<RecordedLap>();
@@ -164,7 +164,7 @@ public sealed class Drive424TrafficTests
             Assert.That(panel.gameObject.activeSelf, Is.True);
             Assert.That(rows[0].activeSelf, Is.True);
             Assert.That(GapFor("ahead"), Is.EqualTo("…"));
-            Assert.That(Field<Text>(display, "status").text, Is.EqualTo("Waiting for updates"));
+            Assert.That(display.GetComponentsInChildren<Text>(true).Any(text=>text.text=="Waiting for updates"),Is.False);
             fresh = true; Refresh(display, false);
             Assert.That(GapFor("ahead"), Is.EqualTo("—"), "An old numeric gap must not reappear before projection refresh.");
             Refresh(display, true);
@@ -205,6 +205,68 @@ public sealed class Drive424TrafficTests
             typeof(Drive424PairClient).GetField("<HasSnapshot>k__BackingField",Hidden).SetValue(peer,false);
             Refresh(display,true);Assert.That(rows.Count(row=>row.activeSelf),Is.Zero);
         } finally {UnityEngine.Object.DestroyImmediate(owner);UnityEngine.Object.DestroyImmediate(graphic);}
+    }
+    [TestCase(false)] [TestCase(true)]
+    public void OwnPositionSeparatesAllMeasuredOpponentsAndUnplacedRowsWithoutHeadings(bool vr)
+    {
+        var owner=new GameObject("Grouped traffic owner");owner.SetActive(false);
+        var mount=new GameObject("HUD mount",typeof(RectTransform));
+        var display=owner.AddComponent<Drive424TrafficDisplay>();var lap=SquareLap();
+        var peers=new GameObject[9];var fresh=Enumerable.Repeat(true,9).ToArray();
+        try {
+            owner.AddComponent<Autopilot>().recordedLap=lap;owner.transform.position=new Vector3(10,0,0);
+            display.Initialize(owner.transform,"Nico");
+            if(vr)typeof(Drive424TrafficDisplay).GetMethod("SetVrPresentation",Hidden).Invoke(display,new object[]{mount.transform,null});
+            else typeof(Drive424TrafficDisplay).GetMethod("SetDesktopPresentation",Hidden).Invoke(display,new object[]{mount.transform});
+            for(int i=0;i<9;i++) {
+                int slot=i;peers[i]=new GameObject("Opponent "+i);peers[i].transform.position=new Vector3(i<4 ? 12+i*.5f : 2+(i-4)*.5f,0,0);
+                display.Register("peer-"+i,peers[i].transform,new Drive424TrafficDriver{displayName="Opponent "+i},()=>fresh[slot]);
+            }
+            GameObject Row(int i)=>Field<GameObject[]>(display,"rows")[Array.IndexOf(Field<string[]>(display,"rowIds"),"peer-"+i)];
+            float Top(GameObject go)=>-go.GetComponent<RectTransform>().anchoredPosition.y;
+            float Bottom(GameObject go)=>Top(go)+go.GetComponent<RectTransform>().rect.height;
+            var marker=Field<GameObject>(display,"ownPosition");
+            Assert.That(Field<Text>(display,"ownPositionText").text,Is.EqualTo("Nico · You"));
+            Refresh(display,true);
+            Assert.That(Bottom(Row(1)),Is.LessThan(Top(marker)));
+            Assert.That(Bottom(marker),Is.LessThan(Top(Row(4))));
+            Assert.That(Field<GameObject[]>(display,"rows").Count(row=>row.activeSelf),Is.EqualTo(9));
+            display.ShowRace("Start in 5 s",3,false);Refresh(display,true);
+            Assert.That(Bottom(Row(8)),Is.LessThanOrEqualTo((int)typeof(Drive424TrafficDisplay).GetField("PanelHeight",BindingFlags.Static|BindingFlags.NonPublic).GetRawConstantValue()));
+            // Freshness changes must immediately remove the row's ahead/behind claim.
+            fresh[0]=false;Refresh(display,false);
+            Assert.That(Field<int[]>(display,"rowSides")[Array.IndexOf(Field<string[]>(display,"rowIds"),"peer-0")],Is.Zero);
+            Assert.That(Top(Row(0)),Is.GreaterThan(Bottom(Row(8))));
+            Assert.That(Field<GameObject>(display,"unknownDivider").activeSelf,Is.True);
+            Assert.That(Bottom(Row(0)),Is.LessThanOrEqualTo((int)typeof(Drive424TrafficDisplay).GetField("PanelHeight",BindingFlags.Static|BindingFlags.NonPublic).GetRawConstantValue()));
+            fresh[0]=true;
+            // Every opponent can be ahead or behind; the marker follows the actual partition.
+            for(int i=0;i<9;i++)peers[i].transform.position=new Vector3(12+i*.5f,0,0);
+            Refresh(display,true);Assert.That(Enumerable.Range(0,9).All(i=>Bottom(Row(i))<Top(marker)),Is.True);
+            for(int i=0;i<9;i++)peers[i].transform.position=new Vector3(2+i*.5f,0,0);
+            Refresh(display,true);Assert.That(Enumerable.Range(0,9).All(i=>Top(Row(i))>Bottom(marker)),Is.True);
+            for(int i=0;i<9;i++)peers[i].transform.position=new Vector3(1000,0,0);
+            Refresh(display,true);Assert.That(marker.activeSelf,Is.False);
+            Assert.That(Field<GameObject[]>(display,"rows").Count(row=>row.activeSelf),Is.EqualTo(9));
+            Assert.That(mount.GetComponentsInChildren<Text>(true).Any(text=>new[]{"Relative times","Waiting for updates","Gap unavailable"}.Contains(text.text)),Is.False);
+        } finally {
+            var panel=Field<RectTransform>(display,"panel");if(panel)UnityEngine.Object.DestroyImmediate(panel.gameObject);
+            var canvas=Field<Canvas>(display,"canvas");if(canvas)UnityEngine.Object.DestroyImmediate(canvas.gameObject);
+            UnityEngine.Object.DestroyImmediate(owner);UnityEngine.Object.DestroyImmediate(mount);
+            foreach(var peer in peers)if(peer)UnityEngine.Object.DestroyImmediate(peer);
+            UnityEngine.Object.DestroyImmediate(lap);
+        }
+    }
+    [TestCase(null)] [TestCase("A very long driver name that cannot fit on a single line")]
+    public void OwnPositionHasReadableFallbackAndBoundedName(string name)
+    {
+        var owner=new GameObject("Own name owner");owner.SetActive(false);var display=owner.AddComponent<Drive424TrafficDisplay>();
+        try {
+            display.Initialize(owner.transform,name);var text=Field<Text>(display,"ownPositionText");
+            if(name==null)Assert.That(text.text,Is.EqualTo("You"));
+            else Assert.That(text.text,Does.EndWith("… · You"));
+            Assert.That(text.preferredWidth,Is.LessThanOrEqualTo(text.rectTransform.rect.width));
+        } finally {UnityEngine.Object.DestroyImmediate(owner);}
     }
     [Test] public void AvatarUrlsAndEncodedDimensionsAreBoundedBeforeImageDecoding() {
         Assert.That(Drive424TrafficDisplay.SafeAvatar("https://storage.googleapis.com/project/photo.png"), Is.True);

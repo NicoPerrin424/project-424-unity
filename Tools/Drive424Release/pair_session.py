@@ -25,7 +25,7 @@ def validate_pair(value, owner, track, now=None):
         raise ValueError('Driving session account mismatch.')
     if value['trackId'] != track or track not in ('nordschleife', 'silverstone', 'le-mans') or not isinstance(value['sessionId'],str) or not re.fullmatch('[a-f0-9]{32}', value['sessionId']):
         raise ValueError('Driving session circuit mismatch.')
-    if type(value['slot']) is not int or value['slot'] not in range(5 if live else 2) or value['host'] != '34.153.161.55' or type(value['port']) is not int or value['port'] != 42486:
+    if type(value['slot']) is not int or value['slot'] not in range(10 if live else 2) or value['host'] != '34.153.161.55' or type(value['port']) is not int or value['port'] != 42486:
         raise ValueError('Invalid driving session endpoint.')
     expiry = value['expiresAt']
     if type(expiry) is not int or not math.isfinite(expiry) or not now < expiry <= now + 28800000:

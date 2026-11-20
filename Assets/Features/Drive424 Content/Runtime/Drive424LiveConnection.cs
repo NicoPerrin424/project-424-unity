@@ -10,7 +10,7 @@ namespace Perrinn.Drive424
 {
     public sealed class Drive424LiveConnection : IDisposable
     {
-        public const int Capacity = 5;
+        public const int Capacity = 10;
         const int Mac = Drive424PairProtocol.Mac;
         static readonly string[] Colours = { "white", "silver", "blue", "teal", "sage", "gold", "sand", "coral", "lilac" };
         readonly Drive424PairAdmission admission;

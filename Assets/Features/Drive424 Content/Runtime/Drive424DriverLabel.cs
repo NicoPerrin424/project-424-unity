@@ -10,11 +10,13 @@ namespace Perrinn.Drive424
         GameObject lettering;
         Font font;
         Material material;
+        public string DisplayName { get; private set; }
         public Renderer[] NameRenderers => lettering ? lettering.GetComponentsInChildren<Renderer>() : Array.Empty<Renderer>();
 
         public void Initialize(Transform car, Drive424AppearanceData appearance)
         {
             Clear();
+            DisplayName = appearance?.displayName;
             if (!car || appearance == null || string.IsNullOrWhiteSpace(appearance.displayName)) return;
             var shader = Resources.Load<Shader>("Drive424DriverName");
             if (!shader) throw new InvalidOperationException("Driver lettering shader is missing.");
