@@ -23,6 +23,7 @@ namespace Perrinn.Drive424
         readonly Drive424TrafficDriver[] drivers = new Drive424TrafficDriver[Capacity];
         UdpClient socket;
         public Drive424RaceClock Race { get; } = new Drive424RaceClock();
+        public Drive424ReplayControl Replay { get; }
         internal void AttachAfterReset(Perrinn424CarController car)
         {
 #if UNITY_EDITOR
@@ -77,6 +78,10 @@ namespace Perrinn.Drive424
             socket = new UdpClient(AddressFamily.InterNetwork);
             socket.Client.ReceiveBufferSize = 32768;
             socket.Connect(IPAddress.Parse(value.host), value.port);
+            Replay = new Drive424ReplayControl(value, ticket, key, packet => {
+                if (!Running) return;
+                try { socket.Send(packet, packet.Length); } catch (SocketException) { Dispose(); }
+            });
             value.key = null; value.ticket = null;
             lastPoll = lastAuthority = Drive424PairClient.Now;
         }
@@ -134,6 +139,7 @@ namespace Perrinn.Drive424
                 for (int i = 0; i < 24 && socket.Available > 0; i++) {
                     IPEndPoint remote = null;
                     var bytes = socket.Receive(ref remote);
+                    if (bytes.Length > 4 && bytes[4] == 9) { Replay?.Observe(bytes); continue; }
                     if (bytes.Length == 78 && bytes[4] == 6) {
                         uint ack = BitConverter.ToUInt32(bytes, 5);
                         if (ack <= sequence) Race.Observe(bytes, key, raceSends[ack % 128], now);

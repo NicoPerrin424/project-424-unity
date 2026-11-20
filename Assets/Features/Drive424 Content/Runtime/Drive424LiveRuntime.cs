@@ -249,8 +249,9 @@ namespace Perrinn.Drive424
         void SetContact(int a, int b, bool enabled, bool force = false)
         {
             if (!force && contact[a, b] == enabled) return;
+            bool replayBot = remotes[a].Clone.Input.Collisions.ReplayBot || remotes[b].Clone.Input.Collisions.ReplayBot;
             foreach (var first in remotes[a].Colliders) foreach (var second in remotes[b].Colliders)
-                if (first && second && first.enabled && second.enabled && !first.isTrigger && !second.isTrigger) Physics.IgnoreCollision(first, second, !enabled);
+                if (first && second && first.enabled && second.enabled && !first.isTrigger && !second.isTrigger) Physics.IgnoreCollision(first, second, !enabled || replayBot);
             contact[a, b] = contact[b, a] = enabled;
         }
 

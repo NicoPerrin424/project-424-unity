@@ -19,6 +19,9 @@ namespace Perrinn.Drive424
         public bool InErrorGrace => IsColliding && confidence.InErrorGrace;
         public bool InAgeGrace => confidence.InAgeGrace;
         public bool IsColliding { get; private set; }
+        // IsColliding remains the computed gate, used by indicators and pair checks.
+        public bool ReplayBot { get; private set; }
+        public bool PhysicalContactEnabled => IsColliding && !ReplayBot;
         public bool ShowCollisionDisabled(double now) =>
             configured && (!IsColliding || now < collisionIndicatorUntil);
         public float LastPredictionError { get; private set; }
@@ -31,9 +34,10 @@ namespace Perrinn.Drive424
         public event Action<Blocker, Drive424PairPredictionFailure> ContactDisabled;
         public static bool ShouldEnable(bool fresh, bool overlapping, float predictionError) =>
             fresh && !overlapping && predictionError >= 0 && predictionError <= MaximumPredictionError;
-        public void Configure(Perrinn424CarController owner, Perrinn424CarController other, Drive424PairInput controls)
+        public void Configure(Perrinn424CarController owner, Perrinn424CarController other, Drive424PairInput controls, bool replayBot = false)
         {
             if (configured) SetCollisions(true);
+            ReplayBot = replayBot;
             owned = owner.GetComponentsInChildren<Collider>(true); remote = other.GetComponentsInChildren<Collider>(true);
             if (owned.Length > 128 || remote.Length > 128) throw new InvalidOperationException("Car collider budget exceeded.");
             ownedBody = owner.GetComponent<Rigidbody>(); remoteBody = other.GetComponent<Rigidbody>(); input = controls;
@@ -105,7 +109,7 @@ namespace Perrinn.Drive424
         {
             if (enabled == IsColliding) return;
             foreach (var a in owned) foreach (var b in remote)
-                if (a != null && b != null && !a.isTrigger && !b.isTrigger) Physics.IgnoreCollision(a, b, !enabled);
+                if (a != null && b != null && !a.isTrigger && !b.isTrigger) Physics.IgnoreCollision(a, b, !enabled || ReplayBot);
             IsColliding = enabled;
             if (enabled) collisionIndicatorUntil = Time.unscaledTimeAsDouble + CollisionIndicatorHold;
             if (!enabled && !initializing) ContactDisabled?.Invoke(CurrentBlocker, GatePredictionFailure);

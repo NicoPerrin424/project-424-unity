@@ -118,7 +118,7 @@ namespace Perrinn.Drive424
                     actor.velocity=client.Latest.velocity+Vector3.Cross(client.Latest.angularVelocity,actor.worldCenterOfMass-client.Latest.position);
                     actor.angularVelocity=client.Latest.angularVelocity;
                 }
-                Root.AddComponent<Drive424PairCollisions>().Configure(source, Car, Input);
+                Root.AddComponent<Drive424PairCollisions>().Configure(source, Car, Input, client.Latest.replayBot);
                 var ownedHull = source.GetComponent<Perrinn424CollisionPenalty>()?.bodyCollider;
                 var cloneHull = Car.GetComponent<Perrinn424CollisionPenalty>()?.bodyCollider;
                 if (ownedHull && cloneHull) bodyContact = new Drive424BodyContact(ownedHull, cloneHull);

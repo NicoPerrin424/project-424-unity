@@ -126,10 +126,12 @@ namespace VehiclePhysics.UI
             style.Fill(section, DrivingMenuStyle.Background);
             Label(section, "Settings", 32, 20, 650, 46, 34);
             Label(section, "Special tests", 32, 76, 330, 32, 25).color = DrivingMenuStyle.Accent;
-            var testStatus = Label(section, "", 350, 76, 438, 32, 19);
+            var testStatus = Label(section, "", 552, 76, 236, 32, 19);
             testStatus.alignment = TextAnchor.MiddleRight;
             testStatus.color = DrivingMenuStyle.Muted;
             var content = Rect(section, "Lap plan", 0, 0, 820, height);
+            SpecialTestReplayView replayView = null;
+            var replayButton = Button(section, "Replay bots  ›", 350, 70, 190, 44, () => replayView?.Open());
             Perrinn424Input input = null;
             bool recordSteering = false;
             string activationError = null;
@@ -186,6 +188,7 @@ namespace VehiclePhysics.UI
 
             void Show(bool show)
             {
+                replayView?.Hide();
                 parent.sizeDelta = new Vector2(820, show ? height : 850);
                 foreach (var child in controls) child.SetActive(!show);
                 section.gameObject.SetActive(show);
@@ -227,6 +230,13 @@ namespace VehiclePhysics.UI
                 dialog.closeButton.onClick.Invoke();
             });
             dialog.closeButton.onClick.AddListener(() => Drive424SteeringSettings.Save(unityFeedback));
+            replayView = new SpecialTestReplayView(section, style, height);
+            replayView.VisibilityChanged = visible => {
+                content.gameObject.SetActive(!visible);
+                replayButton.gameObject.SetActive(!visible);
+                if (!visible && section.gameObject.activeInHierarchy && UnityEngine.EventSystems.EventSystem.current)
+                    UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(replayButton.gameObject);
+            };
             section.gameObject.SetActive(false);
 
             void RefreshTest()
@@ -248,7 +258,7 @@ namespace VehiclePhysics.UI
 
             refreshSpecialTest = () =>
             {
-                if (section.gameObject.activeInHierarchy) RefreshTest();
+                if (section.gameObject.activeInHierarchy) { RefreshTest(); replayView.Refresh(); }
             };
         }
 
