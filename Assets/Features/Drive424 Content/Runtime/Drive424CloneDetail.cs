@@ -21,10 +21,13 @@ namespace Perrinn.Drive424
         bool[] audioEnabled;
         readonly RigidbodyInterpolation presentationInterpolation;
         readonly Drive424CorrectionSmoothing smoothing=new Drive424CorrectionSmoothing();
+        readonly Drive424ClonePresentation presentation=new Drive424ClonePresentation();
+        bool presentationValid;
         public Drive424CloneDetailSettings Settings = new Drive424CloneDetailSettings();
         public Drive424CloneDetailLevel Level { get; private set; } = Drive424CloneDetailLevel.Physics;
         public Drive424TrackingTarget Prediction { get; private set; }
         public bool PredictionValid { get; private set; }
+        public bool Coasting { get; private set; }
         public float Distance { get; private set; }
         public bool CameraObserved;
         public bool RenderEnabled = true;
@@ -38,6 +41,7 @@ namespace Perrinn.Drive424
         float previousTestGap;
         bool previousTestEnabled;
         bool physicsRecoveryPending;
+        bool hiddenBySilence;
         public Drive424CloneDetail(Perrinn424CarController car,Drive424PairInput input)
         {
             this.car=car;this.input=input;body=car.GetComponent<Rigidbody>();
@@ -61,7 +65,7 @@ namespace Perrinn.Drive424
         void ApplyRendering()
         {
             input.PresentationVisible=RenderEnabled && Level!=Drive424CloneDetailLevel.Hidden
-                && (Level==Drive424CloneDetailLevel.Physics || PredictionValid);
+                && (Level==Drive424CloneDetailLevel.Physics || presentationValid);
             rendering.SetEnabled(input.PresentationVisible);
             for (int i = 0; i < probes.Length; i++) if (probes[i]) {
                 bool visible = probeEnabled[i] && input.PresentationVisible;
@@ -89,6 +93,12 @@ namespace Perrinn.Drive424
         }
         public void Step(Vector3 observer,double now)
         {
+            float localDelay=presentationInterpolation==RigidbodyInterpolation.Interpolate?Time.fixedDeltaTime
+                :presentationInterpolation==RigidbodyInterpolation.None?(float)System.Math.Max(0,Time.timeAsDouble-Time.fixedTimeAsDouble):0;
+            StepAt(observer,now,Time.timeAsDouble,Time.unscaledTimeAsDouble,localDelay);
+        }
+        void StepAt(Vector3 observer,double now,double simulationTime,double renderTime,float localDelay)
+        {
 #if UNITY_EDITOR
             using var measurement=Drive424CloneProfile.Detail.Measure();
 #endif
@@ -96,18 +106,23 @@ namespace Perrinn.Drive424
             if(peer==null || !peer.Running)return;
             bool test=!float.IsNaN(TestGap) && !float.IsInfinity(TestGap);
             bool hiddenPoseDue=Level!=Drive424CloneDetailLevel.Hidden || now>=nextHidden
+                || (hiddenBySilence && peer.HasFreshSnapshot)
                 || test!=previousTestEnabled || (test && previousTestGap!=TestGap);
             if(!hiddenPoseDue && !CameraObserved)return;
             previousTestEnabled=test;previousTestGap=TestGap;
-            float localDelay=presentationInterpolation==RigidbodyInterpolation.Interpolate?Time.fixedDeltaTime
-                :presentationInterpolation==RigidbodyInterpolation.None?(float)System.Math.Max(0,Time.timeAsDouble-Time.fixedTimeAsDouble):0;
             float delay=peer.TrackingTimeAnchor.localRate>0?localDelay*peer.TrackingState.simulationRate/peer.TrackingTimeAnchor.localRate:0;
             bool valid=Drive424PairTargetPrediction.TryPredict(peer,input.ClockMode,
-                now,Time.timeAsDouble,out var target,out _,out _,out uint sequence,out _,delay);
+                now,simulationTime,out var target,out float age,out _,out uint sequence,out var failure,delay);
             PredictionValid=valid;
-            Distance=Vector3.Distance(observer,valid?target.position:peer.Latest.position);
+            if(valid)presentation.Capture(peer,target,now,age+delay);
+            Coasting=!valid && presentation.TryContinue(peer,now,failure,out target);
+            presentationValid=valid || Coasting;
+            if(Coasting)sequence=presentation.Sequence;
+            Distance=Vector3.Distance(observer,presentationValid?target.position:peer.Latest.position);
             var desired=Settings.Select(Distance,Level,test?TestGap:GapSeconds,test);
-            if(!peer.HasFreshSnapshot)desired=Drive424CloneDetailLevel.Hidden;
+            hiddenBySilence=!peer.HasFreshSnapshot && !Coasting;
+            if(!peer.HasFreshSnapshot)desired=Coasting && desired!=Drive424CloneDetailLevel.Hidden
+                ?Drive424CloneDetailLevel.Predicted:Drive424CloneDetailLevel.Hidden;
             if(desired==Drive424CloneDetailLevel.Physics && (Level!=Drive424CloneDetailLevel.Physics || physicsRecoveryPending) && !valid)
                 desired=Drive424CloneDetailLevel.Predicted;
             if(desired!=Level || (physicsRecoveryPending && desired==Drive424CloneDetailLevel.Physics)) {
@@ -117,16 +132,18 @@ namespace Perrinn.Drive424
                 }
                 else if(Level==Drive424CloneDetailLevel.Physics){physics.Suspend();SuspendPresentation();}
                 if(Level!=desired)Transitions++;
-                Level=desired;physicsRecoveryPending=false;smoothing.Reset();
+                Level=desired;physicsRecoveryPending=false;
+                if(!Coasting)smoothing.Reset();
             }
             bool near=Level==Drive424CloneDetailLevel.Physics;
             if(audio)audio.SetFreshness(near && peer.HasFreshSnapshot);
-            if(valid) {
+            if(presentationValid) {
                 // This timestamp is shared-model time. Rendering interpolation is a presentation concern.
                 var pose=smoothing.Apply(new Drive424CorrectionSmoothing.Frame {
-                    Target=target,Acceleration=peer.ClonePrediction.Acceleration,AngularAcceleration=peer.ClonePrediction.AngularAcceleration,
+                    Target=target,Acceleration=Coasting?Vector3.zero:peer.ClonePrediction.Acceleration,
+                    AngularAcceleration=Coasting?Vector3.zero:peer.ClonePrediction.AngularAcceleration,
                     ReferenceSequence=sequence,PoseSequence=sequence,Epoch=peer.ReferenceEpoch,
-                    MotionTime=Time.timeAsDouble-localDelay,RenderTime=Time.unscaledTimeAsDouble,
+                    MotionTime=simulationTime-localDelay,RenderTime=renderTime,
                     SourceRateRatio=peer.TrackingTimeAnchor.localRate>0?peer.TrackingState.simulationRate/peer.TrackingTimeAnchor.localRate:1
                 },SmoothingEnabled && (Level!=Drive424CloneDetailLevel.Hidden || CameraObserved),SmoothingMilliseconds);
                 // Publish the selected presentation prediction, not an unfiltered second trace.
