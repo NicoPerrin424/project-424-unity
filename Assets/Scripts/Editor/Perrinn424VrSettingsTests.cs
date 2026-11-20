@@ -478,6 +478,10 @@ public class Perrinn424VrSettingsTests
             Capture(camera, "controls");
 
             Click(vr, camera, dialog.GetComponentsInChildren<Button>().Single(b => b.name == "Special tests  ›"));
+            Click(vr, camera, dialog.GetComponentsInChildren<Button>().Single(b => b.name == "Graphics tests  ›"));
+            Assert.That(dialog.GetComponentsInChildren<Button>().Single(b => b.name == "Lighter graphics").interactable, Is.False);
+            Capture(camera, "graphics-tests");
+            Click(vr, camera, dialog.GetComponentsInChildren<Button>().Single(b => b.name == "Back to special tests"));
             Button Choice(string name) => dialog.GetComponentsInChildren<Button>().Single(b => b.name == name);
             Assert.That(Choice("Activate test").IsInteractable(), Is.False,
                 "The test needs a local timed drive.");

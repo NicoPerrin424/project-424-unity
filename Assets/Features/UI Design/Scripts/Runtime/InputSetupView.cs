@@ -131,7 +131,9 @@ namespace VehiclePhysics.UI
             testStatus.color = DrivingMenuStyle.Muted;
             var content = Rect(section, "Lap plan", 0, 0, 820, height);
             SpecialTestReplayView replayView = null;
+            SpecialTestGraphicsView graphicsView = null;
             var replayButton = Button(section, "Replay bots  ›", 538, 20, 250, 44, () => replayView?.Open());
+            var graphicsButton = Button(section, "Graphics tests  ›", 278, 20, 250, 44, () => graphicsView?.Open());
             Perrinn424Input input = null;
             bool recordSteering = false;
             string activationError = null;
@@ -189,6 +191,7 @@ namespace VehiclePhysics.UI
             void Show(bool show)
             {
                 replayView?.Hide();
+                graphicsView?.Hide();
                 parent.sizeDelta = new Vector2(820, show ? height : 850);
                 foreach (var child in controls) child.SetActive(!show);
                 section.gameObject.SetActive(show);
@@ -232,10 +235,23 @@ namespace VehiclePhysics.UI
             dialog.closeButton.onClick.AddListener(() => Drive424SteeringSettings.Save(unityFeedback));
             replayView = new SpecialTestReplayView(section, style, height);
             replayView.VisibilityChanged = visible => {
+                if (visible) lapPlan.ClosePicker();
                 content.gameObject.SetActive(!visible);
                 replayButton.gameObject.SetActive(!visible);
+                graphicsButton.gameObject.SetActive(!visible);
                 if (!visible && section.gameObject.activeInHierarchy && UnityEngine.EventSystems.EventSystem.current)
                     UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(replayButton.gameObject);
+            };
+            graphicsView = new SpecialTestGraphicsView(section, style);
+            graphicsView.VisibilityChanged = visible => {
+                if (visible) lapPlan.ClosePicker();
+                content.gameObject.SetActive(!visible);
+                replayButton.gameObject.SetActive(!visible);
+                graphicsButton.gameObject.SetActive(!visible);
+                testStatus.gameObject.SetActive(!visible);
+                parent.sizeDelta = new Vector2(820, visible ? SpecialTestGraphicsView.Height : height);
+                if (!visible && section.gameObject.activeInHierarchy && UnityEngine.EventSystems.EventSystem.current)
+                    UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(graphicsButton.gameObject);
             };
             section.gameObject.SetActive(false);
 
@@ -258,7 +274,7 @@ namespace VehiclePhysics.UI
 
             refreshSpecialTest = () =>
             {
-                if (section.gameObject.activeInHierarchy) { RefreshTest(); replayView.Refresh(); }
+                if (section.gameObject.activeInHierarchy) { RefreshTest(); replayView.Refresh(); graphicsView.Refresh(); }
             };
         }
 

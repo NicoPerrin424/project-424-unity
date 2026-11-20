@@ -58,6 +58,25 @@ public class Perrinn424VrDrivingMenuTests
         Find(section, "Back to special tests").onClick.Invoke();
         Assert.That(section.Find("Lap plan").gameObject.activeSelf, Is.True);
         Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject, Is.EqualTo(replay.gameObject));
+        Find(section, "Test type").onClick.Invoke();
+        Assert.That(section.Find("Lap model options").gameObject.activeSelf, Is.True);
+        Find(section, "Graphics tests  ›").onClick.Invoke();
+        Assert.That(section.Find("Lap model options").gameObject.activeSelf, Is.False);
+        Assert.That(section.Find("Lap plan").gameObject.activeSelf, Is.False);
+        Assert.That(replay.gameObject.activeSelf, Is.False);
+        Assert.That(Find(section, "Lighter graphics").interactable, Is.False);
+        CaptureSpecialMenu(cameraView, dialog, "graphics-tests-menu");
+        var graphicsButtons = section.GetComponentsInChildren<Button>();
+        for (int i = 0; i < graphicsButtons.Length; i++)
+            for (int j = i + 1; j < graphicsButtons.Length; j++) {
+                var first = LocalBounds(section, (RectTransform)graphicsButtons[i].transform);
+                var second = LocalBounds(section, (RectTransform)graphicsButtons[j].transform);
+                first.xMin -= 8; first.xMax += 8; first.yMin -= 8; first.yMax += 8;
+                Assert.That(first.Overlaps(second), Is.False, graphicsButtons[i].name + " crowds " + graphicsButtons[j].name);
+            }
+        Find(section, "Back to special tests").onClick.Invoke();
+        Assert.That(section.Find("Lap plan").gameObject.activeSelf, Is.True);
+        Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject.name, Is.EqualTo("Graphics tests  ›"));
         handler.CloseInputSetup();
         if (File.Exists(settings)) File.Delete(settings);
         yield return new ExitPlayMode();
@@ -91,8 +110,8 @@ public class Perrinn424VrDrivingMenuTests
         capture.clearFlags = CameraClearFlags.SolidColor; capture.backgroundColor = new Color32(14, 20, 25, 255);
         capture.cullingMask = 1 << 31; capture.nearClipPlane = .01f;
         var active = RenderTexture.active;
-        var texture = new RenderTexture(1100, 760, 24) { antiAliasing = 4 };
-        var pixels = new Texture2D(1100, 760, TextureFormat.RGB24, false);
+        var texture = new RenderTexture(1100, 1100, 24) { antiAliasing = 4 };
+        var pixels = new Texture2D(1100, 1100, TextureFormat.RGB24, false);
         try
         {
             root.SetParent(null, false); root.localScale = Vector3.one;
@@ -101,7 +120,7 @@ public class Perrinn424VrDrivingMenuTests
             { canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = capture; canvas.planeDistance = 1; }
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize; scaler.scaleFactor = 1.25f;
             capture.targetTexture = texture; Canvas.ForceUpdateCanvases(); capture.Render(); RenderTexture.active = texture;
-            pixels.ReadPixels(new Rect(0, 0, 1100, 760), 0, 0); pixels.Apply();
+            pixels.ReadPixels(new Rect(0, 0, 1100, 1100), 0, 0); pixels.Apply();
             File.WriteAllBytes(Path.Combine(output, name + ".png"), pixels.EncodeToPNG());
         }
         finally
