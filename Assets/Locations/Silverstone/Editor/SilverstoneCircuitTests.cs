@@ -20,6 +20,104 @@ public class SilverstoneCircuitTests
     const string MapPath = "Assets/Features/Track Map/Scripts/Runtime/Silverstone TrackMap.asset";
 
     [Test]
+    public void MaggottsBarrierBlocksTheCutAndClearsTheReferenceLine()
+    {
+        EditorSceneManager.OpenScene(ScenePath);
+        var barrier = GameObject.Find("Maggotts Cut Barrier");
+        Assert.That(barrier, Is.Not.Null);
+        var blocks = barrier.GetComponentsInChildren<BoxCollider>();
+        Assert.That(blocks.Length, Is.EqualTo(12));
+        Physics.SyncTransforms();
+        var bounds = blocks[0].bounds;
+        foreach (var block in blocks)
+        {
+            Assert.That(block.enabled && !block.isTrigger, Is.True);
+            Assert.That(block.attachedRigidbody, Is.Null);
+            Assert.That(block.bounds.size.y, Is.EqualTo(.45f).Within(.001f));
+            Assert.That(block.bounds.size.z, Is.EqualTo(.5f).Within(.001f));
+            Assert.That(block.sharedMaterial.bounciness, Is.Zero);
+            bounds.Encapsulate(block.bounds);
+        }
+        Assert.That(bounds.min.x, Is.EqualTo(-849).Within(.001f));
+        Assert.That(bounds.max.x, Is.EqualTo(-825).Within(.001f));
+        Assert.That(bounds.center.z, Is.EqualTo(-493.5f).Within(.001f));
+        var car = Object.FindObjectOfType<Perrinn424CarController>();
+        var hull = car.GetComponent<Perrinn424CollisionPenalty>().bodyCollider;
+        var reference = car.GetComponentInChildren<Autopilot>().recordedLap;
+        // Cover the approach, both Maggotts bends, and the following left.
+        for (int i = 2700; i <= 2940; i += 5)
+        {
+            car.transform.SetPositionAndRotation(reference[i].position, reference[i].rotation);
+            foreach (var block in blocks)
+                Assert.That(Physics.ComputePenetration(hull, hull.transform.position, hull.transform.rotation,
+                    block, block.transform.position, block.transform.rotation, out _, out _), Is.False,
+                    "Barrier obstructs the legal reference at sample " + i);
+        }
+        car.transform.SetPositionAndRotation(new Vector3(-837, reference[2810].position.y, -493.5f), Quaternion.identity);
+        Assert.That(blocks.Any(block => Physics.ComputePenetration(hull, hull.transform.position, hull.transform.rotation,
+            block, block.transform.position, block.transform.rotation, out _, out _)), Is.True,
+            "The real body collider must meet the barrier on the confirmed cut.");
+    }
+
+    [UnityTest]
+    [Timeout(60000)]
+    public IEnumerator MaggottsBarrierContactUsesTheExistingCollisionPenalty()
+    {
+        EditorSceneManager.OpenScene(ScenePath);
+        IsolateTestOutputs();
+        yield return new EnterPlayMode();
+        yield return null; // Let the vehicle's startup placement finish before positioning the cut.
+        yield return ExerciseMaggottsBarrierContact();
+        yield return new ExitPlayMode();
+    }
+
+    static IEnumerator ExerciseMaggottsBarrierContact()
+    {
+        var car = Object.FindObjectOfType<Perrinn424CarController>();
+        var body = car.GetComponent<Rigidbody>();
+        var penalty = car.GetComponent<Perrinn424CollisionPenalty>();
+        foreach (var autopilot in car.GetComponentsInChildren<BaseAutopilot>()) autopilot.enabled = false;
+        var barrier = GameObject.Find("Maggotts Cut Barrier").transform;
+        var middleBlock = barrier.GetComponentsInChildren<BoxCollider>()
+            .OrderBy(block => Mathf.Abs(block.bounds.center.x + 837)).First();
+        var start = new Vector3(-837, middleBlock.bounds.min.y + .05f, -503.5f);
+        body.transform.SetPositionAndRotation(start, Quaternion.identity);
+        body.position = start;
+        body.rotation = Quaternion.identity;
+        // Hold local grass clearance to isolate contact from suspension motion.
+        body.constraints = RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionY;
+        body.useGravity = false;
+        body.velocity = Vector3.forward * 30;
+        body.WakeUp();
+        Physics.SyncTransforms();
+        bool hitBarrier = false;
+        System.Action contact = () => {
+            var collision = VehicleBase.currentCollision;
+            if (collision != null && collision.collider.transform.IsChildOf(barrier)) hitBarrier = true;
+        };
+        System.Action inputs = () => {
+            car.data.Set(VehiclePhysics.Channel.Custom, Perrinn424Data.EnableProcessedInput, 1);
+            car.data.Set(VehiclePhysics.Channel.Custom, Perrinn424Data.InputThrottlePosition, 0);
+            car.data.Set(VehiclePhysics.Channel.Custom, Perrinn424Data.InputBrakePosition, 0);
+            car.data.Set(VehiclePhysics.Channel.Custom, Perrinn424Data.InputGear, 1);
+            if (!hitBarrier) body.velocity = Vector3.forward * 30;
+        };
+        car.onRawCollision += contact;
+        car.onBeforeUpdateBlocks += inputs;
+        float until = Time.time + 2;
+        try
+        {
+            while (!hitBarrier && Time.time < until) yield return null;
+            Assert.That(hitBarrier, Is.True, "The cut must cause solid contact with the saved barrier; position "
+                + body.position + ", velocity " + body.velocity + ", body contact active " + penalty.IsDetectingBodyContact);
+            Assert.That(penalty.RemainingSeconds, Is.GreaterThan(3));
+            Assert.That(penalty.Limiter, Is.EqualTo(.4f));
+            Assert.That(body.position.z, Is.LessThan(-493.5f), "The car must not pass through the barrier.");
+        }
+        finally { car.onRawCollision -= contact; car.onBeforeUpdateBlocks -= inputs; }
+    }
+
+    [Test]
     public void MapsPreserveNordschleifeAndSilverstoneCalibration()
     {
         var go = new GameObject("Map test", typeof(RectTransform));
