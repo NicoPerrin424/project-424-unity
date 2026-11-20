@@ -26,6 +26,7 @@ namespace Perrinn.Drive424
         public int RejectedCount { get; private set; }
         public int DrainLimitHits { get; private set; }
         public double LastReceiveGap { get; private set; }
+        public Drive424ClonePresentation Presentation { get; } = new Drive424ClonePresentation();
         public Drive424ClonePrediction ClonePrediction { get; } = new Drive424ClonePrediction();
         public uint ReferenceEpoch { get; private set; }
         double nextSend, lastReceive, lastSourceTime, lastPoll;

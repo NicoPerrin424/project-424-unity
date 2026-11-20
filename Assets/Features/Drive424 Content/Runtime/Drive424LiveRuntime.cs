@@ -148,6 +148,8 @@ namespace Perrinn.Drive424
                 var remote = remotes[slot];
                 if (remote == null) continue;
                 var peer = connection.Peer(slot);
+                if(peer.HasSnapshot)traffic.RegisterPeer(Key(slot),peer,connection.Driver(slot));
+                else traffic.Remove(Key(slot));
                 if (remote.Clone != null && remote.Epoch != peer.ReferenceEpoch) Remove(slot);
                 if (remote.Clone == null && peer.HasFreshSnapshot && now >= remote.NextSpawn) TrySpawn(slot, peer, now);
             }
@@ -193,7 +195,7 @@ namespace Perrinn.Drive424
                 remote.Clone.Detail.RefreshRendering();
                 remote.Clone.Detail.SetRendering(EditorCloneRenderingEnabled);
 #endif
-                traffic.Register(Key(slot), remote.Clone.Root.transform, driver, () => !stopped && remote.Clone?.Input.Fresh == true);
+                traffic.BindClone(Key(slot), remote.Clone.Root.transform);
                 remote.NextSpawn = now + 5;
             } catch { Remove(slot); }
         }
@@ -255,7 +257,7 @@ namespace Perrinn.Drive424
         {
             var remote = remotes[slot];
             if (remote?.Clone == null) return;
-            if (traffic) traffic.Remove(Key(slot));
+            if (traffic) traffic.BindClone(Key(slot), null);
             remote.Clone.Input.PhysicsStateChanged-=remote.PhysicsChanged;remote.PhysicsChanged=null;
             remote.Clone.Dispose(); remote.Clone = null; remote.Colliders = null;
             for (int i = 0; i < remotes.Length; i++) contact[slot, i] = contact[i, slot] = false;
@@ -271,7 +273,7 @@ namespace Perrinn.Drive424
             race?.Abort(true);
             race?.Release();
             stopped = true;
-            for (int i = 0; i < remotes.Length; i++) Remove(i);
+            for (int i = 0; i < remotes.Length; i++) { Remove(i); if(traffic)traffic.Remove(Key(i)); }
             connection?.Dispose(); connection = null;
             if (traffic) {
                 if (showCancellation) Destroy(traffic, 5);

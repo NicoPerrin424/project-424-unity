@@ -21,7 +21,6 @@ namespace Perrinn.Drive424
         bool[] audioEnabled;
         readonly RigidbodyInterpolation presentationInterpolation;
         readonly Drive424CorrectionSmoothing smoothing=new Drive424CorrectionSmoothing();
-        readonly Drive424ClonePresentation presentation=new Drive424ClonePresentation();
         bool presentationValid;
         public Drive424CloneDetailSettings Settings = new Drive424CloneDetailSettings();
         public Drive424CloneDetailLevel Level { get; private set; } = Drive424CloneDetailLevel.Physics;
@@ -110,14 +109,11 @@ namespace Perrinn.Drive424
                 || test!=previousTestEnabled || (test && previousTestGap!=TestGap);
             if(!hiddenPoseDue && !CameraObserved)return;
             previousTestEnabled=test;previousTestGap=TestGap;
-            float delay=peer.TrackingTimeAnchor.localRate>0?localDelay*peer.TrackingState.simulationRate/peer.TrackingTimeAnchor.localRate:0;
-            bool valid=Drive424PairTargetPrediction.TryPredict(peer,input.ClockMode,
-                now,simulationTime,out var target,out float age,out _,out uint sequence,out var failure,delay);
-            PredictionValid=valid;
-            if(valid)presentation.Capture(peer,target,now,age+delay);
-            Coasting=!valid && presentation.TryContinue(peer,now,failure,out target);
-            presentationValid=valid || Coasting;
-            if(Coasting)sequence=presentation.Sequence;
+            var motion=peer.Presentation.Resolve(peer,now,localDelay,simulationTime);
+            bool valid=motion.Predicted;
+            var target=motion.Target;
+            uint sequence=motion.Sequence;
+            PredictionValid=valid;Coasting=motion.Coasting;presentationValid=motion.Available;
             Distance=Vector3.Distance(observer,presentationValid?target.position:peer.Latest.position);
             var desired=Settings.Select(Distance,Level,test?TestGap:GapSeconds,test);
             hiddenBySilence=!peer.HasFreshSnapshot && !Coasting;

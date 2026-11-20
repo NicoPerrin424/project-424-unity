@@ -118,6 +118,8 @@ namespace Perrinn.Drive424
                 RemoveClone();
                 DiagnosticEvent?.Invoke(client.HasSnapshot ? "clone-reference-reset" : "clone-remote-disconnected");
             }
+            if(client.HasSnapshot)traffic.RegisterPeer("remote-slot",client,remoteDriver);
+            else traffic.Remove("remote-slot");
             double now = Drive424PairClient.Now;
             if (clone == null && client.HasFreshSnapshot && now >= nextSpawnCheck) {
                 if (now >= creationWindowEnds) {
@@ -135,8 +137,7 @@ namespace Perrinn.Drive424
                         creations++; clone = new Drive424PairClone(owner, client); referenceEpoch = client.ReferenceEpoch;
                         Drive424CarPaint.ApplyRemote(clone.Root, remoteDriver);
                         clone.Detail.RefreshRendering();
-                        traffic.Register("remote-slot", clone.Root.transform, remoteDriver ?? new Drive424TrafficDriver { displayName = "Driver" },
-                            () => !stopped && clone != null && clone.Input != null && clone.Input.Fresh);
+                        traffic.BindClone("remote-slot",clone.Root.transform);
                         DiagnosticEvent?.Invoke("clone-created");
                         nextSpawnCheck = Drive424PairClient.Now + 5;
                     }
@@ -152,7 +153,7 @@ namespace Perrinn.Drive424
             clone.Detail.Step(owner.transform.position,now);
         }
         void RemoveClone() {
-            if (traffic) traffic.Remove("remote-slot");
+            if (traffic) traffic.BindClone("remote-slot",null);
             clone?.Dispose(); clone = null;
         }
         void StopPair(string reason = null) {

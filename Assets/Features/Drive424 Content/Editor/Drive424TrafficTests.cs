@@ -19,15 +19,13 @@ public sealed class Drive424TrafficTests
         Assert.That(Drive424TrafficTrace.FormatGap(-1), Is.EqualTo("−1.0 s"));
         Assert.That(Drive424TrafficTrace.FormatGap(2), Is.EqualTo("+2.0 s"));
     }
-    [Test] public void FourRowsSelectTwoNearestOnEachSideRegardlessOfRegistrationOrder() {
+    [TestCase(-1f)] [TestCase(1f)]
+    public void AllFourOpponentsRemainListedWhenEveryoneIsOnTheSameSide(float direction) {
         var selection = new Drive424TrafficSelection();
-        foreach (float gap in new[] { 20f, -12, 2, -1, -3, 5, -6 })
-            selection.Consider(new Drive424TrafficEntry { Gap = gap });
-        Assert.That(selection.Rows[0].Value.Gap, Is.EqualTo(-3));
-        Assert.That(selection.Rows[1].Value.Gap, Is.EqualTo(-1));
-        Assert.That(selection.Rows[2].Value.Gap, Is.EqualTo(2));
-        Assert.That(selection.Rows[3].Value.Gap, Is.EqualTo(5));
-        selection.Clear(); Assert.That(selection.Rows, Is.All.Null);
+        foreach(float gap in new[]{1f,2,3,4})selection.Consider(new Drive424TrafficEntry{Id=gap.ToString(),Gap=gap*direction});
+        selection.Complete();
+        Assert.That(selection.Rows.Count(row=>row.HasValue),Is.EqualTo(4));
+        Assert.That(selection.Rows.Select(row=>row.Value.Id).Distinct().Count(),Is.EqualTo(4));
     }
     [Test] public void ProjectionUsesMeasuredTimingRejectsOffTrackAndSeparatesBridgeHeights() {
         var lap = ScriptableObject.CreateInstance<RecordedLap>();
@@ -45,36 +43,28 @@ public sealed class Drive424TrafficTests
             Assert.That(trace.TryTime(new Vector3(float.NaN, 0, 0), out _), Is.False);
         } finally { UnityEngine.Object.DestroyImmediate(lap); }
     }
-    [Test] public void UnknownGapsKeepDriversAndRecoverMeasuredSelection() {
-        var selection = new Drive424TrafficSelection();
-        selection.Consider(new Drive424TrafficEntry { Id = "ahead", Gap = -2 });
-        selection.Consider(new Drive424TrafficEntry { Id = "behind", Gap = 3 });
-        selection.Complete();
+    [Test] public void UnknownGapsKeepEveryDriverAndRecoverMeasuredOrder() {
+        var selection=new Drive424TrafficSelection();
+        selection.Consider(new Drive424TrafficEntry{Id="ahead",Gap=-2});
+        selection.Consider(new Drive424TrafficEntry{Id="behind",Gap=3});selection.Complete();
         selection.Clear();
-        selection.Consider(new Drive424TrafficEntry { Id = "behind", Gap = float.NaN });
-        selection.Consider(new Drive424TrafficEntry { Id = "ahead", Gap = float.NaN });
-        selection.Complete();
-        Assert.That(selection.Rows[1].Value.Id, Is.EqualTo("ahead"));
-        Assert.That(selection.Rows[2].Value.Id, Is.EqualTo("behind"));
-        Assert.That(selection.Rows.Where(row => row.HasValue).All(row => float.IsNaN(row.Value.Gap)), Is.True);
+        selection.Consider(new Drive424TrafficEntry{Id="behind",Gap=float.NaN});
+        selection.Consider(new Drive424TrafficEntry{Id="ahead",Gap=float.NaN});selection.Complete();
+        Assert.That(selection.Rows.Take(2).Select(row=>row.Value.Id),Is.EqualTo(new[]{"ahead","behind"}));
         selection.Clear();
-        selection.Consider(new Drive424TrafficEntry { Id = "ahead", Gap = 4 });
-        selection.Consider(new Drive424TrafficEntry { Id = "behind", Gap = -1 });
-        selection.Complete();
-        Assert.That(selection.Rows[1].Value.Id, Is.EqualTo("behind"));
-        Assert.That(selection.Rows[2].Value.Id, Is.EqualTo("ahead"));
-        selection.Clear(); selection.Complete();
-        Assert.That(selection.Rows, Is.All.Null);
+        selection.Consider(new Drive424TrafficEntry{Id="ahead",Gap=4});
+        selection.Consider(new Drive424TrafficEntry{Id="behind",Gap=-1});selection.Complete();
+        Assert.That(selection.Rows.Take(2).Select(row=>row.Value.Id),Is.EqualTo(new[]{"behind","ahead"}));
+        selection.Clear();selection.Complete();Assert.That(selection.Rows,Is.All.Null);
     }
-    [Test] public void UnknownNewDriversFillFreeRowsWithoutDisplacingMeasuredCars() {
-        var selection = new Drive424TrafficSelection();
-        selection.Consider(new Drive424TrafficEntry { Id = "unknown", Gap = float.NaN });
-        selection.Consider(new Drive424TrafficEntry { Id = "ahead", Gap = -2 });
-        selection.Consider(new Drive424TrafficEntry { Id = "behind", Gap = 3 });
-        selection.Complete();
-        Assert.That(selection.Rows[1].Value.Id, Is.EqualTo("ahead"));
-        Assert.That(selection.Rows[2].Value.Id, Is.EqualTo("behind"));
-        Assert.That(selection.Rows.Count(row => row.HasValue), Is.EqualTo(3));
+    [Test] public void UnknownNewDriversRemainAlongsideMeasuredCars() {
+        var selection=new Drive424TrafficSelection();
+        selection.Consider(new Drive424TrafficEntry{Id="unknown",Gap=float.NaN});
+        selection.Consider(new Drive424TrafficEntry{Id="ahead",Gap=-2});
+        selection.Consider(new Drive424TrafficEntry{Id="behind",Gap=3});selection.Complete();
+        Assert.That(selection.Rows.Count(row=>row.HasValue),Is.EqualTo(3));
+        Assert.That(selection.Rows[0].Value.Id,Is.EqualTo("ahead"));
+        Assert.That(selection.Rows[1].Value.Id,Is.EqualTo("behind"));
     }
     static RecordedLap SquareLap() {
         var lap = ScriptableObject.CreateInstance<RecordedLap>();
@@ -90,9 +80,9 @@ public sealed class Drive424TrafficTests
         var lap = SquareLap();
         try {
             var trace = new Drive424TrafficTrace(lap);
-            Assert.That(trace.TryTime(new Vector3(10, 0, -14.9f), out float time), Is.True);
+            Assert.That(trace.TryTime(new Vector3(10, 0, -24.9f), out float time), Is.True);
             Assert.That(time, Is.EqualTo(10).Within(.001));
-            Assert.That(trace.TryTime(new Vector3(10, 0, -15.1f), out _), Is.False);
+            Assert.That(trace.TryTime(new Vector3(10, 0, -25.1f), out _), Is.False);
             Assert.That(trace.TryTime(new Vector3(10, 0, 10), out _), Is.False, "Equidistant different lap sections remain ambiguous.");
         } finally { UnityEngine.Object.DestroyImmediate(lap); }
     }
@@ -103,7 +93,7 @@ public sealed class Drive424TrafficTests
             lap.samples[1] = new Sample { position = new Vector3(44.7f, 0, 0) };
             lap.samples[2] = new Sample { position = new Vector3(100, 0, 100) };
             lap.samples[3] = new Sample { position = new Vector3(120, 0, 100) };
-            Assert.That(new Drive424TrafficTrace(lap).TryTime(new Vector3(9.9f, 0, 0), out _), Is.True);
+            Assert.That(new Drive424TrafficTrace(lap).TryTime(new Vector3(-.1f, 0, 0), out _), Is.True);
         } finally { UnityEngine.Object.DestroyImmediate(lap); }
     }
     [Test] public void ProjectionStillStopsAtCandidateBudget() {
@@ -147,37 +137,38 @@ public sealed class Drive424TrafficTests
             Refresh(display, true);
             var rows = Field<GameObject[]>(display, "rows");
             var gaps = Field<Text[]>(display, "gaps");
+            string GapFor(string id) => gaps[Array.IndexOf(Field<string[]>(display,"rowIds"),id)].text;
             var panel = Field<RectTransform>(display, "panel");
             Assert.That(rows.Count(row => row.activeSelf), Is.EqualTo(2));
-            Assert.That(gaps[1].text, Is.EqualTo("−5.0 s"));
+            Assert.That(GapFor("ahead"), Is.EqualTo("−5.0 s"));
             foreach(string countdown in new[]{"Next race in 4 min","Grid in 60 s","Start in 5 s","Go"}) {
                 display.ShowRace(countdown,3,false);Refresh(display,true);
                 Assert.That(rows.Count(row=>row.activeSelf),Is.EqualTo(2),"Countdown must preserve the driver list");
-                Assert.That(gaps[1].text,Is.EqualTo("−5.0 s"));
+                Assert.That(GapFor("ahead"),Is.EqualTo("−5.0 s"));
                 var raceRect=Field<GameObject>(display,"racePanel").GetComponent<RectTransform>();
-                Assert.That(raceRect.anchoredPosition.y-raceRect.rect.height,Is.GreaterThanOrEqualTo(rows[1].GetComponent<RectTransform>().anchoredPosition.y));
+                Assert.That(raceRect.anchoredPosition.y-raceRect.rect.height,Is.GreaterThanOrEqualTo(rows[0].GetComponent<RectTransform>().anchoredPosition.y));
             }
             display.ShowRace(null,0,false);Refresh(display,true);
             ahead.transform.position = new Vector3(1000, 0, 0);
             Refresh(display, true);
             Assert.That(rows.Count(row => row.activeSelf), Is.EqualTo(2));
-            Assert.That(gaps[1].text, Is.EqualTo("—"));
+            Assert.That(GapFor("ahead"), Is.EqualTo("—"));
             owner.transform.position = new Vector3(1000, 0, 1000);
             Refresh(display, true);
             Assert.That(rows.Count(row => row.activeSelf), Is.EqualTo(2));
-            Assert.That(gaps[2].text, Is.EqualTo("—"));
+            Assert.That(GapFor("behind"), Is.EqualTo("—"));
             owner.transform.position = new Vector3(5, 0, 0);
             ahead.transform.position = new Vector3(10, 0, 0);
             Refresh(display, true);
             fresh = false; Refresh(display, false);
             Assert.That(panel.gameObject.activeSelf, Is.True);
-            Assert.That(rows[1].activeSelf, Is.True);
-            Assert.That(gaps[1].text, Is.EqualTo("…"));
+            Assert.That(rows[0].activeSelf, Is.True);
+            Assert.That(GapFor("ahead"), Is.EqualTo("…"));
             Assert.That(Field<Text>(display, "status").text, Is.EqualTo("Waiting for updates"));
             fresh = true; Refresh(display, false);
-            Assert.That(gaps[1].text, Is.EqualTo("—"), "An old numeric gap must not reappear before projection refresh.");
+            Assert.That(GapFor("ahead"), Is.EqualTo("—"), "An old numeric gap must not reappear before projection refresh.");
             Refresh(display, true);
-            Assert.That(gaps[1].text, Is.EqualTo("−5.0 s"));
+            Assert.That(GapFor("ahead"), Is.EqualTo("−5.0 s"));
             Time.timeScale = 0; Refresh(display, false);
             Assert.That(panel.gameObject.activeSelf, Is.False);
             Time.timeScale = 1; Refresh(display, false);
@@ -193,6 +184,27 @@ public sealed class Drive424TrafficTests
             UnityEngine.Object.DestroyImmediate(owner); UnityEngine.Object.DestroyImmediate(ahead);
             UnityEngine.Object.DestroyImmediate(behind); UnityEngine.Object.DestroyImmediate(lap);
         }
+    }
+    [Test] public void PeerPresenceSurvivesMissingAndRecreatedCloneWithoutGrantingPhysicsFreshness() {
+        var owner=new GameObject("Peer row owner");owner.SetActive(false);
+        var graphic=new GameObject("Disposable clone");
+        var display=owner.AddComponent<Drive424TrafficDisplay>();
+        using var peer=(Drive424PairClient)Activator.CreateInstance(typeof(Drive424PairClient),true);
+        try {
+            display.Initialize(owner.transform);
+            typeof(Drive424PairClient).GetField("<HasSnapshot>k__BackingField",Hidden).SetValue(peer,true);
+            typeof(Drive424PairClient).GetField("<ReceivedAt>k__BackingField",Hidden).SetValue(peer,Drive424PairClient.Now-.3);
+            display.RegisterPeer("peer",peer,new Drive424TrafficDriver{displayName="Present without graphics"});
+            Refresh(display,true);
+            var rows=Field<GameObject[]>(display,"rows");
+            Assert.That(rows.Count(row=>row.activeSelf),Is.EqualTo(1));
+            display.BindClone("peer",graphic.transform);display.BindClone("peer",null);
+            Refresh(display,true);Assert.That(rows.Count(row=>row.activeSelf),Is.EqualTo(1));
+            Assert.That(peer.HasFreshSnapshot,Is.False);
+            Assert.That(display.TryGetGap("peer",Drive424PairClient.Now,out _),Is.False);
+            typeof(Drive424PairClient).GetField("<HasSnapshot>k__BackingField",Hidden).SetValue(peer,false);
+            Refresh(display,true);Assert.That(rows.Count(row=>row.activeSelf),Is.Zero);
+        } finally {UnityEngine.Object.DestroyImmediate(owner);UnityEngine.Object.DestroyImmediate(graphic);}
     }
     [Test] public void AvatarUrlsAndEncodedDimensionsAreBoundedBeforeImageDecoding() {
         Assert.That(Drive424TrafficDisplay.SafeAvatar("https://storage.googleapis.com/project/photo.png"), Is.True);

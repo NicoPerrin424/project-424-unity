@@ -8,9 +8,9 @@ namespace Perrinn.Drive424
     /// <summary>One shared spatial index; no per-car scan of the reference recording.</summary>
     public sealed class Drive424TrafficTrace
     {
-        const float CellSize = 10, ProjectionRadius = 15;
+        const float CellSize = 10, ProjectionRadius = 25;
         // A segment midpoint can lie up to 10 m beyond its nearest endpoint.
-        const int SearchRadius = 3;
+        const int SearchRadius = 4;
         const int MaxSegments = 16384, MaxCandidates = 512;
         readonly RecordedLap lap;
         readonly float[] candidateTimes = new float[MaxCandidates], candidateDistances = new float[MaxCandidates];
@@ -89,41 +89,30 @@ namespace Perrinn.Drive424
         public Drive424TrafficDriver Driver;
         public float Gap;
     }
-    /// <summary>Streaming selection of two cars each side, without sorting the fleet.</summary>
+    /// <summary>All registered opponents, ordered by signed gap; unknowns keep their former order.</summary>
     public sealed class Drive424TrafficSelection
     {
         public readonly Drive424TrafficEntry?[] Rows = new Drive424TrafficEntry?[4];
-        readonly Drive424TrafficEntry?[] previous = new Drive424TrafficEntry?[4];
-        readonly List<Drive424TrafficEntry> unavailable = new List<Drive424TrafficEntry>(64);
+        readonly List<Drive424TrafficEntry> entries = new List<Drive424TrafficEntry>(4);
+        readonly Dictionary<string,int> previous = new Dictionary<string,int>();
         public void Clear() {
-            Array.Copy(Rows, previous, Rows.Length);
-            Array.Clear(Rows, 0, Rows.Length);
-            unavailable.Clear();
+            previous.Clear();
+            for(int i=0;i<Rows.Length;i++)if(Rows[i].HasValue && Rows[i].Value.Id!=null)previous[Rows[i].Value.Id]=i;
+            Array.Clear(Rows,0,Rows.Length);entries.Clear();
         }
         public void Consider(Drive424TrafficEntry entry) {
-            if (float.IsNaN(entry.Gap)) {
-                if (unavailable.Count < 64) unavailable.Add(entry);
-                return;
-            }
-            if (float.IsInfinity(entry.Gap)) return;
-            int first = entry.Gap < 0 ? 1 : 2, second = entry.Gap < 0 ? 0 : 3;
-            if (!Rows[first].HasValue || Mathf.Abs(entry.Gap) < Mathf.Abs(Rows[first].Value.Gap)) {
-                Rows[second] = Rows[first]; Rows[first] = entry;
-            } else if (!Rows[second].HasValue || Mathf.Abs(entry.Gap) < Mathf.Abs(Rows[second].Value.Gap)) Rows[second] = entry;
+            if(entries.Count<Rows.Length)entries.Add(entry);
         }
-        // An unknown gap has no ahead/behind meaning. Keep its previous row where
-        // possible, then fill free rows without displacing measured nearby traffic.
         public void Complete() {
-            for (int i = 0; i < Rows.Length; i++) {
-                if (Rows[i].HasValue || !previous[i].HasValue) continue;
-                int index = unavailable.FindIndex(entry => entry.Id == previous[i].Value.Id);
-                if (index < 0) continue;
-                Rows[i] = unavailable[index];
-                unavailable.RemoveAt(index);
-            }
-            int next = 0;
-            for (int i = 0; i < Rows.Length && next < unavailable.Count; i++)
-                if (!Rows[i].HasValue) Rows[i] = unavailable[next++];
+            entries.Sort((a,b)=> {
+                bool av=!float.IsNaN(a.Gap)&&!float.IsInfinity(a.Gap),bv=!float.IsNaN(b.Gap)&&!float.IsInfinity(b.Gap);
+                if(av && bv)return a.Gap.CompareTo(b.Gap);
+                if(av!=bv)return av?-1:1;
+                int ai=a.Id!=null && previous.TryGetValue(a.Id,out var pa)?pa:int.MaxValue;
+                int bi=b.Id!=null && previous.TryGetValue(b.Id,out var pb)?pb:int.MaxValue;
+                return ai!=bi?ai.CompareTo(bi):string.CompareOrdinal(a.Id,b.Id);
+            });
+            for(int i=0;i<entries.Count;i++)Rows[i]=entries[i];
         }
     }
     [Serializable]

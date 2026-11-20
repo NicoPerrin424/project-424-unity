@@ -13,12 +13,14 @@ namespace Perrinn.Drive424
     [DefaultExecutionOrder(1000)]
     public sealed class Drive424TrafficDisplay : MonoBehaviour
     {
-        const int MaxCars = 64;
+        const int MaxCars = Drive424LiveConnection.Capacity - 1;
         const int DriverNameX = 42, DriverNameWidth = 144;
         internal const int PanelWidth = 346;
         internal const int PanelHeight = 328;
         sealed class Car {
             public Transform Pose;
+            public Drive424PairClient Peer;
+            public uint PeerEpoch;
             public Drive424TrafficDriver Driver;
             public Func<bool> Fresh;
             public Drive424PairCollisions Collisions;
@@ -79,6 +81,27 @@ namespace Perrinn.Drive424
             }
             cars.Add(id, car);
         }
+        public void RegisterPeer(string id, Drive424PairClient peer, Drive424TrafficDriver driver) {
+            if(peer==null || !peer.HasSnapshot)return;
+            if(!cars.TryGetValue(id,out var car)) {
+                if(cars.Count>=MaxCars)return;
+                car=new Car();cars.Add(id,car);
+            }
+            if(car.Peer!=peer || car.PeerEpoch!=peer.ReferenceEpoch) {
+                car.GapSeconds=float.NaN;car.GapText="—";car.GapAt=0;
+            }
+            car.PeerEpoch=peer.ReferenceEpoch;
+            car.Peer=peer;car.Driver=driver??new Drive424TrafficDriver{displayName="Driver"};
+            car.Fresh=()=>peer.Running && peer.HasFreshSnapshot;
+        }
+        public void BindClone(string id, Transform pose) {
+            if(!cars.TryGetValue(id,out var car))return;
+            car.Pose=pose;car.Input=pose?pose.GetComponent<Drive424PairInput>():null;
+            car.Collisions=pose?pose.GetComponent<Drive424PairCollisions>():null;
+        }
+        static bool Present(Car car) => car.Peer!=null ? car.Peer.Running && car.Peer.HasSnapshot : car.Pose;
+        static bool MotionAvailable(Car car,double now) => car.Peer!=null
+            ?car.Peer.Presentation.Resolve(car.Peer,now).Available:car.Fresh?.Invoke()==true;
         public void Remove(string id) {
             if (!cars.TryGetValue(id, out var old)) return;
             cars.Remove(id);
@@ -86,7 +109,7 @@ namespace Perrinn.Drive424
         public bool TryGetGap(string id, double now, out float gap)
         {
             gap=float.NaN;
-            if(!cars.TryGetValue(id,out var car) || !car.Pose || car.Fresh?.Invoke()!=true
+            if(!cars.TryGetValue(id,out var car) || !Present(car) || car.Fresh?.Invoke()!=true
                 || (autopilot?autopilot.recordedLap:null)!=reference || now<car.GapAt || now-car.GapAt>GapMaximumAge
                 || float.IsNaN(car.GapSeconds) || float.IsInfinity(car.GapSeconds))return false;
             gap=car.GapSeconds;return true;
@@ -95,14 +118,14 @@ namespace Perrinn.Drive424
             if (!canvas || !owner) return;
             // Presence follows the registered clone, not the 250 ms physics gate.
             bool present = false;
-            foreach (var car in cars.Values) if (car.Pose) { present = true; break; }
+            foreach (var car in cars.Values) if (Present(car)) { present = true; break; }
             heading.transform.parent.gameObject.SetActive(present);
             bool visible = raceStatus != null || present && Time.timeScale > 0;
             canvas.enabled = visible && !Mounted;
             panel.gameObject.SetActive(visible);
             bool removed = false;
             for (int i = 0; i < rows.Length; i++)
-                if (rowIds[i] != null && (!cars.TryGetValue(rowIds[i], out var shown) || !shown.Pose)) {
+                if (rowIds[i] != null && (!cars.TryGetValue(rowIds[i], out var shown) || !Present(shown))) {
                     removed |= rows[i].activeSelf;
                     rows[i].SetActive(false);
                 }
@@ -116,7 +139,7 @@ namespace Perrinn.Drive424
             nextRefresh = Time.unscaledTime + 1; // Never catch up missed refreshes.
             selection.Clear();
             foreach(var pair in cars) {
-                var car=pair.Value;if(!car.Pose)continue;
+                var car=pair.Value;if(!Present(car))continue;
                 selection.Consider(new Drive424TrafficEntry {Id=pair.Key,Driver=car.Driver,Gap=car.GapSeconds});
             }
             selection.Complete();
@@ -155,7 +178,13 @@ namespace Perrinn.Drive424
             bool ownValid=trace!=null && trace.TryTime(owner.position,out ownTime);
             foreach(var car in cars.Values) {
                 float gap=float.NaN;
-                if(car.Pose && car.Fresh?.Invoke()==true && ownValid && trace.TryTime(car.Pose.position,out float otherTime))
+                Vector3 position=car.Pose?car.Pose.position:Vector3.zero;
+                bool available=car.Fresh?.Invoke()==true;
+                if(car.Peer!=null) {
+                    var motion=car.Peer.Presentation.Resolve(car.Peer,now);
+                    available=motion.Available;position=motion.Target.position;
+                }
+                if(available && ownValid && trace.TryTime(position,out float otherTime))
                     gap=Drive424TrafficTrace.Gap(ownTime,otherTime,reference.lapTime);
                 car.GapSeconds=gap;car.GapAt=now;car.GapText=Drive424TrafficTrace.FormatGap(gap);
             }
@@ -166,11 +195,12 @@ namespace Perrinn.Drive424
             for (int i = 0; i < rows.Length; i++) {
                 if (!rows[i].activeSelf) continue;
                 var car = cars[rowIds[i]];
-                bool fresh = car.Fresh?.Invoke() == true;
+                bool fresh = MotionAvailable(car,Drive424PairClient.Now);
                 // Never show an old numeric gap after a stale interval, even if
                 // fresh packets return before the next bounded 1 Hz projection.
                 if (!fresh) {car.GapText = "—";car.GapSeconds=float.NaN;}
-                gaps[i].text = fresh ? car.GapText : "…";
+                bool coasting=car.Peer!=null && !car.Peer.HasFreshSnapshot && fresh;
+                gaps[i].text = fresh ? (coasting && car.GapText!="—"?"≈ ":"")+car.GapText : "…";
                 waiting |= !fresh;
                 unavailable |= fresh && car.GapText == "—";
             }
@@ -186,7 +216,7 @@ namespace Perrinn.Drive424
                 bool noPhysics=input && !input.PhysicsActive;
                 indicators[i][0].enabled=noPhysics || (gate && (!gate.IsColliding || gate.ShowCollisionDisabled(now)));
                 indicators[i][1].enabled=noPhysics;
-                indicators[i][2].enabled=input && !input.PresentationVisible;
+                indicators[i][2].enabled=car.Peer!=null && !car.Pose || input && !input.PresentationVisible;
             }
         }
 

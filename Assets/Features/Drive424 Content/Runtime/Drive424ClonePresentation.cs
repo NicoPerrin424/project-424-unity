@@ -15,6 +15,24 @@ namespace Perrinn.Drive424
         double capturedAt, expiresAt;
         float rate;
 
+        public struct Motion {
+            public Drive424TrackingTarget Target;
+            public uint Sequence;
+            public bool Predicted, Coasting;
+            public bool Available => Predicted || Coasting;
+        }
+        // Shared presentation authority for the HUD and clone, independent of clone existence.
+        // This never supplies collision confidence or a physics target.
+        public Motion Resolve(Drive424PairClient source, double now, float localDelay = 0, double simulationTime = double.NaN)
+        {
+            float delay=source.TrackingTimeAnchor.localRate>0
+                ?localDelay*source.TrackingState.simulationRate/source.TrackingTimeAnchor.localRate:0;
+            bool valid=Drive424PairTargetPrediction.TryPredict(source,Drive424PairClockMode.PhysicsStepTime,
+                now,double.IsNaN(simulationTime)?Time.timeAsDouble:simulationTime,out var target,out float age,out _,out uint sequence,out var failure,delay);
+            if(valid)Capture(source,target,now,age+delay);
+            bool coast=!valid && TryContinue(source,now,failure,out target);
+            return new Motion {Target=target,Sequence=coast?Sequence:sequence,Predicted=valid,Coasting=coast};
+        }
         public void Capture(Drive424PairClient source, Drive424TrackingTarget target, double now, float age)
         {
             peer = source; last = target; epoch = source.ReferenceEpoch;
