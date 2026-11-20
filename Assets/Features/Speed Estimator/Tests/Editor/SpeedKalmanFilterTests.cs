@@ -55,6 +55,68 @@ namespace Perrinn424.SpeedEstimatorSystem.Editor.Tests
         }
 
         [Test]
+        public void RecoversAfterWheelSpeedsReturnWithoutReleasingTheThrottle()
+        {
+            var filter = new SpeedKalmanFilter();
+            StepSensors(filter, 5, 30, 0, 1, 0);
+            StepSensors(filter, 1, 21, 0, 1, 0);
+            StepSensors(filter, 10, 30, 0, 1, 0);
+
+            Assert.That(filter.Speed, Is.EqualTo(30).Within(.15));
+            Assert.That((30 - filter.Speed) / filter.Speed, Is.LessThan(.10),
+                "Recovered wheel readings must stop reporting excessive drive slip.");
+        }
+
+        [Test]
+        public void RollingWheelsCanCorrectAnExcessiveInertialSpeedEstimateUnderPower()
+        {
+            var filter = new SpeedKalmanFilter();
+            StepSensors(filter, 5, 30, 0, 1, 0);
+            // A missing wheel observation during inconsistent inertial motion can
+            // leave an excessive prediction, as in the reproduced spin case.
+            for (int i = 0; i < 5000; i++)
+                filter.Predict(.002, 15);
+            Assert.That(filter.Speed, Is.GreaterThan(100));
+
+            StepSensors(filter, 1, 30, 0, 1, 0);
+
+            Assert.That(filter.Speed, Is.EqualTo(30).Within(.15));
+        }
+
+        [Test]
+        public void StaysCloseToInertialSpeedWhenAllFourWheelsSpinUnderPower()
+        {
+            var filter = new SpeedKalmanFilter();
+            double rpmPerMetrePerSecond = 60 / (2 * Math.PI * .350);
+            filter.CorrectFromWheels(30 * rpmPerMetrePerSecond, 30 * rpmPerMetrePerSecond,
+                30 * rpmPerMetrePerSecond, 30 * rpmPerMetrePerSecond, 0, 1, 0);
+            for (int i = 1; i <= 500; i++)
+            {
+                double speed = 30 + 5 * i * .002;
+                filter.Predict(.002, 5);
+                if (i % 10 == 0)
+                {
+                    double rpm = speed * 1.30 * rpmPerMetrePerSecond;
+                    filter.CorrectFromWheels(rpm, rpm, rpm, rpm, 5, 1, 0);
+                }
+                Assert.That(filter.Speed, Is.EqualTo(speed).Within(.70),
+                    "Recovery must retain rejection of genuine four-wheel spin.");
+            }
+        }
+
+        private static void StepSensors(SpeedKalmanFilter filter, double seconds,
+            double wheelSpeed, double acceleration, double throttle, double brake)
+        {
+            double rpm = wheelSpeed * 60 / (2 * Math.PI * .350);
+            for (int i = 0; i < (int)Math.Round(seconds / .002); i++)
+            {
+                filter.Predict(.002, acceleration);
+                if (i % 10 == 0)
+                    filter.CorrectFromWheels(rpm, rpm, rpm, rpm, acceleration, throttle, brake);
+            }
+        }
+
+        [Test]
         public void ResetWaitsForNewWheelsAndDropsThePreviousBias()
         {
             var filter = new SpeedKalmanFilter();

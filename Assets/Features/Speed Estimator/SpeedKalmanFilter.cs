@@ -90,15 +90,14 @@ namespace Perrinn424.SpeedEstimatorSystem
 
             double innovation = observation - Speed;
             double suspectedSlip = brakeWeight > 0.0 ? -innovation * brakeWeight : innovation * driveWeight;
-            double scale = Math.Max(1.0, Math.Max(Math.Abs(innovation) / (3.0 * SlipThreshold),
-                suspectedSlip / SlipThreshold));
+            double scale = Math.Max(1.0, suspectedSlip / SlipThreshold);
             double spread = (fastest - slowest) * 0.2;
             double wheelVariance = (WheelNoise * WheelNoise + spread * spread)
                 * (1.0 + BrakeNoiseMultiplier * brakeWeight) * Math.Pow(scale, 4.0);
 
             double residualVariance = speedVariance + wheelVariance;
             double speedGain = speedVariance / residualVariance;
-            double biasGain = crossCovariance / residualVariance;
+            double biasGain = brakeWeight == 0.0 && driveWeight > 0.0 && innovation < -SlipThreshold ? 0.0 : crossCovariance / residualVariance;
 
             Speed = Math.Max(0.0, Speed + speedGain * innovation);
             bias += biasGain * innovation;
