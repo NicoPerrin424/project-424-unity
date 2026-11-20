@@ -13,6 +13,35 @@ namespace Perrinn.Drive424.EditorTools
 {
     public class Drive424SimulationRestartTests
     {
+        [Test]
+        public void ExternalDrivingCameraResolvesLocalCarWithOtherCarsPresent()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var local = new GameObject("Local car", typeof(Rigidbody)).AddComponent<Perrinn424CarController>();
+            new GameObject("Remote car", typeof(Rigidbody)).AddComponent<Perrinn424CarController>();
+            var rig = new GameObject("External driving rig", typeof(VehiclePhysics.VPCameraController));
+            rig.GetComponent<VehiclePhysics.VPCameraController>().target = local.transform;
+            var view = new GameObject("Driving camera", typeof(Camera));
+            view.tag = "MainCamera"; view.transform.SetParent(rig.transform);
+            var resolve = typeof(Drive424SimulationRestart).GetMethod("ResolveDriver", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(resolve.Invoke(null, null), Is.SameAs(local), "The camera target identifies the driver among multiplayer cars.");
+            view.transform.SetParent(local.transform);
+            Assert.That(resolve.Invoke(null, null), Is.SameAs(local), "A camera on the car keeps the same owner.");
+            view.transform.SetParent(null);
+            var views = new GameObject("Alternate views").AddComponent<Perrinn424.CameraSystem.CameraController>();
+            views.mainCamera = view.GetComponent<Camera>(); views.tvCameraSystem = rig.transform;
+            Assert.That(resolve.Invoke(null, null), Is.SameAs(local), "Detached physics/TV views retain the rig's driving target.");
+            var logical = view.AddComponent<Drive424EditorCameraOwner>(); logical.Owner = local;
+            rig.GetComponent<VehiclePhysics.VPCameraController>().target = null;
+            Assert.That(resolve.Invoke(null, null), Is.SameAs(local), "Viewing another car in the Editor retains the local owner.");
+            Object.DestroyImmediate(logical);
+            Assert.That(resolve.Invoke(null, null), Is.Null, "An ambiguous scene must not choose an arbitrary car.");
+            view.tag = "Untagged";
+            Assert.That(resolve.Invoke(null, null), Is.Null, "A missing main camera cannot select a different car.");
+            Object.DestroyImmediate(views.gameObject);
+            Object.DestroyImmediate(local.gameObject);
+            Assert.That(resolve.Invoke(null, null), Is.Not.Null, "Solo driving still supports the unique-car fallback.");
+        }
         static readonly string[] Circuits = { "Silverstone", "Nordschleife", "Le Mans", "Goodwood" };
         static void Prepare(string circuit)
         {
@@ -31,7 +60,7 @@ namespace Perrinn.Drive424.EditorTools
         static IEnumerator VerifyReset(string circuit)
         {
             yield return null;
-            var car = Object.FindObjectOfType<Perrinn424CarController>();
+            var car = Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
             var old = car;
             var input = car.GetComponentInChildren<Perrinn424Input>();
             string scenePath = car.gameObject.scene.path;
@@ -43,6 +72,14 @@ namespace Perrinn.Drive424.EditorTools
                 connection = Drive424LiveConnection.CreateEditorEcho();
                 Drive424LiveRuntime.AttachEditorEcho(car, connection);
             }
+            if (circuit == "Silverstone") {
+                var remoteRoot = new GameObject("Other multiplayer car", typeof(Rigidbody));
+                remoteRoot.SetActive(false);
+                var remote = remoteRoot.AddComponent<Perrinn424CarController>();
+                remote.enabled = false;
+                remoteRoot.SetActive(true);
+                Assert.That(Camera.main.GetComponentInParent<Perrinn424CarController>(), Is.Null);
+            }
             bool coveredBeforeLoad = false;
             Drive424SimulationRestart.ReloadCircuit = () => ReloadCovered();
             IEnumerator ReloadCovered()
@@ -51,7 +88,7 @@ namespace Perrinn.Drive424.EditorTools
                 Assert.That(Time.timeScale, Is.Zero);
                 EditorSceneManager.LoadSceneInPlayMode(scenePath,
                     new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
-                var replacement = Object.FindObjectOfType<Perrinn424CarController>();
+                var replacement = Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
                 Assert.That(replacement.GetComponentInChildren<Perrinn424Input>().TransitionFeedbackGain, Is.Zero,
                     "The scene-loaded hook mutes the replacement before loading/validation can yield a frame.");
                 yield return null;
@@ -62,7 +99,7 @@ namespace Perrinn.Drive424.EditorTools
             bool sawReplacementMuted = false;
             while (Drive424SimulationRestart.InProgress && Time.realtimeSinceStartup < deadline) {
                 yield return null;
-                car = Object.FindObjectOfType<Perrinn424CarController>();
+                car = Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
                 if (old == null && car) {
                     float gain = car.GetComponentInChildren<Perrinn424Input>().TransitionFeedbackGain;
                     Assert.That(gain, Is.InRange(0f, 1f));
@@ -90,6 +127,59 @@ namespace Perrinn.Drive424.EditorTools
                 Assert.That(run.timer.hasStarted, Is.False);
             }
         }
+#if ENABLE_INPUT_SYSTEM
+        [UnityTest, Timeout(30000)]
+        public IEnumerator BackspaceUsesSharedRestartWithOtherCarsPresent()
+        {
+            Prepare("Silverstone");
+            yield return new EnterPlayMode();
+            yield return VerifyBackspace();
+            yield return new ExitPlayMode();
+        }
+        static IEnumerator VerifyBackspace()
+        {
+            yield return null; // Establish the ordinary player-loop input update before injecting a press.
+            var original = Drive424DrivingVehicle.Resolve(Camera.main);
+            var root = new GameObject("Other keyboard-reset car", typeof(Rigidbody)); root.SetActive(false);
+            var other = root.AddComponent<Perrinn424CarController>(); other.enabled = false; root.SetActive(true);
+            var keyboard = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>();
+            var poll = typeof(VersionCompatibility.UnityInput).GetMethod("DoUpdate", BindingFlags.Static | BindingFlags.NonPublic);
+            var mode = UnityEngine.InputSystem.InputSystem.settings.updateMode;
+            var background = UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior;
+            var routing = UnityEngine.InputSystem.InputSystem.settings.editorInputBehaviorInPlayMode;
+            var update = typeof(UnityEngine.InputSystem.InputSystem).GetMethod("Update", BindingFlags.Static | BindingFlags.NonPublic,
+                null, new[] { typeof(UnityEngine.InputSystem.LowLevel.InputUpdateType) }, null);
+            var dynamicUpdate = new object[] { UnityEngine.InputSystem.LowLevel.InputUpdateType.Dynamic };
+            try {
+                UnityEngine.InputSystem.InputSystem.settings.updateMode = UnityEngine.InputSystem.InputSettings.UpdateMode.ProcessEventsInDynamicUpdate;
+                UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+                UnityEngine.InputSystem.InputSystem.settings.editorInputBehaviorInPlayMode = UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                UnityEngine.InputSystem.InputSystem.EnableDevice(keyboard);
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState());
+                update.Invoke(null, dynamicUpdate);
+                UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
+                    new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.Backspace));
+                update.Invoke(null, dynamicUpdate);
+                keyboard.MakeCurrent(); poll.Invoke(null, null); poll.Invoke(null, null);
+                Assert.That(VersionCompatibility.UnityInput.GetKeyDown(VersionCompatibility.UnityKey.Backspace), Is.True,
+                    "Fresh key=" + keyboard.backspaceKey.wasPressedThisFrame + "; pressed=" + keyboard.backspaceKey.isPressed);
+                var controller = Object.FindObjectOfType<Drive424SimulationRestart>();
+                typeof(Drive424SimulationRestart).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(controller, null);
+                Assert.That(Drive424SimulationRestart.InProgress, Is.True, "Backspace must dispatch the shared restart with multiple cars present.");
+            } finally {
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(keyboard);
+                UnityEngine.InputSystem.InputSystem.settings.updateMode = mode;
+                UnityEngine.InputSystem.InputSystem.settings.backgroundBehavior = background;
+                UnityEngine.InputSystem.InputSystem.settings.editorInputBehaviorInPlayMode = routing;
+                poll.Invoke(null, null);
+            }
+            float deadline = Time.realtimeSinceStartup + 15;
+            while (Drive424SimulationRestart.InProgress && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(Drive424SimulationRestart.InProgress, Is.False);
+            Assert.That(original == null, Is.True, "The keyboard path must replace the scene.");
+            Assert.That(Drive424DrivingVehicle.Resolve(Camera.main), Is.Not.Null);
+        }
+#endif
         [UnityTest, Timeout(30000)]
         public IEnumerator InitialGoodwoodStartUsesTheSameFifteenSecondHold()
         {

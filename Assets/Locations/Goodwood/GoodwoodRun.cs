@@ -82,8 +82,7 @@ namespace Perrinn424
         bool HoldForStart()
         {
             if (transition.Held && greenAt > 0 && Time.timeAsDouble >= greenAt) {
-                transition.ReleaseHold();
-                car.SetStandingStartTransition(false);
+                transition.ReleaseAtGreen();
                 hasPrevious = false;
                 returning = false;
             }

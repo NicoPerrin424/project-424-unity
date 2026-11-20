@@ -66,18 +66,7 @@ namespace Perrinn.Drive424
         {
             if (!busy && hotkey != UnityKey.None && UnityInput.GetKeyDown(hotkey)) Request();
         }
-        static Perrinn424CarController ResolveDriver()
-        {
-            var camera = Camera.main;
-#if UNITY_EDITOR
-            var viewedOwner = Drive424EditorCameraOwner.Resolve(camera) as Perrinn424CarController;
-            if (viewedOwner) return viewedOwner;
-#endif
-            var owner = camera ? camera.GetComponentInParent<Perrinn424CarController>() : null;
-            if (owner) return owner;
-            var cars = FindObjectsOfType<Perrinn424CarController>();
-            return cars.Length == 1 ? cars[0] : null;
-        }
+        static Perrinn424CarController ResolveDriver() => Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
         public static bool Request()
         {
             var controller = Ensure();

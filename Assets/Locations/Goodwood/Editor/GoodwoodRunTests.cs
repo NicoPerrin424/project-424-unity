@@ -118,6 +118,43 @@ namespace Perrinn424
         }
 
         [UnityTest, Timeout(15000)]
+        public IEnumerator GreenDuringPhysicsLaunchesWithAcceleratorAlreadyHeld()
+        {
+            EditorSceneManager.OpenScene(SetupGoodwoodScene.ScenePath);
+            foreach (var output in Object.FindObjectsOfType<MotionSystemsPlatform>(true)) output.enabled = false;
+            Object.FindObjectOfType<GoodwoodRun>().car.transform.Find("TelemetryLapWriter").gameObject.SetActive(false);
+            yield return new EnterPlayMode();
+            yield return VerifyPhysicsGreen();
+            yield return new ExitPlayMode();
+        }
+
+        static IEnumerator VerifyPhysicsGreen()
+        {
+            var run = Object.FindObjectOfType<GoodwoodRun>();
+            var greenAt = typeof(GoodwoodRun).GetField("greenAt", BindingFlags.Instance | BindingFlags.NonPublic);
+            yield return WaitUntilOrFail(() => (double)greenAt.GetValue(run) > 0, 5f);
+            var car = run.car;
+            var input = car.GetComponentInChildren<Perrinn424Input>();
+            input.externalThrottle = 1;
+            yield return WaitFor(.05f);
+            Assert.That(car.throttlePosition, Is.Zero, "The countdown holds the car with the accelerator pressed.");
+            bool changed = false;
+            System.Action release = () => {
+                if (changed) return;
+                changed = true;
+                greenAt.SetValue(run, Time.timeAsDouble - .01);
+            };
+            car.onBeforeUpdateBlocks += release;
+            try {
+                yield return WaitUntilOrFail(() => changed, 2f);
+                yield return WaitFor(.1f);
+                Assert.That(car.throttlePosition, Is.GreaterThan(.9f), "Green in the physics callback cannot latch the reset pedal-release safeguard.");
+                yield return WaitFor(1f);
+                Assert.That(car.GetComponent<Rigidbody>().velocity.magnitude, Is.GreaterThan(2f), "Launch needs no accelerator release or second press.");
+            } finally { car.onBeforeUpdateBlocks -= release; input.externalThrottle = 0; }
+        }
+
+        [UnityTest, Timeout(15000)]
         public IEnumerator CancellingReturnReleasesPhysicsAndFeedbackAndCanRestart()
         {
             EditorSceneManager.OpenScene(SetupGoodwoodScene.ScenePath);

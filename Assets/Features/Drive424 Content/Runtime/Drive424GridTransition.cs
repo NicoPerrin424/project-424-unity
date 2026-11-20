@@ -12,6 +12,7 @@ namespace Perrinn.Drive424
         readonly Canvas canvas;
         readonly Image cover;
         Perrinn424.Perrinn424Input input;
+        Perrinn424CarController heldCar;
         readonly Drive424GridHold hold = new Drive424GridHold();
         public bool Held { get; private set; }
         double began, placedAt;
@@ -44,9 +45,15 @@ namespace Perrinn.Drive424
         }
         public void Place(Perrinn424CarController car, Vector3 position, Quaternion rotation, double now)
         {
-            hold.Place(car, position, rotation); Held = true; Placed(now);
+            hold.Place(car, position, rotation); heldCar = car; Held = true; Placed(now);
         }
-        public void ReleaseHold() { Held = false; hold.Release(); }
+        public void ReleaseHold() { Held = false; hold.Release(); heldCar = null; }
+        public void ReleaseAtGreen()
+        {
+            var car = heldCar;
+            ReleaseHold();
+            if (car) car.ReleaseStandingStartAtGreen();
+        }
         public void Cancel() { Clear(); ReleaseHold(); }
         public void Placed(double now) { placed = true; placedAt = now; }
         public void Clear()

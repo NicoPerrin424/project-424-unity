@@ -76,7 +76,7 @@ namespace Perrinn.Drive424
             else if (clock.StartAt != gridded) Abort(false);
             else if (clock.Utc(now) >= gridded) {
                 if (pending != 0) Abort(false); // Never finish a delayed placement after green.
-                else { Held = false; transition.ReleaseHold(); }
+                else { Held = false; transition.ReleaseAtGreen(); }
             }
             return Held;
         }

@@ -23,20 +23,7 @@ namespace VehiclePhysics.UI
 
         public VRDrivingActions(Camera camera)
         {
-#if UNITY_EDITOR
-            car = Drive424EditorCameraOwner.Resolve(camera);
-#endif
-            if (car == null) car = camera ? camera.GetComponentInParent<VehicleBase>() : null;
-            var controller = camera ? camera.GetComponentInParent<VPCameraController>() : null;
-            if (car == null && controller != null && controller.target != null)
-                car = controller.target.GetComponentInParent<VehicleBase>();
-            if (car == null)
-            {
-                // Some scene cameras live outside their rig. Only use an
-                // unambiguous single 424, never an arbitrary vehicle.
-                var cars = UnityEngine.Object.FindObjectsOfType<Perrinn424CarController>();
-                if (cars.Length == 1) car = cars[0];
-            }
+            car = Drive424DrivingVehicle.Resolve(camera);
             if (car == null) return;
             autopilot = car.GetComponentInChildren<BaseAutopilot>();
             hatch = car.GetComponentInChildren<Perrinn424CadHatch>();

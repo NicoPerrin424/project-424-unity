@@ -188,6 +188,15 @@ public class Perrinn424CarController : VehicleBase
 		m_pedalGearToggle.Reset();
 		}
 
+	public void ReleaseStandingStartAtGreen ()
+		{
+		m_standingStartTransition = false;
+		m_waitForStandingStartPedals = false;
+		m_drivingStarted = true;
+		m_setStandingStartDrive = true;
+		m_pedalGearToggle.Reset();
+		}
+
 	readonly Perrinn424PedalGearToggle m_pedalGearToggle = new Perrinn424PedalGearToggle();
 
 	GroundTracker m_groundTracker = new GroundTracker();
@@ -524,6 +533,9 @@ public class Perrinn424CarController : VehicleBase
 		int[] settingsData = data.Get(Channel.Settings);
 		int[] customData = data.Get(Channel.Custom);
 
+		// Green can end the transition inside this callback. Resolve it before pedal safeguards.
+		bool raceGridHeld = RaceGridHold?.Invoke() == true;
+
 		// Retrieve processed inputs instead of standard inputs if specified
 
 		bool processedInputs = customData[Perrinn424Data.EnableProcessedInput] != 0;
@@ -628,7 +640,7 @@ public class Perrinn424CarController : VehicleBase
 			m_steerAngle = steerPosition * steering.steeringWheelRange * 0.5f;
 			}
 
-		if (RaceGridHold?.Invoke() == true)
+		if (raceGridHeld)
 			{
 			// Keep steering, ignore pedals/gear gestures and reuse the normal startup brake hold.
 			m_throttlePosition = 0.0f;

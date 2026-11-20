@@ -115,6 +115,7 @@ namespace Perrinn.Drive424.EditorTools
             // The next sample has the minimum delay and moves the test server timeline just onto the grid.
             Assert.That(live.Race.Observe(Control(4,1,now-.01,start-29995,start),Key,now-.01,now),Is.True);
             var input = car.GetComponentInChildren<Perrinn424.Perrinn424Input>(true);
+            input.externalThrottle = 1;
             var before = car.GetComponent<Rigidbody>().position;
             Assert.That(race.Step(),Is.False);Assert.That(race.Held,Is.False,"Placement waits until the fade covers the view.");
             Assert.That(car.GetComponent<Rigidbody>().position,Is.EqualTo(before));
@@ -125,6 +126,15 @@ namespace Perrinn.Drive424.EditorTools
             Assert.That(car.RaceGridHold(),Is.True);
             Assert.That(live.Race.Observe(Control(5,1,now-.001,start+1,start),Key,now-.001,now),Is.True);
             Assert.That(race.Step(),Is.False);Assert.That(race.Held,Is.False,"The shared green deadline releases the hold.");
+            var body = car.GetComponent<Rigidbody>();
+            var gridPosition = body.position;
+            deadline = Time.realtimeSinceStartup + 1;
+            while (Time.realtimeSinceStartup < deadline) {
+                yield return null;
+                Assert.That(car.throttlePosition, Is.GreaterThan(.9f), "Green must accept the accelerator held throughout the countdown.");
+            }
+            Assert.That(Vector3.Distance(body.position, gridPosition), Is.GreaterThan(.5f), "Held throttle must launch the car without a pedal release.");
+            input.externalThrottle = 0;
             race.Release(); live.Dispose();Object.DestroyImmediate(hud);
             hud=car.gameObject.AddComponent<Drive424TrafficDisplay>();hud.Initialize(car.transform);
             live=Drive424LiveConnection.CreateEditorEcho();race=new Drive424RaceStart(car,live,hud);
