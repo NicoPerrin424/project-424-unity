@@ -19,6 +19,104 @@ using Path = System.IO.Path;
 
 public class Perrinn424VrDrivingMenuTests
 {
+    [UnityTest]
+    public IEnumerator ReplayEntryClearsSpecialTestControlsAndReturnsFromItsSubpage()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+        string settings = Path.Combine(Path.GetTempPath(), "drive424-special-menu-" + System.Guid.NewGuid().ToString("N") + ".json");
+        Object.FindObjectOfType<InputSetupHandler>().fileName = settings;
+        foreach (var camera in Object.FindObjectsOfType<VRCamera>())
+        { camera.autoInitializeVR = false; camera.forceDeviceTrackingMode = false; }
+        foreach (var behaviour in Object.FindObjectsOfType<MonoBehaviour>())
+            if (behaviour.GetType().Name == "MotionSystemsPlatform" || behaviour.GetType().Name == "TelemetryLapWriter") behaviour.enabled = false;
+        foreach (var provider in Object.FindObjectsOfType<DynismaInputProvider>()) provider.enabled = false;
+        yield return new EnterPlayMode();
+        yield return null;
+        var handler = Object.FindObjectOfType<InputSetupHandler>();
+        Assert.That(handler.OpenInputSetup(), Is.True);
+        var dialog = handler.activeDialog.transform;
+        Find(dialog, "Special tests  ›").onClick.Invoke();
+        yield return null;
+        Canvas.ForceUpdateCanvases();
+        var section = dialog.Find("Special tests section");
+        var replay = Find(section, "Replay bots  ›");
+        var entry = LocalBounds(section, (RectTransform)replay.transform);
+        foreach (var button in section.GetComponentsInChildren<Button>())
+        {
+            if (button == replay) continue;
+            var other = LocalBounds(section, (RectTransform)button.transform);
+            other.xMin -= 8; other.xMax += 8; other.yMin -= 8; other.yMax += 8;
+            Assert.That(entry.Overlaps(other), Is.False, "Replay bots crowds " + button.name);
+        }
+        var cameraView = Object.FindObjectsOfType<VRCamera>().Select(c => c.GetComponent<Camera>()).First(c => c.isActiveAndEnabled);
+        CaptureSpecialMenu(cameraView, dialog, "special-tests-menu");
+        replay.onClick.Invoke();
+        Assert.That(section.Find("Lap plan").gameObject.activeSelf, Is.False);
+        Assert.That(replay.gameObject.activeSelf, Is.False);
+        Assert.That(Find(section, "Add bots").interactable, Is.False);
+        CaptureSpecialMenu(cameraView, dialog, "replay-bots-menu");
+        Find(section, "Back to special tests").onClick.Invoke();
+        Assert.That(section.Find("Lap plan").gameObject.activeSelf, Is.True);
+        Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject, Is.EqualTo(replay.gameObject));
+        handler.CloseInputSetup();
+        if (File.Exists(settings)) File.Delete(settings);
+        yield return new ExitPlayMode();
+    }
+
+    static Rect LocalBounds(Transform parent, RectTransform child)
+    {
+        var corners = new Vector3[4]; child.GetWorldCorners(corners);
+        var points = corners.Select(parent.InverseTransformPoint).ToArray();
+        return Rect.MinMaxRect(points.Min(p => p.x), points.Min(p => p.y), points.Max(p => p.x), points.Max(p => p.y));
+    }
+
+    static void CaptureSpecialMenu(Camera camera, Transform dialog, string name)
+    {
+        string output = System.Environment.GetEnvironmentVariable("DRIVE424_MENU_PROOF");
+        if (string.IsNullOrEmpty(output)) return;
+        Directory.CreateDirectory(output);
+        var root = dialog.GetComponentsInParent<Transform>(true).First(t => t.name == "Desktop Input Configuration");
+        var previousParent = root.parent; var position = root.localPosition; var scale = root.localScale;
+        var rotation = root.localRotation;
+        var canvases = root.GetComponentsInChildren<Canvas>(true);
+        var modes = canvases.Select(c => c.renderMode).ToArray();
+        var cameras = canvases.Select(c => c.worldCamera).ToArray();
+        var distances = canvases.Select(c => c.planeDistance).ToArray();
+        var transforms = root.GetComponentsInChildren<Transform>(true);
+        var layers = transforms.Select(t => t.gameObject.layer).ToArray();
+        var scaler = root.GetComponent<CanvasScaler>();
+        var previousMode = scaler.uiScaleMode; var previousScale = scaler.scaleFactor;
+        var captureObject = new GameObject("Isolated menu capture", typeof(Camera));
+        var capture = captureObject.GetComponent<Camera>();
+        capture.clearFlags = CameraClearFlags.SolidColor; capture.backgroundColor = new Color32(14, 20, 25, 255);
+        capture.cullingMask = 1 << 31; capture.nearClipPlane = .01f;
+        var active = RenderTexture.active;
+        var texture = new RenderTexture(1100, 760, 24) { antiAliasing = 4 };
+        var pixels = new Texture2D(1100, 760, TextureFormat.RGB24, false);
+        try
+        {
+            root.SetParent(null, false); root.localScale = Vector3.one;
+            for (int i = 0; i < transforms.Length; i++) transforms[i].gameObject.layer = 31;
+            foreach (var canvas in canvases)
+            { canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = capture; canvas.planeDistance = 1; }
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize; scaler.scaleFactor = 1.25f;
+            capture.targetTexture = texture; Canvas.ForceUpdateCanvases(); capture.Render(); RenderTexture.active = texture;
+            pixels.ReadPixels(new Rect(0, 0, 1100, 760), 0, 0); pixels.Apply();
+            File.WriteAllBytes(Path.Combine(output, name + ".png"), pixels.EncodeToPNG());
+        }
+        finally
+        {
+            capture.targetTexture = null; RenderTexture.active = active;
+            Object.DestroyImmediate(pixels); texture.Release(); Object.DestroyImmediate(texture); Object.DestroyImmediate(captureObject);
+            root.SetParent(previousParent, false); root.localPosition = position; root.localScale = scale; root.localRotation = rotation;
+            for (int i = 0; i < canvases.Length; i++)
+            { canvases[i].renderMode = modes[i]; canvases[i].worldCamera = cameras[i]; canvases[i].planeDistance = distances[i]; }
+            for (int i = 0; i < transforms.Length; i++) transforms[i].gameObject.layer = layers[i];
+            scaler.uiScaleMode = previousMode; scaler.scaleFactor = previousScale;
+            Canvas.ForceUpdateCanvases();
+        }
+    }
+
     static IEnumerator WaitForRestart()
     {
         float deadline = Time.realtimeSinceStartup + 10;

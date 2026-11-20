@@ -131,7 +131,7 @@ namespace VehiclePhysics.UI
             testStatus.color = DrivingMenuStyle.Muted;
             var content = Rect(section, "Lap plan", 0, 0, 820, height);
             SpecialTestReplayView replayView = null;
-            var replayButton = Button(section, "Replay bots  ›", 350, 70, 190, 44, () => replayView?.Open());
+            var replayButton = Button(section, "Replay bots  ›", 538, 20, 250, 44, () => replayView?.Open());
             Perrinn424Input input = null;
             bool recordSteering = false;
             string activationError = null;
