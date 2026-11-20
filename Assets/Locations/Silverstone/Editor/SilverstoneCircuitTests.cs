@@ -38,9 +38,21 @@ public class SilverstoneCircuitTests
             Assert.That(block.sharedMaterial.bounciness, Is.Zero);
             bounds.Encapsulate(block.bounds);
         }
-        Assert.That(bounds.min.x, Is.EqualTo(-849).Within(.001f));
+        Assert.That(bounds.min.x, Is.EqualTo(-852.3108f).Within(.001f));
         Assert.That(bounds.max.x, Is.EqualTo(-825).Within(.001f));
         Assert.That(bounds.center.z, Is.EqualTo(-493.5f).Within(.001f));
+        // Halve the former -849 endpoint's gap to the actual apex road boundary.
+        float roadEdge = -860, grassEdge = -840;
+        for (int i = 0; i < 20; i++)
+        {
+            float x = (roadEdge + grassEdge) / 2;
+            bool road = Physics.RaycastAll(new Vector3(x, 89, bounds.center.z), Vector3.down, 160,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
+                .Any(hit => hit.collider.name.StartsWith("PH_TRACK_", System.StringComparison.Ordinal));
+            if (road) roadEdge = x; else grassEdge = x;
+        }
+        Assert.That(bounds.min.x - roadEdge, Is.EqualTo((-849 - roadEdge) / 2).Within(.001f),
+            "The remaining apex clearance must be half the previous gap.");
         var car = Object.FindObjectOfType<Perrinn424CarController>();
         var hull = car.GetComponent<Perrinn424CollisionPenalty>().bodyCollider;
         var reference = car.GetComponentInChildren<Autopilot>().recordedLap;
