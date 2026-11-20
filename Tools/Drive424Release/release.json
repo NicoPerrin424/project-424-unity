@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/nordschleife/e4e59c0c13f2db7a98b3/StandaloneOSX",
-  "id": "e4e59c0c13f2db7a98b3",
+  "prefix": "drive-424/releases/nordschleife/42267e79a01995146478/StandaloneOSX",
+  "id": "42267e79a01995146478",
   "track": "nordschleife",
   "platform": "macos",
-  "version": 23,
+  "version": 24,
   "files": {
     "v1/catalog.json": {
-      "size": 125344,
-      "sha256": "df669b31019f591c085e223a606d8b0d54663cea3869d1e63ca74b8a9f72ba0f",
-      "object": "drive-424/releases/session-424-nordschleife/df669b31019f591c085e223a606d8b0d54663cea3869d1e63ca74b8a9f72ba0f/StandaloneOSX/v1/catalog.json"
+      "size": 125533,
+      "sha256": "fae36a652f811bc5f05be9c008ffbb6ec835ef9133712f17dcf6d8a8f3ad273a",
+      "object": "drive-424/releases/session-424-nordschleife/fae36a652f811bc5f05be9c008ffbb6ec835ef9133712f17dcf6d8a8f3ad273a/StandaloneOSX/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_f7f33b9fbed27b566eeb9718c5b562ef.bundle": {
       "size": 18097971,

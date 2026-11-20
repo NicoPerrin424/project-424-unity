@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/nordschleife/952342aca9c72f41f474/StandaloneWindows64",
-  "id": "952342aca9c72f41f474",
+  "prefix": "drive-424/releases/nordschleife/5134ab1c1033bc7f6927/StandaloneWindows64",
+  "id": "5134ab1c1033bc7f6927",
   "track": "nordschleife",
   "platform": "windows",
-  "version": 23,
+  "version": 24,
   "files": {
     "v1/catalog.json": {
-      "size": 125340,
-      "sha256": "645da8ab28a9e26d5a47c20cb340072d29cbde5ec3ec28261f3a0ae22ddb7fb6",
-      "object": "drive-424/releases/session-424-nordschleife/645da8ab28a9e26d5a47c20cb340072d29cbde5ec3ec28261f3a0ae22ddb7fb6/StandaloneWindows64/v1/catalog.json"
+      "size": 125529,
+      "sha256": "54e12093c9c2ae5abf596d5cceecf052a6b114c9373c6fd262e1f59648b9ca42",
+      "object": "drive-424/releases/session-424-nordschleife/54e12093c9c2ae5abf596d5cceecf052a6b114c9373c6fd262e1f59648b9ca42/StandaloneWindows64/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_3b330ac20e0f97e351095d7ca6c397ae.bundle": {
       "size": 18109597,

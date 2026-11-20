@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/le-mans/c22a107c7a7b8ac82096/StandaloneWindows64",
-  "id": "c22a107c7a7b8ac82096",
+  "prefix": "drive-424/releases/le-mans/4ee3c6a0dd53db1dcc9e/StandaloneWindows64",
+  "id": "4ee3c6a0dd53db1dcc9e",
   "track": "le-mans",
   "platform": "windows",
-  "version": 22,
+  "version": 23,
   "files": {
     "v1/catalog.json": {
-      "size": 158480,
-      "sha256": "33202e0b27e34646e92ce55e69405e970733dd8ef4b59e3aa365eea255f5f645",
-      "object": "drive-424/releases/session-424-le-mans/33202e0b27e34646e92ce55e69405e970733dd8ef4b59e3aa365eea255f5f645/StandaloneWindows64/v1/catalog.json"
+      "size": 158673,
+      "sha256": "47e07c7e04eff87cbf3bccdeba73b24d31400d1a13e91a949482f607b171d080",
+      "object": "drive-424/releases/session-424-le-mans/47e07c7e04eff87cbf3bccdeba73b24d31400d1a13e91a949482f607b171d080/StandaloneWindows64/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_b0f7fe39f42d6726e1856a2c9bb2b234.bundle": {
       "size": 18146521,
