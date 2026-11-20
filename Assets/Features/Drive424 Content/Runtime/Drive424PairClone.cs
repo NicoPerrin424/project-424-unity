@@ -99,6 +99,9 @@ namespace Perrinn.Drive424
                 // of retaining VPP's asynchronous post-physics batch across that boundary.
                 Car.asyncPhysicsQueries = false;
                 var body = Root.GetComponent<Rigidbody>();
+                // Retained car actors use dynamic physics. Do not inherit the local
+                // grid hold on the chassis or other authored rigid bodies.
+                foreach (var actor in Root.GetComponentsInChildren<Rigidbody>(true)) actor.isKinematic = false;
                 body.position = client.Latest.position; body.rotation = client.Latest.rotation;
                 body.velocity = client.Latest.velocity; body.angularVelocity = client.Latest.angularVelocity;
                 body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;

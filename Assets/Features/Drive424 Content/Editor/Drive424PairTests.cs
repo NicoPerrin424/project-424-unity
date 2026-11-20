@@ -239,6 +239,21 @@ public sealed class Drive424PairTests
             }
         } finally { UnityEngine.Object.DestroyImmediate(staging); }
     }
+    [Test] public void CloneCreatedFromGridHeldDriverStartsWithDynamicChassis()
+    {
+        var staging = new GameObject("Inactive grid-held source"); staging.SetActive(false);
+        try {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
+            var source = UnityEngine.Object.Instantiate(prefab, staging.transform);
+            var sourceBody = source.GetComponent<Rigidbody>();
+            sourceBody.isKinematic = true;
+            using (var clone = new Drive424PairClone(source.GetComponent<Perrinn424CarController>(), Reference(new Vector3(0, 2, 12)))) {
+                Assert.That(clone.Root.GetComponent<Rigidbody>().isKinematic, Is.False,
+                    "Remote chassis must not inherit the local race-grid hold");
+                Assert.That(sourceBody.isKinematic, Is.True, "Creating a clone must preserve the local grid hold");
+            }
+        } finally { UnityEngine.Object.DestroyImmediate(staging); }
+    }
     [Test] public void CloneHidesCockpitDisplaysAndKeepsTheSteeringWheel()
     {
         var staging = new GameObject("Inactive cockpit source");

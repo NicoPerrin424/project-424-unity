@@ -94,10 +94,19 @@ public sealed class Drive424SingleCarCloneTests
         yield return ExerciseTiersAfterReload(true,true);
         yield return new ExitPlayMode();
     }
+    [UnityTest] public IEnumerator GridHeldSourceCannotFreezeTheRemoteChassisOrDisplaceItsWheels()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/424 Le Mans Scene.unity");yield return new EnterPlayMode();
+        for(int i=0;i<4;i++)yield return null;
+        yield return ExerciseTiersAfterReload(true,true,true);
+        yield return new ExitPlayMode();
+    }
     // Allocate captured locals after EnterPlayMode; Unity does not serialize C# closures.
-    static IEnumerator ExerciseTiersAfterReload(bool sustained=false,bool timingJitter=false)
+    static IEnumerator ExerciseTiersAfterReload(bool sustained=false,bool timingJitter=false,bool gridHeld=false)
     {
         var source=GameObject.Find("PERRINN 424 Le Mans").GetComponent<Perrinn424CarController>();
+        var gridHold=new Drive424GridHold();bool releasedGrid=false;
+        if(gridHeld)gridHold.Place(source,source.GetComponent<Rigidbody>().position,source.GetComponent<Rigidbody>().rotation);
         int originalId=source.GetInstanceID();
         int previousFrameRate=Application.targetFrameRate,previousVsync=QualitySettings.vSyncCount;
         QualitySettings.vSyncCount=0;Application.targetFrameRate=120;
@@ -115,7 +124,7 @@ public sealed class Drive424SingleCarCloneTests
         double measureAfter=Drive424PairClient.Now+4,nextMeasure=0,sumHeightSquared=0;int heightSamples=0;float peakHeight=0;int corrections=0;
         var feedback=source.gameObject.AddComponent<Drive424LiveFeedback>();feedback.Session=runtime;
         var presentation=source.gameObject.AddComponent<Drive424ClonePresentationProbe>();presentation.Runtime=runtime;
-        source.GetComponentInChildren<Perrinn424.AutopilotSystem.Autopilot>().ToggleStatus();
+        if(!gridHeld)source.GetComponentInChildren<Perrinn424.AutopilotSystem.Autopilot>().ToggleStatus();
         try {
             float[] gaps=sustained?new float[]{0}:new float[]{0,0,0,1.5f,6,0,-3,-9,0};
             var levels=sustained?new[]{Drive424CloneDetailLevel.Physics}:new[]{Drive424CloneDetailLevel.Physics,Drive424CloneDetailLevel.Physics,Drive424CloneDetailLevel.Physics,Drive424CloneDetailLevel.Predicted,Drive424CloneDetailLevel.Hidden,
@@ -187,6 +196,13 @@ public sealed class Drive424SingleCarCloneTests
                         controls=input.PositionUpdates;contacts=input.CollisionCount;
                     } else {
                         Assert.That(root.GetComponent<Rigidbody>().isKinematic,Is.False);
+                        if(gridHeld && !releasedGrid) {
+                            Assert.That(source.GetComponent<Rigidbody>().isKinematic,Is.True,"Clone creation must retain the local grid hold");
+                            gridHold.Release();releasedGrid=true;
+                            source.GetComponentInChildren<Perrinn424.AutopilotSystem.Autopilot>().ToggleStatus();
+                        }
+                        foreach(var actor in root.GetComponentsInChildren<Rigidbody>(true))
+                            Assert.That(actor.isKinematic,Is.False,"Near clone wheel bodies must remain dynamic");
                         Assert.That(root.GetComponentsInChildren<Perrinn424CollisionWarningLights>(true).All(l=>l.enabled),Is.True);
                         Assert.That(root.GetComponentsInChildren<Perrinn424Aerodynamics>(true).All(a=>a.enabled),Is.True);
                         Assert.That(root.GetComponentsInChildren<Collider>(true).Any(c=>c.enabled),Is.True);
@@ -253,6 +269,7 @@ public sealed class Drive424SingleCarCloneTests
                 Assert.That(runtime.EditorCloneCar(1).GetComponent<Drive424PairInput>().PhysicsRecoveryCount,Is.Zero,"Ordinary road features must not trigger recovery");
             }
         } finally {
+            gridHold.Release();
             Application.targetFrameRate=previousFrameRate;QualitySettings.vSyncCount=previousVsync;
             Application.logMessageReceived-=watchScheduler;if(presentation)Object.DestroyImmediate(presentation);if(feedback)Object.DestroyImmediate(feedback);if(runtime)Object.DestroyImmediate(runtime);}
     }
