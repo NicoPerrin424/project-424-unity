@@ -100,6 +100,23 @@ public sealed class Drive424ClonePresentationTests
         typeof(Drive424PairClient).GetMethod("ResetPeerLease", Hidden).Invoke(peer, null);
         Assert.That(visual.TryContinue(peer, 10.1, failure, out _), Is.False);
     }
+    [TestCase(20f)] [TestCase(100f)]
+    public void NeitherDetailLevelRendersWithoutUsableDisplayMotion(float distance)
+    {
+        var root=new GameObject("No motion history");root.SetActive(false);
+        using var peer=(Drive424PairClient)Activator.CreateInstance(typeof(Drive424PairClient),true);
+        try {
+            root.AddComponent<Rigidbody>();var car=root.AddComponent<Perrinn424CarController>();
+            var input=root.AddComponent<Drive424PairInput>();input.Client=peer;
+            var graphic=GameObject.CreatePrimitive(PrimitiveType.Cube);graphic.transform.SetParent(root.transform,false);
+            Set(peer,"HasSnapshot",true);Set(peer,"ReceivedAt",Drive424PairClient.Now);
+            var detail=new Drive424CloneDetail(car,input);
+            detail.Step(Vector3.right*distance,Drive424PairClient.Now);
+            Assert.That(input.PresentationVisible,Is.False);
+            Assert.That(graphic.GetComponent<Renderer>().forceRenderingOff,Is.True);
+            Assert.That(peer.HasFreshSnapshot,Is.True,"Fresh packets alone do not imply usable display motion");
+        } finally {Object.DestroyImmediate(root);}
+    }
     [TestCase(100f)] [TestCase(20f)]
     public void BothDetailLevelsRemainVisibleDuringBriefGapsAndNeverExtendPhysicsPrediction(float distance)
     {

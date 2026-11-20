@@ -64,7 +64,7 @@ namespace Perrinn.Drive424
         void ApplyRendering()
         {
             input.PresentationVisible=RenderEnabled && Level!=Drive424CloneDetailLevel.Hidden
-                && (Level==Drive424CloneDetailLevel.Physics || presentationValid);
+                && presentationValid;
             rendering.SetEnabled(input.PresentationVisible);
             for (int i = 0; i < probes.Length; i++) if (probes[i]) {
                 bool visible = probeEnabled[i] && input.PresentationVisible;
