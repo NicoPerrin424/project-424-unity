@@ -101,6 +101,7 @@ namespace Perrinn.Drive424
             Application.runInBackground = true;
             try {
                 runtime.connection = existing ?? new Drive424LiveConnection(admission, name, colour);
+                car.GetComponentInChildren<Perrinn424.AutopilotSystem.BaseAutopilot>()?.RefreshAvailability();
                 runtime.traffic = car.gameObject.AddComponent<Drive424TrafficDisplay>();
                 runtime.traffic.Initialize(car.transform);
 #if UNITY_EDITOR

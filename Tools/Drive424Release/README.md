@@ -101,6 +101,8 @@ Focused checks: `python3 -B -m unittest test_pair_session test_driver_appearance
 
 ## Build and publish
 
+Solo autopilot remains available. Active live/paired sessions disengage and block autopilot unless the admission includes a valid signed PERRINN admin permission. This includes waiting without visible peers. Desktop and VR use the same availability check as direct activation; unavailable buttons stay disabled. The optional `autopilotGrant` is verified once on connection against the bundled public key, remains scoped to that admission's expiry and survives reset with the connection. The native approval advertises `autopilotPermissionProtocol: 1`; old launchers receive no additional admission fields. The website's session contract owns issuance, admin checks and revocation bounds. Code-only delivery requires rebuilt Mac/Windows bases and launchers, the two launch callables and the matching website. Focused checks: `Drive424AutopilotTests`, the existing driving-menu suite and `test_pair_session`.
+
 On a Mac with Unity 2021.3.45f2 and matching platform build support, select the smallest path that covers the changed inputs. Code in remote scenes still runs from the base; a code change needs a new base even when its source lives under a circuit folder. Scene/prefab bindings, colliders, audio and other serialized assets can also require content rebuilds. Use `full` when both code and content changed or the boundary is uncertain.
 
 | Path | Local preparation | Separate release work after validation |

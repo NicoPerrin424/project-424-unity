@@ -16,7 +16,7 @@ def validate_pair(value, owner, track, now=None):
     now = time.time() * 1000 if now is None else now
     fields = {'version', 'protocol', 'accountUid', 'sessionId', 'slot', 'trackId', 'host', 'port', 'expiresAt', 'ticket', 'key'}
     live = isinstance(value, dict) and value.get('protocol') == 'D4S1'
-    optional = set() if live else {'remoteDriver', 'issuedAt'}
+    optional = {'autopilotGrant'} | (set() if live else {'remoteDriver', 'issuedAt'})
     if live:
         fields |= {'leaseId', 'issuedAt'}
     if not isinstance(value, dict) or set(value) - optional != fields:
@@ -47,6 +47,9 @@ def validate_pair(value, owner, track, now=None):
             raise ValueError('Invalid driving session capability.') from None
         if base64.b64encode(raw).decode() != text or (len(raw) != 32 if name == 'key' else not 40 <= len(raw) <= maximum):
             raise ValueError('Invalid driving session capability.')
+    if 'autopilotGrant' in value and (not isinstance(value['autopilotGrant'], str)
+            or not re.fullmatch(r'[A-Za-z0-9+/]{342}==', value['autopilotGrant'])):
+        raise ValueError('Invalid autopilot permission.')
     if 'remoteDriver' in value:
         driver = value['remoteDriver']
         if not isinstance(driver, dict) or set(driver) - {'colourId'} != {'accountUid', 'displayName', 'avatarUrl'}:

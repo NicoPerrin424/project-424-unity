@@ -94,6 +94,7 @@ namespace Perrinn424.AutopilotSystem
 
         public void UpdateAutopilot()
         {
+            RefreshAvailability();
             if (IsTimingBenchmark)
             {
                 UpdateTimingBenchmark();
@@ -210,7 +211,7 @@ namespace Perrinn424.AutopilotSystem
 
         protected override void SetStatus(bool isOn)
         {
-            if (isOn && (!HasReference || autopilotSearcher == null)) return;
+            if (isOn && (!CanActivate || !HasReference || autopilotSearcher == null)) return;
             if (isOn)
             {
                 if (!CanOperate())

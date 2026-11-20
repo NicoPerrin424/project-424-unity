@@ -37,14 +37,14 @@ namespace VehiclePhysics.UI
         public bool CarAvailable => car != null && car.isActiveAndEnabled;
         public Drive424TrafficDisplay TrafficDisplay => CarAvailable && car.TryGetComponent<Drive424TrafficDisplay>(out var display)
             && display.isActiveAndEnabled ? display : null;
-        public bool AutopilotAvailable => CarAvailable && autopilot != null && autopilot.isActiveAndEnabled && autopilot.HasReference;
+        public bool AutopilotAvailable => CarAvailable && autopilot != null && autopilot.isActiveAndEnabled && autopilot.HasReference && autopilot.CanActivate;
         public bool AutopilotOn => AutopilotAvailable && autopilot.IsOn;
         public bool HatchAvailable => CarAvailable && hatch != null && hatch.isActiveAndEnabled;
         public bool HatchOpen => HatchAvailable && (!hatch.Fitted || !hatch.HeadrestFitted);
         public bool CanOpenHatch => HatchAvailable && body != null
             && body.velocity.sqrMagnitude < Mathf.Pow(Perrinn424CadHatch.RemovalSpeedLimitKph / 3.6f, 2);
 
-        public string AutopilotLabel => AutopilotOn ? "Autopilot: On" : "Autopilot: Off";
+        public string AutopilotLabel => !AutopilotAvailable ? "Autopilot: Unavailable" : AutopilotOn ? "Autopilot: On" : "Autopilot: Off";
         public bool HatchActionAvailable => HatchAvailable && (HatchOpen || CanOpenHatch);
         public string HatchLabel => HatchOpen ? "Hatch & headrest on" : HatchAvailable && !CanOpenHatch
             ? "Hatch & headrest off\nBelow 5 km/h" : "Hatch & headrest off";

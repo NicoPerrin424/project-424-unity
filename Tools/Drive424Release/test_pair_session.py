@@ -12,6 +12,18 @@ class PairSessionTests(unittest.TestCase):
             trackId='le-mans', host='34.153.161.55', port=42486, expiresAt=int(time.time()*1000)+60000,
             ticket=base64.b64encode(b't'*128).decode(), key=base64.b64encode(b'k'*32).decode())
 
+    def test_autopilot_grant_handoff_is_optional_and_bounded(self):
+        now = time.time() * 1000
+        admission = dict(version=1, protocol='D4P1', accountUid='driver', sessionId='a'*32,
+                         slot=0, trackId='le-mans', host='34.153.161.55', port=42486,
+                         expiresAt=int(now)+60000, key=base64.b64encode(bytes(32)).decode(),
+                         ticket=base64.b64encode(bytes(64)).decode())
+        grant = 'A'*342+'=='
+        self.assertEqual(validate_pair(dict(admission, autopilotGrant=grant), 'driver', 'le-mans', now)['autopilotGrant'], grant)
+        for invalid in [True, '', 'A'*345, {'admin': True}]:
+            with self.assertRaises(ValueError):
+                validate_pair(dict(admission, autopilotGrant=invalid), 'driver', 'le-mans', now)
+
     def test_only_bound_account_circuit_endpoint_and_fresh_bounded_capabilities(self):
         self.assertEqual(validate_pair(self.value(),'driver','le-mans')['slot'],1)
         for patch in [{'accountUid':'other'}, {'trackId':'silverstone'}, {'host':'127.0.0.1'}, {'port':1},

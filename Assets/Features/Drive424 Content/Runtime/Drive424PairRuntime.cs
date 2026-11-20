@@ -98,6 +98,7 @@ namespace Perrinn.Drive424
             component.traffic = car.gameObject.AddComponent<Drive424TrafficDisplay>();
             component.traffic.Initialize(car.transform);
             component.client = connection ?? new Drive424PairClient(admission);
+            car.GetComponentInChildren<Perrinn424.AutopilotSystem.BaseAutopilot>()?.RefreshAvailability();
         }
 
         internal Drive424PairClient DetachForReset()

@@ -14,6 +14,8 @@ namespace Perrinn.Drive424
         const int Mac = Drive424PairProtocol.Mac;
         static readonly string[] Colours = { "white", "silver", "blue", "teal", "sage", "gold", "sand", "coral", "lilac" };
         readonly Drive424PairAdmission admission;
+        readonly bool autopilotAllowed;
+        public bool AutopilotAllowed => autopilotAllowed && admission != null && admission.Valid;
         readonly byte[] key, ticket, appearanceKey, encryptedAppearance;
         readonly Drive424PairClient[] peers = new Drive424PairClient[Capacity];
         readonly byte[][] leases = new byte[Capacity][];
@@ -57,6 +59,7 @@ namespace Perrinn.Drive424
         public Drive424LiveConnection(Drive424PairAdmission value, string name, string colour)
         {
             if (!value.LiveSession || !value.Valid) throw new InvalidOperationException("Driving session expired.");
+            autopilotAllowed = Drive424AutopilotPermission.Verify(value);
             admission = value;
             key = Convert.FromBase64String(value.key); ticket = Convert.FromBase64String(value.ticket);
             if (key.Length != 32 || ticket.Length < 40 || ticket.Length > 512)

@@ -5,6 +5,13 @@ namespace Perrinn424.AutopilotSystem
 {
     public abstract class BaseAutopilot : VehicleBehaviour, IPIDInfo
     {
+        public bool CanActivate => Perrinn.Drive424.Drive424AutopilotPermission.Allowed(vehicle);
+
+        public void RefreshAvailability()
+        {
+            if (IsOn && !CanActivate) SetStatus(false);
+        }
+
         public bool IsOn { get; private set; }
         public event Action<bool> OnStatusChanged;
 

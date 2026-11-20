@@ -10,6 +10,8 @@ namespace Perrinn.Drive424
     public sealed class Drive424PairClient : IDisposable
     {
         readonly Drive424PairAdmission admission;
+        readonly bool autopilotAllowed;
+        public bool AutopilotAllowed => autopilotAllowed && admission != null && admission.Valid;
         readonly byte[] key, ticket;
         public Drive424PairClock Clock { get; } = new Drive424PairClock();
         public Drive424TrackingFilter Tracking { get; } = new Drive424TrackingFilter();
@@ -42,6 +44,7 @@ namespace Perrinn.Drive424
         public Drive424PairClient(Drive424PairAdmission value)
         {
             if (value == null || !value.Valid) throw new InvalidOperationException("Driving session expired.");
+            autopilotAllowed = Drive424AutopilotPermission.Verify(value);
             admission = value; key = Convert.FromBase64String(value.key); ticket = Convert.FromBase64String(value.ticket);
             if (key.Length != 32 || ticket.Length < 40 || ticket.Length > 896) throw new InvalidOperationException("Invalid driving session.");
             socket = new UdpClient(AddressFamily.InterNetwork);
