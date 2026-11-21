@@ -12,6 +12,94 @@ using Object = UnityEngine.Object;
 
 public class AxleSlipPowerControlTests
 {
+    [TestCase(0f, 45f, false)]
+    [TestCase(0f, 55f, true)]
+    [TestCase(5f, 45f, false)]
+    [TestCase(5f, 55f, true)]
+    [TestCase(100f, 109f, false)]
+    [TestCase(100f, 120f, true)]
+    public void DriveUsesConstantLaunchSpeedThenTenPercentSlip(float speedKmh, float wheelKmh, bool cuts)
+    {
+        var probe = new ControlProbe(100000f);
+        float speed = speedKmh / 3.6f;
+        float wheel = wheelKmh / 3.6f;
+        float slip = speed > 1f ? (wheel - speed) / speed : float.NaN;
+        probe.Begin(slip, speed, wheel);
+        float applied = probe.Request();
+        if (cuts) Assert.That(applied, Is.LessThan(100000f));
+        else Assert.That(applied, Is.EqualTo(100000f));
+        Assert.That(applied, Is.GreaterThanOrEqualTo(0f));
+        Assert.That(probe.Request(), Is.EqualTo(applied), "Repeated solver calls must reuse this step's reduction.");
+    }
+
+    [Test]
+    public void LaunchHasFullCutAuthorityAndRecoversWhenEstimateOrDemandChanges()
+    {
+        var probe = new ControlProbe(100000f);
+        probe.Begin(float.NaN, 0f, 30f);
+        Assert.That(probe.Request(), Is.Zero);
+        probe.Begin(float.NaN, 0f, float.NaN);
+        Assert.That(probe.Request(), Is.EqualTo(100000f));
+        probe.Begin(float.NaN, 0f, 2f);
+        Assert.That(probe.Request(), Is.EqualTo(100000f));
+        probe.Begin(.3f, 20f, 26f);
+        Assert.That(probe.Request(), Is.LessThan(100000f));
+        probe.Begin(0f, 20f, 20f);
+        Assert.That(probe.Request(), Is.EqualTo(100000f));
+    }
+
+    [Test]
+    public void HandoverIsContinuousAndInvalidVehicleSpeedDisablesDrive()
+    {
+        float handover = 50f / 3.6f / 1.1f;
+        var below = new ControlProbe(100000f);
+        var above = new ControlProbe(100000f);
+        below.Begin(.2f, handover - .0001f, 15f);
+        above.Begin(.2f, handover + .0001f, 15f);
+        Assert.That(above.Request(), Is.EqualTo(below.Request()).Within(20f));
+        above.Begin(.2f, float.NaN, 15f);
+        Assert.That(above.Request(), Is.EqualTo(100000f));
+        above.Begin(.2f, float.PositiveInfinity, 15f);
+        Assert.That(above.Request(), Is.EqualTo(100000f));
+    }
+
+    [Test]
+    public void RegenRetainsSlipThresholdAndLowSpeedDisable()
+    {
+        var probe = new ControlProbe(-100000f);
+        probe.Begin(-.2f, 20f, 16f);
+        Assert.That(probe.Request(), Is.GreaterThan(-100000f).And.LessThanOrEqualTo(0f));
+        probe.Begin(-.05f, 20f, 19f);
+        Assert.That(probe.Request(), Is.EqualTo(-100000f));
+        probe.Begin(float.NaN, 0f, 0f);
+        Assert.That(probe.Request(), Is.EqualTo(-100000f));
+    }
+
+    private sealed class ControlProbe
+    {
+        private readonly Type type = typeof(Perrinn424CarController).Assembly.GetType("Perrinn424.AxleSlipPowerControl", true);
+        private readonly object control;
+
+        public ControlProbe(float power)
+        {
+            MguTorqueProvider.MguTorqueDelegate map = (rpm, efficiency, throttle, brake, limiter, offset, regen) =>
+                (100f, power, .2f, .3f);
+            control = Activator.CreateInstance(type, new object[] { map });
+        }
+
+        public void Begin(float slip, float speed, float wheel) =>
+            type.GetMethod("BeginStep").Invoke(control, new object[] { slip, speed, wheel, .01f });
+
+        public float Request()
+        {
+            var output = ((float, float, float, float))type.GetMethod("RequestTorque").Invoke(control,
+                new object[] { 1000f, .9f, 1f, 0f, 1f, 0f, 1f });
+            Assert.That(output.Item3, Is.EqualTo(.2f));
+            Assert.That(output.Item4, Is.EqualTo(.3f));
+            return output.Item2;
+        }
+    }
+
     [UnityTest]
     [Timeout(120000)]
     public IEnumerator SilverstoneUsesIndependentEstimatedSlipForDriveAndRegen()

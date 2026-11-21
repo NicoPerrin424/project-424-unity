@@ -77,7 +77,7 @@ Drive 424 packages Nordschleife and Silverstone as downloadable content for a sh
 4. The car starts in **D** (drive), with the startup brake applied until either pedal is pressed beyond 10%.
 5. Drive!
 
-With the Kalman speed estimator active, the 424 limits estimated axle slip in forward gear. Each axle reduces its current electric motor demand above +10% slip in drive or below −10% in regen. The controller is inactive below 1 m/s or when its estimate is unavailable. Drive cuts are capped at 25% through 6 km/h of estimated speed. The cap rises smoothly to 40% at 10 km/h, then ramps to full authority at 55 km/h.
+With the Kalman speed estimator active, the 424 controls each axle independently in forward gear. During launch, drive power is reduced when equivalent wheel surface speed exceeds 50 km/h. The target is `max(50 km/h, estimated vehicle speed × 1.10)`, continuously handing over to +10% slip at about 45.5 km/h of estimated vehicle speed. The existing power PID uses speed error normalized by `max(estimated vehicle speed, 50 km/h ÷ 1.10)` and can remove the full requested drive power. Regen still reduces electric braking below −10% estimated slip and remains inactive below 1 m/s. Unavailable or stale speed estimates disable both controls. The existing drive-limit telemetry channel records the normal +10% slip setting; it does not describe the launch wheel-speed target.
 On the mini dash, the left amber bar indicates the front axle and the right indicates the rear. They flash faster as the cut grows and stay lit at a full cut. The white DRS bar stays centred.
 
 Body contact with track barriers or markers at 20 km/h or above applies a 0.4 powertrain limiter for four seconds.

@@ -678,13 +678,16 @@ public class Perrinn424CarController : VehicleBase
 		float frontSlip = float.NaN;
 		float rearSlip = float.NaN;
 		float estimatedSpeed = 0f;
+		float frontAxleSpeed = float.NaN;
+		float rearAxleSpeed = float.NaN;
 		if (axleSlipControl && m_gear == 1 && ignitionInput >= 0 && SpeedEstimator)
 			{
 			SpeedEstimator.GetEstimatedAxleSlip(out frontSlip, out rearSlip);
+			SpeedEstimator.GetEstimatedAxleSpeeds(out frontAxleSpeed, out rearAxleSpeed);
 			estimatedSpeed = SpeedEstimator.KFSpeed;
 			}
-		m_frontPowertrain.slipControl.BeginStep(frontSlip, estimatedSpeed, Time.fixedDeltaTime);
-		m_rearPowertrain.slipControl.BeginStep(rearSlip, estimatedSpeed, Time.fixedDeltaTime);
+		m_frontPowertrain.slipControl.BeginStep(frontSlip, estimatedSpeed, frontAxleSpeed, Time.fixedDeltaTime);
+		m_rearPowertrain.slipControl.BeginStep(rearSlip, estimatedSpeed, rearAxleSpeed, Time.fixedDeltaTime);
 
 		m_frontPowertrain.SetInputs(m_gear, m_throttlePosition, m_brakePosition, effectiveLimiter, powerBalanceOffset, regenPowerGain);
 		m_rearPowertrain.SetInputs(m_gear, m_throttlePosition, m_brakePosition, effectiveLimiter, powerBalanceOffset, regenPowerGain);

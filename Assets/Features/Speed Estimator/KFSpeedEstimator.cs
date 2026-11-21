@@ -28,27 +28,35 @@ namespace Perrinn424.SpeedEstimatorSystem
 
         public void GetEstimatedAxleSlip(out float front, out float rear)
         {
+            GetEstimatedAxleSpeeds(out front, out rear);
+            float speed = KFSpeed;
+            front = speed >= MinimumSlipSpeed ? (front - speed) / speed : float.NaN;
+            rear = speed >= MinimumSlipSpeed ? (rear - speed) / speed : float.NaN;
+        }
+
+        // Equivalent tyre surface speed in m/s; available at rest without dividing by vehicle speed.
+        public void GetEstimatedAxleSpeeds(out float front, out float rear)
+        {
             front = rear = float.NaN;
             float speed = KFSpeed;
-            if (!isActiveAndEnabled || !filter.Initialized || !(speed >= MinimumSlipSpeed)
+            if (!isActiveAndEnabled || !filter.Initialized || !(speed >= 0f)
                 || !IsFinite(speed) || Time.fixedTimeAsDouble - lastUpdate > 2 * Time.fixedDeltaTime
                 || !(vehicle is Perrinn424CarController car))
                 return;
 
             int[] motorData = car.data.Get(Channel.Custom);
-            front = EstimateSlip(speed, motorData[Perrinn424Data.FrontMguBase + Perrinn424Data.Rpm],
+            front = EstimateAxleSpeed(motorData[Perrinn424Data.FrontMguBase + Perrinn424Data.Rpm],
                 car.frontDifferential.gearRatio);
-            rear = EstimateSlip(speed, motorData[Perrinn424Data.RearMguBase + Perrinn424Data.Rpm],
+            rear = EstimateAxleSpeed(motorData[Perrinn424Data.RearMguBase + Perrinn424Data.Rpm],
                 car.rearDifferential.gearRatio);
         }
 
-        private static float EstimateSlip(float speed, int motorMilliRpm, float finalDriveRatio)
+        private static float EstimateAxleSpeed(int motorMilliRpm, float finalDriveRatio)
         {
             if (!(finalDriveRatio > 0) || !IsFinite(finalDriveRatio))
                 return float.NaN;
 
-            double axleSpeed = motorMilliRpm * (SpeedKalmanFilter.RpmToMetresPerSecond / 1000.0) / finalDriveRatio;
-            return (float)((axleSpeed - speed) / speed);
+            return (float)(motorMilliRpm * (SpeedKalmanFilter.RpmToMetresPerSecond / 1000.0) / finalDriveRatio);
         }
 
         public override void OnEnableVehicle()

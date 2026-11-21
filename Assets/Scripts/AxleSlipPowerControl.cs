@@ -7,11 +7,7 @@ namespace Perrinn424
     internal sealed class AxleSlipPowerControl
     {
         internal const float SlipLimit = 0.10f;
-        private const float LaunchCutFraction = 0.25f;
-        private const float LaunchCutRampStartSpeed = 6f / 3.6f;
-        private const float LaunchSpeedCutFraction = 0.40f;
-        private const float LaunchSpeed = 10f / 3.6f;
-        private const float FullDriveAuthoritySpeed = 55f / 3.6f;
+        internal const float LaunchWheelSpeed = 50f / 3.6f;
         // Gains shared by the front and rear axles, in kW per slip ratio, kW per ratio-second and kW-seconds per ratio.
         private const float ProportionalGain = 900f;
         private const float IntegralGain = 400f;
@@ -21,7 +17,7 @@ namespace Perrinn424
         private readonly MguTorqueProvider.MguTorqueDelegate mapTorque;
         private float slip;
         private float step;
-        private float driveCutLimit;
+        private float driveError;
         private bool needsUpdate;
         private int activeDirection;
         private float previousError;
@@ -43,23 +39,25 @@ namespace Perrinn424
             this.mapTorque = mapTorque;
         }
 
-        public void BeginStep(float estimatedSlip, float estimatedSpeed, float deltaTime)
+        public void BeginStep(float estimatedSlip, float estimatedSpeed, float estimatedAxleSpeed, float deltaTime)
         {
             if (needsUpdate)
                 Reset();
 
             slip = estimatedSlip;
             step = deltaTime;
-            driveCutLimit = estimatedSpeed < LaunchSpeed
-                ? Mathf.SmoothStep(LaunchCutFraction, LaunchSpeedCutFraction,
-                    Mathf.InverseLerp(LaunchCutRampStartSpeed, LaunchSpeed, estimatedSpeed))
-                : Mathf.Lerp(LaunchSpeedCutFraction, 1f,
-                    Mathf.InverseLerp(LaunchSpeed, FullDriveAuthoritySpeed, estimatedSpeed));
+            // A continuous target envelope: constant axle speed until 10% slip demands more.
+            // Normalization retains the existing ratio gains above the handover speed.
+            float referenceSpeed = Mathf.Max(estimatedSpeed, LaunchWheelSpeed / (1f + SlipLimit));
+            float targetSpeed = referenceSpeed * (1f + SlipLimit);
+            driveError = IsFinite(estimatedSpeed) && estimatedSpeed >= 0f
+                ? (estimatedAxleSpeed - targetSpeed) / referenceSpeed : float.NaN;
             stepCutFraction = 0f;
             stepRequestedKw = stepAppliedKw = stepCutKw = 0f;
             stepPowerSamples = 0;
             reductionKw = 0f;
-            needsUpdate = !float.IsInfinity(slip) && Mathf.Abs(slip) > SlipLimit && step > 0f;
+            needsUpdate = ((IsFinite(driveError) && driveError > 0f)
+                || (IsFinite(slip) && slip < -SlipLimit)) && step > 0f;
             if (!needsUpdate)
                 Reset();
         }
@@ -80,13 +78,15 @@ namespace Perrinn424
 
             int direction = power > 0f ? 1 : power < 0f ? -1 : 0;
             float requestKw = Mathf.Abs(power) * 0.001f;
-            float maximumCutKw = direction > 0 ? requestKw * driveCutLimit : requestKw;
-            bool canReduce = requestKw > 0f && !float.IsInfinity(requestKw) && direction * slip > SlipLimit;
+            float maximumCutKw = requestKw;
+            float error = direction > 0 ? driveError : -slip - SlipLimit;
+            bool canReduce = direction != 0 && requestKw > 0f && IsFinite(requestKw)
+                && IsFinite(error) && error > 0f;
             if (needsUpdate)
             {
                 needsUpdate = false;
                 if (canReduce)
-                    UpdateReduction(direction, direction * slip - SlipLimit, maximumCutKw);
+                    UpdateReduction(direction, error, maximumCutKw);
                 else
                     Reset();
             }
@@ -128,6 +128,8 @@ namespace Perrinn424
             integral = Mathf.Clamp(integral + IntegralGain * error * step, 0f, Mathf.Max(0f, maximumCutKw - pd));
             reductionKw = Mathf.Clamp(pd + integral, 0f, maximumCutKw);
         }
+
+        private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
         private void Reset()
         {
