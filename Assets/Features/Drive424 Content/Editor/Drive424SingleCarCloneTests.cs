@@ -111,6 +111,66 @@ public sealed class Drive424SingleCarCloneTests
             Assert.That(ownWheels.Select(w=>JsonUtility.ToJson(w.wheelProperties)),Is.EqualTo(original));
         }
     }
+    [UnityTest] public IEnumerator LivePackKeepsOnlyTwoPhysicalRootsAndRefillsAfterDeparture()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/424 Le Mans Scene.unity"); yield return new EnterPlayMode();
+        for (int i = 0; i < 4; i++) yield return null;
+        yield return ExercisePhysicsBudget();
+        yield return new ExitPlayMode();
+    }
+    static IEnumerator ExercisePhysicsBudget()
+    {
+        var source = GameObject.Find("PERRINN 424 Le Mans").GetComponent<Perrinn424CarController>();
+        using var echo = Drive424LiveConnection.CreateEditorEcho();
+        var peers = (Drive424PairClient[])typeof(Drive424LiveConnection).GetField("peers", Hidden).GetValue(echo);
+        for (int slot = 2; slot < peers.Length; slot++) peers[slot] = (Drive424PairClient)Activator.CreateInstance(typeof(Drive424PairClient), true);
+        var runtime = Drive424LiveRuntime.Attach(source, new Drive424PairAdmission {slot = 0}, "", "white", echo);
+        var remotes = (Array)typeof(Drive424LiveRuntime).GetField("remotes", Hidden).GetValue(runtime);
+        var update = typeof(Drive424LiveRuntime).GetMethod("UpdateDetails", Hidden);
+        var roots = new int[6]; uint sequence = 0; bool removed = false;
+        try {
+            for (int frame = 0; frame < 90; frame++) {
+                double now = Drive424PairClient.Now;
+                for (int slot = 1; slot <= 5; slot++) {
+                    if (removed && slot == 1) continue;
+                    var state = Drive424PairClient.Capture(source); state.sequence = ++sequence; state.slot = 1;
+                    state.position += source.transform.right * (slot * 6); state.replayBot = true;
+                    state.sentAt = now; state.sourceTime = Time.fixedTimeAsDouble; state.simulationRate = 1; state.timed = true;
+                    Assert.That((bool)typeof(Drive424PairClient).GetMethod("AcceptEditorEcho", Hidden).Invoke(peers[slot], new object[] {state, now}), Is.True);
+                    if (frame != 0) continue;
+                    var clone = new Drive424PairClone(source, peers[slot], false);
+                    Assert.That(clone.Input.PhysicsActive, Is.False, "New peers start suspended before selection");
+                    var remote = remotes.GetValue(slot); var type = remote.GetType();
+                    type.GetField("Clone").SetValue(remote, clone);
+                    type.GetField("Colliders").SetValue(remote, clone.Root.GetComponentsInChildren<Collider>(true));
+                    type.GetField("Epoch").SetValue(remote, peers[slot].ReferenceEpoch);
+                    roots[slot] = clone.Root.GetInstanceID();
+                }
+                update.Invoke(runtime, null);
+                Assert.That(runtime.EditorPhysicsCloneCount, Is.LessThanOrEqualTo(2));
+                if (frame == 30 || frame == 75) {
+                    Assert.That(runtime.EditorPhysicsCloneCount, Is.EqualTo(2));
+                    int nearest = removed ? 2 : 1;
+                    for (int slot = nearest; slot <= 5; slot++) {
+                        Assert.That(runtime.EditorCloneCar(slot).GetInstanceID(), Is.EqualTo(roots[slot]));
+                        Assert.That(runtime.EditorDetail(slot).Level, Is.EqualTo(slot <= nearest + 1
+                            ? Drive424CloneDetailLevel.Physics : Drive424CloneDetailLevel.Predicted));
+                        if (slot > nearest + 1) {
+                            Assert.That(runtime.EditorCloneCar(slot).GetComponentsInChildren<Rigidbody>(true).All(b => b.isKinematic), Is.True);
+                            Assert.That(runtime.EditorCloneCar(slot).GetComponentsInChildren<Collider>(true).All(c => !c.enabled), Is.True);
+                        }
+                    }
+                }
+                if (frame == 35) {
+                    typeof(Drive424LiveRuntime).GetMethod("Remove", Hidden).Invoke(runtime, new object[] {1});
+                    peers[1].Dispose(); removed = true;
+                    update.Invoke(runtime, null);
+                    Assert.That(runtime.EditorPhysicsCloneCount, Is.EqualTo(2), "Departure immediately frees a slot");
+                }
+                yield return null;
+            }
+        } finally { Object.DestroyImmediate(runtime); for (int slot = 2; slot < peers.Length; slot++) peers[slot].Dispose(); }
+    }
     [UnityTest] public IEnumerator OneProductionRootSuspendsAndResumesAllPhysicsWhileDriving()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/424 Le Mans Scene.unity");yield return new EnterPlayMode();

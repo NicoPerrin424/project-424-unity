@@ -36,6 +36,7 @@ namespace Perrinn.Drive424
         public float TestGap=float.NaN;
         public int Transitions { get; private set; }
         public int SuspendedActorCount => physics.ActorCount;
+        bool physicsAllowed = true;
         double nextHidden;
         float previousTestGap;
         bool previousTestEnabled;
@@ -90,11 +91,31 @@ namespace Perrinn.Drive424
             if(audio)audio.enabled=true;
             if(sources!=null)for(int i=0;i<sources.Length;i++)if(sources[i])sources[i].enabled=audioEnabled[i];
         }
+        // Called before promotion so outgoing actors are suspended before any incoming clone resumes.
+        public void SetPhysicsAllowed(bool allowed)
+        {
+            physicsAllowed = allowed;
+            if (allowed || Level != Drive424CloneDetailLevel.Physics) return;
+            physics.Suspend(); SuspendPresentation();
+            Level = Drive424CloneDetailLevel.Predicted; physicsRecoveryPending = false;
+            Transitions++; smoothing.Reset(); ApplyRendering();
+        }
+        public float PhysicsCandidateDistance(Vector3 observer, double now)
+        {
+            var peer = input.Client;
+            if (peer == null || !peer.Running || !peer.HasFreshSnapshot) return float.NaN;
+            var motion = peer.Presentation.Resolve(peer, now, LocalDelay(), Time.timeAsDouble);
+            if (!motion.Predicted) return float.NaN;
+            float distance = Vector3.Distance(observer, motion.Target.position);
+            bool test = !float.IsNaN(TestGap) && !float.IsInfinity(TestGap);
+            return Settings.Select(distance, Level, test ? TestGap : GapSeconds, test) == Drive424CloneDetailLevel.Physics
+                ? distance : float.NaN;
+        }
+        float LocalDelay() => presentationInterpolation==RigidbodyInterpolation.Interpolate?Time.fixedDeltaTime
+            :presentationInterpolation==RigidbodyInterpolation.None?(float)System.Math.Max(0,Time.timeAsDouble-Time.fixedTimeAsDouble):0;
         public void Step(Vector3 observer,double now)
         {
-            float localDelay=presentationInterpolation==RigidbodyInterpolation.Interpolate?Time.fixedDeltaTime
-                :presentationInterpolation==RigidbodyInterpolation.None?(float)System.Math.Max(0,Time.timeAsDouble-Time.fixedTimeAsDouble):0;
-            StepAt(observer,now,Time.timeAsDouble,Time.unscaledTimeAsDouble,localDelay);
+            StepAt(observer,now,Time.timeAsDouble,Time.unscaledTimeAsDouble,LocalDelay());
         }
         void StepAt(Vector3 observer,double now,double simulationTime,double renderTime,float localDelay)
         {
@@ -116,6 +137,7 @@ namespace Perrinn.Drive424
             PredictionValid=valid;Coasting=motion.Coasting;presentationValid=motion.Available;
             Distance=Vector3.Distance(observer,presentationValid?target.position:peer.Latest.position);
             var desired=Settings.Select(Distance,Level,test?TestGap:GapSeconds,test);
+            if (!physicsAllowed && desired == Drive424CloneDetailLevel.Physics) desired = Drive424CloneDetailLevel.Predicted;
             hiddenBySilence=!peer.HasFreshSnapshot && !Coasting;
             if(!peer.HasFreshSnapshot)desired=Coasting && desired!=Drive424CloneDetailLevel.Hidden
                 ?Drive424CloneDetailLevel.Predicted:Drive424CloneDetailLevel.Hidden;

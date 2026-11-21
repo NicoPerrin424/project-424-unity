@@ -93,7 +93,7 @@ namespace Perrinn424
             UpdatePowerCutBars(showCut ? m_car.FrontPowerCutFraction : 0f, showCut ? m_car.RearPowerCutFraction : 0f);
             if (m_showingCollision)
             {
-                collisionCountdown.text = Mathf.CeilToInt(remaining).ToString() + " s";
+                collisionCountdown.text = (Mathf.Ceil(remaining * 10f) / 10f).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s";
                 return;
             }
             m_elapsed += Time.deltaTime;

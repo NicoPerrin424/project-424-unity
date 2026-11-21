@@ -10,7 +10,10 @@ using VehiclePhysics;
 public class Perrinn424CollisionPenalty : VehicleBehaviour
 {
     public const float MinimumPenaltySpeedKph = 20f;
-    public const float DurationSeconds = 4f;
+    public const float DurationSeconds = 4f; // Body contact only.
+    public const float MinimumTrackPenaltySeconds = 1f;
+    public const float MaximumTrackPenaltySeconds = 8f;
+    const float TrackPenaltySecondsPerSecond = 2f;
     const float MinimumPenaltySpeed = MinimumPenaltySpeedKph / 3.6f;
 
     const float TrackSampleInterval = .02f;
@@ -31,10 +34,14 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     public event System.Action BodyContact;
     public bool IsDetectingBodyContact => isActiveAndEnabled && m_car != null && bodyCollider != null && bodyCollider.enabled;
 
-    public float RemainingSeconds => isActiveAndEnabled ? Mathf.Max(0, m_expiresAt - Time.time) : 0;
+    public float RemainingSeconds => isActiveAndEnabled ? Mathf.Max(m_expiresAt - Time.time, TrackRemainingSeconds(Time.time)) : 0;
     public float Limiter => RemainingSeconds > 0 ? Mathf.Clamp01(limiter) : 1f;
 
     float m_expiresAt;
+    float m_trackExpiresAt;
+    float m_trackExitAt;
+    float m_heldTrackSeconds;
+    bool m_trackExcursionActive;
     float m_contactSpeedSquared;
     Perrinn424CarController m_car;
     HashSet<Collider> m_trackColliders;
@@ -47,6 +54,10 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     public override void OnEnableVehicle()
     {
         m_expiresAt = 0;
+        m_trackExpiresAt = 0;
+        m_trackExcursionActive = false;
+        m_heldTrackSeconds = 0;
+        m_wasOnTrack = false;
         m_contactSpeedSquared = 0;
         m_car = vehicle as Perrinn424CarController;
         if (m_car == null) return;
@@ -65,8 +76,11 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
         m_car = null;
         m_trackColliders = null;
         m_trackHits = null;
-        m_wasOnTrack = false;
         m_expiresAt = 0;
+        m_trackExpiresAt = 0;
+        m_trackExcursionActive = false;
+        m_heldTrackSeconds = 0;
+        m_wasOnTrack = false;
         m_contactSpeedSquared = 0;
     }
 
@@ -81,10 +95,34 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
         using (TrackProbeMarker.Auto())
         {
             bool onTrack = ProbeOnTrack(leftTrackProbe.position) || ProbeOnTrack(rightTrackProbe.position);
-            // An excursion must start on the circuit. The scene can spawn the car off it.
-            if (!onTrack && m_wasOnTrack) StartPenalty();
-            m_wasOnTrack = onTrack;
+            UpdateTrackLimits(onTrack, Time.time);
         }
+    }
+
+    void UpdateTrackLimits(bool onTrack, float now)
+    {
+        // An excursion must start on the circuit. The scene can spawn the car off it.
+        if (!onTrack && m_wasOnTrack)
+        {
+            m_heldTrackSeconds = Mathf.Max(0, m_trackExpiresAt - now);
+            m_trackExitAt = now;
+            m_trackExcursionActive = true;
+        }
+        else if (onTrack && m_trackExcursionActive)
+        {
+            m_trackExpiresAt = now + TrackRemainingSeconds(now);
+            m_trackExcursionActive = false;
+        }
+        m_wasOnTrack = onTrack;
+    }
+
+    float TrackRemainingSeconds(float now)
+    {
+        if (!m_trackExcursionActive) return Mathf.Max(0, m_trackExpiresAt - now);
+        // Hold any unserved penalty and build the new assessment until legal road returns.
+        float assessment = Mathf.Clamp((now - m_trackExitAt) * TrackPenaltySecondsPerSecond,
+            MinimumTrackPenaltySeconds, MaximumTrackPenaltySeconds);
+        return Mathf.Max(m_heldTrackSeconds, assessment);
     }
 
     // Shared entry point for non-blocking props and ordinary body collisions.

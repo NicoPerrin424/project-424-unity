@@ -34,7 +34,7 @@ namespace Perrinn.Drive424
         public Drive424CloneDetail Detail { get; private set; }
         public string DisabledScripts { get; private set; }
         public static bool Keeps(Type type) => Allowed.Contains(type.FullName);
-        public Drive424PairClone(Perrinn424CarController source, Drive424PairClient client)
+        public Drive424PairClone(Perrinn424CarController source, Drive424PairClient client, bool physicsAllowed = true)
         {
             if (source == null || source.GetComponent<Rigidbody>() == null) throw new ArgumentException("Select a 424 car.");
             if (source.GetComponentsInChildren<Collider>(true).Length > 128) throw new ArgumentException("Car collider budget exceeded.");
@@ -127,6 +127,7 @@ namespace Perrinn.Drive424
                 var cloneHull = Car.GetComponent<Perrinn424CollisionPenalty>()?.bodyCollider;
                 if (ownedHull && cloneHull) bodyContact = new Drive424BodyContact(ownedHull, cloneHull);
                 Detail = new Drive424CloneDetail(Car, Input);
+                Detail.SetPhysicsAllowed(physicsAllowed);
                 // Only this car pair is gated; track collisions and project layers are unchanged.
             } catch { Dispose(); throw; }
             finally { Object.DestroyImmediate(staging); }

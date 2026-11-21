@@ -22,6 +22,9 @@ namespace Perrinn.Drive424
         Drive424RaceStart race;
         Perrinn424CarController owner;
         int scene;
+        readonly Drive424ClonePhysicsBudget physicsBudget = new Drive424ClonePhysicsBudget(Drive424LiveConnection.Capacity);
+        readonly float[] physicsDistances = new float[Drive424LiveConnection.Capacity];
+        double nextPhysicsSelection;
         double nextBounds;
         bool previousBackground, stopped;
         public bool Running => !stopped && connection?.Running == true;
@@ -174,7 +177,8 @@ namespace Perrinn.Drive424
             if (!Drive424PairClone.ClearSpawn(owner, state.position, state.rotation, allowSourceOverlap)) return;
             remote.Creations++;
             try {
-                remote.Clone = new Drive424PairClone(owner, peer);
+                remote.Clone = new Drive424PairClone(owner, peer, false);
+                nextPhysicsSelection = 0;
                 remote.Clone.Input.RecoverySettings=RecoverySettings;
                 remote.Colliders = remote.Clone.Root.GetComponentsInChildren<Collider>(true);
                 remote.PhysicsChanged=()=> {
@@ -204,6 +208,8 @@ namespace Perrinn.Drive424
         void UpdateDetails()
         {
             if(stopped || !owner)return;
+            double now = Drive424PairClient.Now;
+            bool selectPhysics = now >= nextPhysicsSelection;
             for(int slot=0;slot<remotes.Length;slot++) {
                 var remote=remotes[slot];if(remote?.Clone?.Detail==null)continue;
                 var detail=remote.Clone.Detail;
@@ -211,10 +217,19 @@ namespace Perrinn.Drive424
                 detail.CameraObserved=slot==editorViewedSlot;
                 detail.TestGap=EditorUseTestGap && slot==EditorTestSlot?EditorTestGap:float.NaN;
 #endif
-                detail.GapSeconds=traffic && traffic.TryGetGap(Key(slot),Drive424PairClient.Now,out var gap)?gap:float.NaN;
-                detail.Step(owner.transform.position,Drive424PairClient.Now);
-
+                detail.GapSeconds=traffic && traffic.TryGetGap(Key(slot),now,out var gap)?gap:float.NaN;
             }
+            if (selectPhysics) {
+                nextPhysicsSelection = now + .2; // At most 5 Hz, no catch-up or extra packets.
+                for (int slot = 0; slot < remotes.Length; slot++)
+                    physicsDistances[slot] = remotes[slot]?.Clone?.Detail?.PhysicsCandidateDistance(owner.transform.position, now) ?? float.NaN;
+                physicsBudget.Select(physicsDistances);
+                // Complete all demotions before Step can resume a newly selected clone.
+                for (int slot = 0; slot < remotes.Length; slot++)
+                    remotes[slot]?.Clone?.Detail?.SetPhysicsAllowed(physicsBudget.Allows(slot));
+            }
+            for (int slot = 0; slot < remotes.Length; slot++)
+                remotes[slot]?.Clone?.Detail?.Step(owner.transform.position, now);
         }
         void FixedUpdate()
         {
@@ -262,6 +277,7 @@ namespace Perrinn.Drive424
             if (traffic) traffic.BindClone(Key(slot), null);
             remote.Clone.Input.PhysicsStateChanged-=remote.PhysicsChanged;remote.PhysicsChanged=null;
             remote.Clone.Dispose(); remote.Clone = null; remote.Colliders = null;
+            nextPhysicsSelection = 0;
             for (int i = 0; i < remotes.Length; i++) contact[slot, i] = contact[i, slot] = false;
         }
 

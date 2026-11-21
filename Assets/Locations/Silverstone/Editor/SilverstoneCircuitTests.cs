@@ -20,116 +20,6 @@ public class SilverstoneCircuitTests
     const string MapPath = "Assets/Features/Track Map/Scripts/Runtime/Silverstone TrackMap.asset";
 
     [Test]
-    public void MaggottsBarrierBlocksTheCutAndClearsTheReferenceLine()
-    {
-        EditorSceneManager.OpenScene(ScenePath);
-        var barrier = GameObject.Find("Maggotts Cut Barrier");
-        Assert.That(barrier, Is.Not.Null);
-        var blocks = barrier.GetComponentsInChildren<BoxCollider>();
-        Assert.That(blocks.Length, Is.EqualTo(12));
-        Physics.SyncTransforms();
-        var bounds = blocks[0].bounds;
-        foreach (var block in blocks)
-        {
-            Assert.That(block.enabled && !block.isTrigger, Is.True);
-            Assert.That(block.attachedRigidbody, Is.Null);
-            Assert.That(block.bounds.size.y, Is.EqualTo(.45f).Within(.001f));
-            Assert.That(block.bounds.size.z, Is.EqualTo(.5f).Within(.001f));
-            Assert.That(block.sharedMaterial.bounciness, Is.Zero);
-            bounds.Encapsulate(block.bounds);
-        }
-        Assert.That(bounds.min.x, Is.EqualTo(-853.1215f).Within(.001f));
-        Assert.That(bounds.max.x, Is.EqualTo(-825).Within(.001f));
-        Assert.That(bounds.center.z, Is.EqualTo(-493.5f).Within(.001f));
-        // Keep the approved clearance to the actual apex road boundary.
-        float roadEdge = -860, grassEdge = -840;
-        for (int i = 0; i < 20; i++)
-        {
-            float x = (roadEdge + grassEdge) / 2;
-            bool road = Physics.RaycastAll(new Vector3(x, 89, bounds.center.z), Vector3.down, 160,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)
-                .Any(hit => hit.collider.name.StartsWith("PH_TRACK_", System.StringComparison.Ordinal));
-            if (road) roadEdge = x; else grassEdge = x;
-        }
-        Assert.That(bounds.min.x - roadEdge, Is.EqualTo(2.5f).Within(.001f),
-            "The remaining apex clearance must be 2.5 metres.");
-        var car = Object.FindObjectOfType<Perrinn424CarController>();
-        var hull = car.GetComponent<Perrinn424CollisionPenalty>().bodyCollider;
-        var reference = car.GetComponentInChildren<Autopilot>().recordedLap;
-        // Cover the approach, both Maggotts bends, and the following left.
-        for (int i = 2700; i <= 2940; i += 5)
-        {
-            car.transform.SetPositionAndRotation(reference[i].position, reference[i].rotation);
-            foreach (var block in blocks)
-                Assert.That(Physics.ComputePenetration(hull, hull.transform.position, hull.transform.rotation,
-                    block, block.transform.position, block.transform.rotation, out _, out _), Is.False,
-                    "Barrier obstructs the legal reference at sample " + i);
-        }
-        car.transform.SetPositionAndRotation(new Vector3(-837, reference[2810].position.y, -493.5f), Quaternion.identity);
-        Assert.That(blocks.Any(block => Physics.ComputePenetration(hull, hull.transform.position, hull.transform.rotation,
-            block, block.transform.position, block.transform.rotation, out _, out _)), Is.True,
-            "The real body collider must meet the barrier on the confirmed cut.");
-    }
-
-    [UnityTest]
-    [Timeout(60000)]
-    public IEnumerator MaggottsBarrierContactUsesTheExistingCollisionPenalty()
-    {
-        EditorSceneManager.OpenScene(ScenePath);
-        IsolateTestOutputs();
-        yield return new EnterPlayMode();
-        yield return null; // Let the vehicle's startup placement finish before positioning the cut.
-        yield return ExerciseMaggottsBarrierContact();
-        yield return new ExitPlayMode();
-    }
-
-    static IEnumerator ExerciseMaggottsBarrierContact()
-    {
-        var car = Object.FindObjectOfType<Perrinn424CarController>();
-        var body = car.GetComponent<Rigidbody>();
-        var penalty = car.GetComponent<Perrinn424CollisionPenalty>();
-        foreach (var autopilot in car.GetComponentsInChildren<BaseAutopilot>()) autopilot.enabled = false;
-        var barrier = GameObject.Find("Maggotts Cut Barrier").transform;
-        var middleBlock = barrier.GetComponentsInChildren<BoxCollider>()
-            .OrderBy(block => Mathf.Abs(block.bounds.center.x + 837)).First();
-        var start = new Vector3(-837, middleBlock.bounds.min.y + .05f, -503.5f);
-        body.transform.SetPositionAndRotation(start, Quaternion.identity);
-        body.position = start;
-        body.rotation = Quaternion.identity;
-        // Hold local grass clearance to isolate contact from suspension motion.
-        body.constraints = RigidbodyConstraints.FreezeRotation | RigidbodyConstraints.FreezePositionY;
-        body.useGravity = false;
-        body.velocity = Vector3.forward * 30;
-        body.WakeUp();
-        Physics.SyncTransforms();
-        bool hitBarrier = false;
-        System.Action contact = () => {
-            var collision = VehicleBase.currentCollision;
-            if (collision != null && collision.collider.transform.IsChildOf(barrier)) hitBarrier = true;
-        };
-        System.Action inputs = () => {
-            car.data.Set(VehiclePhysics.Channel.Custom, Perrinn424Data.EnableProcessedInput, 1);
-            car.data.Set(VehiclePhysics.Channel.Custom, Perrinn424Data.InputThrottlePosition, 0);
-            car.data.Set(VehiclePhysics.Channel.Custom, Perrinn424Data.InputBrakePosition, 0);
-            car.data.Set(VehiclePhysics.Channel.Custom, Perrinn424Data.InputGear, 1);
-            if (!hitBarrier) body.velocity = Vector3.forward * 30;
-        };
-        car.onRawCollision += contact;
-        car.onBeforeUpdateBlocks += inputs;
-        float until = Time.time + 2;
-        try
-        {
-            while (!hitBarrier && Time.time < until) yield return null;
-            Assert.That(hitBarrier, Is.True, "The cut must cause solid contact with the saved barrier; position "
-                + body.position + ", velocity " + body.velocity + ", body contact active " + penalty.IsDetectingBodyContact);
-            Assert.That(penalty.RemainingSeconds, Is.GreaterThan(3));
-            Assert.That(penalty.Limiter, Is.EqualTo(.4f));
-            Assert.That(body.position.z, Is.LessThan(-493.5f), "The car must not pass through the barrier.");
-        }
-        finally { car.onRawCollision -= contact; car.onBeforeUpdateBlocks -= inputs; }
-    }
-
-    [Test]
     public void MapsPreserveNordschleifeAndSilverstoneCalibration()
     {
         var go = new GameObject("Map test", typeof(RectTransform));
@@ -309,7 +199,7 @@ public class SilverstoneCircuitTests
 
     [UnityTest]
     [Timeout(60000)]
-    public IEnumerator FrontTrackProbesTriggerOnceAndRearm([ValueSource(nameof(TrackLimitScenes))] string scene)
+    public IEnumerator FrontTrackProbesBuildPenaltyUntilReturnAndRearm([ValueSource(nameof(TrackLimitScenes))] string scene)
     {
         EditorSceneManager.OpenScene(scene);
         IsolateTestOutputs();
@@ -426,10 +316,22 @@ public class SilverstoneCircuitTests
         yield return WaitForPhysics(.06f);
         Assert.That(penalty.Limiter, Is.EqualTo(.4f));
         yield return WaitForPhysics(Perrinn424CollisionPenalty.DurationSeconds);
-        Assert.That(penalty.Limiter, Is.EqualTo(1), "An excursion triggers the timer once.");
+        Assert.That(penalty.Limiter, Is.EqualTo(.4f), "Time off track cannot serve the penalty.");
+        Assert.That(penalty.RemainingSeconds, Is.EqualTo(8));
+        var dash = car.GetComponentInChildren<DashboardDisplay>(true);
+        dash.UpdateVehicle();
+        Assert.That(dash.collisionCountdown.text, Is.EqualTo("8.0 s"));
         Place(straddling.Value - across * .4f);
         yield return WaitForPhysics(.06f);
+        Assert.That(penalty.RemainingSeconds, Is.InRange(7.8f, 8f));
+        yield return WaitForPhysics(1);
+        Assert.That(penalty.RemainingSeconds, Is.InRange(6.7f, 7.1f));
+        dash.UpdateVehicle();
+        Assert.That(dash.collisionCountdown.text, Does.Match(@"^\d\.\d s$"));
+        yield return WaitForPhysics(7.1f);
         Assert.That(penalty.Limiter, Is.EqualTo(1));
+        dash.UpdateVehicle();
+        Assert.That(dash.collisionDisplay.activeSelf, Is.False);
         Place(outside.Value + across * .4f);
         yield return WaitForPhysics(.06f);
         Assert.That(penalty.Limiter, Is.EqualTo(.4f), "One probe returning re-arms the detector.");

@@ -29,6 +29,67 @@ public class Perrinn424CollisionPenaltyTests
         "Assets/Scenes/424 Le Mans Scene.unity"
     }.Where(File.Exists).ToArray();
 
+    [TestCase(.2f, 1f)]
+    [TestCase(.5f, 1f)]
+    [TestCase(1f, 2f)]
+    [TestCase(2f, 4f)]
+    [TestCase(4f, 8f)]
+    [TestCase(20f, 8f)]
+    public void TrackPenaltyBuildsOffTrackAndCountsDownOnReturn(float offTrackSeconds, float expected)
+    {
+        var root = new GameObject("Track penalty test");
+        try
+        {
+            var penalty = root.AddComponent<Perrinn424CollisionPenalty>();
+            var type = typeof(Perrinn424CollisionPenalty);
+            void Sample(bool onTrack, float now) => type.GetMethod("UpdateTrackLimits", Private)
+                .Invoke(penalty, new object[] { onTrack, now });
+            float Remaining(float now) => (float)type.GetMethod("TrackRemainingSeconds", Private)
+                .Invoke(penalty, new object[] { now });
+
+            Sample(false, 0);
+            Assert.That(Remaining(10), Is.Zero, "An off-track spawn is not an excursion.");
+            Sample(true, 10);
+            Sample(false, 10);
+            Assert.That(Remaining(10), Is.EqualTo(1));
+            Sample(false, 10 + offTrackSeconds);
+            Assert.That(Remaining(10 + offTrackSeconds), Is.EqualTo(expected).Within(.0001));
+            Sample(true, 10 + offTrackSeconds);
+            Assert.That(Remaining(10 + offTrackSeconds + .5f), Is.EqualTo(expected - .5f).Within(.0001));
+            Assert.That(Remaining(11 + offTrackSeconds + expected), Is.Zero);
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
+    [Test]
+    public void AnotherExcursionHoldsUnservedTimeAndCollisionCannotShortenIt()
+    {
+        var root = new GameObject("Repeated track penalty test");
+        try
+        {
+            var penalty = root.AddComponent<Perrinn424CollisionPenalty>();
+            var type = typeof(Perrinn424CollisionPenalty);
+            void Sample(bool onTrack, float now) => type.GetMethod("UpdateTrackLimits", Private)
+                .Invoke(penalty, new object[] { onTrack, now });
+            float Remaining(float now) => (float)type.GetMethod("TrackRemainingSeconds", Private)
+                .Invoke(penalty, new object[] { now });
+            float now = Time.time;
+            Sample(true, now - 5);
+            Sample(false, now - 5);
+            Sample(true, now - 1); // Eight seconds, then one second served.
+            Sample(false, now);
+            Assert.That(Remaining(now + .2f), Is.EqualTo(7).Within(.0001));
+            type.GetMethod("StartPenalty", Private).Invoke(penalty, null);
+            Assert.That(penalty.RemainingSeconds, Is.EqualTo(7).Within(.001));
+            Assert.That(penalty.Limiter, Is.EqualTo(.4f));
+            Sample(true, now + .2f);
+            Assert.That(Remaining(now + 1.2f), Is.EqualTo(6).Within(.0001));
+            penalty.OnDisableVehicle();
+            Assert.That(Remaining(now + 1.2f), Is.Zero, "Reset must clear held and remaining track time.");
+        }
+        finally { Object.DestroyImmediate(root); }
+    }
+
     [Test]
     public void RearLightsAreInheritedBrakeSteadilyAndPrioritizeTheCollisionWarning()
     {
@@ -340,7 +401,7 @@ public class Perrinn424CollisionPenaltyTests
             Assert.That(dash.collisionDisplay.activeSelf, Is.True);
             Assert.That(dash.normalDisplay.activeSelf, Is.False);
             Assert.That(dash.collisionDisplay.GetComponentsInChildren<UnityEngine.UI.Text>().Select(label => label.text),
-                Is.EquivalentTo(new[] { "TRACK LIMITS", "4 s" }));
+                Is.EquivalentTo(new[] { "TRACK LIMITS", "4.0 s" }));
             // Capture the initial warning once: headless EditMode does not repaint
             // Game View continuously. Countdown, pause and expiry are asserted below.
             if (scene == Scenes[0] && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
@@ -374,7 +435,8 @@ public class Perrinn424CollisionPenaltyTests
             yield return SimulatedSeconds(1.1f);
             Assert.That(penalty.RemainingSeconds, Is.InRange(2.5f, 3f));
             yield return null;
-            Assert.That(dash.collisionCountdown.text, Is.EqualTo("3 s"));
+            Assert.That(float.Parse(dash.collisionCountdown.text.Replace(" s", ""), System.Globalization.CultureInfo.InvariantCulture),
+                Is.InRange(2.5f, 3.1f));
 
             Time.timeScale = 0;
             float paused = penalty.RemainingSeconds;
