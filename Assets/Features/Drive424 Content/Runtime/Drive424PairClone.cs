@@ -46,6 +46,10 @@ namespace Perrinn.Drive424
                 Root.name = "Remote car — paired driving";
                 Root.SetActive(false);
                 RemoveRuntimePhysics(Root);
+                // One tread query on every shared clone, including replay bots and
+                // Editor echoes. Configure before activation; never retune the source car.
+                foreach (var wheel in Root.GetComponentsInChildren<VPKinematicWheelCollider>(true))
+                    wheel.wheelProperties.contactQueries = 1;
                 // A live source car may already contain generated DSP children.
                 // Recreate these from the clone's own MGU state after activation.
                 foreach (var voice in Root.GetComponentsInChildren<MguMotorVoice>(true))

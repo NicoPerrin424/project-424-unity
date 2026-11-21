@@ -73,6 +73,44 @@ public sealed class Drive424SingleCarCloneTests
         Assert.That(echo.AcceptEditorEcho(motion,now),Is.False);
         echo.Dispose();Assert.That(echo.Running,Is.False);
     }
+    [UnityTest] public IEnumerator PeersAndReplayBotsUseOneContactAndKeepTheDrivenCarAtSeven()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/424 Le Mans Scene.unity");yield return new EnterPlayMode();
+        for(int i=0;i<4;i++)yield return null;
+        yield return VerifySharedCloneContacts();
+        yield return new ExitPlayMode();
+    }
+    static IEnumerator VerifySharedCloneContacts()
+    {
+        var source=GameObject.Find("PERRINN 424 Le Mans").GetComponent<Perrinn424CarController>();
+        var ownWheels=source.GetComponentsInChildren<VehiclePhysics.VPKinematicWheelCollider>(true);
+        var original=ownWheels.Select(w=>JsonUtility.ToJson(w.wheelProperties)).ToArray();
+        Assert.That(ownWheels.Length,Is.EqualTo(4));
+        Assert.That(ownWheels.All(w=>w.wheelProperties.contactQueries==7),Is.True);
+        foreach(bool bot in new[]{false,true}) {
+            using var echo=Drive424LiveConnection.CreateEditorEcho();
+            double now=Drive424PairClient.Now;
+            var state=Drive424PairClient.Capture(source);state.sequence=1;state.slot=1;state.replayBot=bot;
+            state.sentAt=now;state.sourceTime=Time.fixedTimeAsDouble;state.simulationRate=1;state.timed=true;
+            Assert.That(echo.AcceptEditorEcho(state,now),Is.True);
+            using var clone=new Drive424PairClone(source,echo.Peer(1));
+            var wheels=clone.Root.GetComponentsInChildren<VehiclePhysics.VPKinematicWheelCollider>(true);
+            Assert.That(wheels.Length,Is.EqualTo(4));
+            Assert.That(wheels.All(w=>w.wheelProperties.contactQueries==1),Is.True,"Configured before the first physics step");
+            double until=Time.fixedTimeAsDouble+Time.fixedDeltaTime*3;int frames=0;
+            while(Time.fixedTimeAsDouble<until && frames++<300)yield return null;
+            Assert.That(Time.fixedTimeAsDouble,Is.GreaterThanOrEqualTo(until));
+            for(int i=0;i<wheels.Length;i++) {
+                var expected=JsonUtility.FromJson<VehiclePhysics.KinematicWheel.WheelProperties>(original[i]);expected.contactQueries=1;
+                Assert.That(JsonUtility.ToJson(wheels[i].wheelProperties),Is.EqualTo(JsonUtility.ToJson(expected)),"Only contact sampling changes");
+                var core=wheels[i].api.GetType().GetFields(Hidden).Single(f=>f.FieldType==typeof(VehiclePhysics.KinematicWheel)).GetValue(wheels[i].api);
+                var contacts=typeof(VehiclePhysics.KinematicWheel).GetField("contactArray").GetValue(core);
+                Assert.That(((Array)contacts.GetType().GetField("queries").GetValue(contacts)).Length,Is.EqualTo(1),"Actual live query count");
+            }
+            Assert.That(clone.Input.Collisions.ReplayBot,Is.EqualTo(bot));
+            Assert.That(ownWheels.Select(w=>JsonUtility.ToJson(w.wheelProperties)),Is.EqualTo(original));
+        }
+    }
     [UnityTest] public IEnumerator OneProductionRootSuspendsAndResumesAllPhysicsWhileDriving()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/424 Le Mans Scene.unity");yield return new EnterPlayMode();
@@ -169,6 +207,8 @@ public sealed class Drive424SingleCarCloneTests
                     Assert.That(Object.FindObjectsOfType<Perrinn424CarController>().Length,Is.EqualTo(2),"Original plus exactly one production clone");
                     var car=root.GetComponent<Perrinn424CarController>();var input=root.GetComponent<Drive424PairInput>();
                     Assert.That(car.asyncPhysicsQueries,Is.False,"Clone contacts must be queried from the current constrained pose");
+                    Assert.That(car.GetComponentsInChildren<VehiclePhysics.VPKinematicWheelCollider>(true).All(w=>w.wheelProperties.contactQueries==1),Is.True,"All detail levels retain one contact per clone wheel");
+                    Assert.That(source.GetComponentsInChildren<VehiclePhysics.VPKinematicWheelCollider>(true).All(w=>w.wheelProperties.contactQueries==7),Is.True,"The driven car retains seven contacts");
                     bool near=levels[cycle]==Drive424CloneDetailLevel.Physics;
                     if(sustained && now>=measureAfter && now>=nextMeasure) {
                         nextMeasure=now+.05;
