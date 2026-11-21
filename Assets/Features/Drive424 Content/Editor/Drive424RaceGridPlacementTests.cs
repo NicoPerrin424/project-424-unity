@@ -11,7 +11,7 @@ namespace Perrinn.Drive424.EditorTools
         [TestCase("Silverstone", "PH_TRACK_")]
         [TestCase("Le Mans", "01ASPH037")]
         [TestCase("Nordschleife", "ROAD_PHYSICS_MAIN17")]
-        public void TenPlacesUseSilverstoneSpacingAndRemainOnTheRacingSurface(string circuit, string roadPrefix)
+        public void TenSpacedPlacesRemainOnTheRacingSurface(string circuit, string roadPrefix)
         {
             EditorSceneManager.OpenScene("Assets/Scenes/424 " + circuit + " Scene.unity");
             var car = Object.FindObjectOfType<Perrinn424CarController>();
@@ -31,9 +31,16 @@ namespace Perrinn.Drive424.EditorTools
                         Assert.That(hit.collider.name, Does.StartWith(roadPrefix), circuit + " P" + (i + 1));
                     }
                 if (i == 0) continue;
+                for (int other = 0; other < i; other++)
+                    Assert.That(Vector3.Distance(positions[i], positions[other]), Is.GreaterThan(12), circuit + " separated places");
+                if (circuit == "Silverstone" && i >= 6) {
+                    Assert.That(Quaternion.Angle(rotations[i - 1], rotations[i]), Is.InRange(1, 30));
+                    Assert.That(Quaternion.Angle(rotations[0], rotations[i]), Is.GreaterThan(10));
+                    continue;
+                }
                 var delta = Quaternion.Inverse(rotations[0]) * (positions[i] - positions[i - 1]);
                 Assert.That(Mathf.Abs(delta.x), Is.EqualTo(6.8f).Within(.01f));
-                Assert.That(delta.z, Is.EqualTo(-8).Within(.01f));
+                Assert.That(delta.z, Is.EqualTo(-14).Within(.01f));
                 Assert.That(Quaternion.Angle(rotations[0], rotations[i]), Is.LessThan(.01f));
             }
             Assert.That(Drive424RaceGrid.TryPose(car, 0, out _, out _), Is.False);
