@@ -29,9 +29,12 @@ public class Perrinn424CollisionPenaltyTests
         "Assets/Scenes/424 Le Mans Scene.unity"
     }.Where(File.Exists).ToArray();
 
-    [TestCase(.2f, 1f)]
-    [TestCase(.5f, 1f)]
+    [TestCase(.02f, 2f)]
+    [TestCase(.2f, 2f)]
+    [TestCase(.5f, 2f)]
+    [TestCase(.99f, 2f)]
     [TestCase(1f, 2f)]
+    [TestCase(1.01f, 2.02f)]
     [TestCase(2f, 4f)]
     [TestCase(4f, 8f)]
     [TestCase(20f, 8f)]
@@ -51,7 +54,7 @@ public class Perrinn424CollisionPenaltyTests
             Assert.That(Remaining(10), Is.Zero, "An off-track spawn is not an excursion.");
             Sample(true, 10);
             Sample(false, 10);
-            Assert.That(Remaining(10), Is.EqualTo(1));
+            Assert.That(Remaining(10), Is.EqualTo(2));
             Sample(false, 10 + offTrackSeconds);
             Assert.That(Remaining(10 + offTrackSeconds), Is.EqualTo(expected).Within(.0001));
             Sample(true, 10 + offTrackSeconds);

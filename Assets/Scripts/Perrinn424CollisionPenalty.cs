@@ -11,7 +11,7 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
 {
     public const float MinimumPenaltySpeedKph = 20f;
     public const float DurationSeconds = 4f; // Body contact only.
-    public const float MinimumTrackPenaltySeconds = 1f;
+    public const float MinimumTrackPenaltySeconds = 2f;
     public const float MaximumTrackPenaltySeconds = 8f;
     const float TrackPenaltySecondsPerSecond = 2f;
     const float MinimumPenaltySpeed = MinimumPenaltySpeedKph / 3.6f;
