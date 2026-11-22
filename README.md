@@ -80,18 +80,10 @@ Drive 424 packages Nordschleife and Silverstone as downloadable content for a sh
 With the Kalman speed estimator active, the 424 controls each axle independently in forward gear. During launch, drive power is reduced when equivalent wheel surface speed exceeds 50 km/h. The target is `max(50 km/h, estimated vehicle speed × 1.10)`, continuously handing over to +10% slip at about 45.5 km/h of estimated vehicle speed. The existing power PID uses speed error normalized by `max(estimated vehicle speed, 50 km/h ÷ 1.10)` and can remove the full requested drive power. Regen still reduces electric braking below −10% estimated slip and remains inactive below 1 m/s. Unavailable or stale speed estimates disable both controls. The existing drive-limit telemetry channel records the normal +10% slip setting; it does not describe the launch wheel-speed target.
 On the mini dash, the left amber bar indicates the front axle and the right indicates the rear. They flash faster as the cut grows and stay lit at a full cut. The white DRS bar stays centred.
 
-Leaving the legal road with both front track probes applies the same 0.4 limiter immediately. The track penalty builds at twice the time off track, with a two-second minimum and eight-second maximum. It counts down only after either probe returns to legal road. Another excursion holds any unserved track time without shortening it; spawning off track does not trigger a penalty. The mini dash shows the building assessment and remaining countdown to one decimal place. Collision and track timers run independently, with the longer remaining restriction taking precedence.
+Leaving the legal road with both front track probes applies a 0.4 powertrain limiter immediately. The track penalty builds at twice the time off track, with a two-second minimum and eight-second maximum. It counts down only after either probe returns to legal road. Another excursion holds any unserved track time without shortening it; spawning off track does not trigger a penalty. The mini dash shows the building assessment and remaining countdown to one decimal place.
 
-Body contact with track barriers or markers at 20 km/h or above applies a 0.4 powertrain limiter for four seconds.
-The mini dash shows the warning and countdown. Further qualifying track contact restarts it.
-The powertrain limiter applies to qualifying track contact. All detected body contact
-still makes a lap ineligible for leaderboard posting. Slowing down after a qualifying collision does not cancel its countdown.
-This speed threshold applies to the shared car on every circuit. Two red strips on the rear-wing endplate trailing edges and a 150 × 50 mm recessed centre crash-box lamp flash together at 4 Hz
-(125 ms on, 125 ms off) while the collision restriction is active. The lights and controller
-belong to the shared base car prefab; the flash phase pauses with the simulation. Outside a collision
-restriction, all three lamps show steady red when processed brake input exceeds the controller's
-brake-pressure threshold (normally 3%). The collision flash takes priority over braking.
-Non-blocking Le Mans track-limit markers also trigger the same penalty when touching the body.
+Body contact, including barriers, other cars and non-blocking Le Mans markers, is recorded for lap eligibility but never starts or refreshes the powertrain penalty. All detected body contact still makes a lap ineligible for leaderboard posting.
+Two red strips on the rear-wing endplate trailing edges and a 150 × 50 mm recessed centre crash-box lamp flash together at 4 Hz (125 ms on, 125 ms off) while the track restriction is active. The lights and controller belong to the shared base car prefab; the flash phase pauses with the simulation. Outside a track restriction, all three lamps show steady red when processed brake input exceeds the controller's brake-pressure threshold (normally 3%). The track warning flash takes priority over braking.
 The convex body collider follows the chamfered Onshape `collider body` solid. Its lower face is at Onshape Z = 125 mm to provide additional kerb clearance.
 Stricter track-segment and reverse restrictions remain effective. The countdown pauses with
 the simulation, and the normal display returns when it expires.

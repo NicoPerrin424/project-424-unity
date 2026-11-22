@@ -315,7 +315,7 @@ public class SilverstoneCircuitTests
         Place(outside.Value + across * .4f);
         yield return WaitForPhysics(.06f);
         Assert.That(penalty.Limiter, Is.EqualTo(.4f));
-        yield return WaitForPhysics(Perrinn424CollisionPenalty.DurationSeconds);
+        yield return WaitForPhysics(4f);
         Assert.That(penalty.Limiter, Is.EqualTo(.4f), "Time off track cannot serve the penalty.");
         Assert.That(penalty.RemainingSeconds, Is.EqualTo(8));
         var dash = car.GetComponentInChildren<DashboardDisplay>(true);

@@ -4,17 +4,14 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using VehiclePhysics;
 
-/// <summary>Records body contact and applies the MGU penalty after impacts or a track exit.</summary>
+/// <summary>Records body contact and applies the MGU penalty after a track exit.</summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Perrinn424CarController))]
 public class Perrinn424CollisionPenalty : VehicleBehaviour
 {
-    public const float MinimumPenaltySpeedKph = 20f;
-    public const float DurationSeconds = 4f; // Body contact only.
     public const float MinimumTrackPenaltySeconds = 2f;
     public const float MaximumTrackPenaltySeconds = 8f;
     const float TrackPenaltySecondsPerSecond = 2f;
-    const float MinimumPenaltySpeed = MinimumPenaltySpeedKph / 3.6f;
 
     const float TrackSampleInterval = .02f;
     const float TrackRayStart = 1.5f;
@@ -34,15 +31,13 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     public event System.Action BodyContact;
     public bool IsDetectingBodyContact => isActiveAndEnabled && m_car != null && bodyCollider != null && bodyCollider.enabled;
 
-    public float RemainingSeconds => isActiveAndEnabled ? Mathf.Max(m_expiresAt - Time.time, TrackRemainingSeconds(Time.time)) : 0;
+    public float RemainingSeconds => isActiveAndEnabled ? TrackRemainingSeconds(Time.time) : 0;
     public float Limiter => RemainingSeconds > 0 ? Mathf.Clamp01(limiter) : 1f;
 
-    float m_expiresAt;
     float m_trackExpiresAt;
     float m_trackExitAt;
     float m_heldTrackSeconds;
     bool m_trackExcursionActive;
-    float m_contactSpeedSquared;
     Perrinn424CarController m_car;
     HashSet<Collider> m_trackColliders;
     RaycastHit[] m_trackHits;
@@ -53,12 +48,10 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
 
     public override void OnEnableVehicle()
     {
-        m_expiresAt = 0;
         m_trackExpiresAt = 0;
         m_trackExcursionActive = false;
         m_heldTrackSeconds = 0;
         m_wasOnTrack = false;
-        m_contactSpeedSquared = 0;
         m_car = vehicle as Perrinn424CarController;
         if (m_car == null) return;
         m_car.collisionPenalty = this;
@@ -76,20 +69,14 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
         m_car = null;
         m_trackColliders = null;
         m_trackHits = null;
-        m_expiresAt = 0;
         m_trackExpiresAt = 0;
         m_trackExcursionActive = false;
         m_heldTrackSeconds = 0;
         m_wasOnTrack = false;
-        m_contactSpeedSquared = 0;
     }
 
     public override void FixedUpdateVehicle()
     {
-        // Sample before PhysX resolves contacts: a fast impact may stop the car.
-        // Magnitude also covers reverse driving and sideways slides.
-        m_contactSpeedSquared = m_car != null ? m_car.cachedRigidbody.linearVelocity.sqrMagnitude : 0;
-
         if (m_trackColliders == null || Time.fixedTimeAsDouble + 0.000001 < m_nextTrackSample) return;
         m_nextTrackSample = Time.fixedTimeAsDouble + TrackSampleInterval;
         using (TrackProbeMarker.Auto())
@@ -130,12 +117,7 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     {
         if (!IsDetectingBodyContact || contact != bodyCollider) return;
         BodyContact?.Invoke();
-        if (m_contactSpeedSquared < MinimumPenaltySpeed * MinimumPenaltySpeed) return;
-        if (otherCollider != null && otherCollider.GetComponentInParent<Perrinn424CarController>() != null) return;
-        StartPenalty();
     }
-
-    void StartPenalty() => m_expiresAt = Time.time + DurationSeconds;
 
     void BindTrackLimits()
     {
@@ -179,7 +161,7 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
         {
             var contact = collision.GetContact(i);
             if (contact.thisCollider != bodyCollider) continue;
-            // Raw callbacks include collision stay, keeping wall riding penalized.
+            // Raw callbacks include collision stay, recording sustained body contact.
             RegisterBodyContact(bodyCollider, contact.otherCollider);
             return;
         }
