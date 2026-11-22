@@ -217,10 +217,10 @@ namespace Perrinn.Drive424
             for (int i = 0; i < rows.Length; i++) {
                 if (!rows[i].activeSelf) continue;
                 var car=cars[rowIds[i]];var gate=car.Collisions;var input=car.Input;
-                bool noPhysics=input && !input.PhysicsActive;
-                indicators[i][0].enabled=noPhysics || (gate && (!gate.IsColliding || gate.ShowCollisionDisabled(now)));
-                indicators[i][1].enabled=noPhysics;
-                indicators[i][2].enabled=car.Peer!=null && !car.Pose || input && !input.PresentationVisible;
+                bool physics=input && input.PhysicsActive;
+                indicators[i][0].enabled=physics && gate && gate.IsColliding && !gate.ShowCollisionDisabled(now);
+                indicators[i][1].enabled=physics;
+                indicators[i][2].enabled=car.Pose && (!input || input.PresentationVisible);
             }
         }
 
@@ -287,13 +287,13 @@ namespace Perrinn.Drive424
                 nameMask.transform.SetParent(row.transform,false);Rect((RectTransform)nameMask.transform,DriverNameX,0,DriverNameWidth,36);
                 names[i] = Label(nameMask.transform,"Driver",0,0,DriverNameWidth,36,19,TextAnchor.MiddleLeft);
                 indicators[i]=new Drive424TrafficStatusIcon[3];
-                string[] labels={"Collision unavailable","Physics disabled","Rendering hidden"};
+                string[] labels={"Collision enabled","Physics enabled","Rendering visible"};
                 for(int symbol=0;symbol<3;symbol++) {
                     var indicator=new GameObject(labels[symbol],typeof(RectTransform),typeof(Drive424TrafficStatusIcon));
                     indicator.transform.SetParent(row.transform,false);
                     var icon=indicator.GetComponent<Drive424TrafficStatusIcon>();
                     icon.Symbol=(Drive424TrafficStatusIcon.Kind)symbol;
-                    Rect(icon.rectTransform,190+symbol*20,0,20,36);
+                    Rect(icon.rectTransform,190+(2-symbol)*20,0,20,36);
                     icon.color=new Color32(240,184,95,255);icon.raycastTarget=false;icon.enabled=false;
                     indicators[i][symbol]=icon;
                 }

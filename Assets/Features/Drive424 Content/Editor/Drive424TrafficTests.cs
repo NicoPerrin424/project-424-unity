@@ -200,6 +200,9 @@ public sealed class Drive424TrafficTests
             Assert.That(rows.Count(row=>row.activeSelf),Is.EqualTo(1));
             display.BindClone("peer",graphic.transform);display.BindClone("peer",null);
             Refresh(display,true);Assert.That(rows.Count(row=>row.activeSelf),Is.EqualTo(1));
+            int slot=Array.FindIndex(rows,row=>row.activeSelf);
+            Assert.That(Field<Drive424TrafficStatusIcon[][]>(display,"indicators")[slot].All(icon=>!icon.enabled),Is.True,
+                "Missing clones cannot advertise available capabilities");
             Assert.That(peer.HasFreshSnapshot,Is.False);
             Assert.That(display.TryGetGap("peer",Drive424PairClient.Now,out _),Is.False);
             typeof(Drive424PairClient).GetField("<HasSnapshot>k__BackingField",Hidden).SetValue(peer,false);
@@ -277,7 +280,7 @@ public sealed class Drive424TrafficTests
         png[16] = 1; Assert.That(Drive424TrafficDisplay.SmallImage(png), Is.False);
         Assert.That(Drive424TrafficDisplay.Initials("Alex Driver"), Is.EqualTo("AD"));
     }
-    [Test] public void AvailabilityIconsAccumulateAndClearWithoutCoveringNamesOrGap()
+    [Test] public void AvailabilityIconsShowEnabledCapabilitiesWithoutCoveringNamesOrGap()
     {
         var owner=new GameObject("Indicator owner");owner.SetActive(false);
         var remote=new GameObject("Indicator remote");remote.SetActive(false);
@@ -292,21 +295,23 @@ public sealed class Drive424TrafficTests
             var rows=Field<GameObject[]>(display,"rows");int slot=Array.FindIndex(rows,row=>row.activeSelf);
             var icons=Field<Drive424TrafficStatusIcon[][]>(display,"indicators")[slot];
             Assert.That(icons.All(icon=>icon.canvasRenderer!=null),Is.True,"Every status graphic must have a CanvasRenderer");
-            Assert.That(icons.All(icon=>!icon.enabled),Is.True,"No indicators when all capabilities are available");
+            Assert.That(icons.All(icon=>icon.enabled),Is.True,"All indicators show when all capabilities are available");
             typeof(Drive424PairCollisions).GetField("<IsColliding>k__BackingField",Hidden).SetValue(gate,false);
-            Refresh(display,false);Assert.That(icons[0].enabled,Is.True);Assert.That(icons[1].enabled,Is.False);
+            Refresh(display,false);Assert.That(icons[0].enabled,Is.False);Assert.That(icons[1].enabled,Is.True);
             typeof(Drive424PairCollisions).GetField("<IsColliding>k__BackingField",Hidden).SetValue(gate,true);
             input.SetPhysicsActive(false);Refresh(display,false);
-            Assert.That(icons[0].enabled,Is.True);Assert.That(icons[1].enabled,Is.True);Assert.That(icons[2].enabled,Is.False);
+            Assert.That(icons[0].enabled,Is.False);Assert.That(icons[1].enabled,Is.False);Assert.That(icons[2].enabled,Is.True);
             typeof(Drive424PairInput).GetProperty("PresentationVisible").GetSetMethod(true).Invoke(input,new object[]{false});
-            Refresh(display,false);Assert.That(icons.All(icon=>icon.enabled),Is.True);
+            Refresh(display,false);Assert.That(icons.All(icon=>!icon.enabled),Is.True);
             input.SetPhysicsActive(true);
             typeof(Drive424PairInput).GetProperty("PresentationVisible").GetSetMethod(true).Invoke(input,new object[]{true});
-            Refresh(display,false);Assert.That(icons.All(icon=>!icon.enabled),Is.True);
+            Refresh(display,false);Assert.That(icons.All(icon=>icon.enabled),Is.True);
             var gap=Field<Text[]>(display,"gaps")[slot].rectTransform;
             var name=Field<Text[]>(display,"names")[slot].rectTransform.parent.GetComponent<RectTransform>();
-            Assert.That(name.anchoredPosition.x+name.rect.width,Is.LessThanOrEqualTo(icons[0].rectTransform.anchoredPosition.x));
-            Assert.That(icons[2].rectTransform.anchoredPosition.x+icons[2].rectTransform.rect.width,Is.LessThanOrEqualTo(gap.anchoredPosition.x));
+            Assert.That(name.anchoredPosition.x+name.rect.width,Is.LessThanOrEqualTo(icons[2].rectTransform.anchoredPosition.x));
+            Assert.That(icons[2].rectTransform.anchoredPosition.x,Is.LessThan(icons[1].rectTransform.anchoredPosition.x));
+            Assert.That(icons[1].rectTransform.anchoredPosition.x,Is.LessThan(icons[0].rectTransform.anchoredPosition.x));
+            Assert.That(icons[0].rectTransform.anchoredPosition.x+icons[0].rectTransform.rect.width,Is.LessThanOrEqualTo(gap.anchoredPosition.x));
         } finally {UnityEngine.Object.DestroyImmediate(owner);UnityEngine.Object.DestroyImmediate(remote);}
     }
 }

@@ -29,7 +29,6 @@ namespace Perrinn.Drive424
                     for(int i=0;i<8;i++) {float angle=i*Mathf.PI/4;var direction=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));Line(mesh,center+direction*radius*.65f,center+direction*radius);}
                 }
             }
-            Line(mesh,center+new Vector2(-radius,radius),center+new Vector2(radius,-radius));
         }
         void Circle(VertexHelper mesh,Vector2 center,float radius)
         {
