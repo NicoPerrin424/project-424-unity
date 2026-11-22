@@ -22,6 +22,34 @@ public class LeMans2021Tests
 {
     private const string ScenePath = "Assets/Scenes/424 Le Mans Scene.unity";
 
+    [TestCase(ScenePath)]
+    [TestCase("Assets/Locations/Le Mans/Le Mans Location Scene.unity")]
+    public void SavedSceneryKeepsOriginalPropsWithoutAddedTrackLimitMarkers(string path)
+    {
+        var scene = EditorSceneManager.OpenScene(path);
+        var transforms = scene.GetRootGameObjects()
+            .SelectMany(root => root.GetComponentsInChildren<Transform>(true)).ToArray();
+        Assert.That(transforms.Any(item => item.name.Contains("Track Limit Marker")), Is.False);
+        Assert.That(transforms.Count(item => item.GetComponent<LeMansTrackLimitMarker>() != null),
+            Is.GreaterThan(0), "Keep the original imported circuit props.");
+        Assert.That(transforms.Count(item => item.name.StartsWith("Pit Limiter Board (")), Is.EqualTo(3));
+    }
+
+    [Test]
+    public void RebuiltSceneryDoesNotRestoreAddedTrackLimitMarkers()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+        var environment = SetupLeMansScene.BuildEnvironment();
+        try
+        {
+            Assert.That(environment.GetComponentsInChildren<Transform>(true)
+                .Any(item => item.name.Contains("Track Limit Marker")), Is.False);
+            Assert.That(environment.GetComponentsInChildren<LeMansTrackLimitMarker>(true).Length,
+                Is.GreaterThan(0));
+        }
+        finally { Object.DestroyImmediate(environment); }
+    }
+
     [Test]
     public void GeometryManifestMatchesImportedMetadata()
     {
