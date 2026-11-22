@@ -26,6 +26,7 @@ namespace Perrinn.Drive424
         readonly float[] physicsDistances = new float[Drive424LiveConnection.Capacity];
         double nextPhysicsSelection;
         double nextBounds;
+        int leaseVersion;
         bool previousBackground, stopped;
         public bool Running => !stopped && connection?.Running == true;
         public Drive424LiveConnection Connection => connection;
@@ -146,7 +147,18 @@ namespace Perrinn.Drive424
             }
             connection.Step(owner);
             if (!connection.Running) { Stop(); return; }
+            if (leaseVersion != connection.LeaseVersion) {
+                leaseVersion = connection.LeaseVersion;
+                race?.Release();
+                for (int slot = 0; slot < remotes.Length; slot++) {
+                    Remove(slot); if (traffic) traffic.Remove(Key(slot));
+                    remotes[slot] = slot == connection.Slot ? null : new Remote();
+                }
+                race = new Drive424RaceStart(owner, connection, traffic);
+                owner.GetComponentInChildren<Perrinn424.AutopilotSystem.BaseAutopilot>()?.RefreshAvailability();
+            }
             race?.Step();
+            if (connection.Phase != "active") traffic.ShowRace("Reconnecting…", 0, false);
             double now = Drive424PairClient.Now;
             for (int slot = 0; slot < remotes.Length; slot++) {
                 var remote = remotes[slot];

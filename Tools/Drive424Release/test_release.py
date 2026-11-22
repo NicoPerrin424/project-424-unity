@@ -291,6 +291,69 @@ class StopAndWindowsTests(unittest.TestCase):
             self.assertEqual(action({'action':'stop'}),200);owned.terminate.assert_called_once()
         finally:server.shutdown();server.server_close();thread.join(timeout=3)
 
+    def test_process_status_survives_file_errors_and_menu_exit_without_granting_other_access(self):
+        from unittest.mock import Mock
+        server=Connection(self.root,data=self.root/'ProcessApi',confirm=lambda *_:True,port=0)
+        server.token='synthetic';server.origin='http://localhost:4200';server.expires=10**20
+        owned=Mock();owned.poll.return_value=None;server.app=owned;server.active_track='silverstone'
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        def process(body=None,token='synthetic',origin=None):
+            connection=http.client.HTTPConnection('127.0.0.1',server.server_address[1],timeout=5)
+            try:
+                connection.request('POST','/api/process',json.dumps(body or {}),
+                    {'Origin':origin or server.origin,'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+                response=connection.getresponse();return response.status,json.loads(response.read())
+            finally:connection.close()
+        try:
+            self.assertEqual(process(token='wrong')[0],401)
+            self.assertEqual(process(origin='https://attacker.example')[0],403)
+            self.assertEqual(process({'action':'stop'})[0],400)
+            with patch.object(server.store,'status',side_effect=OSError('Unreadable content')), \
+                 patch.object(server.laps,'history',side_effect=OSError('Unreadable recordings')):
+                server.lock.acquire()
+                try:
+                    status,result=process()
+                    self.assertEqual(status,200);self.assertEqual(result['runningTrack'],'silverstone')
+                    owned.poll.return_value=0
+                    status,result=process()
+                    self.assertEqual(status,200);self.assertIsNone(result['runningTrack'])
+                finally:server.lock.release()
+            owned.terminate.assert_not_called()
+            server.expires=0
+            self.assertEqual(process()[0],401)
+        finally:server.shutdown();server.server_close();thread.join(timeout=3)
+
+    def test_drive_process_watch_outlives_commands_but_cannot_read_files_or_stop_a_process(self):
+        from unittest.mock import Mock
+        import time
+        server=Connection(self.root,data=self.root/'WatchApi',confirm=lambda *_:True,port=0)
+        server.token='synthetic';server.origin='http://localhost:4200';server.expires=10**20
+        owned=Mock();owned.poll.return_value=None;server.app=owned;server.active_track='silverstone'
+        server.drive_expires_at=int(time.time()*1000)+28800000;server.issue_process_watch()
+        watch=server.process_watch['token'];expiry=server.drive_expires_at
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        def call(path,body,token=watch):
+            connection=http.client.HTTPConnection('127.0.0.1',server.server_address[1],timeout=5)
+            try:
+                connection.request('POST','/api/'+path,json.dumps(body),{'Origin':server.origin,
+                    'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+                result=connection.getresponse();return result.status,json.loads(result.read())
+            finally:connection.close()
+        try:
+            server.expires=0
+            with patch.object(server.store,'status',side_effect=OSError('Unreadable content')):
+                status,result=call('process',{})
+                self.assertEqual(status,200);self.assertEqual(result['runningTrack'],'silverstone')
+                self.assertEqual(result['processWatch']['expiresAt'],expiry)
+                self.assertEqual(call('status',{})[0],401)
+                self.assertEqual(call('action',{'action':'stop'})[0],401)
+                owned.poll.return_value=0
+                self.assertIsNone(call('process',{})[1]['runningTrack'])
+            owned.terminate.assert_not_called()
+            server.process_watch['until']=0
+            self.assertEqual(call('process',{})[0],401)
+        finally:server.shutdown();server.server_close();thread.join(timeout=3)
+
     def test_windows_manifest_and_fixed_base_are_selected_without_accepting_mac_objects(self):
         item=copy.deepcopy(self.config);item['platform']='windows'
         (self.root/'release-windows.json').write_text(json.dumps(item))

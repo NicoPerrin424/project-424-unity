@@ -12,25 +12,28 @@ namespace Perrinn.Drive424
         readonly Drive424PairAdmission admission;
         readonly byte[] ticket, key;
         readonly Action<byte[]> send;
+        readonly Func<bool> permitted;
+        bool admin;
         uint sequence, pending;
         double requestedAt, receivedAt = double.NegativeInfinity;
         bool checking;
         string message;
-        public bool Admin { get; private set; }
+        public bool Admin => admin && permitted();
         public int Available { get; private set; }
         public int Count { get; private set; }
         public bool Busy => (checking || pending != 0) && Drive424PairClient.Now - requestedAt < 12;
-        public bool Fresh => Drive424PairClient.Now - receivedAt < 30;
+        public bool Fresh => permitted() && Drive424PairClient.Now - receivedAt < 30;
         public string Status => Busy ? "Checking…" : (checking || pending != 0) ? "Unconfirmed · Refresh" : message;
 
-        public Drive424ReplayControl(Drive424PairAdmission value, byte[] ticket, byte[] key, Action<byte[]> send)
+        public Drive424ReplayControl(Drive424PairAdmission value, byte[] ticket, byte[] key, Action<byte[]> send, Func<bool> permitted = null)
         {
             admission = value; this.ticket = ticket; this.key = key; this.send = send;
+            this.permitted = permitted ?? (() => true);
         }
 
         public void Refresh()
         {
-            if (Busy || !admission.Valid) return;
+            if (Busy || !permitted() || !admission.Valid) return;
             checking = true; pending = 0; requestedAt = Drive424PairClient.Now;
             Send("{\"id\":0}");
         }
@@ -63,7 +66,7 @@ namespace Perrinn.Drive424
                 var value = JsonUtility.FromJson<Reply>(Encoding.UTF8.GetString(bytes, 5, bytes.Length - 5 - Drive424PairProtocol.Mac));
                 if (value == null || value.available < 0 || value.available > 10 || value.count < 0 || value.count > 9
                     || (value.id == 0 ? !checking : value.id != pending)) return false;
-                Admin = value.admin; Available = value.available; Count = value.count;
+                admin = value.admin; Available = value.available; Count = value.count;
                 checking = false; pending = 0; receivedAt = Drive424PairClient.Now;
                 switch (value.code) {
                     case "added": message = "Bots added"; break;

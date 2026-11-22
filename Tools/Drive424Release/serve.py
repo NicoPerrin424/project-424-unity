@@ -69,12 +69,15 @@ class Connection(ThreadingHTTPServer):
             self.reference_benchmark_api=base.get('referenceBenchmarkApi')==1
             self.recording_session_api=base.get('recordingSessionApi')==2
         except (OSError,ValueError):self.appearance_api=False;self.reference_api=False;self.reference_fallback_api=False;self.recording_session_api=False
+        self.session_recovery_api=locals().get('base',{}).get('sessionRecoveryApi')==1
         self.session_api=locals().get('base',{}).get('liveSessionApi')==1
         self.pair_api=locals().get('base',{}).get('pairSessionApi')==1
         self.pair_appearance_api=self.pair_api and locals().get('base',{}).get('pairAppearanceApi')==1
         self.reference_loaded=None
         try:self.launcher_id=launcher_id(self.root,self.platform,marker)
         except (OSError,ValueError):self.launcher_id=None
+        self.process_watch=None;self.drive_expires_at=0
+        self.process_lock=threading.Lock()
         self.lock=threading.Lock();self.closing=threading.Event()
         self.token=None;self.origin=None;self.expires=0;self.approvals=[];self.app=None;self.pending=None;self.get_slots=threading.BoundedSemaphore(2);self.base_stamp=None
         self.browser_approval=BrowserApproval(self.store.root)
@@ -129,6 +132,7 @@ class Connection(ThreadingHTTPServer):
         for reference in self.references.values():reference.selected = False
         self.approved_browser = digest if remembered else None
         self.manual_update_approved = digest is None
+        self.process_watch = None
         self.origin = origin
         self.expires = time.monotonic() + 1200
         self.token = secrets.token_urlsafe(32)
@@ -138,6 +142,30 @@ class Connection(ThreadingHTTPServer):
         return self.platform == 'windows' and origin in REMEMBER_ORIGINS
 
     def running(self):return self.app is not None and self.app.poll() is None
+
+    def issue_process_watch(self):
+        now = int(time.time()*1000)
+        if self.drive_expires_at > now and self.process_watch is None:
+            self.process_watch = {'version': 1, 'token': secrets.token_urlsafe(32),
+                'origin': self.origin, 'expiresAt': self.drive_expires_at,
+                'until': time.monotonic() + (self.drive_expires_at-now)/1000}
+
+    def accepts_process_watch(self, origin, authorization):
+        watch = self.process_watch
+        return (watch is not None and watch['origin'] == origin and time.monotonic() < watch['until']
+                and int(time.time()*1000) < watch['expiresAt']
+                and hmac.compare_digest(authorization, 'Bearer '+watch['token']))
+
+    def process_status(self):
+        # The owned process is independent of content verification and recording I/O.
+        app = self.app
+        running = app is not None and app.poll() is None
+        result = {'version': 1, 'platform': self.platform,
+                  'runningTrack': (self.active_track or 'nordschleife') if running else None}
+        self.issue_process_watch()
+        if self.process_watch is not None and int(time.time()*1000) < self.process_watch['expiresAt']:
+            result['processWatch'] = {key:self.process_watch[key] for key in ('version','token','expiresAt')}
+        return result
     def base_compatible(self,track='nordschleife',store=None):
         if (store or self.selected(track)).schema == 1:return True
         marker=(self.player.parent if self.platform=='windows' else self.player.parents[3])/'content-api.json'
@@ -215,6 +243,8 @@ class Connection(ThreadingHTTPServer):
             validate_pair(pair,owner,track)
             if pair['protocol']=='D4S1' and not getattr(self,'session_api',False):
                 raise ValueError('Update Drive 424 for live sessions.')
+            if pair.get('recovery') is not None and not self.session_recovery_api:
+                raise ValueError('Update Drive 424 for automatic session recovery.')
         if appearance is not None:
             if not self.appearance_api:raise ValueError('Update Drive 424 to use driver appearance.')
             validate_appearance(appearance,owner)
@@ -260,6 +290,8 @@ class Connection(ThreadingHTTPServer):
                 self.app=subprocess.Popen([str(self.player),'-drive424Catalog',str(catalog),'-drive424CatalogSha256',expected,
                     '-drive424Track',track,*settings_arguments,*session_arguments,*reference_arguments,*presentation_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT,**({'env':handoff.environment()} if handoff else {}))
             self.active_track=track;self.active_store=store
+            self.drive_expires_at=min(int(time.time()*1000)+28800000,pair['expiresAt'] if pair else int(time.time()*1000)+28800000)
+            self.process_watch=None;self.issue_process_watch()
             self.pending=self.app
             self.wait(handler,self.app,180,until=result)
             if not result.exists():raise ValueError('The circuit could not be opened. Try again.')
@@ -280,6 +312,7 @@ class Connection(ThreadingHTTPServer):
         self.recording_drive=context if context and context['competition'] else None
         foreground(self.player,self.app.pid)
         status=self.status(track)
+        status['processWatch']=self.process_status().get('processWatch')
         if self.recording_drive and status['state']=='running':
             status['recordingSessionId']=context['sessionId']
         return status
@@ -316,8 +349,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header('X-Drive424-Mac-Installer','1')
             self.send_header('Cache-Control','no-store');self.end_headers();return
         url=urlsplit(self.path)
-        if url.path not in ('/api/releases','/api/approve','/api/status','/api/action','/api/content','/api/launcher','/api/launcher-content','/api/laps','/api/lap-package','/api/reference'):return self.respond(404,{'error':'Unknown operation.'},origin)
-        operation_lock=server.lap_lock if url.path in ('/api/laps','/api/lap-package') else server.lock
+        if url.path not in ('/api/releases','/api/approve','/api/status','/api/process','/api/action','/api/content','/api/launcher','/api/launcher-content','/api/laps','/api/lap-package','/api/reference'):return self.respond(404,{'error':'Unknown operation.'},origin)
+        operation_lock=server.process_lock if url.path=='/api/process' else server.lap_lock if url.path in ('/api/laps','/api/lap-package') else server.lock
         if not operation_lock.acquire(blocking=False):return self.respond(409,{'error':'Wait for the current operation to finish.'},origin)
         try:
             if server.closing.is_set():return self.respond(409,{'error':'The launcher is updating.'},origin)
@@ -326,7 +359,8 @@ class Handler(BaseHTTPRequestHandler):
                                and server.installer_secret is not None
                                and hmac.compare_digest(self.headers.get('Authorization',''), 'Bearer '+server.installer_secret))
             if url.path!='/api/approve' and not local_installer:
-                if not server.token or server.origin!=origin or time.monotonic()>=server.expires or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+server.token):
+                watching = url.path == '/api/process' and server.accepts_process_watch(origin,self.headers.get('Authorization',''))
+                if not watching and (not server.token or server.origin!=origin or time.monotonic()>=server.expires or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+server.token)):
                     return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
                 if server.approved_browser and not server.browser_approval.accepts(server.approved_browser):
                     return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
@@ -378,7 +412,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path=='/api/approve':
                     status,error=server.approve(self,origin,body)
                     if error:return self.respond(status,{'error':error},origin)
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'lapAutoPostProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'autopilotPermissionProtocol':1 if server.session_api or server.pair_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'processStatusProtocol':1,'sessionRecoveryProtocol':1 if server.session_api and server.session_recovery_api else 0,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'lapAutoPostProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'autopilotPermissionProtocol':1 if server.session_api or server.pair_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/releases':
                     if server.running() or server.updater.expected is not None or set(body)-{'manifests','accountUid'}:raise ValueError('Close the simulation before selecting content.')
@@ -431,6 +465,9 @@ class Handler(BaseHTTPRequestHandler):
                             if cancelled() or time.monotonic()>=deadline:raise OSError('Cancelled.')
                             self.wfile.write(data[offset:offset+65536])
                         return
+                elif url.path=='/api/process':
+                    if body:raise ValueError('Invalid process status request.')
+                    result=server.process_status()
                 elif url.path=='/api/status':
                     drive_id=body.get('finishedDriveId')
                     if (set(body)-{'track','accountUid','lapHistory','finishedDriveId'}
@@ -467,7 +504,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200,result,origin)
         except LapValidationError as error:self.respond(400,{'error':str(error)},origin)
         except (ValueError,IndexError,KeyError,OverflowError,StopIteration):self.respond(400,{'error':'Invalid or incomplete launcher update. Try downloading again.' if url.path.startswith('/api/launcher') else 'Invalid or incomplete circuit content. Try downloading again.'},origin)
-        except (OSError,TimeoutError,subprocess.SubprocessError):self.respond(502,{'error':'Could not verify or install the launcher update. Try again.' if url.path.startswith('/api/launcher') else 'The local operation failed. Check disk space and try again.'},origin)
+        except (OSError,TimeoutError,subprocess.SubprocessError):self.respond(502,{'error':'Could not verify or install the launcher update. Try again.' if url.path.startswith('/api/launcher') else 'Could not confirm whether Drive 424 is running.' if url.path=='/api/process' else 'Could not read local circuit or recording files.' if url.path=='/api/status' else 'The local operation failed. Check disk space and try again.'},origin)
         finally:operation_lock.release()
 
     do_OPTIONS=do_POST

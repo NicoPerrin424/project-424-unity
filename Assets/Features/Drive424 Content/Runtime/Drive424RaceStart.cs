@@ -86,7 +86,7 @@ namespace Perrinn.Drive424
             pending = 0; transition.Cancel();
             Held = false;
             if (gridded != 0) missed = gridded;
-            if (disconnected && connection.Running) connection.Dispose();
+            // Grid cancellation must not terminate the recoverable driving connection.
             if (wasHeld) {
                 notice = disconnected ? "Start cancelled · Connection lost" : "Start cancelled";
                 noticeUntil = Drive424PairClient.Now + 5;

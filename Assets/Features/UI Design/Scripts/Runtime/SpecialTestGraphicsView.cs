@@ -10,14 +10,16 @@ namespace VehiclePhysics.UI
     internal sealed class SpecialTestGraphicsView
     {
         readonly RectTransform panel;
-        readonly Text status;
+        readonly Text status, captureStatus;
         readonly Text[] values = new Text[5], defaults = new Text[5];
         readonly Button[] less = new Button[5], more = new Button[5];
         readonly Button lighter, restore, refresh, back;
+        readonly Button record, folder;
         Drive424GraphicsTests tests;
+        Drive424PerformanceCapture capture;
         internal Action<bool> VisibilityChanged;
         internal bool Visible => panel.gameObject.activeSelf;
-        internal const float Height = 700;
+        internal const float Height = 820;
 
         internal SpecialTestGraphicsView(RectTransform section, DrivingMenuStyle style)
         {
@@ -42,6 +44,18 @@ namespace VehiclePhysics.UI
             restore = style.Button(panel, "Restore defaults", 402, 486, 386, 48, () => { if (tests) tests.Restore(); Refresh(); });
             status = style.Label(panel, "", 32, 550, 500, 56, 20, DrivingMenuStyle.Muted);
             refresh = style.Button(panel, "Refresh access", 548, 550, 240, 48, RefreshAccess);
+            record = style.Button(panel, "Record performance · 6 min", 32, 614, 386, 48, () => {
+                if (capture) {
+                    if (capture.Recording) capture.Stop();
+                    else capture.Begin(tests);
+                }
+                Refresh();
+            });
+            folder = style.Button(panel, "Open reports folder", 438, 614, 350, 48, () => {
+                if (capture && capture.SavedPath != null)
+                    Application.OpenURL(new Uri(Drive424PerformanceCapture.DirectoryPath).AbsoluteUri);
+            });
+            captureStatus = style.Label(panel, "", 32, 674, 756, 56, 20, DrivingMenuStyle.Muted);
             back = style.Button(panel, "Back to special tests", 32, Height - 74, 350, 46, Hide);
             panel.gameObject.SetActive(false);
         }
@@ -49,6 +63,7 @@ namespace VehiclePhysics.UI
         internal void Open()
         {
             tests = Drive424GraphicsTests.Find();
+            capture = Drive424PerformanceCapture.Find(tests);
             panel.gameObject.SetActive(true);
             VisibilityChanged?.Invoke(true);
             RefreshAccess();
@@ -64,6 +79,7 @@ namespace VehiclePhysics.UI
         void RefreshAccess()
         {
             if (!tests) tests = Drive424GraphicsTests.Find();
+            if (!capture) capture = Drive424PerformanceCapture.Find(tests);
             if (tests) tests.Access?.Refresh();
             Refresh();
         }
@@ -92,6 +108,15 @@ namespace VehiclePhysics.UI
             restore.interactable = tests && tests.Settings.Changed;
             var access = tests ? tests.Access : null;
             refresh.interactable = access != null && !access.Busy;
+            bool recording = capture && capture.Recording;
+            record.interactable = recording || (allowed && capture && !capture.Saving);
+            record.GetComponentInChildren<Text>().text = recording ? "Stop performance recording" : "Record performance · 6 min";
+            folder.interactable = capture && capture.SavedPath != null;
+            int elapsed = capture ? capture.ElapsedSeconds : 0;
+            captureStatus.text = !capture ? "" : recording ? $"Recording · {elapsed / 60}:{elapsed % 60:00} / 6:00 · Return to driving"
+                : capture.Saving ? "Saving performance report…" : capture.Error != null ? capture.Error
+                : capture.SavedPath != null ? "Saved in Documents/PERRINN/Drive424/Diagnostics"
+                : "One local report · Stops after six minutes or when driving ends";
             status.text = access == null ? "Join a live session to verify admin access"
                 : access.Busy ? "Checking admin access…" : !access.Fresh ? "Refresh to verify admin access"
                 : !access.Admin ? "Admin required" : tests.Settings.Changed ? "Graphics test active" : "Default graphics";

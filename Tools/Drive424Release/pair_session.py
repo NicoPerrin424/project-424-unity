@@ -19,6 +19,7 @@ def validate_pair(value, owner, track, now=None):
     optional = {'autopilotGrant'} | (set() if live else {'remoteDriver', 'issuedAt'})
     if live:
         fields |= {'leaseId', 'issuedAt'}
+        optional.add('recovery')
     if not isinstance(value, dict) or set(value) - optional != fields:
         raise ValueError('Invalid driving session.')
     if type(value['version']) is not int or value['version'] != 1 or value['protocol'] not in ('D4P1', 'D4S1') or value['accountUid'] != owner or not owner:
@@ -47,6 +48,14 @@ def validate_pair(value, owner, track, now=None):
             raise ValueError('Invalid driving session capability.') from None
         if base64.b64encode(raw).decode() != text or (len(raw) != 32 if name == 'key' else not 40 <= len(raw) <= maximum):
             raise ValueError('Invalid driving session capability.')
+    if 'recovery' in value:
+        recovery = value['recovery']
+        if (not live or not isinstance(recovery, dict) or set(recovery) != {'version','id','token','expiresAt'}
+                or type(recovery['version']) is not int or recovery['version'] != 1
+                or not isinstance(recovery['id'], str) or not re.fullmatch('[a-f0-9]{32}', recovery['id'])
+                or not isinstance(recovery['token'], str) or not re.fullmatch('[A-Za-z0-9_-]{80,1024}', recovery['token'])
+                or type(recovery['expiresAt']) is not int or recovery['expiresAt'] != expiry):
+            raise ValueError('Invalid automatic session recovery permission.')
     if 'autopilotGrant' in value and (not isinstance(value['autopilotGrant'], str)
             or not re.fullmatch(r'[A-Za-z0-9+/]{342}==', value['autopilotGrant'])):
         raise ValueError('Invalid autopilot permission.')

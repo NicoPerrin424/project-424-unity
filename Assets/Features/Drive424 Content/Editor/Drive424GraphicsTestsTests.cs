@@ -102,6 +102,7 @@ public sealed class Drive424GraphicsTestsTests
         var section = new GameObject("Graphics section", typeof(RectTransform));
         var viewType = assembly.GetType("VehiclePhysics.UI.SpecialTestGraphicsView");
         var view = Activator.CreateInstance(viewType, Private, null, new object[] { section.GetComponent<RectTransform>(), style }, null);
+        string performanceDirectory = Path.Combine(Path.GetTempPath(), "drive424-performance-access-" + Guid.NewGuid().ToString("N"));
         void Call(string method) => viewType.GetMethod(method, Private).Invoke(view, null);
         Button Button(string name) => section.GetComponentsInChildren<Button>(true).Single(b => b.name == name);
         void Reply(bool admin, bool signed = true)
@@ -117,6 +118,9 @@ public sealed class Drive424GraphicsTestsTests
         try {
             Call("Open");
             Assert.That(Button("Lighter graphics").interactable, Is.False);
+            Assert.That(Button("Record performance · 6 min").interactable, Is.False);
+            var recorder = root.GetComponent<Drive424PerformanceCapture>();
+            Assert.That(typeof(Drive424PerformanceCapture).GetMethod("Begin", Private).Invoke(recorder, new object[] { tests }), Is.False);
             Reply(true, false);
             Assert.That(Button("Lighter graphics").interactable, Is.False);
             Reply(false);
@@ -124,6 +128,7 @@ public sealed class Drive424GraphicsTestsTests
             Assert.That(tests.Settings.Changed, Is.False, "The controller also checks access.");
             Reply(true);
             Assert.That(Button("Lighter graphics").interactable, Is.True);
+            Assert.That(Button("Record performance · 6 min").interactable, Is.True);
             Capture(section, "graphics-defaults");
             Button("Lighter graphics").onClick.Invoke();
             Capture(section, "graphics-lighter");
@@ -137,8 +142,24 @@ public sealed class Drive424GraphicsTestsTests
             typeof(Drive424ReplayControl).GetField("receivedAt", Private).SetValue(control, double.NegativeInfinity);
             Call("Refresh");
             Assert.That(Button("Lighter graphics").interactable, Is.False, "Expired access requires an explicit refresh.");
+            Assert.That(Button("Record performance · 6 min").interactable, Is.False);
             Assert.That(Button("Restore defaults").interactable, Is.EqualTo(tests.Settings.Changed));
+            Reply(true);
+            Button("Record performance · 6 min").onClick.Invoke();
+            Assert.That(recorder.Recording, Is.True);
+            Assert.That(Button("Record performance · 6 min").GetComponentInChildren<Text>().text, Is.EqualTo("Stop performance recording"));
+            string performancePath = Path.Combine(performanceDirectory, "performance.jsonl");
+            typeof(Drive424PerformanceCapture).GetField("output", Private).SetValue(recorder, performancePath);
+            Call("Hide"); Call("Open");
+            Assert.That(recorder.Recording, Is.True, "Returning to driving preserves the recording.");
             Reply(false);
+            typeof(Drive424PerformanceCapture).GetMethod("LateUpdate", Private).Invoke(recorder, null);
+            Assert.That(recorder.Recording, Is.False, "Observed admin revocation ends capture.");
+            var saving = (System.Threading.Tasks.Task)typeof(Drive424PerformanceCapture).GetField("saving", Private).GetValue(recorder);
+            Assert.That(saving.Wait(5000), Is.True);
+            typeof(Drive424PerformanceCapture).GetMethod("Update", Private).Invoke(recorder, null);
+            Assert.That(recorder.SavedPath, Is.EqualTo(performancePath));
+            Assert.That(File.ReadAllText(performancePath), Does.Contain("session or admin access ended"));
             typeof(Drive424GraphicsTests).GetMethod("Update", Private).Invoke(tests, null);
             Assert.That(tests.Settings.Changed, Is.False, "An observed role revocation restores defaults.");
             Reply(true); Button("Lighter graphics").onClick.Invoke();
@@ -154,6 +175,7 @@ public sealed class Drive424GraphicsTestsTests
             tests.Settings.Restore();
             typeof(Drive424LiveRuntime).GetField("connection", Private).SetValue(runtime, null);
             socket.Close(); Object.DestroyImmediate(section); Object.DestroyImmediate(root);
+            if (Directory.Exists(performanceDirectory)) Directory.Delete(performanceDirectory, true);
         }
     }
 
@@ -170,13 +192,13 @@ public sealed class Drive424GraphicsTestsTests
         var scaler = root.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize; scaler.scaleFactor = 1.2f;
         var rect = section.GetComponent<RectTransform>();
-        rect.SetParent(root.transform, false); rect.sizeDelta = new Vector2(820, 700);
-        var texture = new RenderTexture(1100, 1000, 24);
+        rect.SetParent(root.transform, false); rect.sizeDelta = new Vector2(820, 820);
+        var texture = new RenderTexture(1100, 1120, 24);
         var previous = RenderTexture.active;
-        var pixels = new Texture2D(1100, 1000, TextureFormat.RGB24, false);
+        var pixels = new Texture2D(1100, 1120, TextureFormat.RGB24, false);
         try {
             camera.targetTexture = texture; Canvas.ForceUpdateCanvases(); camera.Render(); RenderTexture.active = texture;
-            pixels.ReadPixels(new Rect(0, 0, 1100, 1000), 0, 0); pixels.Apply();
+            pixels.ReadPixels(new Rect(0, 0, 1100, 1120), 0, 0); pixels.Apply();
             File.WriteAllBytes(Path.Combine(output, name + ".png"), pixels.EncodeToPNG());
         } finally {
             section.transform.SetParent(null, false); camera.targetTexture = null; RenderTexture.active = previous;

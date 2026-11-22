@@ -13,27 +13,37 @@ namespace Perrinn.Drive424
         public const int Capacity = 10;
         const int Mac = Drive424PairProtocol.Mac;
         static readonly string[] Colours = { "white", "silver", "blue", "teal", "sage", "gold", "sand", "coral", "lilac" };
-        readonly Drive424PairAdmission admission;
-        readonly bool autopilotAllowed;
+        Drive424PairAdmission admission;
+        Drive424SessionRecovery recovery;
+        readonly Drive424RecoveryClient recoveryClient;
+        readonly long packetBudget;
+        readonly string displayName, paint;
+        bool disposed, recovering;
+        public int LeaseVersion { get; private set; }
+        public int Slot => admission.slot;
+        public bool Authorized => Running && !recovering && (recovery == null || recovery.Authorized(Drive424PairClient.Now));
+        public string Phase => recovering ? "reconnecting" : recovery?.Phase(Drive424PairClient.Now) ?? "active";
+        bool autopilotAllowed;
         public bool AutopilotAllowed => autopilotAllowed && admission != null && admission.Valid;
-        readonly byte[] key, ticket, appearanceKey, encryptedAppearance;
+        byte[] key, ticket, appearanceKey, encryptedAppearance;
         readonly Drive424PairClient[] peers = new Drive424PairClient[Capacity];
         readonly byte[][] leases = new byte[Capacity][];
         readonly double[] leaseTimes = new double[Capacity];
         readonly Drive424TrafficDriver[] drivers = new Drive424TrafficDriver[Capacity];
         UdpClient socket;
-        public Drive424RaceClock Race { get; } = new Drive424RaceClock();
-        public Drive424ReplayControl Replay { get; }
+        public Drive424RaceClock Race { get; private set; } = new Drive424RaceClock();
+        public Drive424ReplayControl Replay { get; private set; }
         internal void AttachAfterReset(Perrinn424CarController car)
         {
 #if UNITY_EDITOR
             if (editorEcho) { Drive424LiveRuntime.AttachEditorEcho(car, this); return; }
 #endif
-            if (!Running || !admission.Valid) { Dispose(); return; }
+            if (!Running || recoveryClient == null && !admission.Valid) { Dispose(); return; }
             Drive424LiveRuntime.Attach(car, admission, "", "white", this);
         }
         readonly double[] raceSends = new double[128];
-        double nextRaceHello;
+        readonly uint[] sentSequences = new uint[128];
+        double nextRaceHello, nextConnectionHello;
         uint sequence, pulseSequence;
         int sent;
         double nextSend, lastAuthority, lastPoll;
@@ -49,7 +59,7 @@ namespace Perrinn.Drive424
         public bool AcceptEditorEcho(Drive424PairProtocol.State state, double now) =>
             editorEcho && Editor.Drive424InputMotion.Valid(state) && peers[1].AcceptEditorEcho(state, now);
 #endif
-        public bool Running => socket != null
+        public bool Running => !disposed && (socket != null || recovering && recoveryClient != null && !recoveryClient.Terminal)
 #if UNITY_EDITOR
             || editorEcho
 #endif
@@ -60,6 +70,20 @@ namespace Perrinn.Drive424
         public Drive424LiveConnection(Drive424PairAdmission value, string name, string colour)
         {
             if (!value.LiveSession || !value.Valid) throw new InvalidOperationException("Driving session expired.");
+            displayName = name; paint = colour; packetBudget = value.PacketBudget;
+            if (value.recovery != null) recoveryClient = new Drive424RecoveryClient(value);
+            OpenAdmission(value);
+        }
+
+        void OpenAdmission(Drive424PairAdmission value)
+        {
+            string name = displayName, colour = paint;
+            if (!value.LiveSession || !value.Valid || admission != null && (value.accountUid != admission.accountUid || value.trackId != admission.trackId))
+                throw new InvalidOperationException("Driving session identity changed.");
+            recovery = new Drive424SessionRecovery(value.expiresAt, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Drive424PairClient.Now);
+            Race = new Drive424RaceClock(); sequence = pulseSequence = 0; nextRaceHello = nextConnectionHello = nextSend = 0;
+            Array.Clear(leases, 0, leases.Length); Array.Clear(leaseTimes, 0, leaseTimes.Length);
+            Array.Clear(drivers, 0, drivers.Length); Array.Clear(peers, 0, peers.Length);
             autopilotAllowed = Drive424AutopilotPermission.Verify(value);
             admission = value;
             key = Convert.FromBase64String(value.key); ticket = Convert.FromBase64String(value.ticket);
@@ -80,8 +104,8 @@ namespace Perrinn.Drive424
             socket.Connect(IPAddress.Parse(value.host), value.port);
             Replay = new Drive424ReplayControl(value, ticket, key, packet => {
                 if (!Running) return;
-                try { socket.Send(packet, packet.Length); } catch (SocketException) { Dispose(); }
-            });
+                try { socket.Send(packet, packet.Length); } catch (SocketException) { BeginRecovery(); }
+            }, () => Authorized);
             value.key = null; value.ticket = null;
             lastPoll = lastAuthority = Drive424PairClient.Now;
         }
@@ -133,12 +157,28 @@ namespace Perrinn.Drive424
 #endif
             double pollGap = now - lastPoll;
             lastPoll = now;
-            if (!admission.Valid || sent >= admission.PacketBudget || now - lastAuthority > 12) { Dispose(); return; }
+            if (sent >= packetBudget || recoveryClient == null && !admission.Valid) { Dispose(); return; }
+            if (recovering) {
+                if (recoveryClient.Poll(now, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), out var next)) {
+                    try { OpenAdmission(next); recovering = false; LeaseVersion++; }
+                    catch { BeginRecovery(); }
+                }
+                return;
+            }
             foreach (var peer in peers) peer?.ForgetStalePeer(now);
             try {
                 for (int i = 0; i < 24 && socket.Available > 0; i++) {
                     IPEndPoint remote = null;
                     var bytes = socket.Receive(ref remote);
+                    if (bytes.Length == 66 && bytes[4] == 10) {
+                        uint ack = BitConverter.ToUInt32(bytes, 5);
+                        if (ack <= sequence && sentSequences[ack % 128] == ack
+                            && recovery.Observe(bytes, key, sequence, now - raceSends[ack % 128], now)) {
+                            pulseSequence = ack;
+                            if (recovery.Closed) { BeginRecovery(); return; }
+                        }
+                        continue;
+                    }
                     if (bytes.Length > 4 && bytes[4] == 9) { Replay?.Observe(bytes); continue; }
                     if (bytes.Length == 78 && bytes[4] == 6) {
                         uint ack = BitConverter.ToUInt32(bytes, 5);
@@ -150,7 +190,9 @@ namespace Perrinn.Drive424
                         uint acknowledged = BitConverter.ToUInt32(bytes, 5);
                         if (acknowledged <= pulseSequence || acknowledged > sequence) continue;
                         pulseSequence = acknowledged;
-                        if (bytes[4] == 4) { Dispose(); return; }
+                        if (bytes[4] == 4) { BeginRecovery(); return; }
+                        if (sentSequences[acknowledged % 128] == acknowledged)
+                            recovery.LegacyReceipt(acknowledged, now - raceSends[acknowledged % 128], now);
                         lastAuthority = now;
                         continue;
                     }
@@ -172,10 +214,19 @@ namespace Perrinn.Drive424
                     }
                     peers[slot].Accept(state, now, pollGap);
                 }
+                if (!recovery.Alive(now)) { BeginRecovery(); return; }
                 if (now < nextSend) return;
                 nextSend = now + .05;
                 var stateToSend = Drive424PairClient.Capture(car);
                 Send(stateToSend, now, false);
+                if (now >= nextConnectionHello) {
+                    nextConnectionHello = now + 5;
+                    var hello = new byte[8 + ticket.Length + Mac];
+                    hello[0] = 68; hello[1] = 52; hello[2] = 83; hello[3] = 49; hello[4] = 11;
+                    hello[5] = (byte)admission.slot;
+                    BitConverter.GetBytes((ushort)ticket.Length).CopyTo(hello, 6);
+                    ticket.CopyTo(hello, 8); Drive424PairProtocol.Sign(hello, key); socket.Send(hello, hello.Length);
+                }
                 if (now >= nextRaceHello) {
                     nextRaceHello = now + 5;
                     var hello = new byte[8 + ticket.Length + Mac];
@@ -185,8 +236,8 @@ namespace Perrinn.Drive424
                     ticket.CopyTo(hello, 8); Drive424PairProtocol.Sign(hello, key);
                     socket.Send(hello, hello.Length);
                 }
-            } catch (SocketException) { Dispose(); }
-              catch (ObjectDisposedException) { Dispose(); }
+            } catch (SocketException) { BeginRecovery(); }
+              catch (ObjectDisposedException) { BeginRecovery(); }
         }
 
         void Send(Drive424PairProtocol.State state, double now, bool stop)
@@ -215,7 +266,34 @@ namespace Perrinn.Drive424
             }
             Drive424PairProtocol.Sign(packet, key);
             raceSends[sequence % 128] = now;
+            if (sentSequences != null) sentSequences[sequence % 128] = sequence;
             socket.Send(packet, packet.Length);
+        }
+
+        void BeginRecovery()
+        {
+            if (disposed) return;
+            CloseSocket();
+            foreach (var peer in peers) peer?.ResetPeerLease();
+            LeaseVersion++;
+            if (recoveryClient == null) { disposed = true; return; }
+            recovering = true;
+        }
+
+        void CloseSocket()
+        {
+            if (socket == null) return;
+            try {
+                if (sent < packetBudget)
+                    Send(new Drive424PairProtocol.State { rotation = Quaternion.identity }, Drive424PairClient.Now, true);
+            } catch (SocketException) { }
+              catch (ObjectDisposedException) { }
+            finally {
+                socket.Close(); socket = null;
+                if (key != null) Array.Clear(key, 0, key.Length);
+                if (ticket != null) Array.Clear(ticket, 0, ticket.Length);
+                if (appearanceKey != null) Array.Clear(appearanceKey, 0, appearanceKey.Length);
+            }
         }
 
         public void Dispose()
@@ -223,17 +301,8 @@ namespace Perrinn.Drive424
 #if UNITY_EDITOR
             if (editorEcho) { editorEcho = false; peers[1].ResetPeerLease(); return; }
 #endif
-            if (!Running) return;
-            try {
-                if (sent < admission.PacketBudget)
-                    Send(new Drive424PairProtocol.State { rotation = Quaternion.identity }, Drive424PairClient.Now, true);
-            } catch (SocketException) { }
-              catch (ObjectDisposedException) { }
-            finally {
-                socket.Close(); socket = null;
-                Array.Clear(key, 0, key.Length); Array.Clear(ticket, 0, ticket.Length);
-                Array.Clear(appearanceKey, 0, appearanceKey.Length);
-            }
+            if (disposed) return;
+            disposed = true; CloseSocket(); recoveryClient?.Close();
         }
     }
 }

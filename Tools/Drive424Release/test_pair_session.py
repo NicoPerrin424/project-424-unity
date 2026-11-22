@@ -97,6 +97,19 @@ class PairSessionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 validate_pair(dict(admission, timingCaptureGrant=grant), 'driver', 'le-mans', now)
 
+    def test_recovery_is_live_only_and_cannot_extend_the_original_permission(self):
+        now = int(time.time()*1000)
+        live = dict(self.value(), protocol='D4S1', leaseId='b'*32, issuedAt=now, expiresAt=now+120000)
+        permission = dict(version=1, id='c'*32, token='A'*100, expiresAt=live['expiresAt'])
+        value = dict(live, recovery=permission)
+        self.assertEqual(validate_pair(value, 'driver', 'le-mans', now), value)
+        for patch in [dict(version=True), dict(id='x'), dict(token='short'),
+                      dict(expiresAt=live['expiresAt']+1), dict(extra=True)]:
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                validate_pair(dict(live, recovery=dict(permission, **patch)), 'driver', 'le-mans', now)
+        with self.assertRaises(ValueError):
+            validate_pair(dict(self.value(), recovery=permission), 'driver', 'le-mans', now)
+
     def test_cancel_closes_idle_handoff_and_erases_capabilities(self):
         handoff=PairHandoff(self.value(),'driver','le-mans');handoff.close()
         self.assertFalse(handoff.thread.is_alive());self.assertEqual(handoff.payload,b'');self.assertFalse(handoff.delivered)
