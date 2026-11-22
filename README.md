@@ -95,7 +95,10 @@ as you turn or move your head. VR also offers Re-center VR headset position.
 While autopilot is on and the VR menu is closed, a vertical camera column beside Menu offers Cockpit,
 Follow, Orbit, Fixed orbit, TV and Physics through the same controller pointer.
 Taking control returns to the cockpit. The shared camera cycle keeps a single
-Physics view from behind the car, on every circuit. The first fully
+Physics view from behind the car, on every circuit. In Physics view, the Onshape body is
+50% opaque, with its original clear glass; wheels, brakes, suspension and configured
+wheel gizmos keep their existing appearance. Physics view does not override the wheel
+force-vector settings. Leaving Physics restores the original body materials and shadows. The first fully
 tracked headset pose centers the view at the driver eye each session, without
 reapplying centering during normal head movement or tracking recovery. Recenter
 runs once when selecting Re-center VR headset position or pressing H, using the
