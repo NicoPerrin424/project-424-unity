@@ -10,6 +10,7 @@ namespace VehiclePhysics.UI
     public sealed class VRInputSettings : MonoBehaviour
     {
         InputSetupHandler handler;
+        VRInputDiagnostics diagnostics;
         Camera vrCamera;
         VRSettingsView view;
         VRDrivingActions actions;
@@ -87,6 +88,7 @@ namespace VehiclePhysics.UI
         {
             if (view == null) return;
             view.KeepLevel();
+            RecordInputDiagnostic("periodic");
             if (!Application.isFocused) return;
             if (paused)
             {
@@ -200,6 +202,8 @@ namespace VehiclePhysics.UI
             view.firstUse.SetActive(!handler.hasSavedSetup && !dismissedPrompt);
             CaptureCursor();
             pointer.Reset();
+            diagnostics = VRInputDiagnostics.Begin();
+            RecordInputDiagnostic("activated");
         }
 
         void OpenSettings()
@@ -317,6 +321,9 @@ namespace VehiclePhysics.UI
 
         internal void Deactivate()
         {
+            RecordInputDiagnostic("deactivated");
+            diagnostics?.Finish();
+            diagnostics = null;
             actions?.RestoreDrivingCamera();
             if (view != null)
             {
@@ -340,11 +347,18 @@ namespace VehiclePhysics.UI
             lastMouseTime = float.NegativeInfinity;
         }
 
+        void RecordInputDiagnostic(string reason)
+        {
+            diagnostics?.Tick(reason, paused, pointerSource, view != null && view.cursor.gameObject.activeInHierarchy,
+                controllers.RayVisible, UnityInput.GetMouseButton(0), UnityInput.GetMouseButtonDown(0), UnityInput.GetMouseButtonUp(0));
+        }
+
         void OnDisable() { Deactivate(); }
         void OnDestroy() { Deactivate(); }
 
         void OnApplicationFocus(bool focused)
         {
+            RecordInputDiagnostic(focused ? "focus-gained" : "focus-lost");
             pointer.Reset();
             controllers.Reset();
             pointerSource = 0;
@@ -360,6 +374,7 @@ namespace VehiclePhysics.UI
 
         void OnApplicationPause(bool suspended)
         {
+            RecordInputDiagnostic(suspended ? "suspended" : "resumed");
             if (suspended) OnApplicationFocus(false);
             else if (Application.isFocused) OnApplicationFocus(true);
         }

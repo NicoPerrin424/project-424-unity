@@ -15,6 +15,7 @@ namespace VehiclePhysics.UI
         LineRenderer line;
         Material material;
         public bool Changed { get; private set; }
+        internal bool RayVisible => line != null && line.gameObject.activeInHierarchy && line.enabled;
 
         internal sealed class Hand
         {
