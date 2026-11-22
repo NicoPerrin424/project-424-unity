@@ -43,8 +43,11 @@ public class Perrinn424VrRuntimeSelectionTests
     {
         WithManager((manager, first, second, third) => {
             var checkedProviders = new List<XRLoader>();
-            Assert.That(Start(manager, loader => { checkedProviders.Add(loader); return loader == second; }), Is.True);
-            Assert.That(checkedProviders, Is.EqualTo(new[] { first, second }));
+            Assert.That(Start(manager, loader => { checkedProviders.Add(loader); return loader == second; }), Is.False);
+            Assert.That(VRRuntimeSelection.IsStarting, Is.True);
+            Assert.That(first.stops, Is.Zero, "An accepted asynchronous start must survive its first frame.");
+            Tick(Time.realtimeSinceStartupAsDouble + 6);
+            Assert.That(checkedProviders, Does.Contain(second));
             Assert.That(first.stops, Is.EqualTo(1)); Assert.That(first.deinitializations, Is.EqualTo(1));
             Assert.That(manager.activeLoader, Is.SameAs(second));
             Assert.That(manager.activeLoaders, Is.EqualTo(new[] { first, second, third }));
@@ -53,6 +56,42 @@ public class Perrinn424VrRuntimeSelectionTests
             Assert.That(third.initializations, Is.Zero);
             Assert.That(Start(manager, loader => true), Is.True, "A repeated start keeps the selected provider.");
             Assert.That(first.initializations, Is.EqualTo(1)); Assert.That(second.initializations, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void DelayedSessionReadinessKeepsThePreferredProviderWithoutFallback()
+    {
+        WithManager((manager, first, second, third) => {
+            bool ready = false;
+            Assert.That(Start(manager, loader => ready), Is.False);
+            Assert.That(VRRuntimeSelection.IsStarting, Is.True);
+            Tick(Time.realtimeSinceStartupAsDouble + .1);
+            Assert.That(first.deinitializations, Is.Zero);
+            Assert.That(second.initializations, Is.Zero);
+            ready = true;
+            Tick(Time.realtimeSinceStartupAsDouble + .2);
+            Assert.That(VRRuntimeSelection.IsStarting, Is.False);
+            Assert.That(VRRuntimeSelection.LastReady, Is.True);
+            Assert.That(VRRuntimeSelection.LastFallback, Is.False);
+            Assert.That(manager.activeLoader, Is.SameAs(first));
+            Assert.That(first.deinitializations, Is.Zero);
+        });
+    }
+
+    [Test]
+    public void ContextCancellationReleasesPendingStartupWithoutTryingAnotherProvider()
+    {
+        WithManager((manager, first, second, third) => {
+            Start(manager, loader => false);
+            VRRuntimeSelection.CancelStartup();
+            Tick(Time.realtimeSinceStartupAsDouble + 20);
+            Assert.That(VRRuntimeSelection.IsStarting, Is.False);
+            Assert.That(manager.activeLoader, Is.Null);
+            Assert.That(first.deinitializations, Is.EqualTo(1));
+            Assert.That(second.initializations, Is.Zero);
+            Assert.That(manager.activeLoaders, Is.EqualTo(new[] { first, second, third }));
+            StringAssert.Contains("cancelled", VRRuntimeSelection.LastAttempts);
         });
     }
 
@@ -73,8 +112,13 @@ public class Perrinn424VrRuntimeSelectionTests
     public void UnavailableProvidersStopAfterTwoAttemptsAndRestoreConfiguration()
     {
         WithManager((manager, first, second, third) => {
-            LogAssert.Expect(LogType.Warning, "Drive 424 could not start a VR display and input provider.");
             Assert.That(Start(manager, loader => false), Is.False);
+            double now = Time.realtimeSinceStartupAsDouble;
+            Tick(now + 6);
+            Assert.That(VRRuntimeSelection.IsStarting, Is.True);
+            LogAssert.Expect(LogType.Warning, "Drive 424 could not start a VR display and input provider.");
+            Tick(now + 12);
+            Assert.That(VRRuntimeSelection.IsStarting, Is.False);
             Assert.That(manager.activeLoader, Is.Null);
             Assert.That(first.deinitializations, Is.EqualTo(1)); Assert.That(second.deinitializations, Is.EqualTo(1));
             Assert.That(third.initializations, Is.Zero);
@@ -86,6 +130,9 @@ public class Perrinn424VrRuntimeSelectionTests
         => (bool)typeof(VRRuntimeSelection).GetMethod("Start", BindingFlags.NonPublic | BindingFlags.Static)
             .Invoke(null, new object[] { manager, "", ready });
 
+    static void Tick(double now) => typeof(VRRuntimeSelection).GetMethod("Tick", BindingFlags.NonPublic | BindingFlags.Static)
+        .Invoke(null, new object[] { now });
+
     static void WithManager(Action<XRManagerSettings, RuntimeTestLoader, RuntimeTestLoader, RuntimeTestLoader> run)
     {
         var manager = ScriptableObject.CreateInstance<XRManagerSettings>();
@@ -96,6 +143,7 @@ public class Perrinn424VrRuntimeSelectionTests
             Assert.That(manager.TrySetLoaders(new List<XRLoader> { first, second, third }), Is.True);
             run(manager, first, second, third);
         } finally {
+            VRRuntimeSelection.CancelStartup();
             if (manager.activeLoader != null) manager.DeinitializeLoader();
             Object.DestroyImmediate(manager); Object.DestroyImmediate(first); Object.DestroyImmediate(second); Object.DestroyImmediate(third);
         }

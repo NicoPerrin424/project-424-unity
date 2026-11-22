@@ -16,6 +16,7 @@ namespace VehiclePhysics
         public static string LastSelection { get; private set; } = "unchanged";
         public static bool LastFallback { get; private set; }
         public static bool LastReady { get; private set; }
+        public static string LastAttempts { get; private set; } = "";
 
         public static bool PrefersOpenXR(string manifest)
         {
@@ -72,6 +73,45 @@ namespace VehiclePhysics
             Start(manager, ActiveManifest(), IsReady);
         }
 
+        const double ProviderWaitSeconds = 5;
+        sealed class Startup
+        {
+            public XRManagerSettings manager;
+            public List<XRLoader> configured, ordered;
+            public Func<XRLoader, bool> ready;
+            public int index;
+            public double deadline;
+        }
+        static Startup pending;
+        public static bool IsStarting => pending != null;
+
+        public static void TickStartup() => Tick(Time.realtimeSinceStartupAsDouble);
+
+        internal static void Tick(double now)
+        {
+            var startup = pending;
+            if (startup == null) return;
+            if (startup.manager == null) { pending = null; LastReady = false; return; }
+            var loader = startup.manager.activeLoader;
+            if (loader != null && startup.ready(loader)) { Complete(startup, true); return; }
+            if (now < startup.deadline) return;
+            Note(loader, "readiness timeout " + Subsystems(loader));
+            if (!Release(startup.manager)) { Complete(startup, false); return; }
+            Attempt(startup, now);
+        }
+
+        public static void CancelStartup()
+        {
+            var startup = pending;
+            if (startup == null) return;
+            Note(startup.manager ? startup.manager.activeLoader : null, "cancelled");
+            if (startup.manager != null) {
+                Release(startup.manager);
+                startup.manager.TrySetLoaders(startup.configured);
+            }
+            pending = null; LastReady = false;
+        }
+
         static bool IsReady(XRLoader loader)
         {
             var display = loader.GetLoadedSubsystem<XRDisplaySubsystem>();
@@ -83,39 +123,74 @@ namespace VehiclePhysics
 
         internal static bool Start(XRManagerSettings manager, string manifest, Func<XRLoader, bool> ready)
         {
+            if (pending != null) return false;
             if (manager.activeLoader != null) {
                 manager.StartSubsystems();
                 return ready(manager.activeLoader);
             }
             var configured = new List<XRLoader>(manager.activeLoaders);
-            var ordered = OrderProviders(configured, manifest);
             LastSelection = PrefersOpenXR(manifest) ? "OpenXR preferred" : "Oculus preferred";
-            LastFallback = false; LastReady = false;
+            LastFallback = false; LastReady = false; LastAttempts = "";
+            pending = new Startup { manager = manager, configured = configured,
+                ordered = OrderProviders(configured, manifest), ready = ready };
+            return Attempt(pending, Time.realtimeSinceStartupAsDouble);
+        }
+
+        static bool Attempt(Startup startup, double now)
+        {
+            var manager = startup.manager;
             try {
-                // At most two configured providers, once each, only during startup.
-                for (int index = 0; index < ordered.Count && index < 2; index++) {
-                    LastFallback = index > 0;
-                    if (!manager.TrySetLoaders(new List<XRLoader> { ordered[index] })) break;
+                // Two attempts maximum, with five seconds of unscaled readiness
+                // time per accepted start. OpenXR pumps its own events between frames.
+                while (startup.index < startup.ordered.Count && startup.index < 2) {
+                    LastFallback = startup.index > 0;
+                    var candidate = startup.ordered[startup.index++];
+                    if (!manager.TrySetLoaders(new List<XRLoader> { candidate })) {
+                        Note(candidate, "provider selection rejected"); break;
+                    }
                     try {
                         manager.InitializeLoaderSync();
                         if (manager.activeLoader != null) {
-                            manager.StartSubsystems();
-                            if (ready(manager.activeLoader)) {
-                                LastReady = true;
-                                Debug.Log("Drive 424 VR startup: " + LastSelection + "; selected "
-                                    + manager.activeLoader.GetType().Name + "; fallback=" + LastFallback);
-                                return true;
+                            if (manager.activeLoader.Start()) {
+                                if (startup.ready(manager.activeLoader)) { Complete(startup, true); return true; }
+                                Note(candidate, "start accepted; waiting for session readiness");
+                                startup.deadline = now + ProviderWaitSeconds;
+                                return false;
                             }
-                        }
-                    } catch (Exception) { Debug.LogWarning("Drive 424 VR provider startup failed."); }
+                            Note(candidate, "start rejected");
+                        } else Note(candidate, "initialisation failed");
+                    } catch (Exception error) { Note(candidate, "startup exception " + error.GetType().Name); }
                     if (!Release(manager)) break;
                 }
-                Debug.LogWarning("Drive 424 could not start a VR display and input provider.");
+                Complete(startup, false);
                 return false;
             } finally {
                 // Preserve the project's configured providers, including for the next session.
-                manager.TrySetLoaders(configured);
+                manager.TrySetLoaders(startup.configured);
             }
+        }
+
+        static void Complete(Startup startup, bool ready)
+        {
+            LastReady = ready; pending = null;
+            Note(startup.manager.activeLoader, ready ? "ready" : "startup failed");
+            if (ready) Debug.Log("Drive 424 VR startup: " + LastSelection + "; " + LastAttempts);
+            else Debug.LogWarning("Drive 424 could not start a VR display and input provider.");
+        }
+
+        static string Subsystems(XRLoader loader)
+        {
+            if (loader == null) return "no active loader";
+            var display = loader.GetLoadedSubsystem<XRDisplaySubsystem>();
+            var input = loader.GetLoadedSubsystem<XRInputSubsystem>();
+            return "display=" + (display == null ? "missing" : display.running ? "running" : "stopped")
+                + ",input=" + (input == null ? "missing" : input.running ? "running" : "stopped");
+        }
+
+        static void Note(XRLoader loader, string reason)
+        {
+            string entry = (loader != null ? loader.GetType().Name : "none") + ": " + reason;
+            if (LastAttempts.Length < 800) LastAttempts += (LastAttempts.Length == 0 ? "" : "; ") + entry;
         }
 
         static bool Release(XRManagerSettings manager)

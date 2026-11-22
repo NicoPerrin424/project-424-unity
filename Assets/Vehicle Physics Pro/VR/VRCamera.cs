@@ -37,6 +37,7 @@ public class VRCamera : MonoBehaviour
 
 	bool m_doAutoInitializeVr = false;
 	bool m_vrInitialized = false;
+    bool m_waitingForVrStartup;
 	bool m_initialPoseCentered;
 	readonly List<XRNodeState> m_trackingNodes = new List<XRNodeState>();
 
@@ -69,6 +70,9 @@ public class VRCamera : MonoBehaviour
 
 	void OnDestroy ()
 		{
+        #if XR_MANAGER && (UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+        if (m_waitingForVrStartup) VRRuntimeSelection.CancelStartup();
+        #endif
 		if (m_vrInitialized && IsVRInitialized())
 			{
 			if (debugLog)
@@ -86,6 +90,16 @@ public class VRCamera : MonoBehaviour
 
 	void Update ()
 		{
+        #if XR_MANAGER && (UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+        if (m_waitingForVrStartup) {
+            VRRuntimeSelection.TickStartup();
+            m_waitingForVrStartup = VRRuntimeSelection.IsStarting;
+            if (!m_waitingForVrStartup) {
+                m_vrInitialized = IsVRInitialized();
+                if (m_vrInitialized && forceDeviceTrackingMode) StartTrackingMonitor();
+            }
+        }
+        #endif
 		if (m_doAutoInitializeVr && IsVRSystemReady())
 			{
 			// VR must be initialized after Start
@@ -96,7 +110,10 @@ public class VRCamera : MonoBehaviour
 					Debug.Log($"{gameObject.name}: initializing VR...", gameObject);
 
 				InitializeAndStartVR();
-				if (forceDeviceTrackingMode)
+                #if XR_MANAGER && (UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+                m_waitingForVrStartup = VRRuntimeSelection.IsStarting;
+                #endif
+				if (forceDeviceTrackingMode && !m_waitingForVrStartup)
 					StartTrackingMonitor();
 
 				// Have we actually initialized VR?
@@ -141,6 +158,13 @@ public class VRCamera : MonoBehaviour
 
 	void OnDisable ()
 		{
+        #if XR_MANAGER && (UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+        if (m_waitingForVrStartup) {
+            VRRuntimeSelection.CancelStartup();
+            m_waitingForVrStartup = false;
+            m_doAutoInitializeVr = autoInitializeVR;
+        }
+        #endif
 		Application.onBeforeRender -= OnBeforeRender;
 
 		transform.localPosition = m_originalPosition;
@@ -383,6 +407,10 @@ public class VRCamera : MonoBehaviour
 	public static void StopAndReleaseVR ()
 		{
 		#if XR_MANAGER
+        #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        VRRuntimeSelection.CancelStartup();
+        if (XRGeneralSettings.Instance.Manager.activeLoader == null) return;
+        #endif
 		XRGeneralSettings.Instance.Manager.StopSubsystems();
 		XRGeneralSettings.Instance.Manager.DeinitializeLoader();
 		#endif
@@ -536,7 +564,13 @@ public class VRCamera : MonoBehaviour
 
 
 	[ContextMenu("Initialize VR")]
-	public void InitializeAndStartVRMenu () => InitializeAndStartVR();
+	public void InitializeAndStartVRMenu ()
+        {
+        InitializeAndStartVR();
+        #if XR_MANAGER && (UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN)
+        m_waitingForVrStartup = VRRuntimeSelection.IsStarting;
+        #endif
+        }
 
 	[ContextMenu("Release VR")]
 	public void StopAndReleaseVRMenu () => StopAndReleaseVR();
