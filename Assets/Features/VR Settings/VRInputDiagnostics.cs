@@ -42,7 +42,8 @@ namespace VehiclePhysics.UI
         [Serializable] sealed class Header
         {
             public string type = "metadata", format = "drive424-vr-input-v1";
-            public string unity, application, loader, runtime, runtimeVersion;
+            public string unity, application, loader, runtime, runtimeVersion, startupSelection;
+            public bool startupFallback, startupReady;
             public int durationSeconds = 60, sampleHz = 4, maxRecords = VRInputDiagnosticReport.MaxRecords, maxInputSystemDevices = 32;
             public string notes = "Local only. No poses/coordinates, typed text, identities or window titles. Periodic samples can miss brief presses; mouse/focus events also request a sample. -1 means unavailable. Diagnostics do not establish end-to-end input latency.";
         }
@@ -92,6 +93,7 @@ namespace VehiclePhysics.UI
             bool openXR = loader is OpenXRLoader;
             report.Add(JsonUtility.ToJson(new Header { unity = Application.unityVersion, application = Application.version,
                 loader = loader ? loader.GetType().Name : "none",
+                startupSelection = VRRuntimeSelection.LastSelection, startupFallback = VRRuntimeSelection.LastFallback, startupReady = VRRuntimeSelection.LastReady,
                 runtime = openXR ? OpenXRRuntime.name : "not OpenXR",
                 runtimeVersion = openXR ? OpenXRRuntime.version : "" }), started);
         }

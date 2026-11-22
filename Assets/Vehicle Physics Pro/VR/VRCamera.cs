@@ -369,9 +369,13 @@ public class VRCamera : MonoBehaviour
 	public static void InitializeAndStartVR ()
 		{
 		#if XR_MANAGER
+        #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+        VRRuntimeSelection.InitializeAndStart(XRGeneralSettings.Instance.Manager);
+        #else
 		XRGeneralSettings.Instance.Manager.InitializeLoaderSync();
 		if (XRSettings.enabled)
 			XRGeneralSettings.Instance.Manager.StartSubsystems();
+        #endif
 		#endif
 		}
 
