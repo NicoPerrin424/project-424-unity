@@ -33,6 +33,7 @@ namespace Perrinn.Drive424
         readonly double[] leaseTimes = new double[Capacity];
         readonly Drive424TrafficDriver[] drivers = new Drive424TrafficDriver[Capacity];
         UdpClient socket;
+        Drive424LiveTimingSource timing;
         public Drive424RaceClock Race { get; private set; } = new Drive424RaceClock();
         public Drive424ReplayControl Replay { get; private set; }
         internal void AttachAfterReset(Perrinn424CarController car)
@@ -80,6 +81,8 @@ namespace Perrinn.Drive424
 
         void OpenAdmission(Drive424PairAdmission value)
         {
+            timing?.Dispose();
+            timing = new Drive424LiveTimingSource();
             string name = displayName, colour = paint;
             if (!value.LiveSession || !value.Valid || admission != null && (value.accountUid != admission.accountUid || value.trackId != admission.trackId))
                 throw new InvalidOperationException("Driving session identity changed.");
@@ -223,6 +226,11 @@ namespace Perrinn.Drive424
                 nextSend = now + .05;
                 var stateToSend = Drive424PairClient.Capture(car);
                 Send(stateToSend, now, false);
+                timing.Observe(car);
+                if (Authorized) {
+                    var summary = timing.Summary.Packet(now, admission.slot, ticket, key);
+                    if (summary != null) socket.Send(summary, summary.Length);
+                }
                 if (now >= nextConnectionHello) {
                     nextConnectionHello = now + 5;
                     var hello = new byte[8 + ticket.Length + Mac];
@@ -286,6 +294,7 @@ namespace Perrinn.Drive424
 
         void CloseSocket()
         {
+            timing?.Dispose();
             if (socket == null) return;
             try {
                 if (sent < packetBudget)
