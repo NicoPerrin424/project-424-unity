@@ -110,6 +110,7 @@ public class Perrinn424Input : VehicleBehaviour
 	// Private fields
 
 	Perrinn424InputUser m_input;
+	bool m_waitForLearningPedalRelease;
 	ForceFeedbackModelV1 m_ffbV1;
 	ForceFeedbackModelV2 m_ffbV2;
 	Drive424SpecialTest m_specialTest;
@@ -227,6 +228,8 @@ public class Perrinn424Input : VehicleBehaviour
 
 	public override void OnDisableVehicle ()
 		{
+		if (vehicle is Perrinn424CarController learningCar) learningCar.InputLearningHeld = false;
+		m_waitForLearningPedalRelease = false;
 		m_specialTest?.Dispose();
 		m_specialTest = null;
 
@@ -256,6 +259,21 @@ public class Perrinn424Input : VehicleBehaviour
 
 		float throttleInput = Mathf.Clamp01(m_input.ReadThrottle() + externalThrottle);
 		float brakeInput = Mathf.Clamp01(m_input.ReadBrake() + externalBrake);
+
+		bool learning = VehiclePhysics.UI.InputSetupDialog.IsLearningControls(inputUserName);
+		if (learning) m_waitForLearningPedalRelease = true;
+		else if (throttleInput <= .1f && brakeInput <= .1f) m_waitForLearningPedalRelease = false;
+		bool hold = learning || m_waitForLearningPedalRelease;
+		if (vehicle is Perrinn424CarController learningCar) learningCar.InputLearningHeld = hold;
+		if (hold)
+			{
+			// Hardware sampling remains live in the dialog, but cannot drive the car.
+			inputData[InputData.Throttle] = 0;
+			inputData[InputData.Brake] = 5000;
+			inputData[InputData.Steer] = 0;
+			inputData[InputData.Retarder] = 0;
+			return;
+			}
 
 		inputData[InputData.Throttle] = (int)(throttleInput * 10000);
 		inputData[InputData.Brake] = (int)(brakeInput * 10000);

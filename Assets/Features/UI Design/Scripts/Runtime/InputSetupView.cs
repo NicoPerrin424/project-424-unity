@@ -391,15 +391,20 @@ namespace VehiclePhysics.UI
 
         void BuildPedal(PedalDetectDialog detection)
         {
-            Prepare(detection.transform, 820, 500);
+            Prepare(detection.transform, 820, 570);
             Label(detection.transform, "Assign pedal", 32, 22, 756, 44, 32);
-            Label(detection.transform, "Press the pedal fully, then release it completely.\nCheck the response, then select Confirm.", 32, 86, 756, 64, 23);
+            Label(detection.transform, "Press fully, then release.\nEmpty when released; full when pressed.", 32, 86, 756, 64, 23);
             detection.deviceText = Label(detection.transform, "", 32, 168, 756, 40, 21);
             detection.controlText = Label(detection.transform, "", 32, 214, 756, 40, 21);
             detection.pedalImage = Meter(detection.transform, 54, 292, 712, 30);
-            detection.cancelButton = Button(detection.transform, "Cancel", 32, 402, 230, 58, null);
-            detection.restartButton = Button(detection.transform, "Restart", 294, 402, 230, 58, null);
-            detection.okButton = Button(detection.transform, "Confirm", 556, 402, 230, 58, null);
+            detection.reverseButton = Button(detection.transform, "Reverse direction", 210, 336, 400, 52, null);
+            detection.reverseButton.interactable = false;
+            detection.deadZoneText = Label(detection.transform, "Dead zone  0%", 54, 404, 440, 48, 23);
+            detection.lessDeadZoneButton = Button(detection.transform, "−", 550, 404, 96, 48, null);
+            detection.moreDeadZoneButton = Button(detection.transform, "+", 662, 404, 104, 48, null);
+            detection.cancelButton = Button(detection.transform, "Cancel", 32, 472, 230, 58, null);
+            detection.restartButton = Button(detection.transform, "Restart", 294, 472, 230, 58, null);
+            detection.okButton = Button(detection.transform, "Confirm", 556, 472, 230, 58, null);
         }
 
         void BuildButton(ButtonDetectDialog detection)

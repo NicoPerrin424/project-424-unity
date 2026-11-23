@@ -72,6 +72,15 @@ public class InputSetupDialog : MonoBehaviour
 
 	InputSetupDialogUser m_inputUser;
 	GraphicRaycaster m_raycaster;
+	static readonly System.Collections.Generic.HashSet<InputSetupDialog> s_learningDialogs =
+		new System.Collections.Generic.HashSet<InputSetupDialog>();
+
+	public static bool IsLearningControls (string inputUser)
+		{
+		foreach (var dialog in s_learningDialogs)
+			if (dialog != null && dialog.carInputUser == inputUser) return true;
+		return false;
+		}
 
 
 	void Awake ()
@@ -115,6 +124,7 @@ public class InputSetupDialog : MonoBehaviour
 
 	void OnDisable ()
 		{
+		s_learningDialogs.Remove(this);
 		// Save customizable mapping to the input manager
 
 		InputMapping inputMapping = new InputMapping();
@@ -331,29 +341,34 @@ public class InputSetupDialog : MonoBehaviour
 
 	IEnumerator DetectControl (InputDetectionDialogBase dialog, InputAction action)
 		{
-		// Make detect dialog modal
-
-		UITools.DisableRaycaster(this.gameObject);
-
-		// Show detect dialog
-
-		UITools.Enable(dialog);
-		yield return new WaitWhile(() => UITools.IsEnabled(dialog));
-
-		// Store configured binding
-
-		if (dialog.assigned)
+		s_learningDialogs.Add(this);
+		try
 			{
-			InputManager.instance.ClearActionBindings(action);
-			InputManager.instance.CreateBinding(action, dialog.device, dialog.control, dialog.settings);
-			InputManager.instance.RefreshActionBindings(action);
-			if (action == m_inputUser.steer && dialog.control.type == ControlType.Analog && calibratedSteeringRange > 0)
-				InputManager.instance.settings.physicalWheelRange = calibratedSteeringRange;
+			// Make detect dialog modal
+
+			UITools.DisableRaycaster(this.gameObject);
+
+			// Show detect dialog
+
+			UITools.Enable(dialog);
+			yield return new WaitWhile(() => UITools.IsEnabled(dialog));
+
+			// Store configured binding
+
+			if (dialog.assigned)
+				{
+				InputManager.instance.ClearActionBindings(action);
+				InputManager.instance.CreateBinding(action, dialog.device, dialog.control, dialog.settings);
+				InputManager.instance.RefreshActionBindings(action);
+				if (action == m_inputUser.steer && dialog.control.type == ControlType.Analog && calibratedSteeringRange > 0)
+					InputManager.instance.settings.physicalWheelRange = calibratedSteeringRange;
+				}
+
+			// Restore interaction after modal is closed
+
+			UITools.EnableRaycaster(this.gameObject);
 			}
-
-		// Restore interaction after modal is closed
-
-		UITools.EnableRaycaster(this.gameObject);
+		finally { s_learningDialogs.Remove(this); }
 		}
 	}
 }

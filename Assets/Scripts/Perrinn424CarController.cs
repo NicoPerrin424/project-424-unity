@@ -173,6 +173,7 @@ public class Perrinn424CarController : VehicleBase
 	// The same startup brake pressure is used during server-scheduled grid holds.
 	const float StartupBrakePosition = 0.5f;
 	[System.NonSerialized] public System.Func<bool> RaceGridHold;
+	[System.NonSerialized] public bool InputLearningHeld;
 	bool m_drivingStarted;
 	bool m_waitForStandingStartPedals;
 	bool m_standingStartTransition;
@@ -690,6 +691,16 @@ public class Perrinn424CarController : VehicleBase
 			m_gear = 1;
 			m_drivingStarted = true;
 			m_waitForStandingStartPedals = false;
+			m_pedalGearToggle.Reset();
+			}
+
+		if (InputLearningHeld)
+			{
+			// Also override processed/autopilot inputs. Learning cannot propel the car
+			// or arm the brake/throttle direction-change gesture.
+			m_throttlePosition = 0.0f;
+			m_brakePosition = StartupBrakePosition;
+			m_drivingStarted = false;
 			m_pedalGearToggle.Reset();
 			}
 
