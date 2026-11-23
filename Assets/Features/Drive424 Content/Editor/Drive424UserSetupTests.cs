@@ -1,4 +1,7 @@
 using System;
+using System.Collections;
+using UnityEngine.TestTools;
+using UnityEditor.SceneManagement;
 using NUnit.Framework;
 using Perrinn424;
 using UnityEditor;
@@ -11,6 +14,53 @@ namespace Perrinn.Drive424.EditorTools
         static Drive424UserSetupData Data() => new Drive424UserSetupData { schemaVersion = 1, modelRevision = 1,
             flap = 3, brake = 63, drive = 45, regen = 61, throttle = 1.9f, pedal = 1.2f,
             overrunTorque = -400, overrunBalance = 20, hydraulicGain = 110 };
+        [UnityTest] public IEnumerator RunningCarKeepsOnePhysicsLoopAcrossSetupApplicationAndRestore()
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+            yield return new EnterPlayMode();
+            yield return ExerciseRunningCar();
+            yield return new ExitPlayMode();
+        }
+        static IEnumerator ExerciseRunningCar()
+        {
+            Time.timeScale = 1;
+            for (int i = 0; i < 4; i++) yield return null;
+            var car = UnityEngine.Object.FindObjectOfType<Perrinn424CarController>();
+            Assert.That(car, Is.Not.Null);
+            var original = car.torqueMap;
+            int warnings = 0;
+            Application.LogCallback watch = (message, stack, type) => {
+                if (message.Contains("RaycastScheduler")) warnings++;
+            };
+            Application.logMessageReceived += watch;
+            Drive424UserSetup applied = null;
+            try {
+                for (int cycle = 0; cycle < 2; cycle++) {
+                    applied = Drive424UserSetup.Apply(car.gameObject, Data());
+                    Assert.That(car.enabled, Is.True);
+                    var observed = new Perrinn424RuntimeSetup.Setup();
+                    Assert.That(Perrinn424RuntimeSetup.CaptureSetup(car, observed), Is.True);
+                    Assert.That(Data().Matches(observed), Is.True);
+                    yield return ObservePhysics();
+                    Assert.That(warnings, Is.Zero, "Applying a saved setup duplicated VPP's post-physics loop");
+                    applied.Dispose(); applied = null;
+                    Assert.That(car.torqueMap, Is.SameAs(original));
+                    Assert.That(car.enabled, Is.True);
+                    yield return ObservePhysics();
+                    Assert.That(warnings, Is.Zero, "Restoring a saved setup duplicated VPP's post-physics loop");
+                }
+            } finally {
+                Application.logMessageReceived -= watch;
+                if (applied) applied.Dispose();
+            }
+        }
+        static IEnumerator ObservePhysics()
+        {
+            float target = Time.fixedTime + .08f, deadline = Time.realtimeSinceStartup + 3;
+            for (int frame = 0; frame < 600 && Time.fixedTime < target && Time.realtimeSinceStartup < deadline; frame++)
+                yield return null;
+            Assert.That(Time.fixedTime, Is.GreaterThanOrEqualTo(target), "Vehicle physics must keep advancing");
+        }
         [Test] public void InvalidVersionsAndRangesFailBeforeApplication()
         {
             foreach (var mutate in new Action<Drive424UserSetupData>[] { d => d.schemaVersion = 2, d => d.modelRevision = 2,

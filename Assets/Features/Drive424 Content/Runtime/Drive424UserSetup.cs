@@ -59,6 +59,8 @@ namespace Perrinn.Drive424
             bool enabled = car.enabled;
             try {
                 if (result.fileSetup) result.fileSetup.enabled = false;
+                // VPP keeps its post-physics coroutine alive across a same-frame toggle.
+                car.StopAllCoroutines();
                 car.enabled = false;
                 result.owned = Instantiate(original); result.owned.hideFlags = HideFlags.DontSave;
                 var map = result.owned.settings;
@@ -79,7 +81,9 @@ namespace Perrinn.Drive424
         void Restore()
         {
             if (car && original) {
-                bool enabled = car.enabled; car.enabled = false; car.torqueMap = original;
+                bool enabled = car.enabled;
+                car.StopAllCoroutines();
+                car.enabled = false; car.torqueMap = original;
                 if (aero) aero.frontFlapStaticAngle = originalFlap;
                 car.enabled = enabled;
             }
