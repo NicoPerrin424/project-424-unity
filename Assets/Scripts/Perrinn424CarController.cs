@@ -232,7 +232,7 @@ public class Perrinn424CarController : VehicleBase
 		{
 		public MguCore mgu;
 		public Differential differential;
-		public readonly AxleSlipPowerControl slipControl;
+		public AxleSlipPowerControl slipControl { get; private set; }
 
 		Wheel m_leftWheel;
 		Wheel m_rightWheel;
@@ -240,21 +240,8 @@ public class Perrinn424CarController : VehicleBase
 
 		public Powertrain (Wheel leftWheelBlock, Wheel rightWheelBlock, MguTorqueProvider torqueProvider)
 			{
-			slipControl = new AxleSlipPowerControl(torqueProvider.MguTorque);
-			mgu = new MguCore
-				{
-				// Wrap a local provider so this car and axle own all slip-control state.
-				provider = new MguTorqueProvider
-					{
-					MaxRpm = torqueProvider.MaxRpm,
-					MguTorqueRange = torqueProvider.MguTorqueRange,
-					Inertia = torqueProvider.Inertia,
-					MguTorque = slipControl.RequestTorque,
-					Efficiency = torqueProvider.Efficiency,
-					InternalFriction = torqueProvider.InternalFriction,
-					HydraulicTorque = torqueProvider.HydraulicTorque
-					}
-				};
+			mgu = new MguCore();
+			SetTorqueProvider(torqueProvider);
 			differential = new Differential();
 
 			Block.Connect(leftWheelBlock, differential, 0);
@@ -263,6 +250,23 @@ public class Perrinn424CarController : VehicleBase
 
 			m_leftWheel = leftWheelBlock;
 			m_rightWheel = rightWheelBlock;
+			}
+
+
+		public void SetTorqueProvider(MguTorqueProvider torqueProvider)
+			{
+			slipControl = new AxleSlipPowerControl(torqueProvider.MguTorque);
+			// Keep the existing motor and solver connections when a setup changes.
+			mgu.provider = new MguTorqueProvider
+				{
+				MaxRpm = torqueProvider.MaxRpm,
+				MguTorqueRange = torqueProvider.MguTorqueRange,
+				Inertia = torqueProvider.Inertia,
+				MguTorque = slipControl.RequestTorque,
+				Efficiency = torqueProvider.Efficiency,
+				InternalFriction = torqueProvider.InternalFriction,
+				HydraulicTorque = torqueProvider.HydraulicTorque
+				};
 			}
 
 
@@ -460,6 +464,18 @@ public class Perrinn424CarController : VehicleBase
 		data.Set(Channel.Input, InputData.AutomaticGear, m_gearMode);
 		m_drivingStarted = false;
 		m_pedalGearToggle.Reset();
+		}
+
+
+	// Setup changes replace torque delegates without rebuilding wheel/solver state.
+	public void SetTorqueMap(DualMguTorqueMapContainerBase value)
+		{
+		if (value == null) throw new System.ArgumentNullException(nameof(value));
+		DualMguTorqueMapBase map = value.GetDualMguTorqueMap();
+		if (map == null) throw new System.ArgumentException("Torque map is unavailable.", nameof(value));
+		if (m_frontPowertrain != null) m_frontPowertrain.SetTorqueProvider(map.TorqueProviderFront());
+		if (m_rearPowertrain != null) m_rearPowertrain.SetTorqueProvider(map.TorqueProviderRear());
+		torqueMap = value;
 		}
 
 

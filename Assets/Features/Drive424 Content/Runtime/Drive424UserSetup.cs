@@ -56,36 +56,59 @@ namespace Perrinn.Drive424
             result.car = car; result.aero = aero; result.original = original; result.originalFlap = aero.frontFlapStaticAngle;
             result.fileSetup = target.GetComponent<Perrinn424RuntimeSetup>();
             result.fileEnabled = result.fileSetup && result.fileSetup.enabled;
-            bool enabled = car.enabled;
             try {
                 if (result.fileSetup) result.fileSetup.enabled = false;
-                // VPP keeps its post-physics coroutine alive across a same-frame toggle.
-                car.StopAllCoroutines();
-                car.enabled = false;
                 result.owned = Instantiate(original); result.owned.hideFlags = HideFlags.DontSave;
                 var map = result.owned.settings;
                 map.hydraulicBrakeBalance = data.brake / 100f; map.powerBalanceDrive = data.drive / 100f;
                 map.powerBalanceRegen = data.regen / 100f; map.powerBalanceOverrun = data.overrunBalance / 100f;
                 map.throttleShape = data.throttle; map.brakeShape = data.pedal;
                 map.packTorqueOverrun = data.overrunTorque; map.hydraulicBrakeGain = data.hydraulicGain;
-                car.torqueMap = result.owned; aero.frontFlapStaticAngle = data.flap;
-                car.enabled = enabled;
+                car.SetTorqueMap(result.owned); aero.frontFlapStaticAngle = data.flap;
                 var observed = new Perrinn424RuntimeSetup.Setup();
                 if (!Perrinn424RuntimeSetup.CaptureSetup(car, aero, observed) || !data.Matches(observed))
                     throw new InvalidOperationException("The car did not apply the selected setup.");
                 return result;
-            } catch { result.Dispose(); car.enabled = enabled; throw; }
+            } catch { result.Dispose(); throw; }
+        }
+        public static Drive424UserSetup UpdateLive(GameObject target,Drive424UserSetupData data)
+        {
+            data.Validate();
+            var current=target.GetComponent<Drive424UserSetup>();
+            if(!current)return Apply(target,data);
+            if(!current.car || !current.owned || current.car.torqueMap!=current.owned)
+                throw new InvalidOperationException("The applied car setup is unavailable.");
+            var car=current.car;var aero=current.aero;var map=current.owned.settings;
+            var previous=new Drive424UserSetupData {schemaVersion=1,modelRevision=1,flap=aero.frontFlapStaticAngle,
+                brake=map.hydraulicBrakeBalance*100,drive=map.powerBalanceDrive*100,regen=map.powerBalanceRegen*100,
+                throttle=map.throttleShape,pedal=map.brakeShape,overrunTorque=map.packTorqueOverrun,
+                overrunBalance=map.powerBalanceOverrun*100,hydraulicGain=map.hydraulicBrakeGain};
+            bool enabled=car.enabled;
+            car.StopAllCoroutines();car.enabled=false;
+            try {
+                current.Write(data);car.enabled=enabled;
+                var observed=new Perrinn424RuntimeSetup.Setup();
+                if(!Perrinn424RuntimeSetup.CaptureSetup(car,aero,observed) || !data.Matches(observed))
+                    throw new InvalidOperationException("The car did not apply the selected setup.");
+            } catch {
+                car.StopAllCoroutines();car.enabled=false;current.Write(previous);car.enabled=enabled;throw;
+            }
+            return current;
+        }
+        void Write(Drive424UserSetupData data)
+        {
+            var map=owned.settings;
+            map.hydraulicBrakeBalance=data.brake/100;map.powerBalanceDrive=data.drive/100;map.powerBalanceRegen=data.regen/100;
+            map.powerBalanceOverrun=data.overrunBalance/100;map.throttleShape=data.throttle;map.brakeShape=data.pedal;
+            map.packTorqueOverrun=data.overrunTorque;map.hydraulicBrakeGain=data.hydraulicGain;aero.frontFlapStaticAngle=data.flap;
         }
         public void Dispose() { Restore(); DestroyImmediate(this); }
         void OnDestroy() => Restore();
         void Restore()
         {
             if (car && original) {
-                bool enabled = car.enabled;
-                car.StopAllCoroutines();
-                car.enabled = false; car.torqueMap = original;
+                car.SetTorqueMap(original);
                 if (aero) aero.frontFlapStaticAngle = originalFlap;
-                car.enabled = enabled;
             }
             if (fileSetup) fileSetup.enabled = fileEnabled;
             if (owned) DestroyImmediate(owned);

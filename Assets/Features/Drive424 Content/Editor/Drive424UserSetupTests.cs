@@ -28,6 +28,8 @@ namespace Perrinn.Drive424.EditorTools
             var car = UnityEngine.Object.FindObjectOfType<Perrinn424CarController>();
             Assert.That(car, Is.Not.Null);
             var original = car.torqueMap;
+            var wheelStates = (VehicleBase.WheelState[])car.wheelState.Clone();
+            var dataBus = car.data;
             int warnings = 0;
             Application.LogCallback watch = (message, stack, type) => {
                 if (message.Contains("RaycastScheduler")) warnings++;
@@ -38,15 +40,23 @@ namespace Perrinn.Drive424.EditorTools
                 for (int cycle = 0; cycle < 2; cycle++) {
                     applied = Drive424UserSetup.Apply(car.gameObject, Data());
                     Assert.That(car.enabled, Is.True);
+                    Assert.That(car.data, Is.SameAs(dataBus));
+                    for (int wheel = 0; wheel < wheelStates.Length; wheel++)
+                        Assert.That(car.wheelState[wheel], Is.SameAs(wheelStates[wheel]), "Setup must preserve suspension and telemetry wheel references");
                     var observed = new Perrinn424RuntimeSetup.Setup();
                     Assert.That(Perrinn424RuntimeSetup.CaptureSetup(car, observed), Is.True);
                     Assert.That(Data().Matches(observed), Is.True);
                     yield return ObservePhysics();
+                    Assert.That(car.wheelState[0].suspensionState.springRate, Is.GreaterThan(0), "Setup must preserve working springs");
                     Assert.That(warnings, Is.Zero, "Applying a saved setup duplicated VPP's post-physics loop");
                     applied.Dispose(); applied = null;
                     Assert.That(car.torqueMap, Is.SameAs(original));
                     Assert.That(car.enabled, Is.True);
+                    Assert.That(car.data, Is.SameAs(dataBus));
+                    for (int wheel = 0; wheel < wheelStates.Length; wheel++)
+                        Assert.That(car.wheelState[wheel], Is.SameAs(wheelStates[wheel]), "Setup must preserve suspension and telemetry wheel references");
                     yield return ObservePhysics();
+                    Assert.That(car.wheelState[0].suspensionState.springRate, Is.GreaterThan(0), "Setup must preserve working springs");
                     Assert.That(warnings, Is.Zero, "Restoring a saved setup duplicated VPP's post-physics loop");
                 }
             } finally {
