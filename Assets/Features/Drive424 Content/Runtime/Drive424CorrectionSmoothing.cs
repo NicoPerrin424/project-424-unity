@@ -33,7 +33,7 @@ namespace Perrinn.Drive424
             double elapsed = frame.RenderTime - previous.RenderTime;
             double sourceStep = (frame.MotionTime - previous.MotionTime) * previous.SourceRateRatio;
             if (!initialized || frame.Epoch != previous.Epoch || elapsed < 0 || elapsed > .25
-                || sourceStep < 0 || sourceStep > .25
+                || sourceStep < 0 || double.IsNaN(sourceStep) || double.IsInfinity(sourceStep)
                 || frame.SourceRateRatio <= 0 || Mathf.Abs(frame.SourceRateRatio - previous.SourceRateRatio) > .0001f) return Start(frame);
             float step = (float)Math.Max(0, sourceStep);
             // Advance using the local render-motion clock, independent of packet age/clock re-anchoring.
@@ -47,8 +47,10 @@ namespace Perrinn.Drive424
             if (changed && (Vector3.Distance(oldPosition, frame.Target.position) > 2.5f
                 || Quaternion.Angle(oldRotation, frame.Target.rotation) > 45)) return Start(frame);
             float omega = 2 / (Response(milliseconds) * .001f);
-            Decay(ref offset, ref offsetVelocity, omega, (float)elapsed);
-            Decay(ref rotationOffset, ref rotationVelocity, omega, (float)elapsed);
+            // Offsets and their velocities are in source simulation units. Wall time
+            // above only detects interrupted presentation; it must not drive the spring.
+            Decay(ref offset, ref offsetVelocity, omega, step);
+            Decay(ref rotationOffset, ref rotationVelocity, omega, step);
             if (changed) {
                 offset += oldPosition - frame.Target.position;
                 offsetVelocity += previous.Target.velocity + previous.Acceleration * step - frame.Target.velocity;

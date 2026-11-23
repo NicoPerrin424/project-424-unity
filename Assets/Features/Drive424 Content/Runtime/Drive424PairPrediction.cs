@@ -21,7 +21,7 @@ namespace Perrinn.Drive424
             if (hasReference && state.sequence == latest.sequence) return;
             double interval = state.sourceTime - latest.sourceTime;
             acceleration = angularAcceleration = Vector3.zero;
-            if (hasReference && interval >= .01 && interval <= .15) {
+            if (hasReference && Drive424MotionInterval.Usable(interval, state.simulationRate)) {
                 float dt = (float)interval;
                 Vector3 expected = latest.position + latest.velocity * dt;
                 // Never derive acceleration across a relocation/discontinuous source.

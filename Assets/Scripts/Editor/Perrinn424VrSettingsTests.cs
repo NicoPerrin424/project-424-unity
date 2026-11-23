@@ -87,7 +87,7 @@ public class Perrinn424VrSettingsTests
     }
 
     [UnityTest]
-    public IEnumerator PausedSettingsPollFreshHardwareAndKeyboardSamplesAndRestorePolling()
+    public IEnumerator RunningSettingsPollFreshHardwareAndKeyboardSamplesAndRestorePolling()
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         yield return new EnterPlayMode();
@@ -142,12 +142,18 @@ public class Perrinn424VrSettingsTests
             Invoke(vr, "OpenSettings");
             Invoke(vr, "OpenControls");
             var dialog = handler.activeDialog;
-            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(Time.timeScale, Is.EqualTo(oldTime));
+            var movingBody = driverObject.AddComponent<Rigidbody>();
+            movingBody.useGravity = false; movingBody.velocity = Vector3.right;
+            double fixedStart = Time.fixedTimeAsDouble, deadline = Time.realtimeSinceStartupAsDouble + 2;
+            float startX = movingBody.position.x;
+            while (Time.fixedTimeAsDouble < fixedStart + .01 && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+            Assert.That(movingBody.position.x - startX, Is.GreaterThan(.005f), "Settings must keep real physics advancing.");
             Assert.That(driver.updateDevicesAt, Is.EqualTo(VehiclePhysics.VPInputManager.UpdateMethod.Update));
             Click(vr, camera, dialog.throttleSetup.button);
             hardware.nextAnalog = 20000;
             for (int frame = 0; frame < 3; ++frame) yield return null;
-            Assert.That(dialog.pedalDetectDialog.deviceText.text, Is.EqualTo("Vr test wheel"), "Detection must receive samples through the driver's real Update loop while paused.");
+            Assert.That(dialog.pedalDetectDialog.deviceText.text, Is.EqualTo("Vr test wheel"), "Detection must receive samples through the driver's real Update loop while the menu is open.");
             hardware.nextAnalog = 32767;
             for (int frame = 0; frame < 3; ++frame) yield return null;
             Assert.That(dialog.pedalDetectDialog.okButton.IsInteractable(), Is.True);
@@ -168,9 +174,13 @@ public class Perrinn424VrSettingsTests
             for (int frame = 0; frame < 3; ++frame) yield return null;
             Assert.That(dialog.brakeSetup.label.text, Does.Contain("Space"));
 #endif
+            Time.timeScale = .3f;
+            Invoke(vr, "LateUpdate");
+            Assert.That(Time.timeScale, Is.EqualTo(.3f));
             Invoke(vr, "CloseSettings");
             Assert.That(driver.updateDevicesAt, Is.EqualTo(VehiclePhysics.VPInputManager.UpdateMethod.FixedUpdate));
-            Assert.That(Time.timeScale, Is.EqualTo(oldTime));
+            Assert.That(Time.timeScale, Is.EqualTo(.3f), "Closing settings must not restore an old playback speed.");
+            Time.timeScale = oldTime;
             Invoke(vr, "OpenSettings");
             Assert.That(driver.updateDevicesAt, Is.EqualTo(VehiclePhysics.VPInputManager.UpdateMethod.Update));
             Invoke(vr, "Deactivate");
@@ -396,7 +406,7 @@ public class Perrinn424VrSettingsTests
             Time.timeScale = .5f;
             AudioListener.pause = false;
             Click(vr, camera, launch);
-            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(Time.timeScale, Is.EqualTo(.5f));
             Assert.That(AudioListener.pause, Is.True);
             Assert.That(manager.runtime.disableForceFeedback, Is.True);
             var reset = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Re-center VR headset position");
@@ -460,7 +470,7 @@ public class Perrinn424VrSettingsTests
             Click(vr, camera, reset);
             Assert.That(recenterClicks, Is.EqualTo(1), "One click invokes the recenter action once.");
             Assert.That(home.activeSelf, Is.True);
-            Assert.That(Time.timeScale, Is.Zero, "Recenter must keep settings paused.");
+            Assert.That(Time.timeScale, Is.EqualTo(.5f), "Recenter must preserve the running speed.");
             Invoke(vr, "ProcessPointer", RayTo(camera, reset), false, true);
             Assert.That(recenterClicks, Is.EqualTo(1), "An extra release must not repeat recentering.");
             Invoke(vr, "ProcessPointer", RayTo(camera, reset), true, false);
@@ -605,11 +615,11 @@ public class Perrinn424VrSettingsTests
             Invoke(vr, "UpdatePresentation");
             Assert.That(handler.isSetupOpen, Is.False);
             Assert.That(manager.users.Count, Is.Zero);
-            Assert.That(Time.timeScale, Is.Zero, "Saving from the menu returns to the paused menu.");
+            Assert.That(Time.timeScale, Is.EqualTo(.5f), "Saving from the menu preserves the running speed.");
             Assert.That(AudioListener.pause, Is.True);
             Assert.That(home.activeSelf, Is.True);
             Click(vr, camera, home.GetComponentsInChildren<Button>().Single(b => b.name == "Back to driving"));
-            Assert.That(Time.timeScale, Is.EqualTo(.5f), "The previous simulation speed must be restored.");
+            Assert.That(Time.timeScale, Is.EqualTo(.5f), "Closing the menu must preserve the running speed.");
             Assert.That(AudioListener.pause, Is.False);
             Assert.That(manager.runtime.disableForceFeedback, Is.EqualTo(oldFFB));
             string saved = File.ReadAllText(path);
@@ -634,14 +644,14 @@ public class Perrinn424VrSettingsTests
             vr.enabled = false;
             Assert.That(handler.OpenInputSetup(), Is.True, "The I-key entry point must use the VR override.");
             Invoke(vr, "UpdatePresentation");
-            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(Time.timeScale, Is.EqualTo(.5f));
 
             handler.fileName = Path.Combine(path, "blocked.json"); // The parent is an existing file.
             LogAssert.Expect(LogType.Warning, new Regex("Error writing input settings to file:"));
             handler.CloseInputSetup();
             Invoke(vr, "UpdatePresentation");
             Assert.That(handler.saveError, Is.Not.Null);
-            Assert.That(Time.timeScale, Is.Zero, "Failed saving stays in the VR menu for retry.");
+            Assert.That(Time.timeScale, Is.EqualTo(.5f), "Failed saving leaves the running speed unchanged.");
             var retry = handler.presentationOverride.transform.parent.parent.GetComponentsInChildren<Button>()
                 .Single(b => b.name == "Settings");
             handler.fileName = path;
@@ -653,7 +663,7 @@ public class Perrinn424VrSettingsTests
             Invoke(vr, "Deactivate");
             Assert.That(handler.isSetupOpen, Is.False);
             Assert.That(manager.users.Count, Is.Zero);
-            Assert.That(Time.timeScale, Is.EqualTo(.5f), "Leaving VR during detection restores simulation speed.");
+            Assert.That(Time.timeScale, Is.EqualTo(.5f), "Leaving VR during detection preserves simulation speed.");
             Assert.That(handler.OpenInputSetup(), Is.True);
             Assert.That(handler.activeDialog, Is.SameAs(original), "Desktop opening must still work after leaving VR.");
             handler.enabled = false;

@@ -130,7 +130,7 @@ public sealed class Drive424CorrectionSmoothingTests
         var changed = Frame(0, 2, 0, -179); changed.RenderTime = .01;
         var shown = filter.Apply(changed, true, 40);
         Assert.That(Quaternion.Angle(shown.rotation, first.Target.rotation), Is.LessThan(.03));
-        changed.RenderTime = .05; shown = filter.Apply(changed, true, 40);
+        changed.MotionTime = .04; changed.RenderTime = .05; shown = filter.Apply(changed, true, 40);
         Assert.That(Quaternion.Angle(shown.rotation, first.Target.rotation), Is.InRange(.5f, 1.8f));
         Assert.That(Quaternion.Angle(shown.rotation, changed.Target.rotation), Is.LessThan(1.2f));
     }
@@ -161,5 +161,69 @@ public sealed class Drive424CorrectionSmoothingTests
             Assert.That(Drive424CorrectionSmoothing.Response(-1),Is.EqualTo(5));
             Assert.That(Drive424CorrectionSmoothing.Response(float.NaN),Is.EqualTo(100));
         } finally { Object.DestroyImmediate(root); }
+    }
+
+    [TestCase(.1f)] [TestCase(.3f)] [TestCase(1f)] [TestCase(2f)] [TestCase(5f)] [TestCase(10f)]
+    public void CorrectionPoseAndVelocitySettleInSourceSimulationTime(float rate)
+    {
+        var baseline = new Drive424CorrectionSmoothing();
+        var scaled = new Drive424CorrectionSmoothing();
+        for (int i = 0; i <= 100; i++) {
+            double time = i * .002;
+            var frame = Frame(time, i == 0 ? 1u : 2u, i == 0 ? 0 : .5f, i == 0 ? 0 : 10);
+            if (i > 0) {
+                frame.Target.velocity -= Vector3.right * 2;
+                frame.Target.position.x -= 2 * (float)(time - .002);
+                frame.Target.angularVelocity -= Vector3.up * (5 * Mathf.Deg2Rad);
+                frame.Target.rotation = Quaternion.Euler(3, 30 * (float)time + 10 - 5 * (float)(time - .002), 2);
+            }
+            var expected = baseline.Apply(frame, true, 100);
+            frame.RenderTime = time / rate;
+            var actual = scaled.Apply(frame, true, 100);
+            Assert.That(Vector3.Distance(actual.position, expected.position), Is.LessThan(.00001), "Position at simulation time " + time);
+            Assert.That(Quaternion.Angle(actual.rotation, expected.rotation), Is.LessThan(.03), "Rotation at simulation time " + time);
+        }
+    }
+    [TestCase(.1f)] [TestCase(.3f)] [TestCase(2f)]
+    public void ObserverAndSourceRatesUseTheSourceClockForCorrectionDecay(float ratio)
+    {
+        var baseline = new Drive424CorrectionSmoothing();
+        var observed = new Drive424CorrectionSmoothing();
+        for (int i = 0; i <= 80; i++) {
+            var frame = Frame(i * .002, i == 0 ? 1u : 2u, i == 0 ? 0 : .5f, i == 0 ? 0 : 10);
+            var expected = baseline.Apply(frame, true, 100);
+            frame.MotionTime /= ratio; frame.RenderTime /= ratio; frame.SourceRateRatio = ratio;
+            var actual = observed.Apply(frame, true, 100);
+            Assert.That(Vector3.Distance(actual.position, expected.position), Is.LessThan(.00001));
+            Assert.That(Quaternion.Angle(actual.rotation, expected.rotation), Is.LessThan(.03));
+        }
+    }
+    [Test] public void CorrectionDoesNotSettleWhileSimulationIsPaused()
+    {
+        var filter = new Drive424CorrectionSmoothing();
+        filter.Apply(Frame(0, 1), true, 100);
+        var correction = Frame(.01, 2, .5f, 10);
+        var before = filter.Apply(correction, true, 100);
+        correction.RenderTime += .1;
+        var paused = filter.Apply(correction, true, 100);
+        Assert.That(paused.position, Is.EqualTo(before.position));
+        Assert.That(Quaternion.Angle(paused.rotation, before.rotation), Is.LessThan(.001));
+    }
+
+
+    [Test] public void FastPlaybackDoesNotResetACorrectionAtAnOrdinaryRenderInterval()
+    {
+        var filter = new Drive424CorrectionSmoothing();
+        var frame = new Drive424CorrectionSmoothing.Frame {
+            Target = new Drive424TrackingTarget { rotation = Quaternion.identity }, SourceRateRatio = 1,
+            ReferenceSequence = 1, PoseSequence = 1
+        };
+        filter.Apply(frame, true, 100);
+        frame.ReferenceSequence = frame.PoseSequence = 2;
+        frame.Target.position = Vector3.right * .5f;
+        filter.Apply(frame, true, 100);
+        frame.MotionTime = .3; frame.RenderTime = .03; // One 30 ms render interval at 10x.
+        var result = filter.Apply(frame, true, 100);
+        Assert.That(.5f - result.position.x, Is.EqualTo(.5f * 7 * Mathf.Exp(-6)).Within(.00001));
     }
 }

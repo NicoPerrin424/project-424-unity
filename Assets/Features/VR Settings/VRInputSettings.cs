@@ -23,8 +23,7 @@ namespace VehiclePhysics.UI
         int pointerSource;
         Vector2 mousePosition = Vector2.one * .5f;
         float lastMouseTime = float.NegativeInfinity;
-        float previousTimeScale;
-        bool previousDisableFFB, settingsOpen, paused, dismissedPrompt;
+        bool previousDisableFFB, settingsOpen, menuActive, dismissedPrompt;
         bool previousCursorVisible, cursorOwned;
         CursorLockMode previousCursorLock;
 
@@ -58,12 +57,12 @@ namespace VehiclePhysics.UI
         void UpdatePresentation()
         {
             // The I shortcut can open the same VR dialog without visiting home.
-            if (handler.isSetupOpen && !paused)
+            if (handler.isSetupOpen && !menuActive)
             {
                 returnToMenu = true;
-                PauseDriving();
+                BeginMenu();
             }
-            if (paused && !settingsOpen && !handler.isSetupOpen)
+            if (menuActive && !settingsOpen && !handler.isSetupOpen)
             {
                 if (handler.saveError != null)
                 {
@@ -76,7 +75,7 @@ namespace VehiclePhysics.UI
                     view.status.text = "";
                     settingsOpen = true;
                 }
-                else ResumeDriving();
+                else EndMenu();
             }
             actions.RefreshCameraAccess();
             view.BindTraffic(actions.TrafficDisplay);
@@ -90,9 +89,8 @@ namespace VehiclePhysics.UI
             view.KeepLevel();
             RecordInputDiagnostic("periodic");
             if (!Application.isFocused) return;
-            if (paused)
+            if (menuActive)
             {
-                Time.timeScale = 0;
                 InputManager.instance.runtime.disableForceFeedback = true;
             }
             Vector2 delta = UnityInput.mousePositionDelta;
@@ -210,7 +208,7 @@ namespace VehiclePhysics.UI
         {
             dismissedPrompt = true;
             settingsOpen = true;
-            PauseDriving();
+            BeginMenu();
             view.status.text = handler.saveError ?? "";
             view.Show(true, false, false);
         }
@@ -231,7 +229,7 @@ namespace VehiclePhysics.UI
             settingsOpen = false;
             returnToMenu = false;
             handler.CloseInputSetup();
-            ResumeDriving();
+            EndMenu();
             view.Show(false, false, false);
         }
 
@@ -267,16 +265,15 @@ namespace VehiclePhysics.UI
             VRDrivingActions.ExitDriving();
         }
 
-        void PauseDriving()
+        void BeginMenu()
         {
-            if (paused) return;
-            paused = true;
+            if (menuActive) return;
+            menuActive = true;
             audio.SetPaused(true);
-            previousTimeScale = Time.timeScale;
             autopilotAtPause = actions.AutopilotOn;
             previousDisableFFB = InputManager.instance.runtime.disableForceFeedback;
-            // Physics is paused, but assignment still needs fresh keyboard and
-            // DirectInput samples. Let the existing driver poll once per frame.
+            // Assignment needs fresh keyboard and DirectInput samples even in solo
+            // slow motion. Poll once per rendered frame while the menu owns input.
             inputDriver = FindObjectOfType<VPInputManager>();
             if (inputDriver != null)
             {
@@ -286,19 +283,17 @@ namespace VehiclePhysics.UI
             InputManager.instance.runtime.disableForceFeedback = true;
             foreach (var input in FindObjectsOfType<Perrinn424.Perrinn424Input>())
                 input.GetForceFeedback()?.StopAllEffects();
-            Time.timeScale = 0;
         }
 
-        void ResumeDriving()
+        void EndMenu()
         {
-            if (!paused) return;
+            if (!menuActive) return;
             audio.SetPaused(false);
-            Time.timeScale = previousTimeScale;
             InputManager.instance.runtime.disableForceFeedback = actions != null && actions.AutopilotOn != autopilotAtPause
                 ? actions.AutopilotOn : previousDisableFFB;
             if (inputDriver != null) inputDriver.updateDevicesAt = previousInputUpdate;
             inputDriver = null;
-            paused = false;
+            menuActive = false;
         }
 
         void CaptureCursor()
@@ -341,7 +336,7 @@ namespace VehiclePhysics.UI
             pointer.Reset();
             controllers.Dispose();
             pointerSource = 0;
-            ResumeDriving();
+            EndMenu();
             actions = null;
             ReleaseCursor();
             lastMouseTime = float.NegativeInfinity;
@@ -349,7 +344,7 @@ namespace VehiclePhysics.UI
 
         void RecordInputDiagnostic(string reason)
         {
-            diagnostics?.Tick(reason, paused, pointerSource, view != null && view.cursor.gameObject.activeInHierarchy,
+            diagnostics?.Tick(reason, menuActive, pointerSource, view != null && view.cursor.gameObject.activeInHierarchy,
                 controllers.RayVisible, UnityInput.GetMouseButton(0), UnityInput.GetMouseButtonDown(0), UnityInput.GetMouseButtonUp(0));
         }
 

@@ -1,4 +1,5 @@
 using System;
+using Perrinn424.Utilities;
 using System.Collections;
 using System.Collections.Generic;
 using EdyCommonTools;
@@ -86,7 +87,7 @@ namespace Perrinn.Drive424
             transition.BindFeedback(driver);
             transition.Begin(Drive424PairClient.Now);
             while (!transition.Step(Drive424PairClient.Now, Time.frameCount)) yield return null;
-            Time.timeScale = 0; ownsPause = true;
+            Time.timeScale = TimeScaleController.IsRealTimeRequired ? 1 : 0; ownsPause = true;
             session = new RestartSession(driver);
             if (ReloadCircuit != null) yield return ReloadCircuit();
             else {
@@ -109,7 +110,7 @@ namespace Perrinn.Drive424
             transition.BindFeedback(driver);
             driver.SetStandingStartTransition(true);
             session.Restore(driver);
-            Time.timeScale = resumeScale; ownsPause = false;
+            Time.timeScale = TimeScaleController.IsRealTimeRequired ? 1 : resumeScale; ownsPause = false;
             yield return null;
             transition.Placed(Drive424PairClient.Now);
             while (transition.Active) {
@@ -146,7 +147,7 @@ namespace Perrinn.Drive424
             session?.Dispose(); session = null;
             transition?.Dispose(); transition = null;
             if (driver) driver.SetStandingStartTransition(false);
-            if (ownsPause) Time.timeScale = resumeScale;
+            if (ownsPause) Time.timeScale = TimeScaleController.IsRealTimeRequired ? 1 : resumeScale;
             ownsPause = false;
             driver = null; busy = false;
         }

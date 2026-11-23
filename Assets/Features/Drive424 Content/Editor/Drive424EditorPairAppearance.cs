@@ -13,6 +13,7 @@ namespace Perrinn.Drive424.Editor
         [Serializable] public sealed class Handoff { public Drive424AppearanceData driverAppearance; }
         readonly List<Action> restore = new List<Action>();
         Drive424DriverLabel label;
+        Drive424UserSetup setup;
         public Drive424EditorPairAppearance(GameObject car, Drive424AppearanceData data, string accountUid)
         {
             if (!car || data == null || data.version != 1 || string.IsNullOrEmpty(accountUid) || data.accountUid != accountUid
@@ -30,7 +31,9 @@ namespace Perrinn.Drive424.Editor
                     restore.Add(() => { if (renderer) renderer.SetPropertyBlock(saved.isEmpty ? null : saved, slot); });
                 }
             }
+            data.carSetup?.Validate();
             try {
+                setup = Drive424UserSetup.Apply(car, data.carSetup);
                 if (existing) UnityEngine.Object.DestroyImmediate(existing); // Retire the Editor's Nico placeholder.
                 Drive424CarPaint.Apply(car, data.colourId);
                 label = car.AddComponent<Drive424DriverLabel>();
@@ -39,6 +42,8 @@ namespace Perrinn.Drive424.Editor
         }
         public void Dispose()
         {
+            if (setup) setup.Dispose();
+            setup = null;
             if (label) UnityEngine.Object.DestroyImmediate(label);
             label = null;
             foreach (var apply in restore) apply();

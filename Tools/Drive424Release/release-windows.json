@@ -3,31 +3,31 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/nordschleife/5ddf43d89cdd34dac383/StandaloneWindows64",
-  "id": "5ddf43d89cdd34dac383",
+  "prefix": "drive-424/releases/nordschleife/cf9f4b08adc5f4482af1/StandaloneWindows64",
+  "id": "cf9f4b08adc5f4482af1",
   "track": "nordschleife",
   "platform": "windows",
-  "version": 25,
+  "version": 26,
   "files": {
     "v1/catalog.json": {
-      "size": 125529,
-      "sha256": "54e12093c9c2ae5abf596d5cceecf052a6b114c9373c6fd262e1f59648b9ca42",
-      "object": "drive-424/releases/session-424-nordschleife/54e12093c9c2ae5abf596d5cceecf052a6b114c9373c6fd262e1f59648b9ca42/StandaloneWindows64/v1/catalog.json"
+      "size": 128526,
+      "sha256": "76981457bf920be0baf56ca5d2d799e97dda074c1cbb54844652e8baf5791fa9",
+      "object": "drive-424/releases/session-424-nordschleife/76981457bf920be0baf56ca5d2d799e97dda074c1cbb54844652e8baf5791fa9/StandaloneWindows64/v1/catalog.json"
     },
-    "v1/car-424-geometry_assets_all_3b330ac20e0f97e351095d7ca6c397ae.bundle": {
-      "size": 18109597,
-      "sha256": "bd7e1e982503e55d2d2f2cf0d7a3756544650ae9941ca7f4b52a3e27965faf97",
-      "object": "drive-424/releases/car-424-geometry/bd7e1e982503e55d2d2f2cf0d7a3756544650ae9941ca7f4b52a3e27965faf97/StandaloneWindows64/v1/car-424-geometry_assets_all_3b330ac20e0f97e351095d7ca6c397ae.bundle"
+    "v1/car-424-geometry_assets_all_076cb1258cc91f2b30b3d3721dfbe1de.bundle": {
+      "size": 18933076,
+      "sha256": "ebac76234043e28af666af3bcfe5f2c5b1c6fde1f2519ffa18d52f6dd7fcf8a6",
+      "object": "drive-424/releases/car-424-geometry/ebac76234043e28af666af3bcfe5f2c5b1c6fde1f2519ffa18d52f6dd7fcf8a6/StandaloneWindows64/v1/car-424-geometry_assets_all_076cb1258cc91f2b30b3d3721dfbe1de.bundle"
     },
     "v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle": {
       "size": 383468553,
       "sha256": "06f75ea378ff7923fe7c4a993cfe6705b8adfcd3148ae55c07c358140a2483f0",
       "object": "drive-424/releases/car-424-textures/06f75ea378ff7923fe7c4a993cfe6705b8adfcd3148ae55c07c358140a2483f0/StandaloneWindows64/v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle"
     },
-    "v1/drive424-shared-shaders_unitybuiltinshaders_86c57d16a71d57ad487f143f3738426f.bundle": {
-      "size": 305913,
-      "sha256": "e65c0b516066a14b3c776f65f94b4d9c871312db9500cb764c20e0b757a204e1",
-      "object": "drive-424/releases/session-424-nordschleife/e65c0b516066a14b3c776f65f94b4d9c871312db9500cb764c20e0b757a204e1/StandaloneWindows64/v1/drive424-shared-shaders_unitybuiltinshaders_86c57d16a71d57ad487f143f3738426f.bundle"
+    "v1/drive424-shared-shaders_unitybuiltinshaders_f2f46b408cfc39e54883a0bf9ab4a57b.bundle": {
+      "size": 369172,
+      "sha256": "f905747a0564fa705af708dd51ac7d2e0cd70e189f6a9ac2ea6d9b4eb547d8fb",
+      "object": "drive-424/releases/session-424-nordschleife/f905747a0564fa705af708dd51ac7d2e0cd70e189f6a9ac2ea6d9b4eb547d8fb/StandaloneWindows64/v1/drive424-shared-shaders_unitybuiltinshaders_f2f46b408cfc39e54883a0bf9ab4a57b.bundle"
     },
     "v1/nordschleife-geometry_assets_all_6a1f8277ef9e0ba400f823cf3c0a8281.bundle": {
       "size": 145880669,
@@ -39,10 +39,10 @@
       "sha256": "82d7bf8ee95462189afab8c9b474f9fa45daaa284c29c81942a59f4d71d73a98",
       "object": "drive-424/releases/nordschleife-textures/82d7bf8ee95462189afab8c9b474f9fa45daaa284c29c81942a59f4d71d73a98/StandaloneWindows64/v1/nordschleife-textures_assets_all_3945108323c12c2e8eb7c603fb6a4377.bundle"
     },
-    "v1/session-424-nordschleife_scenes_all_ac52fe2af87ad973165933d43295fe84.bundle": {
-      "size": 9837987,
-      "sha256": "248bed36571d9f48422682151552dae1d4fbb2d2e71f84a9c0ffe7c29f64340b",
-      "object": "drive-424/releases/session-424-nordschleife/248bed36571d9f48422682151552dae1d4fbb2d2e71f84a9c0ffe7c29f64340b/StandaloneWindows64/v1/session-424-nordschleife_scenes_all_ac52fe2af87ad973165933d43295fe84.bundle"
+    "v1/session-424-nordschleife_scenes_all_8a89d74baebdd734d768416f8a51866b.bundle": {
+      "size": 9839442,
+      "sha256": "d86459cbce66f36eedbceeccd7b85957a3025bf5d6ff138445b1d63f6dadbd3a",
+      "object": "drive-424/releases/session-424-nordschleife/d86459cbce66f36eedbceeccd7b85957a3025bf5d6ff138445b1d63f6dadbd3a/StandaloneWindows64/v1/session-424-nordschleife_scenes_all_8a89d74baebdd734d768416f8a51866b.bundle"
     },
     "car/car-settings.json": {
       "size": 120,
@@ -53,13 +53,13 @@
   "competition": {
     "schemaVersion": 1,
     "trackId": "nordschleife",
-    "physicsRevision": "12",
+    "physicsRevision": "13",
     "setupRevision": "1",
     "geometryRevision": "2",
     "timingRevision": "1",
     "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":2.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
     "setupFingerprint": "b59f01f236fb250b2412177da25c3a3ec6de29c19b0594a7858dbcaa3d802cf5",
-    "id": "a5cccddc53a0897bb19f9475e943438b7a4be96442201656ca828dcab60db4f2"
+    "id": "3d88f2407b1e334764e694e334c86caa060df837aaa70b1e6f960cc373850ba0"
   },
   "contentVersions": {
     "circuit": {
@@ -67,8 +67,8 @@
       "publishedAt": "2026-11-06T18:28:59.609Z"
     },
     "carModel": {
-      "id": "07b46b850243357ba3fd62c9f2558a6c75d97738a1ec177f4f49286ad3a79a24",
-      "publishedAt": "2026-11-11T12:22:07.845Z"
+      "id": "08adb55e2e3c7ab9e5ca31c7d521c2a2c3244d14762c8b861a288111a78a5139",
+      "publishedAt": "2026-11-23T16:15:23.820Z"
     },
     "carSettings": {
       "id": "4aaa3ead93583e04502b17a608ba1ebfdb1cc529c0801a2f4347af14e8f0c269",

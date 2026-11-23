@@ -1,6 +1,7 @@
 """Bounded local driver presentation. No credentials, remote URLs or cloud operations."""
 import hashlib
 import json
+import math
 import unicodedata
 
 COLOURS = ('white', 'silver', 'blue', 'teal', 'sage', 'gold', 'sand', 'coral', 'lilac')
@@ -8,7 +9,7 @@ MAX_APPEARANCE = 68 * 1024
 
 
 def validate_appearance(value, owner):
-    if not isinstance(value, dict) or set(value) - {'version', 'accountUid', 'displayName', 'colourId', 'avatarPng'}:
+    if not isinstance(value, dict) or set(value) - {'version', 'accountUid', 'displayName', 'colourId', 'avatarPng', 'carSetup'}:
         raise ValueError('Invalid driver appearance.')
     if type(value.get('version')) is not int or value['version'] != 1 or not owner or value.get('accountUid') != owner:
         raise ValueError('Driver appearance does not match this account.')
@@ -18,6 +19,8 @@ def validate_appearance(value, owner):
     if value.get('colourId') not in COLOURS:
         raise ValueError('Invalid car colour.')
     result = {key: value[key] for key in ('version', 'accountUid', 'displayName', 'colourId')}
+    if 'carSetup' in value:
+        result['carSetup'] = validate_car_setup(value['carSetup'])
     # Compatibility with the previously deployed browser: discard its optional photo.
     # Never decode, persist or pass image bytes into the player.
     if 'avatarPng' in value and (not isinstance(value['avatarPng'], str) or len(value['avatarPng']) > 65536):
@@ -38,3 +41,18 @@ def appearance_arguments(root, value, owner):
     temporary.chmod(0o600)
     temporary.replace(path)
     return ['-drive424Appearance', str(path), '-drive424AppearanceSha256', hashlib.sha256(raw).hexdigest()]
+
+
+def validate_car_setup(value):
+    bounds = {'flap': (-10, 10), 'brake': (0, 100), 'drive': (0, 100), 'regen': (0, 100),
+              'throttle': (1, 2), 'pedal': (1, 2), 'overrunTorque': (-1000, 0),
+              'overrunBalance': (0, 100), 'hydraulicGain': (0, 200)}
+    if not isinstance(value, dict) or set(value) != set(bounds) | {'schemaVersion', 'modelRevision'}:
+        raise ValueError('Unsupported car setup fields.')
+    if any(type(value[k]) is not int or value[k] != 1 for k in ('schemaVersion', 'modelRevision')):
+        raise ValueError('Unsupported car setup version.')
+    for key, (low, high) in bounds.items():
+        n = value[key]
+        if type(n) not in (int, float) or not math.isfinite(n) or not low <= n <= high:
+            raise ValueError('Car setup is outside its permitted range.')
+    return dict(value)

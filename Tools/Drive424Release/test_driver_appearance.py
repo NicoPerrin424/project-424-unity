@@ -54,3 +54,28 @@ class AppearanceTests(unittest.TestCase):
             self.assertFalse((root/'driver-appearance.tmp').exists())
 
 if __name__=='__main__':unittest.main()
+
+class CarSetupTests(unittest.TestCase):
+    def value(self):
+        return dict(schemaVersion=1, modelRevision=1, flap=2.5, brake=67, drive=50, regen=67,
+                    throttle=1.6, pedal=1, overrunTorque=-350, overrunBalance=12, hydraulicGain=100)
+
+    def test_hash_verified_envelope_preserves_all_resolved_values(self):
+        value=dict(version=1,accountUid='driver',displayName='Driver',colourId='blue',carSetup=self.value())
+        with tempfile.TemporaryDirectory() as folder:
+            args=appearance_arguments(Path(folder),value,'driver')
+            raw=(Path(folder)/'driver-appearance.json').read_bytes()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(),args[-1])
+            self.assertEqual(json.loads(raw),value)
+
+    def test_missing_unknown_frozen_and_non_finite_values_are_rejected(self):
+        from driver_appearance import validate_car_setup
+        for key in self.value():
+            value=self.value();del value[key]
+            with self.assertRaises(ValueError):validate_car_setup(value)
+        for key, bad in [('modelRevision',2),('schemaVersion',True),('flap',11),('brake',-1),
+                         ('throttle',.9),('pedal',2.1),('drive',101),('overrunTorque',1),
+                         ('regen',float('nan')),('hydraulicGain',float('inf')),('overrunBalance',True),
+                         ('totalMass',900)]:
+            value=self.value();value[key]=bad
+            with self.assertRaises(ValueError):validate_car_setup(value)

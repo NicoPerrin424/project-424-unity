@@ -253,9 +253,9 @@ public class Perrinn424VrDrivingMenuTests
             Assert.That(((RectTransform)shortcuts).anchoredPosition.y, Is.EqualTo(soloChoicesY));
             Assert.That(list.GetComponentInParent<Canvas>(true).renderMode, Is.EqualTo(RenderMode.ScreenSpaceOverlay));
             Assert.That(list.parent.parent.name, Is.EqualTo("Left"));
-            var modes = new[] { CameraController.Mode.SmoothFollow, CameraController.Mode.Orbit, CameraController.Mode.OrbitFixed,
-                CameraController.Mode.Tv, CameraController.Mode.PhysicsRear, CameraController.Mode.Driver };
-            var labels = new[] { "Follow", "Orbit", "Fixed orbit", "TV", "Physics", "Cockpit" };
+            var modes = new[] { CameraController.Mode.SmoothFollow, CameraController.Mode.PhysicsRear,
+                CameraController.Mode.Tv, CameraController.Mode.Driver };
+            var labels = new[] { "Follow", "Physics", "TV", "Cockpit" };
             for (int i = 0; i < modes.Length; i++)
             {
                 Click(vr, camera, buttons.Single(button => button.name == labels[i]));
@@ -422,7 +422,7 @@ public class Perrinn424VrDrivingMenuTests
             camera.transform.rotation = anchor.rotation;
             Click(vr, camera, Find(anchor, "Back to driving"));
             Click(vr, camera, Find(anchor, "Menu"));
-            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(Time.timeScale, Is.EqualTo(oldTime));
             var home = Find(anchor, "Back to driving").transform.parent;
             Assert.That(Find(home, "Back to driving").GetComponentInChildren<Text>().fontStyle, Is.EqualTo(FontStyle.Bold));
             Assert.That(Find(home, "Back to driving").colors.normalColor, Is.Not.EqualTo(Find(home, "Settings").colors.normalColor));
@@ -441,13 +441,13 @@ public class Perrinn424VrDrivingMenuTests
             Click(vr, camera, Find(home, "Driving guide"));
             Invoke(vr, "UpdatePresentation");
             Assert.That(home.gameObject.activeSelf, Is.False);
-            Assert.That(Time.timeScale, Is.Zero, "Reading the guide must keep driving paused.");
+            Assert.That(Time.timeScale, Is.EqualTo(oldTime), "Reading the guide must preserve the running speed.");
             var guide = anchor.Find("VR Menu/Driving guide");
             Assert.That(guide.gameObject.activeInHierarchy, Is.True);
             Click(vr, camera, Find(guide, "Back to menu"));
             Assert.That(guide.gameObject.activeSelf, Is.False);
             Assert.That(home.gameObject.activeSelf, Is.True);
-            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(Time.timeScale, Is.EqualTo(oldTime));
             foreach (var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>()) writer.enabled = false;
             var timer = Object.FindObjectOfType<VehiclePhysics.Timing.LapTimer>();
             var splits = Enumerable.Repeat(15f, timer.sectors).ToArray();
@@ -469,7 +469,7 @@ public class Perrinn424VrDrivingMenuTests
                 "The ideal must exclude the faster invalid split.");
             Click(vr, camera, Find(timingPage, "Back to menu"));
             Assert.That(home.gameObject.activeSelf, Is.True);
-            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(Time.timeScale, Is.EqualTo(oldTime));
 
             Assert.That(autopilot.IsOn, Is.False);
             Click(vr, camera, Find(home, "Autopilot: Off"));
@@ -546,7 +546,7 @@ public class Perrinn424VrDrivingMenuTests
             Capture(camera, "exit-" + Path.GetFileNameWithoutExtension(scene));
             Click(vr, camera, back);
             Assert.That(home.gameObject.activeSelf, Is.True);
-            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(Time.timeScale, Is.EqualTo(oldTime));
             Click(vr, camera, Find(home, "Settings"));
             Assert.That(handler.isSetupOpen, Is.True);
             Assert.That(handler.activeDialog.GetComponentsInChildren<Text>().Any(t => t.text == "Controls & Inputs"), Is.True);
@@ -554,7 +554,7 @@ public class Perrinn424VrDrivingMenuTests
             yield return null;
             Invoke(vr, "UpdatePresentation");
             Assert.That(home.gameObject.activeSelf, Is.True);
-            Assert.That(Time.timeScale, Is.Zero);
+            Assert.That(Time.timeScale, Is.EqualTo(oldTime));
             Click(vr, camera, Find(home, "Back to driving"));
             Assert.That(Time.timeScale, Is.EqualTo(oldTime));
 

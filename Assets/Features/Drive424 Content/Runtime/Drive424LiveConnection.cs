@@ -1,4 +1,5 @@
 using System;
+using Perrinn424.Utilities;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -19,6 +20,7 @@ namespace Perrinn.Drive424
         readonly long packetBudget;
         readonly string displayName, paint;
         bool disposed, recovering;
+        IDisposable realTimeLease;
         public int LeaseVersion { get; private set; }
         public int Slot => admission.slot;
         public bool Authorized => Running && !recovering && (recovery == null || recovery.Authorized(Drive424PairClient.Now));
@@ -73,6 +75,7 @@ namespace Perrinn.Drive424
             displayName = name; paint = colour; packetBudget = value.PacketBudget;
             if (value.recovery != null) recoveryClient = new Drive424RecoveryClient(value);
             OpenAdmission(value);
+            realTimeLease = TimeScaleController.RequireRealTime();
         }
 
         void OpenAdmission(Drive424PairAdmission value)
@@ -155,6 +158,7 @@ namespace Perrinn.Drive424
 #if UNITY_EDITOR
             if (editorEcho) { peers[1].ForgetStalePeer(now); return; }
 #endif
+            TimeScaleController.EnforceRealTime();
             double pollGap = now - lastPoll;
             lastPoll = now;
             if (sent >= packetBudget || recoveryClient == null && !admission.Valid) { Dispose(); return; }
@@ -276,7 +280,7 @@ namespace Perrinn.Drive424
             CloseSocket();
             foreach (var peer in peers) peer?.ResetPeerLease();
             LeaseVersion++;
-            if (recoveryClient == null) { disposed = true; return; }
+            if (recoveryClient == null) { Dispose(); return; }
             recovering = true;
         }
 
@@ -298,6 +302,7 @@ namespace Perrinn.Drive424
 
         public void Dispose()
         {
+            realTimeLease?.Dispose(); realTimeLease = null;
 #if UNITY_EDITOR
             if (editorEcho) { editorEcho = false; peers[1].ResetPeerLease(); return; }
 #endif

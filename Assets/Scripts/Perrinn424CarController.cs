@@ -200,6 +200,30 @@ public class Perrinn424CarController : VehicleBase
 	readonly Perrinn424PedalGearToggle m_pedalGearToggle = new Perrinn424PedalGearToggle();
 
 	GroundTracker m_groundTracker = new GroundTracker();
+	Vector3 m_trackUpInCar = Vector3.up;
+	bool m_hasTrackUpInCar;
+
+	public bool TryGetTrackUpInCar(out Vector3 normal)
+		{
+		normal = m_trackUpInCar;
+		return isActiveAndEnabled && m_hasTrackUpInCar;
+		}
+
+	void UpdateTrackUpInCar(int[] customData)
+		{
+		var sensors = groundTracking.sensorPositions;
+		m_hasTrackUpInCar = false;
+		if (sensors == null || !sensors.frontLeft || !sensors.frontRight || !sensors.rearLeft || !sensors.rearRight) return;
+		// Only the suspension correction is sampled here. The camera applies it
+		// to the current rendered car pose, rather than holding a world plane.
+		var toCar = Quaternion.Inverse(cachedTransform.rotation);
+		m_hasTrackUpInCar = RideHeightTrackFrame.TryRelativeUp(
+			toCar * ((sensors.frontLeft.position + sensors.frontRight.position) * 0.5f - cachedTransform.position),
+			toCar * ((sensors.rearLeft.position + sensors.rearRight.position) * 0.5f - cachedTransform.position),
+			customData[Perrinn424Data.FrontRideHeight], customData[Perrinn424Data.RearRideHeight],
+			customData[Perrinn424Data.FrontRollAngle], customData[Perrinn424Data.RearRollAngle],
+			groundTracking.rideHeightRange, out m_trackUpInCar);
+		}
 
 
 	// Internal Powertrain helper class
@@ -427,6 +451,7 @@ public class Perrinn424CarController : VehicleBase
 		// Configure ground tracking
 
 		m_groundTracker.settings = groundTracking;
+		m_hasTrackUpInCar = false;
 
 		// Initialize internal data
 
@@ -838,6 +863,7 @@ public class Perrinn424CarController : VehicleBase
 		customData[Perrinn424Data.RearRollAngle] = (int)(m_groundTracker.rearRollAngle * 1000.0f);
 		customData[Perrinn424Data.GroundAngle] = (int)(m_groundTracker.groundAngle * 1000.0f);
 		customData[Perrinn424Data.GroundSlope] = (int)(m_groundTracker.groundSlope * 1000.0f);
+		UpdateTrackUpInCar(customData);
 
 		// Understeer
 

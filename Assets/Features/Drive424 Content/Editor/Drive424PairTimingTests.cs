@@ -170,4 +170,59 @@ public sealed class Drive424PairTimingTests
         Assert.That(failure, Is.EqualTo(Drive424PairPredictionFailure.ClockNotReady));
     }
 
+
+    [TestCase(.1f)] [TestCase(.3f)] [TestCase(1f)] [TestCase(2f)] [TestCase(5f)] [TestCase(10f)]
+    public void TwentyHertzPacketsRetainPhysicalAccelerationAtEveryPlaybackRate(float rate)
+    {
+        var predictor = new Drive424PairPrediction();
+        var tracking = new Drive424TrackingFilter();
+        for (uint i = 0; i < 5; i++) {
+            double time = i * .05 * rate;
+            float t = (float)time;
+            var state = new Drive424PairProtocol.State {
+                sequence = i + 1, sourceTime = time, simulationRate = rate, timed = true,
+                position = Vector3.forward * (20 * t + t * t), velocity = Vector3.forward * (20 + 2 * t),
+                rotation = Quaternion.identity, angularVelocity = Vector3.up * (.1f * t)
+            };
+            predictor.Push(state);
+            Assert.That(tracking.Push(Drive424TrackingReference.FromPair(state), time, rate), Is.True);
+        }
+        Assert.That(predictor.Acceleration.z, Is.EqualTo(2).Within(.001));
+        Assert.That(predictor.AngularAcceleration.y, Is.EqualTo(.1f).Within(.001));
+        Assert.That(tracking.HasAcceleration, Is.True);
+        Assert.That(tracking.Acceleration.z, Is.EqualTo(2).Within(.001));
+    }
+    [TestCase(.1f)] [TestCase(2f)] [TestCase(10f)]
+    public void PredictionStillRejectsLongWallGapsAtEveryPlaybackRate(float rate)
+    {
+        var predictor = new Drive424PairPrediction();
+        predictor.Push(new Drive424PairProtocol.State { sequence = 1, simulationRate = rate,
+            rotation = Quaternion.identity, velocity = Vector3.forward * 20 });
+        float elapsed = .2f * rate;
+        predictor.Push(new Drive424PairProtocol.State { sequence = 2, simulationRate = rate, sourceTime = elapsed,
+            rotation = Quaternion.identity, position = Vector3.forward * (20 * elapsed + elapsed * elapsed),
+            velocity = Vector3.forward * (20 + 2 * elapsed) });
+        Assert.That(predictor.Acceleration, Is.EqualTo(Vector3.zero));
+    }
+
+
+    [TestCase(.1f)] [TestCase(.3f)] [TestCase(1f)] [TestCase(2f)]
+    public void AcceptedPeerSnapshotsForwardTheirPlaybackRateToTracking(float rate)
+    {
+        using var peer = (Drive424PairClient)Activator.CreateInstance(typeof(Drive424PairClient), true);
+        var accept = typeof(Drive424PairClient).GetMethod("Accept", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        double now = Drive424PairClient.Now;
+        for (uint i = 0; i < 5; i++) {
+            float t = (float)(i * .05 * rate);
+            var state = new Drive424PairProtocol.State {
+                sequence = i + 1, sourceTime = t, simulationRate = rate, timed = true,
+                sentAt = now + i * .05, slot = 1,
+                position = Vector3.forward * (20 * t + t * t), velocity = Vector3.forward * (20 + 2 * t),
+                rotation = Quaternion.identity
+            };
+            Assert.That(accept.Invoke(peer, new object[] { state, now + i * .05, .05d }), Is.True);
+        }
+        Assert.That(peer.Tracking.HasAcceleration, Is.True);
+        Assert.That(peer.Tracking.Acceleration.z, Is.EqualTo(2).Within(.001));
+    }
 }

@@ -56,10 +56,7 @@ namespace Perrinn424.CameraSystem
 
             if (UnityInput.GetKeyDown(orbitMode))
             {
-                if (VPCameraController.orbit.targetRelative)
-                    cameraController.SetMode(CameraController.Mode.OrbitFixed);
-                else
-                    cameraController.SetMode(CameraController.Mode.Orbit);
+                cameraController.SetMode(CameraController.Mode.SmoothFollow);
             }
 
             if (UnityInput.GetKeyDown(tvMode))

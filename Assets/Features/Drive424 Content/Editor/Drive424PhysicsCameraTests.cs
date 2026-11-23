@@ -10,10 +10,12 @@ using VehiclePhysics;
 using Perrinn424.CameraSystem;
 namespace Perrinn.Drive424.EditorTools {
  public class Drive424PhysicsCameraTests {
-  [Test] public void SelectableModesKeepOnlyRearPhysicsWithoutChangingSerializedIndices() {
+  [Test] public void SelectableModesSkipRedundantOrbitAndFrontPhysicsWithoutChangingSerializedIndices() {
    Assert.That(CameraController.SelectableModes, Is.EqualTo(new[] {CameraController.Mode.Driver,
-    CameraController.Mode.SmoothFollow,CameraController.Mode.Orbit,CameraController.Mode.OrbitFixed,
-    CameraController.Mode.Tv,CameraController.Mode.PhysicsRear}));
+    CameraController.Mode.SmoothFollow,CameraController.Mode.PhysicsRear,CameraController.Mode.Tv}));
+   Assert.That((int)CameraController.Mode.Orbit,Is.EqualTo(2));
+   Assert.That(CameraController.IsModeAvailable(CameraController.Mode.Orbit),Is.False);
+   Assert.That(CameraController.IsModeAvailable(CameraController.Mode.OrbitFixed),Is.False);
    Assert.That((int)CameraController.Mode.PhysicsFront,Is.EqualTo(6));
    Assert.That((int)CameraController.Mode.PhysicsRear,Is.EqualTo(7));
    Assert.That((int)CameraController.Mode.Tv,Is.EqualTo(8));
@@ -21,16 +23,29 @@ namespace Perrinn.Drive424.EditorTools {
    Assert.That(CameraController.IsModeAvailable(CameraController.Mode.PhysicsRear),Is.True);
    Assert.Throws<System.NotSupportedException>(()=>((System.Collections.Generic.IList<CameraController.Mode>)CameraController.SelectableModes).Add(CameraController.Mode.PhysicsFront));
   }
-  [Test] public void CameraCycleSkipsFrontPhysicsAndWrapsAfterRearPhysics() {
+  [Test] public void CameraCycleUsesCockpitFollowPhysicsTv() {
    using(var fixture=new CameraFixture()) {
     Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.Driver));
     for(int i=1;i<=CameraController.SelectableModes.Count;i++) {
      fixture.controller.NextMode();var expected=CameraController.SelectableModes[i%CameraController.SelectableModes.Count];
      Assert.That(fixture.controller.CurrentMode,Is.EqualTo(expected));
      Assert.That(fixture.front.activeSelf,Is.False);
-     Assert.That(fixture.rear.activeSelf,Is.EqualTo(expected==CameraController.Mode.PhysicsRear));
+     bool external=expected==CameraController.Mode.SmoothFollow||expected==CameraController.Mode.PhysicsRear;
+     Assert.That(fixture.rear.activeSelf,Is.EqualTo(external));
+     Assert.That(fixture.rear.GetComponent<PhysicsCameraMode>().isActiveAndEnabled,
+      Is.EqualTo(expected==CameraController.Mode.PhysicsRear));
+     if(external) Assert.That(fixture.controller.tvCameraSystem.GetComponent<VPCameraController>().customCameraIndex,Is.EqualTo(7));
     }
     LogAssert.NoUnexpectedReceived();
+   }
+  }
+  [TestCase(CameraController.Mode.Orbit)] [TestCase(CameraController.Mode.OrbitFixed)]
+  public void RetiredOrbitRequestsUseUnifiedFollowAndContinueWithPhysics(CameraController.Mode retired) {
+   using(var fixture=new CameraFixture()) {
+    fixture.controller.SetMode(retired);
+    Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.SmoothFollow));
+    fixture.controller.NextMode();
+    Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.PhysicsRear));
    }
   }
   [Test] public void LegacyFrontRequestsSelectRearAndUnavailableRequestsDoNotBreakTheCycle() {
@@ -41,7 +56,7 @@ namespace Perrinn.Drive424.EditorTools {
     fixture.controller.SetMode((CameraController.Mode)99);
     fixture.controller.SetMode(CameraController.Mode.Free);
     Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.PhysicsRear));
-    fixture.controller.NextMode();Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.Driver));
+    fixture.controller.NextMode();Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.Tv));
     Assert.That(fixture.rear.activeSelf,Is.False);LogAssert.NoUnexpectedReceived();
    }
   }
@@ -83,6 +98,69 @@ namespace Perrinn.Drive424.EditorTools {
     }
    } finally {Object.DestroyImmediate(staging);}
   }
+  [Test] public void SharedOrbitFiltersOnlyCarReferenceBeforeApplyingUserControls() {
+   using(var fixture=new CameraFixture()) {
+    var focus=new GameObject("Single car pivot");
+    try {
+     var config=focus.AddComponent<VPCameraTarget>();config.lookAtPoint=focus.transform;
+     config.useCustomCameras=true;config.viewDistance=8f;config.viewHeight=1.6f;config.viewMinAngle=-90;
+     var rig=fixture.controller.tvCameraSystem.GetComponent<VPCameraController>();var output=rig.transform;
+     rig.driver.Initialize(output);rig.driver.SetTargetConfig(config);
+     fixture.controller.SetMode(CameraController.Mode.SmoothFollow);
+     rig.driver.Update(output,fixture.rear.transform,0f);
+     Assert.That(rig.driver,Is.TypeOf<SharedOrbitCameraMode>());
+     Assert.That(Vector3.Distance(output.position,new Vector3(0,1.28f,-6.4f)),Is.LessThan(.001f));
+     var orbit=((SharedOrbitCameraMode)rig.driver).Orbit;
+     var referenceFilter=new SharedOrbitPoseFilter();
+     referenceFilter.Apply(new Pose(focus.transform.position,orbit.Heading),0f,orbit.SurfaceUp);
+     // This reference used to contribute its own position/angle corrections.
+     fixture.rear.transform.SetPositionAndRotation(new Vector3(100,100,100),Quaternion.Euler(40,70,20));
+     focus.transform.position=new Vector3(0,2,3);focus.transform.rotation=Quaternion.Euler(25,40,15);
+     rig.driver.Update(output,fixture.rear.transform,.1f);
+     var filteredReference=referenceFilter.Apply(new Pose(focus.transform.position,orbit.Heading),Time.deltaTime,orbit.SurfaceUp);
+     var expected=orbit.DesiredPose(filteredReference);
+     Assert.That(Vector3.Distance(output.position,expected.position),Is.LessThan(.001f));
+     Assert.That(Quaternion.Angle(output.rotation,expected.rotation),Is.LessThan(.01f));
+     fixture.controller.SetMode(CameraController.Mode.Driver);
+     fixture.front.transform.SetPositionAndRotation(Vector3.one,Quaternion.Euler(5,30,0));
+     rig.driver.Update(output,fixture.front.transform,0f);
+     Assert.That(Vector3.Distance(output.position,fixture.front.transform.position),Is.LessThan(.001f));
+    } finally {Object.DestroyImmediate(focus);}
+   }
+  }
+  [Test] public void FollowAndPhysicsShareOneOrbitThroughTvAndCockpit() {
+   using(var fixture=new CameraFixture()) {
+    var focus=new GameObject("Shared orbit pivot");
+    try {
+     var config=focus.AddComponent<VPCameraTarget>();config.lookAtPoint=focus.transform;
+     config.useCustomCameras=true;config.viewDistance=8f;config.viewHeight=1.6f;config.viewMinAngle=-90;
+     var rig=fixture.controller.tvCameraSystem.GetComponent<VPCameraController>();var output=rig.transform;
+     rig.driver.Initialize(output);rig.driver.SetTargetConfig(config);
+     fixture.controller.SetMode(CameraController.Mode.SmoothFollow);rig.driver.Update(output,fixture.rear.transform,0f);
+     var mode=(SharedOrbitCameraMode)rig.driver;
+     mode.Orbit.Rotate(new Vector2(20,-5),-85,85);
+     mode.Orbit.PanBy(new Vector3(.2f,.1f,.3f),Vector3.one*5);
+     mode.Orbit.Zoom(1f,.06f,.5f,50f);
+     rig.driver.Update(output,fixture.rear.transform,0f);
+     var expected=mode.Orbit.DesiredPose(focus.transform.position);
+     for(int cycle=0;cycle<3;cycle++) {
+      fixture.controller.NextMode();Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.PhysicsRear));
+      rig.driver.Reset(output,fixture.rear.transform);rig.driver.Update(output,fixture.rear.transform,0f);
+      Assert.That(Vector3.Distance(output.position,expected.position),Is.LessThan(.001f));
+      Assert.That(Quaternion.Angle(output.rotation,expected.rotation),Is.LessThan(.01f));
+      Assert.That(fixture.rear.GetComponent<PhysicsCameraMode>().isActiveAndEnabled,Is.True);
+      fixture.controller.NextMode();Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.Tv));
+      rig.driver.OnDisable(output);output.position=Vector3.one*100;
+      fixture.controller.NextMode();rig.driver.OnEnable(output);rig.driver.Update(output,fixture.front.transform,0f);
+      fixture.controller.NextMode();Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.SmoothFollow));
+      rig.driver.SetTargetConfig(config);rig.driver.Reset(output,fixture.rear.transform);rig.driver.Update(output,fixture.rear.transform,0f);
+      Assert.That(Vector3.Distance(output.position,expected.position),Is.LessThan(.001f));
+      Assert.That(Quaternion.Angle(output.rotation,expected.rotation),Is.LessThan(.01f));
+      Assert.That(fixture.rear.GetComponent<PhysicsCameraMode>().isActiveAndEnabled,Is.False);
+     }
+    } finally {Object.DestroyImmediate(focus);}
+   }
+  }
   sealed class CameraFixture:System.IDisposable {
    readonly GameObject host,system;public readonly GameObject front,rear;public readonly CameraController controller;
    public CameraFixture() {
@@ -93,6 +171,7 @@ namespace Perrinn.Drive424.EditorTools {
     var camera=cameraObject.AddComponent<Camera>();cameraObject.AddComponent<CameraFovController>();
     front=new GameObject("Retired front physics");front.transform.SetParent(host.transform);
     rear=new GameObject("Rear physics");rear.transform.SetParent(host.transform);
+    rear.AddComponent<PhysicsCameraMode>();
     controller=host.AddComponent<CameraController>();controller.tvCameraSystem=system.transform;
     controller.mainCamera=camera;controller.physicsCameraFront=front;controller.physicsCameraRear=rear;
     host.SetActive(true);

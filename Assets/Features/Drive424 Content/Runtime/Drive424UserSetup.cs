@@ -1,0 +1,91 @@
+using System;
+using System.IO;
+using Perrinn424;
+using UnityEngine;
+using VehiclePhysics;
+
+namespace Perrinn.Drive424
+{
+    [Serializable]
+    public sealed class Drive424UserSetupData
+    {
+        public int schemaVersion, modelRevision;
+        public float flap, brake, drive, regen, throttle, pedal, overrunTorque, overrunBalance, hydraulicGain;
+        public void Validate()
+        {
+            if (schemaVersion != 1 || modelRevision != 1) throw new InvalidDataException("Unsupported car setup.");
+            Range(flap, -10, 10); Range(brake, 0, 100); Range(drive, 0, 100); Range(regen, 0, 100);
+            Range(throttle, 1, 2); Range(pedal, 1, 2); Range(overrunTorque, -1000, 0);
+            Range(overrunBalance, 0, 100); Range(hydraulicGain, 0, 200);
+        }
+        static void Range(float value, float min, float max)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value) || value < min || value > max)
+                throw new InvalidDataException("Car setup is outside its permitted range.");
+        }
+        public bool Matches(Perrinn424RuntimeSetup.Setup value)
+        {
+            return value != null && Near(value.frontFlapAngleStatic, flap) && Near(value.hydraulicBrakeBalance, brake / 100f)
+                && Near(value.powerBalanceDrive, drive / 100f) && Near(value.powerBalanceRegen, regen / 100f)
+                && Near(value.throttlePedalShape, throttle) && Near(value.brakePedalShape, pedal)
+                && Near(value.packTorqueOverrun, overrunTorque) && Near(value.powerBalanceOverrun, overrunBalance / 100f)
+                && Near(value.hydraulicBrakeGain, hydraulicGain);
+        }
+        static bool Near(float a, float b) => !float.IsNaN(a) && !float.IsInfinity(a) && Math.Abs(a - b) < .00001f;
+    }
+
+    // One launch/Editor connection owns an independent map. Authored assets and local setup files stay intact.
+    public sealed class Drive424UserSetup : MonoBehaviour, IDisposable
+    {
+        Perrinn424CarController car;
+        Perrinn424Aerodynamics aero;
+        DualMguTorqueMapAsset original, owned;
+        Perrinn424RuntimeSetup fileSetup;
+        bool fileEnabled;
+        float originalFlap;
+        public static Drive424UserSetup Apply(GameObject target, Drive424UserSetupData data)
+        {
+            if (data == null) return null;
+            data.Validate();
+            var car = target.GetComponent<Perrinn424CarController>();
+            var aero = target.GetComponentInChildren<Perrinn424Aerodynamics>();
+            var original = car ? car.torqueMap as DualMguTorqueMapAsset : null;
+            if (!car || !aero || !original || target.GetComponent<Drive424UserSetup>())
+                throw new InvalidOperationException("The car cannot apply this setup.");
+            var result = target.AddComponent<Drive424UserSetup>();
+            result.car = car; result.aero = aero; result.original = original; result.originalFlap = aero.frontFlapStaticAngle;
+            result.fileSetup = target.GetComponent<Perrinn424RuntimeSetup>();
+            result.fileEnabled = result.fileSetup && result.fileSetup.enabled;
+            bool enabled = car.enabled;
+            try {
+                if (result.fileSetup) result.fileSetup.enabled = false;
+                car.enabled = false;
+                result.owned = Instantiate(original); result.owned.hideFlags = HideFlags.DontSave;
+                var map = result.owned.settings;
+                map.hydraulicBrakeBalance = data.brake / 100f; map.powerBalanceDrive = data.drive / 100f;
+                map.powerBalanceRegen = data.regen / 100f; map.powerBalanceOverrun = data.overrunBalance / 100f;
+                map.throttleShape = data.throttle; map.brakeShape = data.pedal;
+                map.packTorqueOverrun = data.overrunTorque; map.hydraulicBrakeGain = data.hydraulicGain;
+                car.torqueMap = result.owned; aero.frontFlapStaticAngle = data.flap;
+                car.enabled = enabled;
+                var observed = new Perrinn424RuntimeSetup.Setup();
+                if (!Perrinn424RuntimeSetup.CaptureSetup(car, aero, observed) || !data.Matches(observed))
+                    throw new InvalidOperationException("The car did not apply the selected setup.");
+                return result;
+            } catch { result.Dispose(); car.enabled = enabled; throw; }
+        }
+        public void Dispose() { Restore(); DestroyImmediate(this); }
+        void OnDestroy() => Restore();
+        void Restore()
+        {
+            if (car && original) {
+                bool enabled = car.enabled; car.enabled = false; car.torqueMap = original;
+                if (aero) aero.frontFlapStaticAngle = originalFlap;
+                car.enabled = enabled;
+            }
+            if (fileSetup) fileSetup.enabled = fileEnabled;
+            if (owned) DestroyImmediate(owned);
+            owned = null; original = null; car = null; fileSetup = null;
+        }
+    }
+}

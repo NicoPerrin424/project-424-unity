@@ -27,7 +27,7 @@ namespace Perrinn424.CameraSystem
         }
 
         private static readonly System.Collections.ObjectModel.ReadOnlyCollection<Mode> selectableModes =
-            System.Array.AsReadOnly(new[] { Mode.Driver, Mode.SmoothFollow, Mode.Orbit, Mode.OrbitFixed, Mode.Tv, Mode.PhysicsRear });
+            System.Array.AsReadOnly(new[] { Mode.Driver, Mode.SmoothFollow, Mode.PhysicsRear, Mode.Tv });
 
         public static System.Collections.Generic.IReadOnlyList<Mode> SelectableModes => selectableModes;
         public static bool IsModeAvailable(Mode mode) => selectableModes.Contains(mode);
@@ -38,6 +38,10 @@ namespace Perrinn424.CameraSystem
         public GameObject physicsCameraFront;
         public GameObject physicsCameraRear;
 
+        [Header("Desktop orbit movement")]
+        public OrbitCameraSettings orbitControls = new OrbitCameraSettings();
+
+        private SharedOrbitCameraMode m_sharedOrbit;
         private VPCameraController m_vppController;
         private CinemachineBrain m_cmController;
         private CameraFovController m_fovController;
@@ -56,6 +60,7 @@ namespace Perrinn424.CameraSystem
             m_vppController = tvCameraSystem.GetComponent<VPCameraController>();
             m_cmController = tvCameraSystem.GetComponent<CinemachineBrain>();
             m_fovController = mainCamera.GetComponent<CameraFovController>();
+            InstallOrbitControls();
             m_savedCameraFov = mainCamera.fieldOfView;
             UpdateMode();
             Camera.onPreCull += BeforeCameraRender;
@@ -67,6 +72,35 @@ namespace Perrinn424.CameraSystem
             Camera.onPreCull -= BeforeCameraRender;
             Camera.onPostRender -= AfterCameraRender;
             RestoreHelmet();
+            SetPhysicsCamera(false);
+            RestoreOrbitControls();
+        }
+
+        private void InstallOrbitControls()
+        {
+            if (m_sharedOrbit != null && m_vppController.driver == m_sharedOrbit) return;
+            m_sharedOrbit = new SharedOrbitCameraMode(m_vppController.driver, m_vppController.orbit, this);
+            m_vppController.driver = m_sharedOrbit;
+            RefreshCameraModes();
+        }
+
+        private void RestoreOrbitControls()
+        {
+            if (m_vppController && m_sharedOrbit != null && m_vppController.driver == m_sharedOrbit)
+            {
+                m_vppController.driver = m_sharedOrbit.Original;
+                RefreshCameraModes();
+            }
+            m_sharedOrbit = null;
+        }
+
+        private void RefreshCameraModes()
+        {
+            // VPP rebuilds its mode references in OnEnable. Keep target selection,
+            // custom-camera metadata and output ownership in the existing rig.
+            if (!m_vppController.enabled) return;
+            m_vppController.enabled = false;
+            m_vppController.enabled = true;
         }
 
         private void BeforeCameraRender(Camera camera)
@@ -115,9 +149,10 @@ namespace Perrinn424.CameraSystem
 
         public void SetMode(Mode mode)
         {
-            // Keep the serialized enum value and old shortcuts compatible without
-            // exposing the retired front/roof physics view.
+            // Keep serialized enum values and legacy requests compatible after
+            // retiring the front physics and separate world-orbit selections.
             if (mode == Mode.PhysicsFront) mode = Mode.PhysicsRear;
+            if (mode == Mode.Orbit || mode == Mode.OrbitFixed) mode = Mode.SmoothFollow;
             if (isActiveAndEnabled && IsModeAvailable(mode) && mode != m_modeIterator.Current)
             {
                 m_modeIterator.Current = mode;
@@ -139,28 +174,19 @@ namespace Perrinn424.CameraSystem
             switch (m_modeIterator.Current)
             {
                 case Mode.Driver:
-                case Mode.SmoothFollow:
                 case Mode.LookAt:
                 case Mode.Free:
                     SetPhysicsCamera(false);
                     SetVPCamera((int)m_modeIterator.Current);
                     break;
 
+                case Mode.SmoothFollow:
                 case Mode.PhysicsRear:
-                    SetPhysicsCamera(true);
-                    SetVPCamera((int)m_modeIterator.Current);
-                    break;
-
-                case Mode.Orbit:
-                    m_vppController.orbit.targetRelative = false;
-                    SetVPCamera((int)m_modeIterator.Current);
-                    SetPhysicsCamera(false);
-                    break;
-
-                case Mode.OrbitFixed:
-                    m_vppController.orbit.targetRelative = true;
-                    SetVPCamera((int)m_modeIterator.Current);
-                    SetPhysicsCamera(false);
+                    bool physics = m_modeIterator.Current == Mode.PhysicsRear;
+                    SetPhysicsCamera(physics, true);
+                    // VPP keeps the external-view metadata; the shared orbit mode
+                    // reads its own car pivot, independent of this rear reference.
+                    SetVPCamera((int)Mode.PhysicsRear);
                     break;
 
                 case Mode.Tv:
@@ -187,10 +213,21 @@ namespace Perrinn424.CameraSystem
                 m_fovController.enabled = false;
         }
 
-        private void SetPhysicsCamera(bool enabled)
+        private void SetPhysicsCamera(bool enabled, bool keepReferenceActive = false)
         {
             if (physicsCameraFront != null) physicsCameraFront.SetActive(false);
-            if (physicsCameraRear != null) physicsCameraRear.SetActive(enabled);
+            if (physicsCameraRear == null) return;
+            var visuals = physicsCameraRear.GetComponent<PhysicsCameraMode>();
+            if (!enabled && !keepReferenceActive)
+            {
+                physicsCameraRear.SetActive(false);
+                if (visuals) visuals.enabled = true;
+                return;
+            }
+            // Keep the visual owner alive for both views. Its legacy physics
+            // reference is not an input to the shared desktop orbit calculation.
+            if (visuals) visuals.enabled = enabled;
+            physicsCameraRear.SetActive(true);
         }
 
         private void SetTVMode()

@@ -19,7 +19,7 @@ public class PhysicsCameraEffect : VehicleBehaviour
 
 	Rigidbody m_vehicleRb;
 	Transform m_baseTransform;
-
+	PhysicsCameraMode m_visuals;
 	Vector3 m_camOffset;
 	Vector3 m_camForward;
 	Vector3 m_camUp;
@@ -38,6 +38,7 @@ public class PhysicsCameraEffect : VehicleBehaviour
 
 		// Local cam pose relative to the rigidbody
 
+		m_visuals = GetComponent<PhysicsCameraMode>();
 		m_vehicleRb = vehicle.cachedRigidbody;
 		m_baseTransform = vehicle.cachedRigidbody.transform;
 
@@ -84,21 +85,22 @@ public class PhysicsCameraEffect : VehicleBehaviour
 	void LateUpdate ()
 		{
 		float frameRatio = InterpolatedFloat.GetFrameRatio();
-
 		Vector3 basePosition = m_baseTransform.TransformPoint(m_vehicleRb.centerOfMass);
 		Quaternion baseRotation = m_baseTransform.rotation;
 		Quaternion roll = Quaternion.AngleAxis(m_rollAngle.GetInterpolated(frameRatio), Vector3.forward);
 		Quaternion pitch = Quaternion.AngleAxis(m_pitchAngle.GetInterpolated(frameRatio), Vector3.right);
 		Quaternion yaw = Quaternion.AngleAxis(m_yawAngle.GetInterpolated(frameRatio), Vector3.up);
 		Quaternion rotation = baseRotation * roll * pitch * yaw;
-
 		transform.position = basePosition + rotation * m_camOffset;
 		transform.rotation = Quaternion.LookRotation(rotation * m_camForward, rotation * m_camUp);
 
-		DebugUtility.DrawCrossMark(transform.position, transform, GColor.red);
-		DebugUtility.DrawCrossMark(basePosition, m_baseTransform, GColor.white);
-		Debug.DrawLine(transform.position, transform.position + transform.forward, GColor.red);
-		Debug.DrawLine(basePosition, transform.position);
+		if (m_visuals && m_visuals.isActiveAndEnabled)
+			{
+			DebugUtility.DrawCrossMark(transform.position, transform, GColor.red);
+			DebugUtility.DrawCrossMark(basePosition, m_baseTransform, GColor.white);
+			Debug.DrawLine(transform.position, transform.position + transform.forward, GColor.red);
+			Debug.DrawLine(basePosition, transform.position);
+			}
 		}
 
 

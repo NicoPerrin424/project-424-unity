@@ -3,36 +3,36 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/silverstone/b98dfd37ca1f1c77777d/StandaloneWindows64",
-  "id": "b98dfd37ca1f1c77777d",
+  "prefix": "drive-424/releases/silverstone/bc83e94a8c8d3d18df9f/StandaloneWindows64",
+  "id": "bc83e94a8c8d3d18df9f",
   "track": "silverstone",
   "platform": "windows",
-  "version": 27,
+  "version": 28,
   "files": {
     "v1/catalog.json": {
-      "size": 133434,
-      "sha256": "c707c38a9488ae330a35315c5547de77f52644aa2650ea7840d8f8f85981288b",
-      "object": "drive-424/releases/session-424-silverstone/c707c38a9488ae330a35315c5547de77f52644aa2650ea7840d8f8f85981288b/StandaloneWindows64/v1/catalog.json"
+      "size": 136224,
+      "sha256": "6c8c69edf7578eda89faa3f688022a477bd7c14875dbd89848c11e35122ff5c3",
+      "object": "drive-424/releases/session-424-silverstone/6c8c69edf7578eda89faa3f688022a477bd7c14875dbd89848c11e35122ff5c3/StandaloneWindows64/v1/catalog.json"
     },
-    "v1/car-424-geometry_assets_all_3b330ac20e0f97e351095d7ca6c397ae.bundle": {
-      "size": 18109597,
-      "sha256": "bd7e1e982503e55d2d2f2cf0d7a3756544650ae9941ca7f4b52a3e27965faf97",
-      "object": "drive-424/releases/car-424-geometry/bd7e1e982503e55d2d2f2cf0d7a3756544650ae9941ca7f4b52a3e27965faf97/StandaloneWindows64/v1/car-424-geometry_assets_all_3b330ac20e0f97e351095d7ca6c397ae.bundle"
+    "v1/car-424-geometry_assets_all_076cb1258cc91f2b30b3d3721dfbe1de.bundle": {
+      "size": 18933076,
+      "sha256": "ebac76234043e28af666af3bcfe5f2c5b1c6fde1f2519ffa18d52f6dd7fcf8a6",
+      "object": "drive-424/releases/car-424-geometry/ebac76234043e28af666af3bcfe5f2c5b1c6fde1f2519ffa18d52f6dd7fcf8a6/StandaloneWindows64/v1/car-424-geometry_assets_all_076cb1258cc91f2b30b3d3721dfbe1de.bundle"
     },
     "v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle": {
       "size": 383468553,
       "sha256": "06f75ea378ff7923fe7c4a993cfe6705b8adfcd3148ae55c07c358140a2483f0",
       "object": "drive-424/releases/car-424-textures/06f75ea378ff7923fe7c4a993cfe6705b8adfcd3148ae55c07c358140a2483f0/StandaloneWindows64/v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle"
     },
-    "v1/drive424-shared-shaders_unitybuiltinshaders_7bd7a1e443203f996c314e57167cbf37.bundle": {
-      "size": 221102,
-      "sha256": "3ae7e93918c1279124c98dcb42793c79915151ae4a07e0100930911acc927b55",
-      "object": "drive-424/releases/session-424-silverstone/3ae7e93918c1279124c98dcb42793c79915151ae4a07e0100930911acc927b55/StandaloneWindows64/v1/drive424-shared-shaders_unitybuiltinshaders_7bd7a1e443203f996c314e57167cbf37.bundle"
+    "v1/drive424-shared-shaders_unitybuiltinshaders_8b5959311f579101e92f854984135244.bundle": {
+      "size": 280720,
+      "sha256": "cdd5f0e105fe230b585ba528c204caf1dd85ae038b6a9c69216b7792c8082e7c",
+      "object": "drive-424/releases/session-424-silverstone/cdd5f0e105fe230b585ba528c204caf1dd85ae038b6a9c69216b7792c8082e7c/StandaloneWindows64/v1/drive424-shared-shaders_unitybuiltinshaders_8b5959311f579101e92f854984135244.bundle"
     },
-    "v1/session-424-silverstone_scenes_all_526881d20dcb77837e87be77f0d62512.bundle": {
-      "size": 4412861,
-      "sha256": "8e4c0c8b14de07686b7c5bb24a03ec574a3914b2dfcf6e98c618b7853975c999",
-      "object": "drive-424/releases/session-424-silverstone/8e4c0c8b14de07686b7c5bb24a03ec574a3914b2dfcf6e98c618b7853975c999/StandaloneWindows64/v1/session-424-silverstone_scenes_all_526881d20dcb77837e87be77f0d62512.bundle"
+    "v1/session-424-silverstone_scenes_all_e8fd68fcdcbedbc2d58b01133f89ff64.bundle": {
+      "size": 4414516,
+      "sha256": "6604d3f997dcdb93a5658e024e90cb9c20b9f846648a305e6422834cca90dd46",
+      "object": "drive-424/releases/session-424-silverstone/6604d3f997dcdb93a5658e024e90cb9c20b9f846648a305e6422834cca90dd46/StandaloneWindows64/v1/session-424-silverstone_scenes_all_e8fd68fcdcbedbc2d58b01133f89ff64.bundle"
     },
     "v1/silverstone-geometry_assets_all_9b4acf2e7b560993858477f585b3b73b.bundle": {
       "size": 39838696,
@@ -53,13 +53,13 @@
   "competition": {
     "schemaVersion": 1,
     "trackId": "silverstone",
-    "physicsRevision": "12",
+    "physicsRevision": "13",
     "setupRevision": "1",
     "geometryRevision": "4",
     "timingRevision": "1",
     "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":2.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
     "setupFingerprint": "b59f01f236fb250b2412177da25c3a3ec6de29c19b0594a7858dbcaa3d802cf5",
-    "id": "ef6517e050e4708bf981152c92d5a70ec9a36d96f098058ea016a0155d78dc49"
+    "id": "092f7c6ec8aeed163ef7ee0262d68fe6dbc75f26b262dfc2c75b99455deb3bce"
   },
   "contentVersions": {
     "circuit": {
@@ -67,8 +67,8 @@
       "publishedAt": "2026-11-07T08:52:06.167Z"
     },
     "carModel": {
-      "id": "07b46b850243357ba3fd62c9f2558a6c75d97738a1ec177f4f49286ad3a79a24",
-      "publishedAt": "2026-11-11T12:22:07.845Z"
+      "id": "08adb55e2e3c7ab9e5ca31c7d521c2a2c3244d14762c8b861a288111a78a5139",
+      "publishedAt": "2026-11-23T16:15:23.820Z"
     },
     "carSettings": {
       "id": "4aaa3ead93583e04502b17a608ba1ebfdb1cc529c0801a2f4347af14e8f0c269",

@@ -28,7 +28,7 @@ namespace Perrinn.Drive424
             result = original; acceleration = originalAcceleration;
             if (!Finite(latest.position) || !Finite(latest.velocity) || !Finite(latest.angularVelocity)
                 || double.IsNaN(latest.sourceTime) || double.IsInfinity(latest.sourceTime)
-                || !Finite(seconds) || seconds < 0 || seconds > .3f) { Reset(); return false; }
+                || !Finite(seconds) || seconds < 0 || Drive424MotionInterval.WallSeconds(seconds, latest.simulationRate) > .3 + 1e-7) { Reset(); return false; }
             if (count > 0 && epoch != referenceEpoch) Reset();
             if (count == 0 || sequence != latest.sequence) Observe(latest, referenceEpoch);
             if (!fitted) return false;
@@ -69,7 +69,7 @@ namespace Perrinn.Drive424
             if (count > 0) {
                 var previous = poses[(next - 1 + Capacity) % Capacity];
                 double dt = latest.sourceTime - previous.sourceTime;
-                if (dt < .01 || dt > .15 || Vector3.Distance(previous.position + previous.velocity * (float)dt,
+                if (!Drive424MotionInterval.Usable(dt, latest.simulationRate) || Vector3.Distance(previous.position + previous.velocity * (float)dt,
                     latest.position) > .5f + 50 * dt * dt) Reset();
             }
             epoch = referenceEpoch; sequence = latest.sequence; fitted = false;
@@ -77,7 +77,9 @@ namespace Perrinn.Drive424
             if (count < Capacity) return;
             var prior = poses[(next - 2 + Capacity) % Capacity];
             double span = latest.sourceTime - poses[next].sourceTime;
-            if (span <= 0 || span > .45) return;
+            // Each of the three retained intervals has already passed the wall-time
+            // gap limit. Their simulation-time span scales with playback speed.
+            if (span <= 0) return;
             double s2 = 0, s3 = 0, s4 = 0, rx1 = 0, rx2 = 0, rz1 = 0, rz2 = 0;
             for (int i = 0; i < Capacity - 1; i++) {
                 var pose = poses[(next + i) % Capacity];

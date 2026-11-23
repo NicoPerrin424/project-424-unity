@@ -25,7 +25,7 @@ namespace Perrinn.Drive424
         public float YawRate { get; private set; }
         public const float MaximumAcceleration = 100f;
         public const float MaximumYawAcceleration = 720f;
-        public const float MaximumMotionInterval = .15f;
+        public const float MaximumMotionInterval = Drive424MotionInterval.MaximumWallSeconds;
         public Vector3 Acceleration { get; private set; }
         public float YawAcceleration { get; private set; }
         public bool HasAcceleration { get; private set; }
@@ -57,26 +57,26 @@ namespace Perrinn.Drive424
             return Vector3.Distance(value.position, expected) <= positionTolerance
                 && Mathf.Abs(Mathf.DeltaAngle(heading, value.heading)) <= headingTolerance;
         }
-        public bool Push(Drive424TrackingReference value, double time)
+        public bool Push(Drive424TrackingReference value, double time, float simulationRate = 1)
         {
             if (!Valid(value) || double.IsNaN(time) || double.IsInfinity(time) || value.sequence <= observed) return false;
             if (HasReference && time < SimulationTime) Reset();
             observed = value.sequence;
-            if (!HasReference) { Accept(value, time, default, 0, false); return true; }
+            if (!HasReference) { Accept(value, time, default, 0, false, simulationRate: simulationRate); return true; }
             if (time <= SimulationTime) return false;
             if (Plausible(value, time, Reference, SimulationTime, Velocity, YawRate, HasVelocity)) {
-                Accept(value, time, Reference, SimulationTime, true); return true;
+                Accept(value, time, Reference, SimulationTime, true, simulationRate: simulationRate); return true;
             }
             // A real source respawn is accepted once the following sample confirms
             // a plausible new trajectory. Never derive velocity across the jump.
             if (hasCandidate && Plausible(value, time, candidate, candidateTime, Vector3.zero, 0, false)) {
-                Accept(value, time, candidate, candidateTime, true, false); return true;
+                Accept(value, time, candidate, candidateTime, true, false, simulationRate); return true;
             }
             candidate = value; candidateTime = time; hasCandidate = true;
             return false;
         }
         void Accept(Drive424TrackingReference value, double time, Drive424TrackingReference previous,
-            double previousTime, bool velocityKnown, bool continuous = true)
+            double previousTime, bool velocityKnown, bool continuous = true, float simulationRate = 1)
         {
             Relocated=!continuous;
             float interval = velocityKnown ? (float)(time - previousTime) : 0;
@@ -84,9 +84,9 @@ namespace Perrinn.Drive424
             Vector3 velocity = intervalVelocity;
             if (value.hasHorizontalVelocity) { velocity.x = value.horizontalVelocity.x; velocity.z = value.horizontalVelocity.y; }
             float yawRate = velocityKnown ? Mathf.DeltaAngle(previous.heading, value.heading) / interval : 0;
-            bool usableInterval = interval >= .01f && interval <= MaximumMotionInterval;
+            bool usableInterval = Drive424MotionInterval.Usable(interval, simulationRate);
             bool deriveAcceleration = continuous && HasVelocity && usableInterval
-                && previousInterval >= .01f && previousInterval <= MaximumMotionInterval;
+                && previousInterval > 0;
             if (deriveAcceleration) {
                 // Unequal sample intervals have different midpoint timestamps.
                 float midpointInterval = .5f * (previousInterval + interval);

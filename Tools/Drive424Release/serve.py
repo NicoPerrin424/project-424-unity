@@ -72,6 +72,7 @@ class Connection(ThreadingHTTPServer):
         self.session_recovery_api=locals().get('base',{}).get('sessionRecoveryApi')==1
         self.session_api=locals().get('base',{}).get('liveSessionApi')==1
         self.pair_api=locals().get('base',{}).get('pairSessionApi')==1
+        self.car_setup_api=locals().get('base',{}).get('carSetupApi')==1
         self.pair_appearance_api=self.pair_api and locals().get('base',{}).get('pairAppearanceApi')==1
         self.reference_loaded=None
         try:self.launcher_id=launcher_id(self.root,self.platform,marker)
@@ -248,6 +249,8 @@ class Connection(ThreadingHTTPServer):
         if appearance is not None:
             if not self.appearance_api:raise ValueError('Update Drive 424 to use driver appearance.')
             validate_appearance(appearance,owner)
+            if 'carSetup' in appearance and not getattr(self,'car_setup_api',False):
+                raise ValueError('Update Drive 424 to apply car setups.')
         if self.running():raise ValueError('Close the simulation before changing it.')
         self.reference_loaded=None
         state=self.status(track)
@@ -412,7 +415,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path=='/api/approve':
                     status,error=server.approve(self,origin,body)
                     if error:return self.respond(status,{'error':error},origin)
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'processStatusProtocol':1,'sessionRecoveryProtocol':1 if server.session_api and server.session_recovery_api else 0,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'lapAutoPostProtocol':1,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'autopilotPermissionProtocol':1 if server.session_api or server.pair_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'processStatusProtocol':1,'sessionRecoveryProtocol':1 if server.session_api and server.session_recovery_api else 0,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'lapAutoPostProtocol':1,'carSetupProtocol':1 if server.car_setup_api and server.appearance_api and server.recording_session_api else 0,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'autopilotPermissionProtocol':1 if server.session_api or server.pair_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/releases':
                     if server.running() or server.updater.expected is not None or set(body)-{'manifests','accountUid'}:raise ValueError('Close the simulation before selecting content.')

@@ -3,21 +3,21 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/le-mans/20623a2b7bf6daefd1d8/StandaloneWindows64",
-  "id": "20623a2b7bf6daefd1d8",
+  "prefix": "drive-424/releases/le-mans/e2b44b62247463d9c396/StandaloneWindows64",
+  "id": "e2b44b62247463d9c396",
   "track": "le-mans",
   "platform": "windows",
-  "version": 25,
+  "version": 26,
   "files": {
     "v1/catalog.json": {
-      "size": 158710,
-      "sha256": "ee6eae01de5817f32abf68bbcf0eb801dbb9f98b2a7dc76065750734d25b9a96",
-      "object": "drive-424/releases/session-424-le-mans/ee6eae01de5817f32abf68bbcf0eb801dbb9f98b2a7dc76065750734d25b9a96/StandaloneWindows64/v1/catalog.json"
+      "size": 161488,
+      "sha256": "0383d4ae714fb5712f0666034815260aae488d770fc0449a6cad642cfef72201",
+      "object": "drive-424/releases/session-424-le-mans/0383d4ae714fb5712f0666034815260aae488d770fc0449a6cad642cfef72201/StandaloneWindows64/v1/catalog.json"
     },
-    "v1/car-424-geometry_assets_all_b0f7fe39f42d6726e1856a2c9bb2b234.bundle": {
-      "size": 18146521,
-      "sha256": "5562b8ee1abefb9373c5175777f02f052c5fda77caca2309c5c48d224a1051ec",
-      "object": "drive-424/releases/car-424-geometry/5562b8ee1abefb9373c5175777f02f052c5fda77caca2309c5c48d224a1051ec/StandaloneWindows64/v1/car-424-geometry_assets_all_b0f7fe39f42d6726e1856a2c9bb2b234.bundle"
+    "v1/car-424-geometry_assets_all_39a373f86fcec7a3db19193918b3fde5.bundle": {
+      "size": 18940867,
+      "sha256": "49bf00041e1b4e7ca7dd54cddc9f00d435cd8456f7631ebc0e88c708705549cd",
+      "object": "drive-424/releases/car-424-geometry/49bf00041e1b4e7ca7dd54cddc9f00d435cd8456f7631ebc0e88c708705549cd/StandaloneWindows64/v1/car-424-geometry_assets_all_39a373f86fcec7a3db19193918b3fde5.bundle"
     },
     "v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle": {
       "size": 383468553,
@@ -39,10 +39,10 @@
       "sha256": "6f4308205a4319a33dedead35a22b78d02422fa3c48f93439bb5c7c58b38db94",
       "object": "drive-424/releases/le-mans-textures/6f4308205a4319a33dedead35a22b78d02422fa3c48f93439bb5c7c58b38db94/StandaloneWindows64/v1/le-mans-textures_assets_all_0612b3c8d457f36b711e2a7a514477f0.bundle"
     },
-    "v1/session-424-le-mans_scenes_all_d34b36e19501785b2a6b9e745ce56206.bundle": {
-      "size": 101303771,
-      "sha256": "5efd3f9e0cf7c09c6eb59b83d4a56116d5628d0d15481c10ce1039c4d54ca6dd",
-      "object": "drive-424/releases/session-424-le-mans/5efd3f9e0cf7c09c6eb59b83d4a56116d5628d0d15481c10ce1039c4d54ca6dd/StandaloneWindows64/v1/session-424-le-mans_scenes_all_d34b36e19501785b2a6b9e745ce56206.bundle"
+    "v1/session-424-le-mans_scenes_all_f1c533055916d54014ea3249351cc2d1.bundle": {
+      "size": 101329166,
+      "sha256": "89241eb939c01a8d140dc521582b4e294d3c41aa7f02ea587d674ed7797417c2",
+      "object": "drive-424/releases/session-424-le-mans/89241eb939c01a8d140dc521582b4e294d3c41aa7f02ea587d674ed7797417c2/StandaloneWindows64/v1/session-424-le-mans_scenes_all_f1c533055916d54014ea3249351cc2d1.bundle"
     },
     "car/car-settings.json": {
       "size": 120,
@@ -53,13 +53,13 @@
   "competition": {
     "schemaVersion": 1,
     "trackId": "le-mans",
-    "physicsRevision": "12",
+    "physicsRevision": "13",
     "setupRevision": "1",
     "geometryRevision": "3",
     "timingRevision": "1",
     "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":2.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
     "setupFingerprint": "b59f01f236fb250b2412177da25c3a3ec6de29c19b0594a7858dbcaa3d802cf5",
-    "id": "0a283e90f7c9ecc58bef1a9bd860c00054ee66b7d029e9e16d08a90fc32dc189"
+    "id": "d90e69caba02a859acc5bc5193846bb6d5c823c50c3fe1bb5171bd312e18de88"
   },
   "contentVersions": {
     "circuit": {
@@ -67,8 +67,8 @@
       "publishedAt": "2026-11-22T13:59:06.328Z"
     },
     "carModel": {
-      "id": "ba34ee39e9f2df42e590e472e196bd18e4d0b25acf5dbefa9a45c56b2c61a147",
-      "publishedAt": "2026-11-11T12:22:45.674Z"
+      "id": "645a86cf22a3d7cae23aa161e3f039c7bae46fb3f2c574d4402332d73a9bf529",
+      "publishedAt": "2026-11-23T16:16:21.977Z"
     },
     "carSettings": {
       "id": "4aaa3ead93583e04502b17a608ba1ebfdb1cc529c0801a2f4347af14e8f0c269",

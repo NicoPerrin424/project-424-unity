@@ -167,7 +167,9 @@ public sealed class Drive424SingleCarCloneTests
                     update.Invoke(runtime, null);
                     Assert.That(runtime.EditorPhysicsCloneCount, Is.EqualTo(2), "Departure immediately frees a slot");
                 }
-                yield return null;
+                // Physics selection is throttled in wall time. Fast batch rendering
+                // must still allow its 200 ms window before the frame-count assertions.
+                yield return new WaitForSecondsRealtime(.01f);
             }
         } finally { Object.DestroyImmediate(runtime); for (int slot = 2; slot < peers.Length; slot++) peers[slot].Dispose(); }
     }

@@ -88,4 +88,26 @@ public sealed class Drive424PlanarPredictionTests
         for(int i=0;i<4;i++)Predict(model,State((uint)i+1,i*.05,new Vector3(0,0,-i*.5f),Vector3.back*10),.1f,out result);
         Assert.That(result.position.z,Is.EqualTo(-2.5f).Within(.0001));Assert.That(result.velocity.z,Is.EqualTo(-10).Within(.0001));
     }
+
+    [TestCase(.1f)] [TestCase(.3f)] [TestCase(1f)] [TestCase(2f)] [TestCase(5f)] [TestCase(10f)]
+    public void TwentyHertzPacketsFitTheSamePhysicalAccelerationAtEveryPlaybackRate(float rate)
+    {
+        var model = new Drive424PlanarPrediction();
+        Drive424PairProtocol.State latest = default;
+        for (uint i = 0; i < 4; i++) {
+            float t = (float)((i - 3d) * .05 * rate);
+            latest = State(i + 1, t, Vector3.forward * (20 * t + t * t), Vector3.forward * (20 + 2 * t));
+            latest.simulationRate = rate;
+            model.Push(latest, 0);
+        }
+        Assert.That(Predict(model, latest, .1f * rate, out var result), Is.True);
+        float age = .1f * rate;
+        Assert.That(result.position.z, Is.EqualTo(20 * age + age * age).Within(.001));
+        Assert.That(result.velocity.z, Is.EqualTo(20 + 2 * age).Within(.001));
+        latest.sequence++; latest.sourceTime += .2 * rate;
+        latest.position = Vector3.forward * (20 * (float)latest.sourceTime + (float)(latest.sourceTime * latest.sourceTime));
+        latest.velocity = Vector3.forward * (20 + 2 * (float)latest.sourceTime);
+        Assert.That(Predict(model, latest, .01f, out _), Is.False, "A 200 ms wall gap still clears the fit.");
+    }
+
 }

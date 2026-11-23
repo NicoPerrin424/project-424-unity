@@ -123,16 +123,16 @@ public sealed class Drive424CloneCameraViewTests
     }
     [Test] public void RetargetingAndDisposalPreserveTheOriginalSelectedMode()
     {
-        using var fixture = new Fixture(); fixture.Controller.SetMode(CameraController.Mode.OrbitFixed);
+        using var fixture = new Fixture(); fixture.Controller.SetMode(CameraController.Mode.SmoothFollow);
         var target = fixture.Rig.target;
         using (var view = Drive424CloneCameraView.Create(fixture.Source.transform)) {
             Assert.That(view.Follow(fixture.Clone.transform), Is.True);
-            view.NextMode(); Assert.That(fixture.Controller.CurrentMode, Is.EqualTo(CameraController.Mode.Tv));
+            view.NextMode(); Assert.That(fixture.Controller.CurrentMode, Is.EqualTo(CameraController.Mode.PhysicsRear));
             fixture.Clone.transform.position += Vector3.one * 20;
             Assert.That(view.Follow(fixture.Clone.transform), Is.True);
             Assert.That(fixture.Rig.target.position.x, Is.EqualTo(fixture.Clone.transform.position.x).Within(.01));
         }
-        Assert.That(fixture.Controller.CurrentMode, Is.EqualTo(CameraController.Mode.OrbitFixed));
+        Assert.That(fixture.Controller.CurrentMode, Is.EqualTo(CameraController.Mode.SmoothFollow));
         Assert.That(fixture.Rig.target, Is.SameAs(target)); LogAssert.NoUnexpectedReceived();
     }
     [Test] public void FeedbackKeepsCloneViewThroughShortGapsAndReturnsOnTimeoutOrSessionEnd()

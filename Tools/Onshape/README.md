@@ -151,6 +151,94 @@ The prior daylight rendering measurements are preserved there as a reference;
 they do not measure Nordschleife driving or VR performance. Other development
 players, galleries, CAD exports and tool downloads have been removed.
 
+## Wheel geometry and materials
+
+The single shared car is `Assets/424 Setups/PERRINN 424 base.prefab`. Existing
+circuit wrappers reference it; they are not separate wheel implementations. The
+user approved applying the new wheel visuals locally on 23 November 2026 and
+is handling driving/performance tests. Only the shared base was rewritten;
+track wrappers and scene assets were preserved. Review prefabs in
+`Assets/424 Setups/Review/` remain comparison assets.
+
+Seven CAD parts share eleven meshes across four corners. The close rim uses feature-preserving reduction of unquantized CAD geometry: all
+11,303 native surface-boundary edges remain fixed, with normals interpolated only
+within their original CAD surface. Its 29,290 triangles improve the exposed lip,
+spokes and fillets; the 5,000-triangle distant rim is unchanged. Both levels are
+closed manifolds with outward winding.
+Other LOD0 parts retain their accepted geometry and sharp normals. LOD1 simplifies the rim, nut, disc
+and bell; hub, caliper and barrel reuse their fine meshes. The CAD-only LOD
+transition is 0.16 screen-relative height, without crossfade or culling. Tyres
+remain outside those groups. Per corner, geometry is 54,170 triangles close or
+26,872 at distance including the original 9,792-triangle tyre. LOD alternatives
+do not add together. Upright visuals and six obsolete wheel duct/intake leaves
+were removed (four front, two rear). The four new barrels are retained at both
+LODs, inboard behind the brakes; charcoal replaces their nearly black finish.
+
+The rim restores the original `Car V2/Materials/424_Rim.mat` Standard finish:
+its albedo, white tint, metallic 1 and smoothness 0.55. The owned rim material is
+an adapted copy; the source material is unchanged. Its old normal and occlusion
+maps encode the previous mesh shape and distort the new rim, so new CAD normals
+are used instead. UVs and tangents were transferred/generated without changing
+surface positions or triangle counts. All eight rim renderers use the original
+Simple reflection mode, BlendProbes lighting and explicit `Meshes/Reflection Probe
+Ext` anchor. The hub/nut retain finish B colours but now use opaque Standard steel, explicit
+depth writing and the same exterior lighting as the rim. Procedural machining
+normal perturbation was removed. A solid part-ID render and centreline rays
+confirm the visible centre is the solid hub face inside the annular nut, not an
+engine-bay opening. The barrel, brake disc, caliper and disc bell now also use opaque Standard
+materials and the same exterior lighting, retaining their previous colours,
+metallic and smoothness. All 56 CAD renderers use this consistent setup across
+both wheel LODs. Material state is Opaque, alpha 1, depth writing enabled; the
+accepted rim and hub/nut finishes remain unchanged. Backups and
+checks for the remaining parts are in
+`Private/Onshape/Wheel-review-20261123/Brake-barrel-solid-shading`.
+Scene/probe components and the accepted rim material stay unchanged. Eight diagnostic
+captures are in `Private/Onshape/Wheel-review-20261123/Hub-nut-solid-shading`.
+Material values and CAD provenance
+are in `WheelReview/source.json`. Existing tyres, physics settings, steering,
+spin anchors and retained component/anchor file IDs were checked during the
+main Editor update. Caliper/barrel follow the hub; rim/hub/bell/disc/nut spin.
+Right-side geometry reuses the same meshes with positive scale and local Z180.
+
+The marked disposable-project tools under `WheelReview/` create candidates from
+`-wheelParts`; they are intended for the frozen original baseline, before the
+production wheel replacement. `Create` refuses existing output; `Optimize`
+replaces owned review assets. Copy Editor tools into an Editor folder, runtime
+harness/inventory outside it, into the disposable project; current materials use built-in Standard shading.
+Do not copy a review car wholesale over a scene car: the geometry installer
+preserves existing scene references. The local production update used a backed-up,
+one-time main Editor installer under `Assets/Editor/WheelProductionUpdate20261123/`;
+its request is consumed and it does not run again without a new explicit request.
+
+The earlier bounded Mac comparison used four static views, three repeats,
+five seconds warm-up and ten seconds sampling per view. Each run stops at
+100,000 sampled frames or 260 seconds. Audio processing stays enabled with
+output muted; driving, physics and networking are disabled identically. Launch
+players with graphics enabled for screenshots. `-wheelInventory` takes one loaded
+resource snapshot (20,000 objects per type maximum). CPU/native allocated memory,
+resource footprint estimates, total process memory and resident VRAM are different
+measures; asynchronous CPU/GPU counters are not additive.
+
+Evidence under `Private/Onshape/Wheel-review-20261122/Unity-candidate/optimized`
+precedes duct cleanup and final material selection and is not acceptance evidence
+for this production finish. Material samples remain under the adjacent
+`Material-samples` directory. Original production inputs, backups and the main
+Editor save/reference receipt are in
+`Private/Onshape/Wheel-review-20261123/Production-B`. The original-rim finish restoration and six matched original/new captures are in
+`Original-rim-restored`. The earlier wheel-only reflection diagnostic captures are in the adjacent
+`Wheel-reflection-fix` directory. Closed-rim diagnostics under unchanged Silverstone
+lighting are in `Rim-repair`; the first 12,000-triangle rim had 333 open boundary edges
+from preview quantization. The refined rim is 29,290/5,000 triangles. Matched before/after captures, topology
+checks, source and the previous mesh are in `Rim-feature-refinement`. A static Silverstone graphics A/B against verified live production assets is in
+`Production-checkout-performance`: Apple M2 Max/Metal, 1280×720, Fantastic/8× MSAA,
+VSync off; six alternating runs with three captures per view. One local car plus
+nine clone visuals improved from 193.5 to 215.1 FPS near and 191.9 to 210.5 FPS
+at distance, with GPU time down 10–12% and draw calls down 19%. The close wheel
+was essentially unchanged. Loaded texture footprint estimates fell from 808.2
+to 480.0 MiB; tracked Unity allocations rose from 105.1 to 108.1 MiB. These
+memory pools are not additive. Physics/network scripts were disabled equally;
+full driving, Windows and VR remain separate acceptance checks. No commit, push or deployment was performed.
+
 ## Permanently hidden face removal
 
 The production body received a conservative enclosure pass on 6 November 2026:

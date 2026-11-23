@@ -1,5 +1,6 @@
 ﻿using UnityEngine;
 using System;
+using System.Collections.Generic;
 namespace Perrinn424.Utilities
 {
     public class TimeScaleController : MonoBehaviour
@@ -14,9 +15,59 @@ namespace Perrinn424.Utilities
 
         public event Action<float> onTimeScaleChanged;
 
+        static readonly HashSet<RealTimeLease> realTimeLeases = new HashSet<RealTimeLease>();
+        static event Action realTimeRequired;
+        public static bool IsRealTimeRequired => realTimeLeases.Count > 0;
+
+        // Owned by real multiplayer connections, including reset handoff/recovery.
+        // Peer-only clients and the single-car Editor echo never acquire a lease.
+        public static IDisposable RequireRealTime()
+        {
+            var lease = new RealTimeLease();
+            realTimeLeases.Add(lease);
+            try {
+                Time.timeScale = 1;
+                realTimeRequired?.Invoke();
+                return lease;
+            } catch { lease.Dispose(); throw; }
+        }
+
+        public static void EnforceRealTime()
+        {
+            if (IsRealTimeRequired) Time.timeScale = 1;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetSessionLocks()
+        {
+            realTimeLeases.Clear();
+            realTimeRequired = null;
+        }
+
+        sealed class RealTimeLease : IDisposable
+        {
+            public void Dispose() => realTimeLeases.Remove(this);
+        }
+
         private void OnEnable()
         {
+            realTimeRequired += SetRealTime;
             CreateIterator();
+        }
+
+        private void OnDisable() => realTimeRequired -= SetRealTime;
+
+        private void LateUpdate()
+        {
+            if (IsRealTimeRequired && (!IsRealTime || Time.timeScale != 1)) SetRealTime();
+        }
+
+        private void SetRealTime()
+        {
+            bool changed = !IsRealTime;
+            timeScalesIterator.Reset();
+            Time.timeScale = 1;
+            if (changed) onTimeScaleChanged?.Invoke(1);
         }
 
         private void CreateIterator()
@@ -38,12 +89,14 @@ namespace Perrinn424.Utilities
 
         internal void NextTimeScale()
         {
+            if (IsRealTimeRequired) { SetRealTime(); return; }
             timeScalesIterator.MoveNext();
             UpdateTimeScale();
         }
 
         internal void PreviousTimeScale()
         {
+            if (IsRealTimeRequired) { SetRealTime(); return; }
             timeScalesIterator.MovePrevious();
             UpdateTimeScale();
         }

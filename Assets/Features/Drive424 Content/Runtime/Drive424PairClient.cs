@@ -1,4 +1,5 @@
 using System;
+using Perrinn424.Utilities;
 using System.Net;
 using System.Net.Sockets;
 using UnityEngine;
@@ -32,6 +33,7 @@ namespace Perrinn.Drive424
         public Drive424ClonePrediction ClonePrediction { get; } = new Drive424ClonePrediction();
         public uint ReferenceEpoch { get; private set; }
         double nextSend, lastReceive, lastSourceTime, lastPoll;
+        IDisposable realTimeLease;
         public event Action<Drive424PairProtocol.State, double, double, uint> SnapshotProcessed;
         public string Status { get; private set; } = "Waiting for the other driver…";
         public bool Running => peerOnly || socket != null;
@@ -52,6 +54,7 @@ namespace Perrinn.Drive424
             socket.Connect(IPAddress.Parse(value.host), value.port);
             value.key = null; value.ticket = null;
             lastPoll = lastReceive = Now;
+            realTimeLease = TimeScaleController.RequireRealTime();
         }
         internal void AttachAfterReset(Perrinn424CarController car)
         {
@@ -61,6 +64,7 @@ namespace Perrinn.Drive424
         public void Step(Perrinn424CarController car)
         {
             if (!Running) return;
+            TimeScaleController.EnforceRealTime();
             double now = Now;
             double pollGap = now - lastPoll;
             lastPoll = now;
@@ -117,7 +121,7 @@ namespace Perrinn.Drive424
             if (HasSnapshot && state.sourceTime < lastSourceTime) ResetRemoteReference();
             Clock.Observe(state, now);
             LatestTimeAnchor = Drive424PairPredictionTime.Capture(Clock, state, now, Time.fixedTimeAsDouble, Time.timeScale);
-            if (Tracking.Push(Drive424TrackingReference.FromPair(state), state.sourceTime)) {
+            if (Tracking.Push(Drive424TrackingReference.FromPair(state), state.sourceTime, state.simulationRate)) {
                 // A confirmed source relocation needs fresh physical height/suspension state.
                 // Recreate through the existing epoch path; never revive the removed PID recovery.
                 if(Tracking.Relocated){ReferenceEpoch++;ClonePrediction.Reset();}
@@ -166,6 +170,7 @@ namespace Perrinn.Drive424
         }
         public void Dispose()
         {
+            realTimeLease?.Dispose(); realTimeLease = null;
             var current = socket; socket = null;
             if (current == null) return;
             try {

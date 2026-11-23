@@ -118,6 +118,24 @@ MonoBehaviour:
     - {fileID: 4300000, guid: 0e7f274b89acc45399cead35086ebde4, type: 2}
     - {fileID: 919132149155446097, guid: 9c93f966acd06ab4b9c6678afac74803, type: 3}
     - {fileID: 2100000, guid: 3acae58f3258ea040a6aac07f5225688, type: 2}
+    - {fileID: 4300000, guid: b776cc8bc9ff240f5be8556d946657c0, type: 2}
+    - {fileID: 2100000, guid: c67f3cbae93b44ef9bae96eebf24e137, type: 2}
+    - {fileID: 4300000, guid: 363f3a723b0514d9f8d19c202a6c83ba, type: 2}
+    - {fileID: 4300000, guid: 4d61c3be58ae94462a139674835ff320, type: 2}
+    - {fileID: 2100000, guid: 066a7f2d66f09471cae6b57d08c5cee9, type: 2}
+    - {fileID: 4300000, guid: 6249c07777fd647ef87903e874dc55ca, type: 2}
+    - {fileID: 4300000, guid: 25a14d81d7def456d82298a33e3aab41, type: 2}
+    - {fileID: 2100000, guid: 901a26806f2604507b968718d3279076, type: 2}
+    - {fileID: 4300000, guid: e8a31ad0115664117a18112f0d777824, type: 2}
+    - {fileID: 4300000, guid: fc044a67e08ca440e9e2a6092132ab12, type: 2}
+    - {fileID: 2100000, guid: dcca4e491c84c405887fec7edd398e47, type: 2}
+    - {fileID: 4300000, guid: 92783cf8696f2435f9be3a4d585cda64, type: 2}
+    - {fileID: 2100000, guid: 901002e8413a7438f96352a979a1e2e8, type: 2}
+    - {fileID: 4300000, guid: bbd8512cd3dfb4f7ba7d054eaac480f7, type: 2}
+    - {fileID: 2100000, guid: 170b731c93b5646849d77873c4a91e70, type: 2}
+    - {fileID: 4300000, guid: 48a6934b745f34b02b4d854afb26b023, type: 2}
+    - {fileID: 4300000, guid: 1d8735b80b2be44f9a90ad391a082680, type: 2}
+    - {fileID: 2100000, guid: 556a2ce50a44a47dd8111ba2dd8d92eb, type: 2}
   - owner: car-424-textures
     assets:
     - {fileID: 2800000, guid: 18619aea3bcb247d89552d8b59f011fb, type: 3}

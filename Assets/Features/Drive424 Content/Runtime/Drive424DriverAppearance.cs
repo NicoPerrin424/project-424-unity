@@ -11,6 +11,7 @@ namespace Perrinn.Drive424
     {
         public int version;
         public string accountUid, displayName, colourId;
+        public Drive424UserSetupData carSetup;
         public static readonly string[] ColourIds = { "white", "silver", "blue", "teal", "sage", "gold", "sand", "coral", "lilac" };
         static readonly string[] Hex = { "#D9DEE3", "#BAC2CB", "#97B5D1", "#96C6C2", "#B4C89D", "#D9B765", "#D4B79B", "#D9A093", "#B8A4CD" };
 
@@ -30,6 +31,7 @@ namespace Perrinn.Drive424
             if (data == null || data.version != 1 || string.IsNullOrEmpty(owner) || data.accountUid != owner
                 || string.IsNullOrWhiteSpace(data.displayName) || new System.Globalization.StringInfo(data.displayName).LengthInTextElements > 100
                 || data.displayName.Any(c => char.IsControl(c) || c == '\u2028' || c == '\u2029') || !ColourIds.Contains(data.colourId)) throw new InvalidDataException("Invalid driver presentation.");
+            data.carSetup?.Validate();
             return data;
         }
     }

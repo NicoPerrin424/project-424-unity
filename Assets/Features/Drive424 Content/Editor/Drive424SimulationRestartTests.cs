@@ -42,6 +42,42 @@ namespace Perrinn.Drive424.EditorTools
             Object.DestroyImmediate(local.gameObject);
             Assert.That(resolve.Invoke(null, null), Is.Not.Null, "Solo driving still supports the unique-car fallback.");
         }
+        [UnityTest, Timeout(30000)]
+        public IEnumerator SharedSessionResetKeepsRealTimeAcrossSceneReplacement()
+        {
+            Prepare("Silverstone");
+            yield return new EnterPlayMode();
+            yield return VerifyRealTimeReset();
+            yield return new ExitPlayMode();
+        }
+        static IEnumerator VerifyRealTimeReset()
+        {
+            using var realTime = Perrinn424.Utilities.TimeScaleController.RequireRealTime();
+            var original = Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
+            string path = original.gameObject.scene.path;
+            bool checkedLoading = false;
+            IEnumerator Reload()
+            {
+                Assert.That(Time.timeScale, Is.EqualTo(1), "Shared-session reload must not pause the clock.");
+                EditorSceneManager.LoadSceneInPlayMode(path,
+                    new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+                yield return null;
+                Assert.That(Time.timeScale, Is.EqualTo(1));
+                checkedLoading = true;
+            }
+            try {
+                Drive424SimulationRestart.ReloadCircuit = Reload;
+                Assert.That(Drive424SimulationRestart.Request(), Is.True);
+                double deadline = Time.realtimeSinceStartupAsDouble + 15;
+                while (Drive424SimulationRestart.InProgress && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+                Assert.That(Drive424SimulationRestart.InProgress, Is.False);
+                Assert.That(checkedLoading, Is.True);
+                Assert.That(original == null, Is.True);
+                Assert.That(Perrinn424.Utilities.TimeScaleController.IsRealTimeRequired, Is.True);
+                Assert.That(Time.timeScale, Is.EqualTo(1));
+            } finally { Drive424SimulationRestart.ReloadCircuit = null; }
+        }
+
         static readonly string[] Circuits = { "Silverstone", "Nordschleife", "Le Mans", "Goodwood" };
         static void Prepare(string circuit)
         {
