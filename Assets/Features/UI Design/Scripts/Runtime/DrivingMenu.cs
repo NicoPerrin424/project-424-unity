@@ -21,7 +21,7 @@ namespace Perrinn424.UI
         public DrivingMenu(DrivingMenuStyle style, Transform parent, Rect area, float rowHeight, float rowGap,
             float columnGap, UnityAction resume, UnityAction toggleAutopilot, UnityAction toggleHatch,
             UnityAction resetSimulation, UnityAction settings, UnityAction guide, UnityAction lapTimes,
-            UnityAction confirmExit, UnityAction recenter = null)
+            UnityAction confirmExit, UnityAction recenter = null, UnityAction display = null)
         {
             float top = area.y;
             Resume = style.Button(parent, "Back to driving", area.x, top, area.width, rowHeight, resume, true);
@@ -45,6 +45,11 @@ namespace Perrinn424.UI
             if (lapTimes != null)
                 style.Button(parent, "Lap times", area.x + 2 * (width + columnGap), top, width, rowHeight, lapTimes);
             top += rowHeight + rowGap;
+            if (display != null)
+            {
+                style.Button(parent, "Display", area.x, top, area.width, rowHeight, display);
+                top += rowHeight + rowGap;
+            }
             style.Button(parent, ExitLabel, area.x, top, area.width, rowHeight, confirmExit);
             Bottom = top + rowHeight;
 

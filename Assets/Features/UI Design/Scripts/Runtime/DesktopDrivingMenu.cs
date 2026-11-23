@@ -29,6 +29,7 @@ namespace Perrinn424.UI
         readonly Text settingsStatus;
         readonly float menuHeight;
         readonly DrivingGuideView guide;
+        readonly DrivingDisplayView display;
         readonly DrivingLapTimingView lapTimes;
         Drive424TrafficDisplay traffic;
 
@@ -60,7 +61,7 @@ namespace Perrinn424.UI
             style.Fill(DrivingMenuStyle.Rect(menu, "Header rule", 24, 69, 512, 2), DrivingMenuStyle.Line);
             menuActions = new DrivingMenu(style, menu, new Rect(24, 92, 512, 0), 58, 12, 12,
                 Close, ToggleAutopilot, ToggleHatch, ResetSimulation, OpenSettings, OpenGuide,
-                timer ? (UnityEngine.Events.UnityAction)OpenLapTimes : null, OpenExitConfirmation);
+                timer ? (UnityEngine.Events.UnityAction)OpenLapTimes : null, OpenExitConfirmation, display: OpenDisplay);
             if (timer)
             {
                 lapTimes = new DrivingLapTimingView(style, launcherParent, overlay.transform, DrivingLapTiming.GetOrCreate(timer), OpenMenu);
@@ -84,6 +85,8 @@ namespace Perrinn424.UI
             guide = new DrivingGuideView(style, overlay.transform, 0, 0, OpenMenu);
             Center(guide.Root);
             guide.Root.gameObject.SetActive(false);
+            display = new DrivingDisplayView(style, overlay.transform, OpenMenu);
+            Center(display.Root);
 
             if (inputSettings.inputSetupDialog)
             {
@@ -142,7 +145,7 @@ namespace Perrinn424.UI
             if (UnityInput.GetKeyDown(UnityKey.M))
             {
                 if (exitConfirmation.gameObject.activeSelf) OpenMenu();
-                else if (menu.gameObject.activeSelf || guide.Root.gameObject.activeSelf || LapTimesOpen) Close();
+                else if (menu.gameObject.activeSelf || guide.Root.gameObject.activeSelf || LapTimesOpen || display.IsOpen) Close();
                 else OpenMenu();
             }
 
@@ -155,8 +158,9 @@ namespace Perrinn424.UI
             if (exitConfirmation.gameObject.activeSelf) Fit(exitConfirmation, bounds);
             if (guide.Root.gameObject.activeSelf) Fit(guide.Root, bounds);
             if (LapTimesOpen) Fit(lapTimes.Root, bounds);
+            if (display.IsOpen) Fit(display.Root, bounds);
             audio.SetPaused(menu.gameObject.activeSelf || exitConfirmation.gameObject.activeSelf
-                || guide.Root.gameObject.activeSelf || LapTimesOpen || settingsOpen);
+                || guide.Root.gameObject.activeSelf || LapTimesOpen || display.IsOpen || settingsOpen);
         }
 
         bool LapTimesOpen => lapTimes != null && lapTimes.Root && lapTimes.Root.gameObject.activeSelf;
@@ -203,6 +207,7 @@ namespace Perrinn424.UI
             VRDrivingActions.ExitDriving();
         }
 
+        void OpenDisplay() { display.Open(); Show(display.Root, display.Back); }
         void OpenGuide() => Show(guide.Root, guide.Back);
         void OpenLapTimes()
         {
@@ -238,12 +243,14 @@ namespace Perrinn424.UI
                 var selection = system.currentSelectedGameObject.transform;
                 if ((menu && selection.IsChildOf(menu)) || (exitConfirmation && selection.IsChildOf(exitConfirmation))
                     || (guide.Root && selection.IsChildOf(guide.Root))
+                    || (display.Root && selection.IsChildOf(display.Root))
                     || (LapTimesOpen && selection.IsChildOf(lapTimes.Root)))
                     system.SetSelectedGameObject(null);
             }
             if (menu && menu.gameObject.activeSelf) menu.gameObject.SetActive(false);
             if (exitConfirmation && exitConfirmation.gameObject.activeSelf) exitConfirmation.gameObject.SetActive(false);
             if (guide.Root && guide.Root.gameObject.activeSelf) guide.Root.gameObject.SetActive(false);
+            if (display.IsOpen) display.Root.gameObject.SetActive(false);
             if (LapTimesOpen) lapTimes.Root.gameObject.SetActive(false);
         }
 
@@ -284,6 +291,7 @@ namespace Perrinn424.UI
             if (menu) UnityEngine.Object.Destroy(menu.gameObject);
             if (exitConfirmation) UnityEngine.Object.Destroy(exitConfirmation.gameObject);
             if (guide.Root) UnityEngine.Object.Destroy(guide.Root.gameObject);
+            if (display.Root) UnityEngine.Object.Destroy(display.Root.gameObject);
             BindTraffic(null);
             lapTimes?.Dispose();
         }

@@ -59,7 +59,7 @@ public class VRCamera : MonoBehaviour
 		// NOTE: Trying to initialze VR on mac causes issues. Skipping auto-Initialization.
 
 		#if !UNITY_EDITOR_OSX && !UNITY_STANDALONE_OSX
-		if (autoInitializeVR && !IsVRInitialized())
+		if (autoInitializeVR && VRDisplayModeSettings.AllowsVR && !IsVRInitialized())
 			m_doAutoInitializeVr = true;
 		#endif
 
@@ -100,7 +100,7 @@ public class VRCamera : MonoBehaviour
             }
         }
         #endif
-		if (m_doAutoInitializeVr && IsVRSystemReady())
+		if (m_doAutoInitializeVr && VRDisplayModeSettings.AllowsVR && IsVRSystemReady())
 			{
 			// VR must be initialized after Start
 
@@ -131,7 +131,7 @@ public class VRCamera : MonoBehaviour
 
 	void OnEnable ()
 		{
-		if (IsVRInitialized())
+		if (VRDisplayModeSettings.AllowsVR && IsVRInitialized())
 			{
 			if (autoEnableVRCamera && !IsVRActive())
 				{
@@ -392,6 +392,7 @@ public class VRCamera : MonoBehaviour
 
 	public static void InitializeAndStartVR ()
 		{
+        if (!VRDisplayModeSettings.AllowsVR) return;
 		#if XR_MANAGER
         #if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
         VRRuntimeSelection.InitializeAndStart(XRGeneralSettings.Instance.Manager);
@@ -419,6 +420,7 @@ public class VRCamera : MonoBehaviour
 
 	public static void StartVR ()
 		{
+        if (!VRDisplayModeSettings.AllowsVR) return;
 		// Start display
 
 		var displaySubsystems = new List<XRDisplaySubsystem>();
