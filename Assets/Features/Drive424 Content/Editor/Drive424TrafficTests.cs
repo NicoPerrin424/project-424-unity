@@ -170,13 +170,13 @@ public sealed class Drive424TrafficTests
             Refresh(display, true);
             Assert.That(GapFor("ahead"), Is.EqualTo("−5.0 s"));
             Time.timeScale = 0; Refresh(display, false);
-            Assert.That(panel.gameObject.activeSelf, Is.False);
+            Assert.That(panel.gameObject.activeSelf, Is.True, "The session indicator remains visible while paused.");
             Time.timeScale = 1; Refresh(display, false);
             Assert.That(panel.gameObject.activeSelf, Is.True);
             display.Remove("ahead"); Refresh(display, false);
             Assert.That(rows.Count(row => row.activeSelf), Is.EqualTo(1));
             display.Remove("behind"); Refresh(display, false);
-            Assert.That(panel.gameObject.activeSelf, Is.False);
+            Assert.That(panel.gameObject.activeSelf, Is.True, "An empty traffic list retains the session indicator.");
         } finally {
             Time.timeScale = oldScale;
             var canvas = Field<Canvas>(display, "canvas");
@@ -270,6 +270,48 @@ public sealed class Drive424TrafficTests
             else Assert.That(text.text,Does.EndWith("… · You"));
             Assert.That(text.preferredWidth,Is.LessThanOrEqualTo(text.rectTransform.rect.width));
         } finally {UnityEngine.Object.DestroyImmediate(owner);}
+    }
+    [TestCase(false)] [TestCase(true)]
+    public void SessionStateRemainsOneLineWithoutPeersAndDoesNotMoveTraffic(bool vr) {
+        var owner=new GameObject("Session indicator owner");owner.SetActive(false);
+        var mount=new GameObject("Session HUD mount",typeof(RectTransform));
+        var remote=new GameObject("Session opponent");
+        var display=owner.AddComponent<Drive424TrafficDisplay>();
+        try {
+            display.Initialize(owner.transform);
+            if(vr)typeof(Drive424TrafficDisplay).GetMethod("SetVrPresentation",Hidden).Invoke(display,new object[]{mount.transform,null});
+            else typeof(Drive424TrafficDisplay).GetMethod("SetDesktopPresentation",Hidden).Invoke(display,new object[]{mount.transform});
+            Refresh(display,true);
+            var label=Field<Text>(display,"sessionLabel");
+            Assert.That(label.text,Is.EqualTo("Driving solo"));
+            var position=label.rectTransform.anchoredPosition;
+            foreach(var phase in new[]{"joining","active","reconnecting","active","disconnected"}) {
+                display.ShowSession(phase);Refresh(display,true);
+                Assert.That(Field<RectTransform>(display,"panel").gameObject.activeSelf,Is.True);
+                Assert.That(Field<GameObject[]>(display,"rows").Any(row=>row.activeSelf),Is.False);
+                Assert.That(label.text,Is.EqualTo(phase=="active"?"Session connected":phase=="joining"?"Joining session…":phase=="reconnecting"?"Reconnecting…":"Session disconnected"));
+                Assert.That(label.preferredWidth,Is.LessThanOrEqualTo(label.rectTransform.rect.width));
+                Assert.That(label.preferredHeight,Is.LessThanOrEqualTo(label.rectTransform.rect.height));
+                Assert.That(label.rectTransform.anchoredPosition,Is.EqualTo(position));
+            }
+            display.ShowSession("active");
+            display.Register("peer",remote.transform,new Drive424TrafficDriver{displayName="Other driver"},()=>true);
+            display.ShowRace("Start in 5 s",3,false);Refresh(display,true);
+            var race=Field<GameObject>(display,"racePanel").GetComponent<RectTransform>();
+            Assert.That(-label.rectTransform.anchoredPosition.y+label.rectTransform.rect.height,Is.LessThan(-race.anchoredPosition.y));
+            var row=Field<GameObject[]>(display,"rows").Single(item=>item.activeSelf).GetComponent<RectTransform>();
+            var rowPosition=row.anchoredPosition;
+            display.ShowSession("reconnecting");Refresh(display,false);
+            Assert.That(label.text,Is.EqualTo("Reconnecting…"));
+            Assert.That(Field<Text[]>(display,"gaps").First(text=>text.transform.parent.gameObject.activeSelf).text,Is.EqualTo("…"));
+            Assert.That(row.anchoredPosition,Is.EqualTo(rowPosition));
+            display.EndSession(false);display.Remove("peer");Refresh(display,true);
+            Assert.That(label.text,Is.EqualTo("Session disconnected"));
+            Assert.That(Field<RectTransform>(display,"panel").gameObject.activeSelf,Is.True);
+        } finally {
+            var panel=Field<RectTransform>(display,"panel");if(panel)UnityEngine.Object.DestroyImmediate(panel.gameObject);
+            UnityEngine.Object.DestroyImmediate(owner);UnityEngine.Object.DestroyImmediate(remote);UnityEngine.Object.DestroyImmediate(mount);
+        }
     }
     [Test] public void AvatarUrlsAndEncodedDimensionsAreBoundedBeforeImageDecoding() {
         Assert.That(Drive424TrafficDisplay.SafeAvatar("https://storage.googleapis.com/project/photo.png"), Is.True);

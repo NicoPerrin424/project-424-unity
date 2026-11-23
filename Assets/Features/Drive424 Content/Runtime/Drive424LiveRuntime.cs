@@ -106,8 +106,7 @@ namespace Perrinn.Drive424
             try {
                 runtime.connection = existing ?? new Drive424LiveConnection(admission, name, colour);
                 car.GetComponentInChildren<Perrinn424.AutopilotSystem.BaseAutopilot>()?.RefreshAvailability();
-                runtime.traffic = car.gameObject.AddComponent<Drive424TrafficDisplay>();
-                runtime.traffic.Initialize(car.transform);
+                runtime.traffic = Drive424TrafficDisplay.Ensure(car.transform);
 #if UNITY_EDITOR
                 if (!runtime.connection.IsEditorEcho)
 #endif
@@ -158,7 +157,11 @@ namespace Perrinn.Drive424
                 owner.GetComponentInChildren<Perrinn424.AutopilotSystem.BaseAutopilot>()?.RefreshAvailability();
             }
             race?.Step();
-            if (connection.Phase != "active") traffic.ShowRace("Reconnecting…", 0, false);
+            traffic.ShowSession(
+#if UNITY_EDITOR
+                connection.IsEditorEcho ? "solo" :
+#endif
+                connection.Phase);
             double now = Drive424PairClient.Now;
             for (int slot = 0; slot < remotes.Length; slot++) {
                 var remote = remotes[slot];
@@ -304,10 +307,16 @@ namespace Perrinn.Drive424
             race?.Release();
             stopped = true;
             for (int i = 0; i < remotes.Length; i++) { Remove(i); if(traffic)traffic.Remove(Key(i)); }
+#if UNITY_EDITOR
+            bool editorEchoSession = connection?.IsEditorEcho == true;
+#endif
             connection?.Dispose(); connection = null;
             if (traffic) {
-                if (showCancellation) Destroy(traffic, 5);
-                else { traffic.enabled = false; Destroy(traffic); }
+                traffic.EndSession(showCancellation);
+#if UNITY_EDITOR
+                // The single-car echo is a local experiment, not a shared session.
+                if (editorEchoSession) traffic.ShowSession("solo");
+#endif
             }
             Application.runInBackground = previousBackground;
         }

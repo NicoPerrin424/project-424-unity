@@ -20,7 +20,7 @@ namespace Perrinn.Drive424
         int scene, creations;
         uint referenceEpoch;
         double nextSpawnCheck, creationWindowEnds;
-        bool previousBackground, stopped;
+        bool previousBackground, stopped, sessionConfirmed;
         string status = "";
         public Perrinn424CarController Owner => owner;
         public Drive424PairClient Client => client;
@@ -95,9 +95,9 @@ namespace Perrinn.Drive424
                 car.Reposition(start, body.rotation); body.velocity = Vector3.zero; body.angularVelocity = Vector3.zero;
             }
             component.remoteDriver = admission.remoteDriver;
-            component.traffic = car.gameObject.AddComponent<Drive424TrafficDisplay>();
-            component.traffic.Initialize(car.transform);
+            component.traffic = Drive424TrafficDisplay.Ensure(car.transform);
             component.client = connection ?? new Drive424PairClient(admission);
+            component.traffic.ShowSession("joining");
             car.GetComponentInChildren<Perrinn424.AutopilotSystem.BaseAutopilot>()?.RefreshAvailability();
         }
 
@@ -119,6 +119,8 @@ namespace Perrinn.Drive424
                 RemoveClone();
                 DiagnosticEvent?.Invoke(client.HasSnapshot ? "clone-reference-reset" : "clone-remote-disconnected");
             }
+            sessionConfirmed |= client.HasSnapshot;
+            traffic.ShowSession(client.HasSnapshot ? "active" : sessionConfirmed ? "reconnecting" : "joining");
             if(client.HasSnapshot)traffic.RegisterPeer("remote-slot",client,remoteDriver);
             else traffic.Remove("remote-slot");
             double now = Drive424PairClient.Now;
@@ -162,7 +164,10 @@ namespace Perrinn.Drive424
             DiagnosticEvent?.Invoke("pair-stopped:" + (reason ?? client?.Status ?? "context-ended"));
             status = reason ?? client?.Status ?? "Driving session ended"; stopped = true;
             RemoveClone();
-            if (traffic) traffic.enabled = false;
+            if (traffic) {
+                traffic.Remove("remote-slot");
+                traffic.EndSession(false);
+            }
             client?.Dispose(); client = null; Application.runInBackground = previousBackground;
         }
         void OnGUI() {
@@ -171,6 +176,6 @@ namespace Perrinn.Drive424
             if (!string.IsNullOrEmpty(message)) GUI.Label(new Rect(16, 16, 320, 28), message);
         }
         void OnDisable() { StopPair(); }
-        void OnDestroy() { StopPair(); if (traffic) Destroy(traffic); }
+        void OnDestroy() { StopPair(); if (traffic) traffic.EndSession(false); }
     }
 }

@@ -16,7 +16,7 @@ namespace Perrinn.Drive424
         const int MaxCars = Drive424LiveConnection.Capacity - 1;
         const int DriverNameX = 42, DriverNameWidth = 144;
         internal const int PanelWidth = 346;
-        internal const int PanelHeight = 518;
+        internal const int PanelHeight = 554;
         sealed class Car {
             public Transform Pose;
             public Drive424PairClient Peer;
@@ -43,6 +43,10 @@ namespace Perrinn.Drive424
         readonly int[] rowSides = new int[MaxCars];
         string ownName;
         UnityWebRequest avatarRequest;
+        Text sessionLabel;
+        Image sessionIndicator;
+        string sessionPhase = "solo";
+        float sessionNoticeUntil;
         Transform owner;
         Autopilot autopilot;
         RecordedLap reference;
@@ -55,6 +59,26 @@ namespace Perrinn.Drive424
         RectTransform desktopMount, vrMount;
         Material vrMaterial;
         bool Mounted => vrMount || desktopMount;
+        public static Drive424TrafficDisplay Ensure(Transform drivingCar) {
+            foreach(var display in drivingCar.GetComponents<Drive424TrafficDisplay>())if(display.enabled){if(!display.canvas)display.Initialize(drivingCar);return display;}
+            var created=drivingCar.gameObject.AddComponent<Drive424TrafficDisplay>();created.Initialize(drivingCar);return created;
+        }
+        public void ShowSession(string phase) {
+            sessionPhase = phase;
+            if (!sessionLabel) return;
+            sessionLabel.text = phase == "active" ? "Session connected"
+                : phase == "joining" ? "Joining session…"
+                : phase == "reconnecting" ? "Reconnecting…"
+                : phase == "disconnected" ? "Session disconnected" : "Driving solo";
+            sessionIndicator.color = phase == "active" ? new Color32(16,185,129,255)
+                : phase == "joining" || phase == "reconnecting" ? new Color32(229,196,119,255)
+                : phase == "disconnected" ? new Color32(252,165,165,255) : new Color32(170,183,197,255);
+        }
+        public void EndSession(bool showCancellation) {
+            ShowSession("disconnected");
+            if(showCancellation)sessionNoticeUntil=Time.unscaledTime+5;
+            else ShowRace(null,0,false);
+        }
         public void Initialize(Transform drivingCar, string displayName = null) {
             owner = drivingCar;
             ownName = displayName ?? drivingCar.GetComponent<Drive424DriverLabel>()?.DisplayName;
@@ -119,10 +143,11 @@ namespace Perrinn.Drive424
         }
         void Update() {
             if (!canvas || !owner) return;
+            if(sessionNoticeUntil>0 && Time.unscaledTime>=sessionNoticeUntil){sessionNoticeUntil=0;ShowRace(null,0,false);}
             // Peer presence is independent of clone creation and presentation.
             bool present = false;
             foreach (var car in cars.Values) if (Present(car)) { present = true; break; }
-            bool visible = raceStatus != null || present && Time.timeScale > 0;
+            bool visible = sessionLabel != null || raceStatus != null || present && Time.timeScale > 0;
             canvas.enabled = visible && !Mounted;
             panel.gameObject.SetActive(visible);
             bool removed = false;
@@ -199,7 +224,7 @@ namespace Perrinn.Drive424
             for (int i = 0; i < rows.Length; i++) {
                 if (!rows[i].activeSelf) continue;
                 var car = cars[rowIds[i]];
-                bool fresh = MotionAvailable(car,Drive424PairClient.Now);
+                bool fresh = (sessionPhase == "active" || sessionPhase == "solo") && MotionAvailable(car,Drive424PairClient.Now);
                 // Never show an old numeric gap after a stale interval, even if
                 // fresh packets return before the next bounded gap projection.
                 if (!fresh) {car.GapText = "—";car.GapSeconds=float.NaN;}
@@ -232,6 +257,7 @@ namespace Perrinn.Drive424
         string raceStatus;
         Drive424RaceAudio raceAudio;
         public void ShowRace(string label, int reds, bool green, string cue = null) {
+            sessionNoticeUntil=0;
             bool relayout = (raceStatus == null) != (label == null);
             raceStatus = label;
             raceAudio?.Step(cue, green);
@@ -318,6 +344,12 @@ namespace Perrinn.Drive424
                 raceLights[i] = lamp.GetComponent<Image>(); raceLights[i].sprite = lightSprite; raceLights[i].raycastTarget = false;
             }
             racePanel.SetActive(false);
+            sessionLabel = Label(panel,"Session connection",26,0,PanelWidth-26,28,20,TextAnchor.MiddleLeft);
+            var sessionDot = new GameObject("Session indicator",typeof(RectTransform),typeof(Image));
+            sessionDot.transform.SetParent(panel,false);
+            sessionIndicator = sessionDot.GetComponent<Image>();
+            sessionIndicator.sprite = lightSprite; sessionIndicator.raycastTarget = false;
+            ShowSession(sessionPhase);
             SetVrPresentation(null, null);
         }
         internal void SetDesktopPresentation(RectTransform mount) {
@@ -351,6 +383,11 @@ namespace Perrinn.Drive424
         void LayoutRows() {
             float x = Mounted ? 0 : 20;
             float y = Mounted ? 0 : 140;
+            if (sessionLabel) {
+                Rect(sessionLabel.rectTransform,x+26,y,PanelWidth-26,28);
+                Rect(sessionIndicator.rectTransform,x+8,y+9,10,10);
+                y += 36;
+            }
             if (racePanel) Rect((RectTransform)racePanel.transform, x, y, PanelWidth, 88);
             if (raceStatus != null) y += 96;
             bool measured=false,unknown=false;

@@ -19,6 +19,7 @@ namespace Perrinn424.UI
 
         private bool isFullUI = true;
         private DesktopDrivingMenu drivingMenu;
+        private float nextDrivingHud;
 
         internal bool BindTraffic(Drive424TrafficDisplay display) => drivingMenu?.BindTraffic(display) == true;
 
@@ -36,6 +37,11 @@ namespace Perrinn424.UI
 
         private void Update()
         {
+            if (Time.unscaledTime >= nextDrivingHud) {
+                nextDrivingHud=Time.unscaledTime+1;
+                var car=Drive424DrivingVehicle.Resolve(Camera.main);
+                if(car is Perrinn424CarController && car.isActiveAndEnabled)Drive424TrafficDisplay.Ensure(car.transform);
+            }
             if ((fullUI?.Length > 0 || fullScreen?.Length > 0) && UnityInput.GetKeyDown(UnityKey.Space))
             {
                 isFullUI = !isFullUI;
