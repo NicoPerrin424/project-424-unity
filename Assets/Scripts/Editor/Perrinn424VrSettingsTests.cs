@@ -553,8 +553,9 @@ public class Perrinn424VrSettingsTests
             Assert.That(wheel.okButton.IsInteractable(), Is.True);
             yield return null;
             Capture(camera, "steering");
-            Click(vr, camera, wheel.okButton);
+            Click(vr, camera, wheel.checkButton);
             Assert.That(wheel.gameObject.activeSelf, Is.True, "Checking direction must not save the binding.");
+            Assert.That(wheel.reverseButton.gameObject.activeSelf, Is.True, "The explicit direction check must start through the VR pointer.");
             Assert.That(wheel.assigned, Is.False);
             foreach (int sample in new[] { 0, -32767, 0, 32767, 0 })
             {

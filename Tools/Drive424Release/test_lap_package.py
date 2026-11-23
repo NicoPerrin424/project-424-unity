@@ -34,6 +34,55 @@ class LapPackageTests(unittest.TestCase):
 
     def export(self,**options):return package(self.store,'driver',self.id,'a'*64,self.competitions,**options)
 
+    def applied_setup(self):
+        from lap_setup import fingerprint
+        official = json.loads(json.loads((Path(__file__).parent/'release.json').read_text())['competition']['setupJson'])
+        value = dict(schemaVersion=1, modelRevision=1, colourId='sage', **official)
+        value['runtimeSetup'].update(hydraulicBrakeBalance=.63, throttlePedalShape=1.9)
+        return dict(setupSnapshot=value, appliedSetupFingerprint=fingerprint(value), permittedSetupOnly=True)
+
+    def test_applied_setup_hash_matches_server_and_survives_package_export(self):
+        from lap_setup import eligible_setup, frozen_matches, setup_fields
+        applied = self.applied_setup()
+        self.assertEqual(applied['appliedSetupFingerprint'], 'd51746a9c9f910a936b3896e6495cd4b751be922a395911bf8bd8fd9b47cb230')
+        self.data.update(applied, officialSetupOnly=False)
+        self.meta.write_text(json.dumps(self.data))
+        self.assertTrue(eligible_setup(self.data))
+        value = self.export()
+        size = struct.unpack_from('<I', value, 8)[0]
+        exported = json.loads(value[12:12+size])['recording']
+        self.assertEqual(setup_fields(exported), setup_fields(self.data))
+        baseline = json.loads((Path(__file__).parent/'release.json').read_text())['competition']
+        self.assertTrue(frozen_matches(exported, baseline))
+        from reference_store import inspect
+        config = dict(track='nordschleife', competition=dict(baseline, id='a'*64, setupFingerprint='b'*64))
+        self.assertEqual(inspect(value, config)['appliedSetupFingerprint'], applied['appliedSetupFingerprint'])
+        self.assertFalse(exported['officialSetupOnly'])
+        self.data['permittedSetupOnly'] = False
+        self.meta.write_text(json.dumps(self.data))
+        self.assertFalse(eligible_setup(self.data))
+        with self.assertRaises(ValueError):self.export()
+
+    def test_applied_setup_rejects_tampering_unknown_fields_and_frozen_changes(self):
+        from copy import deepcopy
+        from lap_setup import eligible_setup, fingerprint, frozen_matches, setup_fields
+        applied = self.applied_setup()
+        for patch in [dict(appliedSetupFingerprint='0'*64), dict(permittedSetupOnly=False), dict(setupSnapshot=None)]:
+            changed = dict(applied, **patch)
+            self.assertFalse(eligible_setup(changed))
+            with self.assertRaises(ValueError):setup_fields(changed)
+        for patch in [dict(schemaVersion=2), dict(modelRevision=True), dict(colourId='other'), dict(extra=1)]:
+            with self.assertRaises(ValueError):fingerprint(dict(applied['setupSnapshot'], **patch))
+        for field, value in [('throttlePedalShape', .9), ('brakePedalShape', 2.1), ('powerBalanceDrive', True), ('hydraulicBrakeBalance', float('nan'))]:
+            changed = deepcopy(applied['setupSnapshot']);changed['runtimeSetup'][field] = value
+            with self.assertRaises(ValueError):fingerprint(changed)
+        changed = deepcopy(applied);changed['setupSnapshot']['runtimeSetup']['frontFlapAngleDRS'] = -8
+        changed['appliedSetupFingerprint'] = fingerprint(changed['setupSnapshot'])
+        baseline = json.loads((Path(__file__).parent/'release.json').read_text())['competition']
+        self.assertFalse(frozen_matches(changed, baseline))
+        self.assertTrue(eligible_setup(dict(officialSetupOnly=True)))
+        self.assertFalse(eligible_setup(dict(officialSetupOnly=False)))
+
     def test_selected_lap_is_hashed_and_exported_with_normalized_units(self):
         value=self.export();self.assertEqual(value[:8],b'D424LAP1')
         length=struct.unpack_from('<I',value,8)[0];header=json.loads(value[12:12+length])

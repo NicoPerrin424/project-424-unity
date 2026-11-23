@@ -10,6 +10,14 @@ using UnityEngine;
 
 public sealed class Drive424TrafficTests
 {
+    [Test] public void DisabledDisplayIsNotDuplicatedByPersistentHudDiscovery() {
+        var owner=new GameObject("Singleton traffic owner");owner.SetActive(false);
+        try {
+            var display=Drive424TrafficDisplay.Ensure(owner.transform);display.enabled=false;
+            Assert.That(Drive424TrafficDisplay.Ensure(owner.transform),Is.SameAs(display));
+            Assert.That(owner.GetComponents<Drive424TrafficDisplay>().Length,Is.EqualTo(1));
+        } finally {UnityEngine.Object.DestroyImmediate(owner);}
+    }
     [Test] public void SignsAndFinishLineWrappingDescribeNearbyTraffic() {
         Assert.That(Drive424TrafficTrace.Gap(20, 21, 100), Is.EqualTo(-1));
         Assert.That(Drive424TrafficTrace.Gap(20, 18, 100), Is.EqualTo(2));

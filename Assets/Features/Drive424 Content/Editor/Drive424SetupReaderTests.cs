@@ -1,0 +1,118 @@
+using System;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+using VehiclePhysics;
+namespace Perrinn.Drive424.EditorTools
+{
+    public class Drive424SetupReaderTests
+    {
+        const string Prefab="Assets/424 Setups/PERRINN 424 base.prefab";
+        [Serializable] class Release {public Drive424Competition competition;}
+        static Drive424OfficialSetup ReadOfficial() => JsonUtility.FromJson<Drive424OfficialSetup>(
+            JsonUtility.FromJson<Release>(System.IO.File.ReadAllText("Tools/Drive424Release/release.json")).competition.setupJson);
+        [Test] public void DisplayShowsAppliedChangesAndDefaultsWithoutInteractiveControls()
+        {
+            var root=PrefabUtility.LoadPrefabContents(Prefab);
+            var ui=new GameObject("Setup test",typeof(RectTransform));DualMguTorqueMapAsset owned=null;
+            try {
+                var car=root.GetComponent<Perrinn424CarController>();
+                owned=UnityEngine.Object.Instantiate((DualMguTorqueMapAsset)car.torqueMap);car.torqueMap=owned;
+                var display=new Drive424SetupDisplay(ui.transform,car);display.Refresh();
+                Assert.That(ui.GetComponentsInChildren<UnityEngine.UI.Text>()[0].text,Is.EqualTo("Default setup"));
+                owned.settings.powerBalanceDrive=.6f;Drive424CarPaint.Apply(root,"sage");display.Refresh();
+                var text=string.Join("|",Array.ConvertAll(ui.GetComponentsInChildren<UnityEngine.UI.Text>(),t=>t.text));
+                Assert.That(text,Does.Contain("Sage").And.Contain("(White)").And.Contain("60%").And.Contain("(50)"));
+                Assert.That(ui.GetComponentsInChildren<UnityEngine.UI.Selectable>(),Is.Empty);
+                foreach(var graphic in ui.GetComponentsInChildren<UnityEngine.UI.Graphic>())Assert.That(graphic.raycastTarget,Is.False);
+                Assert.That(display.Height,Is.LessThan(200));
+                display.Place(0,400);var panel=(RectTransform)ui.transform.GetChild(0);
+                Assert.That(panel.anchoredPosition.y,Is.EqualTo(-400));
+            } finally {UnityEngine.Object.DestroyImmediate(ui);PrefabUtility.UnloadPrefabContents(root);if(owned)UnityEngine.Object.DestroyImmediate(owned);}
+        }
+        [Test] public void AppliedSnapshotMatchesServerHashAndRejectsChanges()
+        {
+            var baseline=ReadOfficial();
+            baseline.runtimeSetup.hydraulicBrakeBalance=.63f;baseline.runtimeSetup.throttlePedalShape=1.9f;
+            var applied=new Drive424LapSetup {colourId="sage",runtimeSetup=baseline.runtimeSetup,reverseGearLimiter=baseline.reverseGearLimiter};
+            Assert.That(applied.Fingerprint(),Is.EqualTo("d51746a9c9f910a936b3896e6495cd4b751be922a395911bf8bd8fd9b47cb230"));
+            var copy=JsonUtility.FromJson<Drive424LapSetup>(JsonUtility.ToJson(applied));
+            Assert.That(copy.Matches(applied.runtimeSetup,applied.reverseGearLimiter,"sage"),Is.True);
+            copy.runtimeSetup.powerBalanceDrive=.6f;
+            Assert.That(copy.Matches(applied.runtimeSetup,applied.reverseGearLimiter,"sage"),Is.False);
+            Assert.That(applied.Matches(applied.runtimeSetup,applied.reverseGearLimiter,"white"),Is.False);
+            applied.colourId="unknown";Assert.That(applied.Fingerprint(),Is.Null);
+        }
+        [Test] public void RightWheelChangesAreDetectedAndDisplayed()
+        {
+            var root=PrefabUtility.LoadPrefabContents(Prefab);
+            try {
+                var reader=new Drive424SetupReader(root.GetComponent<Perrinn424CarController>());
+                Assert.That(reader.Capture(),Is.True);
+                reader.FrontRight.unsprungMass=42;
+                Assert.That(reader.Capture(),Is.True);Assert.That(reader.FrozenMatches,Is.False);
+                int mass=Array.FindIndex(Drive424SetupCatalogue.All,d=>d.Id=="unsprungFront");
+                Assert.That(reader.Values[mass],Is.EqualTo(42));
+            } finally {PrefabUtility.UnloadPrefabContents(root);}
+        }
+        [Test] public void WeightDistributionStaysConstantAsCarMovesAroundCircuit()
+        {
+            var root=PrefabUtility.LoadPrefabContents(Prefab);
+            var parent=new GameObject("Circuit origin");
+            try {
+                var car=root.GetComponent<Perrinn424CarController>();
+                var reader=new Drive424SetupReader(car);
+                Assert.That(reader.Capture(),Is.True,reader.Error);
+                float baseline=reader.WeightDistribution;
+                var entry=Array.Find(Drive424SetupCatalogue.All,d=>d.Id=="weightDistribution");
+                UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(parent,root.scene);
+                root.transform.SetParent(parent.transform,false);
+                parent.transform.SetPositionAndRotation(new Vector3(-3200,80,5100),Quaternion.Euler(4,37,2));
+                for(int i=0;i<32;i++) {
+                    root.transform.SetLocalPositionAndRotation(new Vector3(i*217,30,i*-311),Quaternion.Euler(i*3,i*17,i*2));
+                    Assert.That(reader.Capture(),Is.True,reader.Error);
+                    Assert.That(reader.WeightDistribution,Is.EqualTo(baseline).Within(.00001f),"Pose "+i);
+                    Assert.That(entry.Matches(reader.WeightDistribution),Is.True,"Pose "+i);
+                    Assert.That(reader.FrozenMatches,Is.True,"Pose "+i);
+                }
+                car.centerOfMass.localPosition+=new Vector3(0,0,.01f);
+                Assert.That(reader.Capture(),Is.True,reader.Error);
+                Assert.That(entry.Matches(reader.WeightDistribution),Is.False,"An actual centre-of-mass change must still be detected");
+                Assert.That(reader.FrozenMatches,Is.False);
+            } finally {
+                root.transform.SetParent(null,false);
+                PrefabUtility.UnloadPrefabContents(root);
+                UnityEngine.Object.DestroyImmediate(parent);
+            }
+        }
+        [Test] public void AuthoredCarMatchesEveryCatalogueDefault()
+        {
+            var root=PrefabUtility.LoadPrefabContents(Prefab);
+            try {
+                var reader=new Drive424SetupReader(root.GetComponent<Perrinn424CarController>());
+                Assert.That(reader.Capture(),Is.True,reader.Error);
+                for(int i=0;i<Drive424SetupCatalogue.All.Length;i++) {
+                    var d=Drive424SetupCatalogue.All[i];
+                    Assert.That(d.Matches(reader.Values[i]),Is.True,d.Id+" actual="+reader.Values[i]+" default="+d.Default);
+                }
+                Assert.That(reader.FrozenMatches,Is.True);
+                Assert.That(reader.ColourId,Is.EqualTo("white"));
+            } finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+        [Test] public void RuntimeMapAndActualPaintAreReadWithoutChangingAuthoringAssets()
+        {
+            var root=PrefabUtility.LoadPrefabContents(Prefab);DualMguTorqueMapAsset owned=null;
+            try {
+                var car=root.GetComponent<Perrinn424CarController>();var original=car.torqueMap;
+                owned=UnityEngine.Object.Instantiate((DualMguTorqueMapAsset)original);car.torqueMap=owned;
+                owned.settings.powerBalanceDrive=.6f;
+                Drive424CarPaint.Apply(root,"sage");
+                var reader=new Drive424SetupReader(car);Assert.That(reader.Capture(),Is.True);
+                int drive=Array.FindIndex(Drive424SetupCatalogue.All,d=>d.Id=="drive");
+                Assert.That(reader.Values[drive],Is.EqualTo(60).Within(.0001f));
+                Assert.That(reader.ColourId,Is.EqualTo("sage"));Assert.That(reader.FrozenMatches,Is.True);
+                car.torqueMap=null;Assert.That(reader.Capture(),Is.False);Assert.That(reader.Error,Is.Not.Empty);
+            } finally { PrefabUtility.UnloadPrefabContents(root);if(owned)UnityEngine.Object.DestroyImmediate(owned); }
+        }
+    }
+}

@@ -15,6 +15,9 @@ namespace Perrinn424.TelemetryLapSystem
         public bool collisionObserved;
         public long csvBytes;
         public bool valid, autopilotUsed, officialSetupOnly, eligible;
+        public bool permittedSetupOnly;
+        public Perrinn.Drive424.Drive424LapSetup setupSnapshot;
+        public string appliedSetupFingerprint;
         public bool[] validSectors;
         public Drive424ContentIdentity contentVersions;
         public string trackName;

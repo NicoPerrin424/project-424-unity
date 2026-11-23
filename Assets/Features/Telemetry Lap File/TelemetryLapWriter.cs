@@ -34,6 +34,20 @@ namespace Perrinn424.TelemetryLapSystem
         private Perrinn424RuntimeSetup runtimeSetup;
         private Perrinn424RuntimeSetup.Setup observedSetup = new Perrinn424RuntimeSetup.Setup();
         private Drive424OfficialSetup officialSetup;
+        private Drive424SetupReader setupReader;
+        private Drive424LapSetup appliedSetup;
+        private string appliedSetupHash;
+        private bool PermittedSetupMatches(bool beginningLap=false)
+        {
+            var car=vehicle as Perrinn424CarController;
+            if(car==null || appliedSetup==null || appliedSetupHash==null)return false;
+            if(setupReader==null)setupReader=new Drive424SetupReader(car);
+            return setupReader.Capture() && setupReader.FrozenMatches && !car.TrackGripModified
+                && (beginningLap ? car.RequestedSteeringModel==Drive424SteeringModel.V2 : !car.DirectRackSelected)
+                && Perrinn424RuntimeSetup.CaptureSetup(car,aerodynamics,observedSetup)
+                && Drive424LapSetup.Permitted(officialSetup,observedSetup,car.reverseGearLimiter)
+                && appliedSetup.Matches(observedSetup,car.reverseGearLimiter,setupReader.ColourId);
+        }
         private Drive424LapSession session;
         private bool recordingInitialized;
         private int lapBoundaryFrame;
@@ -74,8 +88,9 @@ namespace Perrinn424.TelemetryLapSystem
                 && officialSetup.runtimeSetup.Matches(observedSetup)
                 && car.reverseGearLimiter == officialSetup.reverseGearLimiter;
         }
-        private void ObserveEligibility() { eligibility.Observe(autopilot == null || autopilot.IsOn, OfficialSetupMatches()); }
-        private void AutopilotChanged(bool active) { eligibility.Observe(active, OfficialSetupMatches()); }
+        private void ObserveEligibility() { eligibility.Observe(autopilot == null || autopilot.IsOn, OfficialSetupMatches(), PermittedSetupMatches()); }
+        private void SetupApplying(Perrinn424CarController car) { if(vehicle==car)eligibility.Observe(false,false,false); }
+        private void AutopilotChanged(bool active) { eligibility.Observe(active, OfficialSetupMatches(), PermittedSetupMatches()); }
         private float[] rowCache;
 
         [SerializeField]
@@ -94,6 +109,7 @@ namespace Perrinn424.TelemetryLapSystem
                 return;
                 }
 
+            Drive424CarSetupModel.Applying += SetupApplying;
             lapTimer.onBeginLap += LapBeginEventHandler;
             lapTimer.onLap += LapCompletedEventHandler;
 
@@ -132,6 +148,7 @@ namespace Perrinn424.TelemetryLapSystem
             collisionDetector = null;
             if (autopilot != null) autopilot.OnStatusChanged -= AutopilotChanged;
             if (runtimeSetup != null) runtimeSetup.ConfigurationChanged -= ObserveEligibility;
+            Drive424CarSetupModel.Applying -= SetupApplying;
             lapTimer.onBeginLap -= LapBeginEventHandler;
             lapTimer.onLap -= LapCompletedEventHandler;
             SaveOnAbruptExit();
@@ -162,7 +179,11 @@ namespace Perrinn424.TelemetryLapSystem
             towStepsInSample = 0;
             towPeak = 0;
             towIncomplete = false;
-            eligibility.Begin(autopilot == null || autopilot.IsOn, OfficialSetupMatches(beginningLap: true), DetectingContact);
+            var car=vehicle as Perrinn424CarController;
+            if(setupReader==null && car!=null)setupReader=new Drive424SetupReader(car);
+            appliedSetup=setupReader!=null && setupReader.Capture()?Drive424LapSetup.Capture(car,setupReader):null;
+            appliedSetupHash=appliedSetup?.Fingerprint();
+            eligibility.Begin(autopilot == null || autopilot.IsOn, OfficialSetupMatches(beginningLap: true), DetectingContact, PermittedSetupMatches(true));
             file.StartRecording();
             Log($"Recording at {file.TempFullPath}");
         }
@@ -335,6 +356,9 @@ namespace Perrinn424.TelemetryLapSystem
             metadata.utcOffsetMinutes = (int)now.Offset.TotalMinutes;
             metadata.autopilotUsed = eligibility.AutopilotUsed;
             metadata.officialSetupOnly = eligibility.OfficialSetupOnly;
+            metadata.permittedSetupOnly = eligibility.PermittedSetupOnly;
+            metadata.setupSnapshot = appliedSetup;
+            metadata.appliedSetupFingerprint = appliedSetupHash;
             metadata.eligible = eligibility.Qualifies(metadata.completed, metadata.valid, metadata.ideal,
                 session?.competition != null && session.HasContentVersions, metadata.count, metadata.lapTime);
             if (session == null) return;

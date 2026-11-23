@@ -16,7 +16,7 @@ namespace Perrinn.Drive424
         const int MaxCars = Drive424LiveConnection.Capacity - 1;
         const int DriverNameX = 42, DriverNameWidth = 144;
         internal const int PanelWidth = 346;
-        internal const int PanelHeight = 554;
+        internal const int PanelHeight = 900;
         sealed class Car {
             public Transform Pose;
             public Drive424PairClient Peer;
@@ -46,6 +46,7 @@ namespace Perrinn.Drive424
         Text sessionLabel;
         Image sessionIndicator;
         string sessionPhase = "solo";
+        Drive424SetupDisplay setupDisplay;
         float sessionNoticeUntil;
         Transform owner;
         Autopilot autopilot;
@@ -60,7 +61,8 @@ namespace Perrinn.Drive424
         Material vrMaterial;
         bool Mounted => vrMount || desktopMount;
         public static Drive424TrafficDisplay Ensure(Transform drivingCar) {
-            foreach(var display in drivingCar.GetComponents<Drive424TrafficDisplay>())if(display.enabled){if(!display.canvas)display.Initialize(drivingCar);return display;}
+            var display=drivingCar.GetComponent<Drive424TrafficDisplay>();
+            if(display){if(!display.canvas && display.enabled)display.Initialize(drivingCar);return display;}
             var created=drivingCar.gameObject.AddComponent<Drive424TrafficDisplay>();created.Initialize(drivingCar);return created;
         }
         public void ShowSession(string phase) {
@@ -147,7 +149,7 @@ namespace Perrinn.Drive424
             // Peer presence is independent of clone creation and presentation.
             bool present = false;
             foreach (var car in cars.Values) if (Present(car)) { present = true; break; }
-            bool visible = sessionLabel != null || raceStatus != null || present && Time.timeScale > 0;
+            bool visible = sessionLabel != null || setupDisplay != null || raceStatus != null || present && Time.timeScale > 0;
             canvas.enabled = visible && !Mounted;
             panel.gameObject.SetActive(visible);
             bool removed = false;
@@ -163,6 +165,7 @@ namespace Perrinn.Drive424
                 UpdateAvailabilityIndicators();
                 return;
             }
+            setupDisplay?.Refresh();
             nextRefresh = Time.unscaledTime + 1; // Never catch up missed refreshes.
             selection.Clear();
             foreach(var pair in cars) {
@@ -350,6 +353,8 @@ namespace Perrinn.Drive424
             sessionIndicator = sessionDot.GetComponent<Image>();
             sessionIndicator.sprite = lightSprite; sessionIndicator.raycastTarget = false;
             ShowSession(sessionPhase);
+            var car=owner.GetComponent<Perrinn424CarController>();
+            if(car)setupDisplay=new Drive424SetupDisplay(panel,car);
             SetVrPresentation(null, null);
         }
         internal void SetDesktopPresentation(RectTransform mount) {
@@ -377,6 +382,7 @@ namespace Perrinn.Drive424
             foreach (var graphic in panel.GetComponentsInChildren<Graphic>(true))
                 graphic.material = vrMount ? vrMaterial : null;
             canvas.enabled = !Mounted && panel.gameObject.activeSelf;
+            setupDisplay?.SetMaterial(vrMount ? vrMaterial : null);
             LayoutRows();
         }
 
@@ -406,6 +412,7 @@ namespace Perrinn.Drive424
                 y+=10;Rect((RectTransform)unknownDivider.transform,x,y,PanelWidth,1);y+=9;
             }
             PlaceRows(0,x,ref y);
+            setupDisplay?.Place(x,y+(y>firstRowY?12:0));
         }
         void PlaceRows(int side,float x,ref float y) {
             for(int i=0;i<rows.Length;i++)if(rows[i].activeSelf && rowSides[i]==side) {

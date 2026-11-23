@@ -40,6 +40,7 @@ namespace VehiclePhysics.UI
         static readonly Vector3 LeftPillarOffset = new Vector3(-.70f, .105f, 1f);
         const float PillarScale = .00048f;
         readonly DrivingGuideView guide;
+        readonly CarSetupView carSetup;
         readonly DrivingDisplayView display;
         readonly DrivingLapTimingView lapTimes;
         Drive424TrafficDisplay traffic;
@@ -112,15 +113,18 @@ namespace VehiclePhysics.UI
             var menuStyle = new DrivingMenuStyle(material);
             menuActions = new DrivingMenu(menuStyle, home.transform, new Rect(48, 80, 724, 0), 64, 30, 26,
                 close, toggleAutopilot, toggleHatch, reset, controls, () => ShowGuide(true),
-                timing ? (UnityAction)OpenLapTimes : null, () => ShowExitConfirmation(true), recenter, () => ShowDisplay(true));
+                timing ? (UnityAction)OpenLapTimes : null, () => ShowExitConfirmation(true), recenter, () => ShowSetup(true), () => ShowDisplay(true));
             float panelHeight = menuActions.Bottom + 136;
             ((RectTransform)home.transform).sizeDelta = new Vector2(820, panelHeight);
+            ((RectTransform)home.transform).anchoredPosition=new Vector2(0,-(850-panelHeight)/2);
             Panel(home.transform, 820, panelHeight);
             status = Label(home.transform, "", 48, menuActions.Bottom + 60, 724, 60, 21);
             home.SetActive(false);
 
             guide = new DrivingGuideView(menuStyle, ui.transform, 0, (850 - DrivingGuideView.Height) / 2f, () => ShowGuide(false));
             guide.Root.gameObject.SetActive(false);
+            carSetup=new CarSetupView(menuStyle,ui.transform,()=>ShowSetup(false),material);
+            carSetup.Root.anchoredPosition=new Vector2(0,-25);
             display = new DrivingDisplayView(menuStyle, ui.transform, () => ShowDisplay(false));
             display.Root.anchoredPosition = new Vector2(0, -(850 - DrivingDisplayView.Height) / 2f);
             pages.Add(display.Root, display.Buttons);
@@ -254,8 +258,9 @@ namespace VehiclePhysics.UI
                 if (dialog.buttonDetectDialog.gameObject.activeSelf) return dialog.buttonDetectDialog.transform;
                 if (dialog.gameObject.activeSelf) return dialog.transform;
                 if (LapTimesOpen) return lapTimes.Root;
-                if (guide.Root.gameObject.activeSelf) return guide.Root;
+                if (carSetup.IsOpen) return carSetup.Root;
                 if (display.IsOpen) return display.Root;
+                if (guide.Root.gameObject.activeSelf) return guide.Root;
                 return home.activeSelf ? home.transform : launcher.transform;
             }
         }
@@ -272,17 +277,31 @@ namespace VehiclePhysics.UI
             inputSetup.Refresh();
             if (!settings || inputs)
             {
+                carSetup.Root.gameObject.SetActive(false);
+                display.Root.gameObject.SetActive(false);
                 exitConfirmation.SetActive(false);
                 guide.Root.gameObject.SetActive(false);
-                display.Root.gameObject.SetActive(false);
                 if (LapTimesOpen) lapTimes.Root.gameObject.SetActive(false);
             }
-            home.SetActive(settings && !inputs && !exitConfirmation.activeSelf && !guide.Root.gameObject.activeSelf && !LapTimesOpen && !display.IsOpen);
+            home.SetActive(settings && !inputs && !exitConfirmation.activeSelf && !guide.Root.gameObject.activeSelf && !LapTimesOpen && !carSetup.IsOpen && !display.IsOpen);
             launcher.SetActive(!settings && !inputs);
             if (lapTimes != null) lapTimes.ShowSummary(launcher.activeSelf);
             else trafficMount.gameObject.SetActive(launcher.activeSelf);
             lapTimes?.Update(LapTimesOpen);
             firstUse.SetActive(showFirstUse && launcher.activeSelf);
+        }
+
+        void ShowDisplay(bool show)
+        {
+            if (show) display.Open();
+            else display.Root.gameObject.SetActive(false);
+            home.SetActive(!show);
+        }
+
+        void ShowSetup(bool show) {
+            if(show){guide.Root.gameObject.SetActive(false);if(LapTimesOpen)lapTimes.Root.gameObject.SetActive(false);carSetup.Open();}
+            else carSetup.Root.gameObject.SetActive(false);
+            home.SetActive(!show);
         }
 
         bool LapTimesOpen => lapTimes != null && lapTimes.Root.gameObject.activeSelf;
@@ -296,13 +315,6 @@ namespace VehiclePhysics.UI
         void ShowLapTimes(bool show)
         {
             lapTimes.Root.gameObject.SetActive(show);
-            home.SetActive(!show);
-        }
-
-        void ShowDisplay(bool show)
-        {
-            if (show) display.Open();
-            else display.Root.gameObject.SetActive(false);
             home.SetActive(!show);
         }
 
@@ -329,6 +341,7 @@ namespace VehiclePhysics.UI
         public void RefreshActions(VRDrivingActions actions, Button hovered)
         {
             menuActions.Refresh(actions);
+            carSetup.Tick();
             cameraChoices.SetActive(actions.CameraViewsAvailable);
             foreach (var pair in cameraButtons)
             {
@@ -352,7 +365,7 @@ namespace VehiclePhysics.UI
             }
         }
 
-        public Button[] Buttons => pages[Page];
+        public Button[] Buttons => carSetup.IsOpen?carSetup.Buttons:pages[Page];
 
         public void RefreshButtons(Button hovered)
         {
@@ -364,6 +377,7 @@ namespace VehiclePhysics.UI
                     var text = button.GetComponentInChildren<Text>();
                     if (text != null) text.color = button.IsInteractable() ? Color.white : Color.gray;
                 }
+            if(carSetup.IsOpen)carSetup.RefreshPresentation(hovered);
             if (display.IsOpen) display.RefreshPresentation(hovered);
         }
 

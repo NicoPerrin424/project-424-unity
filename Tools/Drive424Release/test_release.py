@@ -360,6 +360,7 @@ class StopAndWindowsTests(unittest.TestCase):
                 self.assertEqual(result['processWatch']['expiresAt'],expiry)
                 self.assertEqual(call('status',{})[0],401)
                 self.assertEqual(call('action',{'action':'stop'})[0],401)
+                self.assertEqual(call('setup',{'op':'read','accountUid':'driver'})[0],401)
                 owned.poll.return_value=0
                 self.assertIsNone(call('process',{})[1]['runningTrack'])
             owned.terminate.assert_not_called()

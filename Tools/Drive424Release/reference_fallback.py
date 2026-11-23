@@ -1,4 +1,5 @@
 """Bounded conversion of approved older references, without changing recording eligibility."""
+from lap_setup import eligible_setup
 import hashlib
 import json
 import math
@@ -57,7 +58,7 @@ def convert(data, config):
         lap = original.get('recording', {})
         if original.get('schemaVersion') != 1 or original.get('stride') != 15 or lap.get('competitionId') != source.get('competitionId') or lap.get('trackId') != config['track']:
             raise ValueError('Older recording identity mismatch.')
-        if any(lap.get(key) is not True for key in ('completed','valid','eligible','officialSetupOnly')) or lap.get('autopilotUsed') is not False or lap.get('ideal') is not False:
+        if any(lap.get(key) is not True for key in ('completed','valid','eligible')) or not eligible_setup(lap) or lap.get('autopilotUsed') is not False or lap.get('ideal') is not False:
             raise ValueError('Older recording is not eligible.')
         header.update({key:lap.get(key) for key in ('count','frequency','lapTime')});header['stride']=15
     elif source.get('format') == 'unity-recorded-lap-yaml':

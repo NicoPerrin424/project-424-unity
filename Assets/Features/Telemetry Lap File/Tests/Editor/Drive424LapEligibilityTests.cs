@@ -9,6 +9,22 @@ namespace Perrinn424.TelemetryLapSystem.Editor.Tests
     public class Drive424LapEligibilityTests
     {
         [Test]
+        public void PermittedCustomSetupCompetesButMidLapChangesStayLatched()
+        {
+            var lap = new Drive424LapEligibility();
+            lap.Begin(false, false, true, true);
+            Assert.That(lap.OfficialSetupOnly, Is.False);
+            Assert.That(lap.Qualifies(true,true,false,true,1000,100), Is.True);
+            lap.Observe(false,false,false);lap.Observe(false,false,true);
+            Assert.That(lap.PermittedSetupOnly, Is.False);
+            Assert.That(lap.Qualifies(true,true,false,true,1000,100), Is.False);
+            lap.Begin(false,false,true,true);
+            Assert.That(lap.Qualifies(true,true,false,true,1000,100), Is.True);
+            lap.Observe(true,false,true);lap.Observe(false,false,true);
+            Assert.That(lap.Qualifies(true,true,false,true,1000,100), Is.False);
+        }
+
+        [Test]
         public void AssistanceAndSetupChangesStayLatchedUntilTheNextLap()
         {
             var lap = new Drive424LapEligibility();

@@ -1,4 +1,5 @@
 """Explicit one-lap export, with bounded input/output and no cloud credentials."""
+from lap_setup import setup_fields
 import csv
 import hashlib
 import json
@@ -53,6 +54,7 @@ def recording(store, owner, lap_id, competition, competitions, day=None):
         raise LapValidationError('This lap is no longer available for posting.')
     if data['csvBytes'] > MAX_INPUT:raise ValueError('Lap CSV exceeds 128 MiB.')
     selected = {field: data[field] for field in FIELDS}
+    selected.update(setup_fields(data))
     if day is not None:
         selected.update(tow_summary(data))
         selected.update(collision_summary(data))
@@ -142,6 +144,7 @@ def check_sample(values, previous, lap_time, tolerance):
 def package(store, owner, lap_id, competition, competitions, *, day=None, cancelled=lambda: False, clock=time.monotonic):
     metadata, path = recording(store, owner, lap_id, competition, competitions, day)
     reference_recording = {field: metadata[field] for field in FIELDS}
+    reference_recording.update(setup_fields(metadata))
     header = json.dumps({'schemaVersion': 1, 'stride': len(COLUMNS), 'recording': reference_recording},
                         separators=(',', ':'), allow_nan=False).encode()
     if len(header) > 32768 or not 2 <= metadata['count'] <= 180000:raise ValueError('Lap exceeds its sample limit.')

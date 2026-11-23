@@ -71,6 +71,35 @@ namespace Perrinn.Drive424
                 return result;
             } catch { result.Dispose(); throw; }
         }
+        public static Drive424UserSetup UpdateLive(GameObject target,Drive424UserSetupData data)
+        {
+            data.Validate();
+            var current=target.GetComponent<Drive424UserSetup>();
+            if(!current)return Apply(target,data);
+            if(!current.car || !current.owned || current.car.torqueMap!=current.owned)
+                throw new InvalidOperationException("The applied car setup is unavailable.");
+            var car=current.car;var aero=current.aero;var map=current.owned.settings;
+            var previous=new Drive424UserSetupData {schemaVersion=1,modelRevision=1,flap=aero.frontFlapStaticAngle,
+                brake=map.hydraulicBrakeBalance*100,drive=map.powerBalanceDrive*100,regen=map.powerBalanceRegen*100,
+                throttle=map.throttleShape,pedal=map.brakeShape,overrunTorque=map.packTorqueOverrun,
+                overrunBalance=map.powerBalanceOverrun*100,hydraulicGain=map.hydraulicBrakeGain};
+            try {
+                current.Write(data);car.SetTorqueMap(current.owned);
+                var observed=new Perrinn424RuntimeSetup.Setup();
+                if(!Perrinn424RuntimeSetup.CaptureSetup(car,aero,observed) || !data.Matches(observed))
+                    throw new InvalidOperationException("The car did not apply the selected setup.");
+            } catch {
+                current.Write(previous);car.SetTorqueMap(current.owned);throw;
+            }
+            return current;
+        }
+        void Write(Drive424UserSetupData data)
+        {
+            var map=owned.settings;
+            map.hydraulicBrakeBalance=data.brake/100;map.powerBalanceDrive=data.drive/100;map.powerBalanceRegen=data.regen/100;
+            map.powerBalanceOverrun=data.overrunBalance/100;map.throttleShape=data.throttle;map.brakeShape=data.pedal;
+            map.packTorqueOverrun=data.overrunTorque;map.hydraulicBrakeGain=data.hydraulicGain;aero.frontFlapStaticAngle=data.flap;
+        }
         public void Dispose() { Restore(); DestroyImmediate(this); }
         void OnDestroy() => Restore();
         void Restore()

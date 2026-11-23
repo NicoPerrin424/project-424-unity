@@ -10,6 +10,25 @@ namespace Perrinn.Drive424.EditorTools
 {
     public class Drive424ReferenceTests
     {
+        [Serializable] class SetupRelease {public Drive424Competition competition;}
+        [Test] public void PermittedCustomReferenceRetainsItsAppliedSetupEvidence()
+        {
+            string path=Environment.GetEnvironmentVariable("DRIVE424_SETUP_REFERENCE_PROOF");
+            if(string.IsNullOrEmpty(path))Assert.Ignore("Set DRIVE424_SETUP_REFERENCE_PROOF for the native setup package.");
+            string json=File.ReadAllText("Tools/Drive424Release/release.json");
+            var official=JsonUtility.FromJson<SetupRelease>(json).competition;
+            var session=new Drive424LapSession {trackId="nordschleife",competition=new Drive424Competition {
+                id=new string('a',64),setupFingerprint=new string('b',64),setupJson=official.setupJson}};
+            byte[] bytes=File.ReadAllBytes(path);
+            string hash;
+            using(var sha=System.Security.Cryptography.SHA256.Create())hash=BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-","").ToLowerInvariant();
+            var lap=Drive424ReferenceLap.Read(path,hash,session);
+            try {Assert.That(lap.Count,Is.EqualTo(3));Assert.That(lap.lapTime,Is.EqualTo(2));}
+            finally {UnityEngine.Object.DestroyImmediate(lap);}
+            var changed=JsonUtility.FromJson<Drive424OfficialSetup>(official.setupJson);
+            changed.runtimeSetup.frontFlapAngleDRS+=1;session.competition.setupJson=JsonUtility.ToJson(changed);
+            Assert.Throws<InvalidDataException>(()=>Drive424ReferenceLap.Read(path,hash,session));
+        }
         [Test] public void NativePackageConvertsUnitsAndRetainsMeasuredTiming()
         {
             string path = Environment.GetEnvironmentVariable("DRIVE424_REFERENCE_PROOF");

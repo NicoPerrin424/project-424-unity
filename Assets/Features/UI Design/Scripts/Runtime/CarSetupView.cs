@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Perrinn.Drive424;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+namespace Perrinn424.UI
+{
+    // One presentation for the desktop overlay and the existing VR pointer/canvas.
+    internal sealed class CarSetupView
+    {
+        public readonly RectTransform Root;public readonly Button Back;
+        readonly DrivingMenuStyle style;readonly Material material;
+        readonly Drive424CarSetupModel model=new Drive424CarSetupModel();
+        readonly RectTransform viewport,content;readonly ScrollRect scroll;
+        readonly Text status;readonly Button apply,save,revert;
+        readonly List<Action> refresh=new List<Action>();readonly List<CarSetupPlot> plots=new List<CarSetupPlot>();
+        string area="overview";bool wasPending;Transform lastSelection;
+        Drive424SetupMailbox Mailbox=>model.Car?model.Car.GetComponent<Drive424SetupMailbox>():null;
+        bool Busy=>Mailbox && Mailbox.Pending;
+        Button[] pageButtons=new Button[0],visibleButtons=new Button[0];
+        Graphic[] pageGraphics=new Graphic[0];float lastScroll=float.NaN;
+        public bool IsOpen=>Root.gameObject.activeSelf;
+        public CarSetupView(DrivingMenuStyle style,Transform parent,UnityAction back,Material material=null) {
+            this.style=style;this.material=material;
+            Root=DrivingMenuStyle.Rect(parent,"Car setup",0,0,820,800);style.Fill(Root,DrivingMenuStyle.Background,true);
+            Back=style.Button(Root,DrivingMenu.BackLabel,20,12,175,42,back);
+            style.Label(Root,"Car setup",220,12,560,42,28,Color.white);
+            var areas=SetupMenuDefinition.Shared.areas;
+            for(int i=0;i<areas.Length;i++) {string id=areas[i].id;
+                Compact(style.Button(Root,areas[i].name,20+i%4*195,66+i/4*48,187,44,()=>Build(id)),17);}
+            apply=style.Button(Root,"Apply to Car",20,170,165,44,Apply,true);
+            save=style.Button(Root,"Save My Setup",197,170,175,44,Save,true);
+            revert=style.Button(Root,"Revert to default",384,170,180,44,()=>Edit(()=>model.Reset(area)));
+            Compact(Back,18);Compact(apply,18);Compact(save,18);Compact(revert,18);
+            status=style.Label(Root,"",20,217,730,40,17,DrivingMenuStyle.Muted);
+            viewport=DrivingMenuStyle.Rect(Root,"Setup viewport",20,260,744,512);
+            style.Fill(viewport,DrivingMenuStyle.Background,true);viewport.gameObject.AddComponent<RectMask2D>();
+            content=DrivingMenuStyle.Rect(viewport,"Setup page",0,0,744,0);
+            scroll=viewport.gameObject.AddComponent<ScrollRect>();scroll.viewport=viewport;scroll.content=content;
+            scroll.horizontal=false;scroll.movementType=ScrollRect.MovementType.Clamped;scroll.scrollSensitivity=40;
+            style.Button(Root,"↑",774,260,36,56,()=>Move(-260));style.Button(Root,"↓",774,716,36,56,()=>Move(260));
+            var saveColors=save.colors;
+            saveColors.normalColor=SetupMenuDefinition.Shared.Accent;
+            saveColors.highlightedColor=saveColors.selectedColor=Color.Lerp(saveColors.normalColor,Color.white,.14f);
+            saveColors.pressedColor=Color.Lerp(saveColors.normalColor,DrivingMenuStyle.Background,.12f);
+            saveColors.disabledColor=Color.Lerp(saveColors.normalColor,DrivingMenuStyle.Background,.25f);
+            save.colors=saveColors;save.targetGraphic.color=Color.white;RefreshPresentation();
+            pageButtons=Root.GetComponentsInChildren<Button>();visibleButtons=pageButtons;
+            Root.gameObject.SetActive(false);
+        }
+        static void Compact(Button button,int size) {
+            var label=button.GetComponentInChildren<Text>();float density=label.fontSize/23f;
+            label.fontSize=Mathf.RoundToInt(size*density);label.horizontalOverflow=HorizontalWrapMode.Wrap;
+        }
+        public void Open() {
+            var car=Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
+            if(!model.Load(car)){Root.gameObject.SetActive(true);Build(area);status.text=model.Error;return;}
+            Root.gameObject.SetActive(true);Build(area);
+            status.text=Mailbox?Mailbox.Status:"Connect from Drive 424 to save your setup.";
+        }
+        void Move(float amount) {float y=Mathf.Clamp(content.anchoredPosition.y+amount,0,Mathf.Max(0,content.sizeDelta.y-viewport.rect.height));content.anchoredPosition=new Vector2(0,y);}
+        public Button[] Buttons=>visibleButtons;
+        bool InViewport(Transform target) {
+            if(!target.IsChildOf(content))return true;
+            var bounds=RectTransformUtility.CalculateRelativeRectTransformBounds(viewport,target);
+            return bounds.min.y>=-viewport.rect.height && bounds.max.y<=0;
+        }
+        void Clip() {
+            if(lastScroll==content.anchoredPosition.y)return;lastScroll=content.anchoredPosition.y;
+            visibleButtons=pageButtons.Where(b=>b && InViewport(b.transform)).ToArray();
+            if(material!=null)foreach(var graphic in pageGraphics)if(graphic)graphic.enabled=InViewport(graphic.transform);
+        }
+        public void RefreshPresentation(Button hovered=null) {
+            save.GetComponentInChildren<Text>().color=SetupMenuDefinition.Shared.AccentInk;
+            if(material!=null)save.targetGraphic.color=!save.interactable?save.colors.disabledColor:
+                hovered==save?save.colors.highlightedColor:save.colors.normalColor;
+        }
+        public void Tick() {
+            if(!IsOpen)return;
+            if(material==null && EventSystem.current) {
+                var selected=EventSystem.current.currentSelectedGameObject?.transform;
+                if(selected!=lastSelection){lastSelection=selected;
+                    if(selected && selected.IsChildOf(content) && !InViewport(selected)) {
+                        var bounds=RectTransformUtility.CalculateRelativeRectTransformBounds(viewport,selected);Move(-bounds.center.y-viewport.rect.height*.5f);
+                    }
+                }
+            }
+            Clip();
+            if(model.Values.Count==0){apply.interactable=save.interactable=revert.interactable=false;RefreshPresentation();return;}
+            apply.interactable=model.CanApply && !Busy;
+            if(wasPending!=Busy){wasPending=Busy;foreach(var action in refresh)action();}
+            revert.interactable=!Busy && (area=="overview"?model.Colour!="white":SetupMenuDefinition.Shared.parameters.Any(p=>p.area==area && p.live && Math.Abs(model.Values[p.id]-p.value)>.0001));
+            var mailbox=model.Car?model.Car.GetComponent<Drive424SetupMailbox>():null;
+            save.interactable=mailbox && !mailbox.Pending;RefreshPresentation();
+            if(mailbox && !string.IsNullOrEmpty(mailbox.Status))status.text=mailbox.Status;
+        }
+        void Edit(Action action){if(Busy)return;action();Mailbox?.ClearStatus();status.text="";Refresh();}
+        void Apply(){Mailbox?.ClearStatus();status.text=model.Apply()?"":model.Error;Refresh();}
+        void Save(){var mailbox=model.Car?model.Car.GetComponent<Drive424SetupMailbox>():null;if(mailbox)mailbox.Save(model.Data(),model.Colour);Tick();}
+        void Refresh(){foreach(var action in refresh)action();foreach(var plot in plots)plot.SetVerticesDirty();Tick();}
+        void Build(string id) {
+            area=id;refresh.Clear();plots.Clear();
+            foreach(Transform child in content){child.gameObject.SetActive(false);UnityEngine.Object.Destroy(child.gameObject);}
+            if(model.Values.Count==0){pageButtons=Root.GetComponentsInChildren<Button>();visibleButtons=pageButtons;content.sizeDelta=new Vector2(744,0);return;}
+            content.anchoredPosition=Vector2.zero;float y=0;
+            var definition=SetupMenuDefinition.Shared;
+            var graphs=definition.graphs.Where(g=>g.area==area).ToArray();
+            var parameters=definition.parameters.Where(p=>p.area==area).ToArray();
+            bool paired=parameters.Any(p=>!string.IsNullOrEmpty(p.pairKey));
+            bool side=graphs.Length>0 && !paired && area!="driving";
+            if(side) {for(int i=0;i<graphs.Length;i++)Graph(graphs[i],442,i*260,294);}
+            else {for(int i=0;i<graphs.Length;i++)Graph(graphs[i],i%2*378,(i/2)*260,366);y=((graphs.Length+1)/2)*260;}
+            if(area=="overview") {
+                var label=style.Label(content,"Car colour",0,y,700,36,20,Color.white);
+                refresh.Add(()=>label.text="Car colour  "+(definition.colours.FirstOrDefault(c=>c.id==model.Colour)?.name??model.Colour)+(model.Colour=="white"?"":" (White)"));y+=48;
+                for(int i=0;i<definition.colours.Length;i++) {var c=definition.colours[i];
+                    var button=style.Button(content,c.name,i%4*180,y+i/4*50,168,44,()=>Edit(()=>model.SetColour(c.id)));
+                    refresh.Add(()=>button.interactable=!Busy);
+                    Compact(button,18);button.GetComponentInChildren<Text>().alignment=TextAnchor.MiddleRight;
+                    if(ColorUtility.TryParseHtmlString(c.hex,out var color))style.Fill(DrivingMenuStyle.Rect(button.transform,"Paint",12,12,20,20),color);
+                    var selected=style.Fill(DrivingMenuStyle.Rect(button.transform,"Selected colour",0,0,4,44),definition.Accent);
+                    refresh.Add(()=>selected.enabled=model.Colour==c.id);}
+                y+=150;
+            }
+            if(area=="driving") {
+                for(int panel=0;panel<2;panel++) {
+                    var fields=definition.panels[panel].ids;
+                    for(int i=0;i<fields.Length;i++) {
+                        var parameter=parameters.First(p=>p.id==fields[i]);float x=panel*378;
+                        style.Label(content,parameter.name,x,y+i*50,145,44,17,Color.white);
+                        Control(parameter,x+148,y+i*50,208);
+                    }
+                }
+                y+=definition.panels.Take(2).Max(p=>p.ids.Length)*50+16;
+                foreach(var key in definition.panels[2].ids) {
+                    var parameter=parameters.First(p=>p.id==key);style.Label(content,parameter.name,0,y,300,44,18,Color.white);
+                    Control(parameter,310,y,228);y+=50;
+                }
+                parameters=new SetupMenuParameter[0];
+            }
+            var seen=new HashSet<string>();string group=null;
+            foreach(var d in parameters) {
+                if(!string.IsNullOrEmpty(d.group) && d.group!=group){group=d.group;style.Label(content,group,0,y,730,34,20,DrivingMenuStyle.Muted);y+=40;}
+                if(!string.IsNullOrEmpty(d.pairKey)) {
+                    if(!seen.Add(d.pairKey))continue;
+                    var pair=parameters.Where(p=>p.pairKey==d.pairKey).OrderBy(p=>p.axle=="Front"?0:1).ToArray();
+                    if(seen.Count==1){style.Label(content,"Front",310,y,196,30,17,DrivingMenuStyle.Muted,FontStyle.Normal,TextAnchor.MiddleCenter);style.Label(content,"Rear",530,y,196,30,17,DrivingMenuStyle.Muted,FontStyle.Normal,TextAnchor.MiddleCenter);y+=34;}
+                    string name=d.name.Replace("Front ","").Replace("Rear ","").Replace(" · front","").Replace(" · rear","");
+                    style.Label(content,name,0,y,290,44,18,Color.white);for(int i=0;i<pair.Length;i++)Control(pair[i],310+i*220,y,196);
+                } else {style.Label(content,d.name,0,y,side?218:300,44,18,Color.white);Control(d,side?220:310,y,side?208:228);}
+                y+=50;
+            }
+            y=Mathf.Max(y,side?graphs.Length*260:0);
+            if(area=="driving"){style.Label(content,definition.inputNote,0,y,730,50,17,DrivingMenuStyle.Muted);y+=60;}
+            foreach(string paragraph in definition.areas.First(a=>a.id==area).explanations) {
+                var text=style.Label(content,paragraph,0,y,730,200,17,DrivingMenuStyle.Muted);
+                text.horizontalOverflow=HorizontalWrapMode.Wrap;float height=Mathf.Max(35,text.preferredHeight+12);text.rectTransform.sizeDelta=new Vector2(text.rectTransform.sizeDelta.x,height);y+=height;
+            }
+            content.sizeDelta=new Vector2(744,y+16);
+            pageButtons=Root.GetComponentsInChildren<Button>();pageGraphics=content.GetComponentsInChildren<Graphic>();lastScroll=float.NaN;Refresh();
+        }
+        void Control(SetupMenuParameter d,float x,float y,float width) {
+            var minus=style.Button(content,"−",x,y,36,44,()=>Edit(()=>model.Step(d,-1)));
+            var value=style.Label(content,"",x+40,y,width-80,44,17,Color.white,FontStyle.Normal,TextAnchor.MiddleCenter);
+            var plus=style.Button(content,"+",x+width-36,y,36,44,()=>Edit(()=>model.Step(d,1)));
+            string controlName=string.IsNullOrEmpty(d.accessibleName)?(string.IsNullOrEmpty(d.axle)?d.name:d.axle+" "+d.name):d.accessibleName;
+            minus.gameObject.name="Decrease "+controlName;plus.gameObject.name="Increase "+controlName;
+            refresh.Add(()=>{float current=model.Values[d.id];bool changed=Math.Abs(current-d.value)>.0001;
+                value.text=d.Format(current)+d.unit+(changed?" ("+d.Format(d.value)+")":"");value.color=changed?SetupMenuDefinition.Shared.Accent:Color.white;
+                minus.interactable=!Busy && d.live && current>d.min;plus.interactable=!Busy && d.live && current<d.max;});
+        }
+        static string Axis(float value)=>Math.Abs(value)>=1000?(value/1000).ToString("0.#")+"k":value.ToString("0.##");
+        void Graph(SetupMenuGraph d,float x,float y,float width) {
+            if(!string.IsNullOrEmpty(d.context))style.Label(content,d.context,x,y,width,24,14,DrivingMenuStyle.Muted);
+            style.Label(content,d.yLabel,x,y+24,width,24,16,DrivingMenuStyle.Muted);
+            var rect=DrivingMenuStyle.Rect(content,d.kind,x+35,y+55,width-45,120);
+            var plot=rect.gameObject.AddComponent<CarSetupPlot>();plot.Definition=d;plot.Model=model;plot.raycastTarget=false;plot.material=material;plots.Add(plot);
+            style.Label(content,Axis(d.yMax),x,y+45,34,24,13,DrivingMenuStyle.Muted);
+            style.Label(content,Axis(d.yMin),x,y+158,34,24,13,DrivingMenuStyle.Muted);
+            for(int i=0;i<=4;i++)style.Label(content,Axis(Mathf.Lerp(d.xMin,d.xMax,i/4f)),x+22+i*(width-45)/4,y+177,50,20,13,DrivingMenuStyle.Muted);
+            style.Label(content,d.xLabel,x+35,y+197,width-35,24,15,DrivingMenuStyle.Muted);
+            for(int series=0;series<d.series.Length;series++) {
+                if(d.kind!="driver-balance" && d.kind!="tyre-longitudinal" && d.kind!="tyre-lateral")continue;
+                int index=series;var marker=style.Label(content,"",x+35,y+55,width-45,24,14,series==0?SetupMenuDefinition.Shared.Accent:SetupMenuDefinition.Shared.Comparison);
+                refresh.Add(()=> {
+                    float mx=-100,my=model.Sample(d,0,mx);
+                    if(d.kind.StartsWith("tyre-")){var peak=d.series[index].points.OrderByDescending(p=>p.y).First();mx=peak.x;my=peak.y;}
+                    marker.text=float.IsNaN(my)?"":my.ToString(d.kind=="driver-balance"?"F1":"F2")+(d.kind=="driver-balance"?"%":"");
+                    if(float.IsNaN(my))return;
+                    marker.rectTransform.anchoredPosition=new Vector2(x+40+(mx-d.xMin)/(d.xMax-d.xMin)*(width-45),
+                        -(y+55+120*(1-(my-d.yMin)/(d.yMax-d.yMin))-25-index*16));
+                });
+            }
+            for(int i=0;i<d.names.Length;i++)style.Label(content,d.names[i],x+i*width/2,y+220,width/2,24,14,i==0?SetupMenuDefinition.Shared.Accent:SetupMenuDefinition.Shared.Comparison);
+        }
+    }
+}

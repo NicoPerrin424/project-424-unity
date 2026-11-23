@@ -92,7 +92,7 @@ namespace Perrinn.Drive424
                     || lap.competitionId != session.competition.id || lap.setupFingerprint != session.competition.setupFingerprint
                     || lap.trackId != session.trackId || lap.count < 2 || lap.count > 180000 || lap.frequency < 1 || lap.frequency > 1000
                     || !Finite(lap.lapTime) || lap.lapTime <= 0 || lap.lapTime > 1800 || bytes.Length != 12 + size + lap.count * 60
-                    || !lap.valid || !lap.completed || !lap.eligible || !lap.officialSetupOnly || lap.autopilotUsed || lap.ideal)
+                    || !lap.valid || !lap.completed || !lap.eligible || !SetupMatches(lap,session) || lap.autopilotUsed || lap.ideal)
                     throw new InvalidDataException("Incompatible reference.");
                 var samples = new List<Sample>(lap.count); var times = new List<float>(lap.count);
                 float previous = -1;
@@ -111,6 +111,19 @@ namespace Perrinn.Drive424
                 result.samples = samples; result.sampleTimes = times; result.lapTime = lap.lapTime; result.frequency = lap.frequency; result.timestamp = lap.timeStamp;
                 return result;
             }
+        }
+        static bool SetupMatches(TelemetryLapMetadata lap, Drive424LapSession session)
+        {
+            // JsonUtility can materialize an absent inline snapshot. Evidence markers identify the legacy path.
+            if (string.IsNullOrEmpty(lap.appliedSetupFingerprint) && !lap.permittedSetupOnly)
+                return lap.officialSetupOnly;
+            if (!lap.permittedSetupOnly || lap.setupSnapshot == null || string.IsNullOrEmpty(lap.appliedSetupFingerprint)
+                || lap.setupSnapshot.Fingerprint() != lap.appliedSetupFingerprint) return false;
+            try {
+                var baseline = JsonUtility.FromJson<Drive424OfficialSetup>(session.competition.setupJson);
+                baseline.Validate();
+                return Drive424LapSetup.Permitted(baseline,lap.setupSnapshot.runtimeSetup,lap.setupSnapshot.reverseGearLimiter);
+            } catch { return false; }
         }
         static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
     }

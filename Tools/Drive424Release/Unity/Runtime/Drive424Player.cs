@@ -173,6 +173,7 @@ namespace Perrinn.Drive424
                 if (configuredCars.Length != 1) throw new InvalidOperationException("Driver appearance requires one owned car.");
                 var car = configuredCars[0].gameObject;
                 Drive424UserSetup.Apply(car, driverAppearance.carSetup);
+                Drive424SetupMailbox.Attach(car,Argument("-drive424SetupMailbox"),Argument("-drive424SetupMailboxSha256"),driverAppearance.accountUid);
                 if (Drive424CarPaint.Apply(car, driverAppearance.colourId) == 0) throw new InvalidOperationException("The car paint material is unavailable.");
                 car.AddComponent<Drive424DriverLabel>().Initialize(car.transform, driverAppearance);
             }

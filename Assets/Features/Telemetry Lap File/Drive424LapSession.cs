@@ -58,17 +58,20 @@ namespace Perrinn424.TelemetryLapSystem
     {
         public bool AutopilotUsed { get; private set; }
         public bool OfficialSetupOnly { get; private set; }
+        public bool PermittedSetupOnly { get; private set; }
         public bool CollisionObserved { get; private set; }
         public bool CollisionDataAvailable { get; private set; }
         public bool Started { get; private set; }
-        public void Begin(bool autopilot, bool official, bool detectingContact)
+        public void Begin(bool autopilot, bool official, bool detectingContact) => Begin(autopilot,official,detectingContact,official);
+        public void Begin(bool autopilot, bool official, bool detectingContact,bool permitted)
         {
             Started = true;
             AutopilotUsed = false;
             OfficialSetupOnly = true;
+            PermittedSetupOnly = permitted;
             CollisionObserved = false;
             CollisionDataAvailable = detectingContact;
-            Observe(autopilot, official);
+            Observe(autopilot, official, permitted);
         }
         public void ObserveCollision()
         {
@@ -78,14 +81,15 @@ namespace Perrinn424.TelemetryLapSystem
         {
             CollisionDataAvailable &= detectingContact;
         }
-        public void Observe(bool autopilot, bool official)
+        public void Observe(bool autopilot, bool official) => Observe(autopilot,official,official);
+        public void Observe(bool autopilot, bool official,bool permitted)
         {
             if (!Started) return;
-            AutopilotUsed |= autopilot; OfficialSetupOnly &= official;
+            AutopilotUsed |= autopilot; OfficialSetupOnly &= official; PermittedSetupOnly &= permitted;
         }
         public bool Qualifies(bool completed, bool valid, bool ideal, bool provenance, int count, float seconds)
         {
-            return Started && completed && valid && !ideal && provenance && !AutopilotUsed && OfficialSetupOnly
+            return Started && completed && valid && !ideal && provenance && !AutopilotUsed && PermittedSetupOnly
                 && CollisionDataAvailable && !CollisionObserved && count >= 2 && count <= 180000 && seconds > 0 && seconds <= 1800;
         }
     }

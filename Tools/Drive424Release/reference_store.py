@@ -1,4 +1,5 @@
 """One bounded compatible reference per circuit; no network or credentials."""
+from lap_setup import eligible_setup, frozen_matches
 import hashlib
 import json
 import math
@@ -56,7 +57,8 @@ def inspect(data, config):
     if header.get('schemaVersion')!=1 or header.get('stride')!=15 or lap.get('competitionId')!=competition.get('id') or lap.get('trackId')!=config['track'] or lap.get('setupFingerprint')!=competition.get('setupFingerprint'):raise ValueError('Incompatible reference.')
     count=lap.get('count');duration=lap.get('lapTime');frequency=lap.get('frequency')
     if not isinstance(count,int) or not 2<=count<=180000 or len(data)!=12+length+count*60 or not isinstance(duration,(int,float)) or not math.isfinite(duration) or not 0<duration<=1800 or not isinstance(frequency,int) or not 1<=frequency<=1000:raise ValueError('Invalid reference samples.')
-    if any(lap.get(key) is not True for key in ('completed','valid','eligible','officialSetupOnly')) or lap.get('autopilotUsed') is not False or lap.get('ideal') is not False:raise ValueError('Ineligible reference.')
+    if any(lap.get(key) is not True for key in ('completed','valid','eligible')) or not eligible_setup(lap) or lap.get('autopilotUsed') is not False or lap.get('ideal') is not False:raise ValueError('Ineligible reference.')
+    if not frozen_matches(lap,competition):raise ValueError('A frozen reference setup parameter changed.')
     previous=-1
     for row in struct.iter_unpack('<15f',data[12+length:]):
         if not all(math.isfinite(x) for x in row) or row[0]<=previous:raise ValueError('Invalid reference values.')

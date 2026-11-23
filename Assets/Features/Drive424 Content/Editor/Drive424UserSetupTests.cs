@@ -30,6 +30,7 @@ namespace Perrinn.Drive424.EditorTools
             var original = car.torqueMap;
             var wheelStates = (VehicleBase.WheelState[])car.wheelState.Clone();
             var dataBus = car.data;
+            var liveReader=new Drive424SetupReader(car);
             int warnings = 0;
             Application.LogCallback watch = (message, stack, type) => {
                 if (message.Contains("RaycastScheduler")) warnings++;
@@ -49,6 +50,18 @@ namespace Perrinn.Drive424.EditorTools
                     yield return ObservePhysics();
                     Assert.That(car.wheelState[0].suspensionState.springRate, Is.GreaterThan(0), "Setup must preserve working springs");
                     Assert.That(warnings, Is.Zero, "Applying a saved setup duplicated VPP's post-physics loop");
+                    for(int edit=0;edit<6;edit++) {
+                        var selected=Data();selected.brake=60+edit;selected.throttle=1.5f+edit*.05f;
+                        Assert.That(Drive424UserSetup.UpdateLive(car.gameObject,selected),Is.SameAs(applied));
+                        Assert.That(Perrinn424RuntimeSetup.CaptureSetup(car,observed),Is.True);
+                        Assert.That(selected.Matches(observed),Is.True);
+                        yield return ObservePhysics(.25f);
+                        Assert.That(warnings,Is.Zero,"Repeated in-game Apply must preserve one physics loop");
+                        Assert.That(liveReader.Capture(),Is.True,liveReader.Error);
+                        Assert.That(liveReader.FrozenMatches,Is.True,"The actual running car must retain the permitted frozen setup");
+                        Assert.That(car.data,Is.SameAs(dataBus));
+                    }
+                    yield return ObservePhysics(2f);
                     applied.Dispose(); applied = null;
                     Assert.That(car.torqueMap, Is.SameAs(original));
                     Assert.That(car.enabled, Is.True);
@@ -64,10 +77,10 @@ namespace Perrinn.Drive424.EditorTools
                 if (applied) applied.Dispose();
             }
         }
-        static IEnumerator ObservePhysics()
+        static IEnumerator ObservePhysics(float seconds=.08f)
         {
-            float target = Time.fixedTime + .08f, deadline = Time.realtimeSinceStartup + 3;
-            for (int frame = 0; frame < 600 && Time.fixedTime < target && Time.realtimeSinceStartup < deadline; frame++)
+            float target = Time.fixedTime + seconds, deadline = Time.realtimeSinceStartup + seconds+5;
+            for (int frame = 0; frame < 12000 && Time.fixedTime < target && Time.realtimeSinceStartup < deadline; frame++)
                 yield return null;
             Assert.That(Time.fixedTime, Is.GreaterThanOrEqualTo(target), "Vehicle physics must keep advancing");
         }

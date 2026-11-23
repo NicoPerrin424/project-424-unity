@@ -1,5 +1,6 @@
 """Local recording provenance and bounded metadata discovery. No cloud credentials or uploads."""
 from datetime import datetime, timezone, timedelta
+from lap_setup import eligible_setup
 import hashlib
 import json
 import math
@@ -213,7 +214,7 @@ class LapStore:
         if data.get('autopilotUsed') is True:reason = 'Autopilot used'
         elif bad_sector is not None:reason = f'Sector {bad_sector} invalid'
         elif data.get('valid') is not True:reason = 'Lap invalid'
-        elif HEX(competition, 64) and data.get('officialSetupOnly') is not True:reason = 'Official setup changed'
+        elif HEX(competition, 64) and not eligible_setup(data):reason = 'Car setup changed or was not permitted'
         elif not HEX(competition, 64):reason = 'Practice recording'
         elif competition != competitions.get(track):reason = 'Different competition version'
         elif collision and collision['collisionObserved']:reason = 'Collision during lap'
@@ -231,7 +232,7 @@ class LapStore:
         track = data.get('trackId')
         if data.get('fileFormatVersion') != 2 or data.get('accountUid') != owner or data.get('recordedLocalDate') != date:return None
         if track not in competitions or not HEX(competitions[track], 64) or data.get('competitionId') != competitions[track]:return None
-        if any(data.get(key) is not True for key in ('completed', 'valid', 'officialSetupOnly', 'eligible')):return None
+        if any(data.get(key) is not True for key in ('completed', 'valid', 'eligible')) or not eligible_setup(data):return None
         if data.get('ideal') is not False or data.get('autopilotUsed') is not False:return None
         collision = collision_summary(data)
         if not collision or collision['collisionObserved']:return None
