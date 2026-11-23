@@ -19,6 +19,15 @@ def command(origin, *, simulation="nordschleife", launcher_update=False, remembe
                    ', and install verified PERRINN-signed Drive 424 launcher updates? '
                    'It can also read local Drive 424 lap summaries from today and export a selected lap when you press Post lap and record account-linked lap provenance locally. It can install compatible leaderboard laps for autopilot and reference timing when you launch. This connection lasts twenty minutes.')
     if sys.platform == 'darwin':
+        if remember_browser:
+            message += ' Remember 30 days allows silent reconnection for this browser and selected Team account on this origin.'
+            return ['/usr/bin/osascript', '-e', 'activate', '-e',
+                    'set answer to display dialog ' + json.dumps(message) +
+                    ' with title "Drive 424" buttons {"Cancel", "Allow once", "Remember 30 days"} default button "Cancel" cancel button "Cancel" giving up after 30',
+                    '-e', 'if gave up of answer then return "denied"',
+                    '-e', 'if button returned of answer is "Remember 30 days" then return "remembered"',
+                    '-e', 'if button returned of answer is "Allow once" then return "approved"',
+                    '-e', 'return "denied"']
         return ['/usr/bin/osascript', '-e', 'activate', '-e',
                 'set answer to display dialog ' + json.dumps(message) +
                 ' with title "Drive 424" buttons {"Cancel", "Allow"} default button "Cancel" cancel button "Cancel" giving up after 30',

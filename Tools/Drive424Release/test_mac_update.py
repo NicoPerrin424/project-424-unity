@@ -86,6 +86,19 @@ class MacUpdateTests(unittest.TestCase):
         install.assert_not_called()
         self.assertEqual(self.commands[-1][:2], ['/usr/bin/hdiutil', 'detach'])
 
+    def test_packaged_forget_command_revokes_local_record_without_starting_or_updating(self):
+        import mac_launcher
+        from browser_approval import BrowserApproval
+        approval = BrowserApproval(self.root/'Library/Application Support/PERRINN/Drive424')
+        approval.path.parent.mkdir(parents=True, exist_ok=True)
+        approval.remember('a'*64)
+        with patch('mac_launcher.sys.platform', 'darwin'), patch('mac_launcher.sys.frozen', True, create=True), patch('mac_launcher.sys.executable', str(self.installed/'Contents/MacOS/Drive424Launcher')), patch('mac_launcher.Path.home', return_value=self.root), patch('mac_launcher.run') as run, patch('mac_launcher.Connection') as connection, patch('mac_launcher.install') as install:
+            mac_launcher.main(['--forget-browser'])
+            connection.assert_not_called()
+            install.assert_not_called()
+            self.assertEqual(run.call_args.args[0][0], '/usr/bin/osascript')
+        self.assertFalse(approval.path.exists())
+
     def test_mac_transfer_uses_user_data_outside_the_app_and_a_fixed_handoff(self):
         connection = self.installed/'Contents/Resources/Connection'
         with patch('launcher_update.sys.platform', 'darwin'):

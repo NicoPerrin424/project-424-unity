@@ -1,4 +1,4 @@
-"""One revocable remembered browser for the current Windows user."""
+"""One revocable remembered browser for the current operating-system user."""
 import hashlib
 import hmac
 from pathlib import Path
@@ -7,7 +7,7 @@ import tempfile
 import time
 
 
-ORIGINS = frozenset(('https://perrinn.com', 'https://www.perrinn.com'))
+ORIGINS = frozenset(('https://perrinn.com', 'https://www.perrinn.com', 'http://localhost:4200', 'http://127.0.0.1:4200'))
 LIFETIME = 30 * 24 * 60 * 60
 FILENAME = 'browser-approval'
 

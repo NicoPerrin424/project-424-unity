@@ -42,6 +42,10 @@ def main(arguments=None):
         start()
         webbrowser.open('https://www.perrinn.com/drive-424')
         return True
+    if arguments == ['--forget-browser'] and sys.platform == 'darwin':
+        BrowserApproval(Path.home() / 'Library/Application Support/PERRINN/Drive424').forget()
+        subprocess.run(['/usr/bin/osascript', '-e', 'display alert "Drive 424" message "Drive 424 will ask for approval the next time you connect."'], check=True, timeout=45)
+        return True
     if arguments == ['--forget-browser'] and sys.platform == 'win32':
         from ctypes import windll
         try:

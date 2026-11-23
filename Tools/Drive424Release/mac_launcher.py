@@ -11,6 +11,7 @@ import tempfile
 
 from installer_update import InstallNotApproved, listening, prepare_update, publish_mac_handoff, wait_ready
 from serve import Connection
+from browser_approval import BrowserApproval
 from mac_update import install_update
 
 APP_ID = 'com.perrinn.drive424.launcher'
@@ -109,12 +110,15 @@ def install(app, *, approved_update=False):
 
 def main(arguments=None):
     arguments = sys.argv[1:] if arguments is None else arguments
-    if arguments not in ([], ['--serve'], ['--self-check'], ['--install-update'], ['perrinn-drive424://start']):
+    if arguments not in ([], ['--serve'], ['--self-check'], ['--install-update'], ['--forget-browser'], ['perrinn-drive424://start']):
         raise ValueError('Unsupported Drive 424 link.')
     if not getattr(sys, 'frozen', False) or sys.platform != 'darwin':
         raise RuntimeError('Use the packaged Drive 424 Mac launcher.')
     app = Path(sys.executable).resolve().parents[2]
-    if arguments == ['--install-update']:
+    if arguments == ['--forget-browser']:
+        BrowserApproval(Path.home() / 'Library/Application Support/PERRINN/Drive424').forget()
+        run(['/usr/bin/osascript', '-e', 'display alert "Drive 424" message "Drive 424 will ask for approval the next time you connect."'])
+    elif arguments == ['--install-update']:
         if app != installed_app().resolve():raise ValueError('Use the installed launcher to verify updates.')
         install_update(app, install)
     elif arguments == ['--self-check']:

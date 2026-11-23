@@ -77,11 +77,18 @@ class CircuitTests(unittest.TestCase):
             server.expires=0;self.assertEqual(call('status',token=token)[0],401)
         finally:server.shutdown();server.server_close();thread.join(timeout=3)
 
-    def test_windows_remembered_browser_reconnects_until_expiry_or_revocation(self):
+    def test_remembered_browser_reconnects_until_expiry_or_revocation(self):
+        from browser_approval import ORIGINS
+        for platform in ('windows', 'macos'):
+            for origin in sorted(ORIGINS):
+                with self.subTest(platform=platform, origin=origin):
+                    self.store.root.joinpath('browser-approval').unlink(missing_ok=True)
+                    self.check_remembered_browser(platform, origin)
+
+    def check_remembered_browser(self, platform, origin):
         from browser_approval import LIFETIME
         from contextlib import contextmanager
 
-        origin = 'https://perrinn.com'
         key = {'browserKey': 'a' * 64}
         prompts = []
         decisions = iter(['remembered', False, True, False, 'remembered', False])
@@ -93,7 +100,7 @@ class CircuitTests(unittest.TestCase):
         @contextmanager
         def run():
             server = Connection(self.root, data=self.store.root, confirm=confirm, port=0)
-            server.platform = 'windows'
+            server.platform = platform
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
 
@@ -119,8 +126,7 @@ class CircuitTests(unittest.TestCase):
 
         with run() as (server, call):
             self.assertEqual(call('approve')[1]['X-Drive424-Remember-Browser'], '1')
-            self.assertIsNone(call('approve', site='http://localhost:4200')[1]['X-Drive424-Remember-Browser'])
-            self.assertEqual(call('approve', key, site='http://localhost:4200')[0], 400)
+            self.assertEqual(call('approve', key, site='http://localhost:4201')[0], 403)
             self.assertEqual(call('approve', {'browserKey': 'invalid'})[0], 400)
             status, initial = call('approve', key)
             self.assertEqual(status, 200)
@@ -132,9 +138,16 @@ class CircuitTests(unittest.TestCase):
             self.assertNotEqual(resumed['token'], initial['token'])
             self.assertEqual(prompts, [(origin, True)])
             token = resumed['token']
+            saved = server.browser_approval.path.read_bytes()
+            self.assertEqual(call('approve', key)[0], 200)
+            self.assertEqual(server.browser_approval.path.read_bytes(), saved)
+            self.assertEqual(call('status', {}, token)[0], 401)
+            status, fresh = call('approve', key)
+            self.assertEqual(status, 200)
+            token = fresh['token']
             self.assertEqual(call('status', {}, token)[0], 200)
             self.assertEqual(call('action', {'action': 'prepare-update'}, token)[0], 403)
-            self.assertEqual(call('approve', key, site='https://www.perrinn.com')[0], 403)
+            self.assertEqual(call('approve', key, site='https://www.perrinn.com' if origin != 'https://www.perrinn.com' else 'https://perrinn.com')[0], 403)
             self.assertEqual(call('approve', {})[0], 200)
             self.assertEqual(prompts[-1], (origin, False))
             with patch('browser_approval.time.time', return_value=server.browser_approval.path.stat().st_mtime + LIFETIME):
@@ -384,16 +397,38 @@ class NativeHelperTests(unittest.TestCase):
             with self.assertRaises(ValueError):command('https://www.perrinn.com', simulation='test')
         self.assertEqual(ORIGINS, frozenset(('https://perrinn.com','https://www.perrinn.com','http://localhost:4200','http://127.0.0.1:4200')))
 
+    def test_mac_remembered_consent_is_explicit_and_defaults_to_cancel(self):
+        from native_consent import command
+        with patch('native_consent.sys.platform', 'darwin'):
+            script = ' '.join(command('http://localhost:4200', remember_browser=True))
+            self.assertIn('buttons {"Cancel", "Allow once", "Remember 30 days"}', script)
+            self.assertIn('default button "Cancel"', script)
+            self.assertIn('giving up after 30', script)
+            self.assertIn('return "remembered"', script)
+            self.assertIn('return "approved"', script)
+            self.assertNotIn('Remember 30 days', ' '.join(command('http://localhost:4200')))
+
+    def test_mac_forget_browser_removes_approval_without_starting_connection(self):
+        import start_connection
+        from browser_approval import BrowserApproval
+        approval = BrowserApproval(self.root/'Library/Application Support/PERRINN/Drive424')
+        approval.path.parent.mkdir(parents=True)
+        approval.remember('a'*64)
+        with patch('start_connection.sys.platform', 'darwin'), patch('start_connection.Path.home', return_value=self.root), patch('start_connection.subprocess.run'), patch('start_connection.start') as start:
+            self.assertTrue(start_connection.main(['--forget-browser']))
+            start.assert_not_called()
+        self.assertFalse(approval.path.exists())
+
     def test_native_confirmation_requires_success_and_exact_approved_output(self):
         from unittest.mock import Mock
         server=Connection(self.root,data=self.root/'Consent',port=0)
         try:
-            for code,output,expected in [(0,b'approved\n',True),(0,b'denied\n',False),(1,b'approved\n',False)]:
+            for code,output,expected in [(0,b'approved\n',True),(0,b'denied\n',False),(1,b'approved\n',False),(0,b'remembered\n','remembered'),(1,b'remembered\n',False),(0,b'approved remembered\n',False)]:
                 process=Mock(returncode=code)
                 process.poll.return_value=code
                 process.communicate.return_value=(output,b'')
                 with patch('serve.subprocess.Popen',return_value=process):
-                    self.assertEqual(server.native_confirm(Mock(),'http://localhost:4200'),expected)
+                    self.assertEqual(server.native_confirm(Mock(),'http://localhost:4200',True),expected)
                 self.assertIsNone(server.pending)
         finally:server.server_close()
 

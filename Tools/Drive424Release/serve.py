@@ -140,7 +140,7 @@ class Connection(ThreadingHTTPServer):
         return 200,None
 
     def can_remember(self,origin):
-        return self.platform == 'windows' and origin in REMEMBER_ORIGINS
+        return self.platform in ('windows', 'macos') and origin in REMEMBER_ORIGINS
 
     def running(self):return self.app is not None and self.app.poll() is None
 
