@@ -17,12 +17,12 @@ namespace VehiclePhysics.UI
             Step.CentreAfterLeft => "Left checked. Return to centre.",
             Step.Right => "Turn right. Does the preview move right?\nIf reversed, select Reverse direction.",
             Step.CentreAfterRight => "Right checked. Return to centre.",
-            Step.Ready => "Both directions checked.\nSave only if the preview follows your wheel.",
+            Step.Ready => "Both directions checked.\nThe preview should follow your steering.",
             _ => ""
         };
         public void Reset() => step = Step.Inactive;
         public void Begin() => step = Step.Centre;
-        public bool CanSave(float value) => step == Step.Ready && Mathf.Abs(value) <= CentreTolerance;
+        public bool IsComplete(float value) => step == Step.Ready && Mathf.Abs(value) <= CentreTolerance;
         public void Sample(float value)
         {
             bool centred = Mathf.Abs(value) <= CentreTolerance;

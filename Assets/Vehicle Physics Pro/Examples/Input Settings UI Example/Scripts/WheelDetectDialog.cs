@@ -35,6 +35,7 @@ public class WheelDetectDialog : InputDetectionDialogBase
 	public Button cancelButton;
 	public Button restartButton;
 	public Button reverseButton;
+	public Button checkButton;
 	public Text instructionText;
 	public Text responseText;
 	public string calibrationInstruction = "Turn fully right, then fully left.";
@@ -61,6 +62,7 @@ public class WheelDetectDialog : InputDetectionDialogBase
 		UITools.AddListener(cancelButton, OnCancel);
 		UITools.AddListener(restartButton, OnRestart);
 		UITools.AddListener(reverseButton, OnReverse);
+		UITools.AddListener(checkButton, OnCheck);
 		OnRestart();
 		}
 
@@ -71,6 +73,7 @@ public class WheelDetectDialog : InputDetectionDialogBase
 		UITools.RemoveListener(cancelButton, OnCancel);
 		UITools.RemoveListener(restartButton, OnRestart);
 		UITools.RemoveListener(reverseButton, OnReverse);
+		UITools.RemoveListener(checkButton, OnCheck);
 
 		// Our temporary binding doesn't count against this as the action
 		// is not part of any registered user.
@@ -355,8 +358,13 @@ public class WheelDetectDialog : InputDetectionDialogBase
 		UITools.SetText(reverseButton.GetComponentInChildren<Text>(), "Reverse direction");
 		var rect = (RectTransform)reverseButton.transform;
 		rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, 0);
-		rect.anchoredPosition = new Vector2(0, 64);
+		rect.anchoredPosition = new Vector2(112, 64);
 		rect.sizeDelta = new Vector2(210, 30);
+		checkButton = Instantiate(reverseButton, transform);
+		checkButton.name = "Check direction";
+		checkButton.onClick = new Button.ButtonClickedEvent();
+		UITools.SetText(checkButton.GetComponentInChildren<Text>(), "Check direction");
+		((RectTransform)checkButton.transform).anchoredPosition = new Vector2(-112, 64);
 		((RectTransform)transform).sizeDelta = new Vector2(509.4f, 310);
 		((RectTransform)restartButton.transform).sizeDelta = new Vector2(140, 30);
 		if (okButton != null) ((RectTransform)okButton.transform).sizeDelta = new Vector2(140, 30);
@@ -386,10 +394,11 @@ public class WheelDetectDialog : InputDetectionDialogBase
 			: (value < 0 ? "← Left " : "Right → ") + Mathf.RoundToInt(Mathf.Abs(value) * 100) + "%");
 		if (okButton != null)
 			{
-			okButton.interactable = CanCheck() && (!m_check.Active || m_check.CanSave(value));
-			UITools.SetText(okButton.GetComponentInChildren<Text>(), m_check.Active ? "Save steering" : "Check direction");
+			okButton.interactable = CanCheck();
+			UITools.SetText(okButton.GetComponentInChildren<Text>(), "Save steering");
 			}
 		if (reverseButton != null) reverseButton.gameObject.SetActive(m_check.Active);
+		if (checkButton != null) checkButton.interactable = CanCheck();
 		}
 
 	void OnReverse ()
@@ -409,17 +418,18 @@ public class WheelDetectDialog : InputDetectionDialogBase
 		}
 
 
+	void OnCheck ()
+		{
+		if (!CanCheck()) return;
+		m_check.Begin();
+		RefreshFeedback(m_testAxis.Value());
+		}
+
+
 	void OnAccept ()
 		{
 		if (!CanCheck()) return;
-		if (!m_check.Active)
-			{
-			m_check.Begin();
-			RefreshFeedback(m_testAxis.Value());
-			return;
-			}
 		UpdateBinding();
-		if (!m_check.CanSave(m_testAxis.Value())) return;
 		assigned = true;
 		if (m_testAxis.activeBindings.Count > 0)
 			settings = m_testAxis.activeBindings[0].ReadSettings();

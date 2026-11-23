@@ -381,11 +381,12 @@ namespace VehiclePhysics.UI
             right.alignment = TextAnchor.MiddleRight;
             detection.responseText = Label(detection.transform, "Centre", 54, 332, 712, 34, 23);
             detection.responseText.alignment = TextAnchor.MiddleCenter;
-            detection.reverseButton = Button(detection.transform, "Reverse direction", 210, 394, 400, 52, null);
+            detection.checkButton = Button(detection.transform, "Check direction", 32, 394, 356, 52, null);
+            detection.reverseButton = Button(detection.transform, "Reverse direction", 420, 394, 368, 52, null);
             detection.reverseButton.gameObject.SetActive(false);
             detection.cancelButton = Button(detection.transform, "Cancel", 32, 472, 230, 58, null);
             detection.restartButton = Button(detection.transform, "Restart", 294, 472, 230, 58, null);
-            detection.okButton = Button(detection.transform, "Check direction", 556, 472, 230, 58, null);
+            detection.okButton = Button(detection.transform, "Save steering", 556, 472, 230, 58, null);
         }
 
         void BuildPedal(PedalDetectDialog detection)

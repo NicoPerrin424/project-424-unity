@@ -15,23 +15,23 @@ using Object = UnityEngine.Object;
 public class SteeringDirectionCheckTests
 {
     [Test]
-    public void SavingRequiresBothDirectionsWithCentreBetweenAndAtTheEnd()
+    public void OptionalCheckTracksBothDirectionsWithCentreBetweenAndAtTheEnd()
     {
         var check = new SteeringDirectionCheck();
         check.Begin();
         foreach (float value in new[] { -1f, 1f, 0f, .03f, .4f, 1f }) check.Sample(value);
-        Assert.That(check.CanSave(0), Is.False, "Wrong direction and small movements cannot pass left.");
+        Assert.That(check.IsComplete(0), Is.False, "Wrong direction and small movements cannot pass left.");
         check.Sample(-1);
         check.Sample(1);
-        Assert.That(check.CanSave(0), Is.False, "Crossing straight to right cannot skip returning to centre.");
+        Assert.That(check.IsComplete(0), Is.False, "Crossing straight to right cannot skip returning to centre.");
         check.Sample(0);
         check.Sample(1);
-        Assert.That(check.CanSave(0), Is.False, "The final centre must actually be observed.");
+        Assert.That(check.IsComplete(0), Is.False, "The final centre must actually be observed.");
         check.Sample(0);
-        Assert.That(check.CanSave(0), Is.True);
-        Assert.That(check.CanSave(.2f), Is.False, "Saving must still require a centred wheel.");
+        Assert.That(check.IsComplete(0), Is.True);
+        Assert.That(check.IsComplete(.2f), Is.False, "Completion indicates a centred wheel.");
         check.Begin();
-        Assert.That(check.CanSave(0), Is.False, "Reversing direction starts verification again.");
+        Assert.That(check.IsComplete(0), Is.False, "Reversing direction starts verification again.");
         check.Reset();
         Assert.That(check.Active, Is.False);
     }
@@ -58,7 +58,8 @@ public class SteeringDirectionCheckTests
             Assert.That(wheel.wheelRightImage.fillOrigin, Is.EqualTo((int)Image.OriginHorizontal.Left));
             Assert.That(wheel.responseText.text, Does.Contain("Move a steering control"));
             Assert.That(wheel.okButton.interactable, Is.False);
-            Assert.That(wheel.okButton.GetComponentInChildren<Text>().text, Is.EqualTo("Check direction"));
+            Assert.That(wheel.checkButton.interactable, Is.False);
+            Assert.That(wheel.okButton.GetComponentInChildren<Text>().text, Is.EqualTo("Save steering"));
             // Exercise the longest prompts and conditional action at desktop font density.
             var check = (SteeringDirectionCheck)typeof(WheelDetectDialog).GetField("m_check",
                 BindingFlags.NonPublic | BindingFlags.Instance).GetValue(wheel);
@@ -68,9 +69,9 @@ public class SteeringDirectionCheckTests
             Canvas.ForceUpdateCanvases();
             Assert.That(wheel.reverseButton.gameObject.activeInHierarchy, Is.True);
             foreach (var label in new[] { wheel.instructionText, wheel.responseText,
-                wheel.reverseButton.GetComponentInChildren<Text>(), wheel.okButton.GetComponentInChildren<Text>() })
+                wheel.reverseButton.GetComponentInChildren<Text>(), wheel.checkButton.GetComponentInChildren<Text>(), wheel.okButton.GetComponentInChildren<Text>() })
                 Assert.That(label.preferredHeight, Is.LessThanOrEqualTo(label.rectTransform.rect.height + 1), label.text);
-            var buttons = new[] { wheel.reverseButton, wheel.cancelButton, wheel.restartButton, wheel.okButton };
+            var buttons = new[] { wheel.checkButton, wheel.reverseButton, wheel.cancelButton, wheel.restartButton, wheel.okButton };
             foreach (var button in buttons)
             {
                 Assert.That(button.navigation.mode, Is.Not.EqualTo(Navigation.Mode.None));
@@ -92,7 +93,7 @@ public class SteeringDirectionCheckTests
     }
 
     [UnityTest]
-    public IEnumerator RealAxisCalibrationChecksReversalRestartAndCancelWithoutSavingEarly()
+    public IEnumerator RealAxisCanSaveImmediatelyOrDuringOptionalCheckAndRetainsReversalRestartAndCancel()
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         yield return new EnterPlayMode();
@@ -117,13 +118,20 @@ public class SteeringDirectionCheckTests
                 }
                 Sample(20000); Sample(32767); Sample(-32767);
                 Assert.That(wheel.okButton.interactable, Is.True);
+                Assert.That(wheel.checkButton.interactable, Is.True);
                 wheel.okButton.onClick.Invoke();
+                Assert.That(wheel.assigned, Is.True, "A detected binding can save without checking directions.");
+                Assert.That(wheel.gameObject.activeSelf, Is.False);
+                hardware.state.analog[0] = 0;
+                wheel.gameObject.SetActive(true);
+                Sample(20000); Sample(32767); Sample(-32767);
+                wheel.checkButton.onClick.Invoke();
                 Assert.That(wheel.assigned, Is.False);
                 Assert.That(wheel.gameObject.activeSelf, Is.True);
                 Assert.That(wheel.reverseButton.gameObject.activeSelf, Is.True);
                 Sample(0); Sample(32767);
                 Assert.That(wheel.responseText.text, Does.Contain("Right"));
-                Assert.That(wheel.okButton.interactable, Is.False, "Right cannot pass the requested left check.");
+                Assert.That(wheel.okButton.interactable, Is.True, "An incomplete optional check never blocks saving.");
                 // Deliberate wrong-direction mapping, then correct it and verify afresh.
                 wheel.reverseButton.onClick.Invoke();
                 Sample(-32767);
@@ -136,14 +144,12 @@ public class SteeringDirectionCheckTests
                 Sample(0); Sample(32767); Sample(0);
                 Assert.That(wheel.okButton.interactable, Is.True);
                 Sample(10000);
-                Assert.That(wheel.okButton.interactable, Is.False);
-                wheel.SendMessage("OnAccept");
-                Assert.That(wheel.assigned, Is.False, "Direct invocation also respects the save guard.");
+                Assert.That(wheel.okButton.interactable, Is.True, "Saving does not require centring.");
                 Sample(0);
                 wheel.reverseButton.onClick.Invoke();
-                Assert.That(wheel.okButton.interactable, Is.False, "Reverse invalidates a completed check.");
+                Assert.That(wheel.okButton.interactable, Is.True, "Reversing never blocks saving.");
                 wheel.reverseButton.onClick.Invoke();
-                Sample(0); Sample(-32767); Sample(0); Sample(32767); Sample(0);
+                Sample(12000);
                 wheel.okButton.onClick.Invoke();
                 Assert.That(wheel.assigned, Is.True);
                 Assert.That(wheel.gameObject.activeSelf, Is.False);
@@ -153,7 +159,7 @@ public class SteeringDirectionCheckTests
                 Assert.That(wheel.assigned, Is.False);
                 Assert.That(wheel.okButton.interactable, Is.False);
                 Sample(20000); Sample(32767); Sample(-32767);
-                wheel.okButton.onClick.Invoke();
+                wheel.checkButton.onClick.Invoke();
                 wheel.restartButton.onClick.Invoke();
                 Assert.That(wheel.okButton.interactable, Is.False);
                 Assert.That(wheel.reverseButton.gameObject.activeSelf, Is.False);
