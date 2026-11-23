@@ -142,7 +142,7 @@ public static class Drive424ReleaseBuilder
         ValidateRuntimeData(Addressables.BuildPath, EditorUserBuildSettings.activeBuildTarget.ToString());
         PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
         string player = Path.Combine(output, IsWindows ? "Player/Drive424.exe" : "Player/Drive424.app"); Directory.CreateDirectory(Path.GetDirectoryName(player));
-        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { basePath }, locationPathName = player, target = EditorUserBuildSettings.activeBuildTarget, options = BuildOptions.Development });
+        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { basePath }, locationPathName = player, target = EditorUserBuildSettings.activeBuildTarget, options = BuildOptions.None });
         if (report.summary.result != BuildResult.Succeeded) throw new InvalidOperationException("Base player build failed.");
         string streaming = IsWindows ? Path.Combine(output, "Player/Drive424_Data/StreamingAssets/aa")
             : Path.Combine(player, "Contents/Resources/Data/StreamingAssets/aa");

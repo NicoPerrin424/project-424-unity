@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 from frozen_source import read_manifest, verify_project_copy
+from player_build import verify_release_player
 
 
 def verify_release_audio(workspace):
@@ -141,6 +142,10 @@ def main():
         for name in (('car-settings.json',) if args.track == 'goodwood' else ('car-settings.json', 'competition.json')):
             print((output/'Settings'/name).read_text())
         return
+    if not args.content_only:
+        data = output/('Player/Drive424_Data' if args.platform == 'windows'
+                       else 'Player/Drive424.app/Contents/Resources/Data')
+        verify_release_player(data)
     if not args.base_only:
         evidence = output/'BuildEvidence'
         evidence.mkdir(exist_ok=True)

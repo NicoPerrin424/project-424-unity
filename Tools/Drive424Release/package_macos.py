@@ -11,6 +11,22 @@ import time
 from update_signature import public_key
 
 from launcher_version import SOURCES, launcher_id
+from player_build import verify_release_player
+
+
+def sign_bundle(app, identity=None):
+    command = ['/usr/bin/codesign', '--force', '--deep', '--sign', identity or '-']
+    if identity:
+        command += ['--options', 'runtime', '--timestamp']
+    subprocess.run(command + [str(app)], check=True, timeout=120)
+    subprocess.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', str(app)], check=True, timeout=30)
+
+
+def sign_payload(app, identity=None):
+    # The Unity player lives in Resources, outside codesign's normal nested-code
+    # locations. Sign it explicitly before sealing the enclosing launcher.
+    sign_bundle(app/'Contents/Resources/Base/Drive424.app', identity)
+    sign_bundle(app, identity)
 
 
 def main():
@@ -24,6 +40,7 @@ def main():
     args = parser.parse_args()
     if sys.platform != 'darwin':
         raise RuntimeError('Build the Mac installer on macOS.')
+    verify_release_player(args.build_root/'Player/Drive424.app/Contents/Resources/Data')
     if sys.version_info[:3] != (3, 14, 10):
         raise RuntimeError('Build with the verified official universal2 Python 3.14.10 runtime.')
     import PyInstaller
@@ -83,11 +100,7 @@ def main():
         releases = {track: store.config['id'] for track, store in server.stores.items()}
     finally:
         server.server_close()
-    sign = ['/usr/bin/codesign', '--force', '--deep', '--sign', args.signing_identity or '-']
-    if args.signing_identity:
-        sign += ['--options', 'runtime', '--timestamp']
-    subprocess.run(sign + [str(app)], check=True, timeout=120)
-    subprocess.run(['/usr/bin/codesign', '--verify', '--deep', '--strict', str(app)], check=True, timeout=30)
+    sign_payload(app, args.signing_identity)
     subprocess.run([str(app/'Contents/MacOS/Drive424Launcher'),'--self-check'],check=True,timeout=30)
     # A distinct installer identity prevents Launch Services from routing an update
     # into an already-running connection with the same application identity.
@@ -110,8 +123,7 @@ def main():
     installer_info.write_bytes(plistlib.dumps(info))
     payload=installer/'Contents/Resources/Payload';payload.mkdir()
     app.rename(payload/app.name)
-    subprocess.run(sign+[str(installer)],check=True,timeout=120)
-    subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(installer)],check=True,timeout=30)
+    sign_bundle(installer, args.signing_identity)
     image = output / 'Drive424Setup.dmg'
     subprocess.run(['/usr/bin/hdiutil', 'create', '-volname', 'Drive 424', '-srcfolder', str(image_root),
                     '-format', 'UDZO', str(image)], check=True, timeout=120)

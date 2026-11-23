@@ -10,6 +10,7 @@ import zipfile
 import time
 from update_signature import public_key
 from launcher_version import SOURCES, launcher_id
+from player_build import verify_release_player
 
 PYTHON_SHA = '90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159'
 
@@ -63,6 +64,7 @@ def main():
     tool = Path(__file__).resolve().parent
     build_root = (args.build_root or tool.parent.parent / 'Builds/Drive424/NordschleifeWindows').resolve()
     output = args.output.resolve() if args.output else build_root
+    verify_release_player(build_root/'Player/Drive424_Data')
     if args.output:output.mkdir(parents=True,exist_ok=False)
     verify_runtime_data(build_root/'Player')
     marker=build_root/'Player/content-api.json'
