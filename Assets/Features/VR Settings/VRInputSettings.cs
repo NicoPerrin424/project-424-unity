@@ -15,7 +15,6 @@ namespace VehiclePhysics.UI
         VRSettingsView view;
         VRDrivingActions actions;
         bool returnToMenu, autopilotAtPause;
-        readonly DrivingMenuAudio audio = new DrivingMenuAudio();
         readonly VRSettingsPointer pointer = new VRSettingsPointer();
         readonly VRSettingsControllers controllers = new VRSettingsControllers();
         VPInputManager inputDriver;
@@ -269,7 +268,6 @@ namespace VehiclePhysics.UI
         {
             if (menuActive) return;
             menuActive = true;
-            audio.SetPaused(true);
             autopilotAtPause = actions.AutopilotOn;
             previousDisableFFB = InputManager.instance.runtime.disableForceFeedback;
             // Assignment needs fresh keyboard and DirectInput samples even in solo
@@ -288,7 +286,6 @@ namespace VehiclePhysics.UI
         void EndMenu()
         {
             if (!menuActive) return;
-            audio.SetPaused(false);
             InputManager.instance.runtime.disableForceFeedback = actions != null && actions.AutopilotOn != autopilotAtPause
                 ? actions.AutopilotOn : previousDisableFFB;
             if (inputDriver != null) inputDriver.updateDevicesAt = previousInputUpdate;

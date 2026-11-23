@@ -407,7 +407,7 @@ public class Perrinn424VrSettingsTests
             AudioListener.pause = false;
             Click(vr, camera, launch);
             Assert.That(Time.timeScale, Is.EqualTo(.5f));
-            Assert.That(AudioListener.pause, Is.True);
+            Assert.That(AudioListener.pause, Is.False, "Menu navigation must keep simulation audio playing.");
             Assert.That(manager.runtime.disableForceFeedback, Is.True);
             var reset = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Re-center VR headset position");
             var home = reset.transform.parent.gameObject;
@@ -616,7 +616,7 @@ public class Perrinn424VrSettingsTests
             Assert.That(handler.isSetupOpen, Is.False);
             Assert.That(manager.users.Count, Is.Zero);
             Assert.That(Time.timeScale, Is.EqualTo(.5f), "Saving from the menu preserves the running speed.");
-            Assert.That(AudioListener.pause, Is.True);
+            Assert.That(AudioListener.pause, Is.False, "Menu navigation must keep simulation audio playing.");
             Assert.That(home.activeSelf, Is.True);
             Click(vr, camera, home.GetComponentsInChildren<Button>().Single(b => b.name == "Back to driving"));
             Assert.That(Time.timeScale, Is.EqualTo(.5f), "Closing the menu must preserve the running speed.");

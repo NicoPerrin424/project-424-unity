@@ -16,7 +16,6 @@ namespace Perrinn424.UI
         readonly InputSetupHandler inputSettings;
         readonly InputSetupView settingsView;
         bool settingsWereOpen;
-        readonly DrivingMenuAudio audio = new DrivingMenuAudio();
         readonly Canvas overlay;
         readonly RectTransform steeringNotice;
         readonly Text steeringNoticeText;
@@ -135,11 +134,7 @@ namespace Perrinn424.UI
                 settingsView.Refresh();
                 Fit(settingsView.root, ((RectTransform)overlay.transform).rect);
             }
-            if (!available)
-            {
-                audio.SetPaused(desktop && settingsOpen && overlay && overlay.isActiveAndEnabled);
-                return;
-            }
+            if (!available) return;
             if (returnFromSettings) OpenMenu();
 
             if (UnityInput.GetKeyDown(UnityKey.M))
@@ -159,8 +154,6 @@ namespace Perrinn424.UI
             if (guide.Root.gameObject.activeSelf) Fit(guide.Root, bounds);
             if (LapTimesOpen) Fit(lapTimes.Root, bounds);
             if (display.IsOpen) Fit(display.Root, bounds);
-            audio.SetPaused(menu.gameObject.activeSelf || exitConfirmation.gameObject.activeSelf
-                || guide.Root.gameObject.activeSelf || LapTimesOpen || display.IsOpen || settingsOpen);
         }
 
         bool LapTimesOpen => lapTimes != null && lapTimes.Root && lapTimes.Root.gameObject.activeSelf;
@@ -274,7 +267,6 @@ namespace Perrinn424.UI
 
         public void Dispose()
         {
-            audio.SetPaused(false);
             if (steeringNotice) UnityEngine.Object.Destroy(steeringNotice.gameObject);
             HidePages();
             if (settingsView != null)

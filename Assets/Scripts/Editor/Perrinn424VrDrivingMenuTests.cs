@@ -327,7 +327,10 @@ public class Perrinn424VrDrivingMenuTests
         var button = Object.FindObjectsOfType<Button>().Single(b => b.name == "Menu");
         var menu = button.transform.parent.Find("Desktop driving menu");
         var confirmation = menu.parent.Find("Desktop exit confirmation");
+        AudioListener.pause = false;
         button.onClick.Invoke();
+        yield return null;
+        Assert.That(AudioListener.pause, Is.False, "Opening the desktop menu must keep simulation audio playing.");
 
         Find(menu, "Autopilot: Off").onClick.Invoke();
         Assert.That(autopilot.IsOn, Is.True);
@@ -342,6 +345,8 @@ public class Perrinn424VrDrivingMenuTests
         Find(menu, "Exit driving").onClick.Invoke();
         Assert.That(menu.gameObject.activeSelf, Is.False);
         Assert.That(confirmation.gameObject.activeSelf, Is.True);
+        yield return null;
+        Assert.That(AudioListener.pause, Is.False, "Exit confirmation must keep simulation audio playing.");
         Find(confirmation, "Back to menu").onClick.Invoke();
         Assert.That(menu.gameObject.activeSelf, Is.True);
         Assert.That(confirmation.gameObject.activeSelf, Is.False);
