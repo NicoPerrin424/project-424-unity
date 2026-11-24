@@ -111,7 +111,7 @@ namespace Perrinn.Drive424
             driver.SetStandingStartTransition(true);
             session.Restore(driver);
             Time.timeScale = TimeScaleController.IsRealTimeRequired ? 1 : resumeScale; ownsPause = false;
-            yield return null;
+            yield return Drive424TrackSettling.Wait(driver);
             transition.Placed(Drive424PairClient.Now);
             while (transition.Active) {
                 transition.Step(Drive424PairClient.Now, Time.frameCount);

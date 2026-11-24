@@ -59,7 +59,7 @@ namespace Perrinn.Drive424.EditorTools
                     hold.Place(car, position, rotation);
                     float end = Time.time + seconds;
                     while (Time.time < end) yield return null;
-                    Assert.That(Vector3.Distance(car.GetComponent<Rigidbody>().position, position), Is.LessThan(.005f));
+                    Assert.That(Vector2.Distance(new Vector2(car.GetComponent<Rigidbody>().position.x, car.GetComponent<Rigidbody>().position.z), new Vector2(position.x, position.z)), Is.LessThan(.005f));
                     Assert.That(car.throttlePosition, Is.Zero, "Grid hold ignores the held accelerator.");
                     Assert.That(Mathf.Abs(car.steerAngle), Is.GreaterThan(1), "Steering inputs remain live during the hold.");
                     held = false;
@@ -84,6 +84,75 @@ namespace Perrinn.Drive424.EditorTools
                 hold.Release();
                 car.RaceGridHold = null;
                 car.onBeforeUpdateBlocks -= drive;
+            }
+        }
+
+        static readonly string[] SettlingCircuits = { "Silverstone", "Le Mans", "Nordschleife" };
+        [UnityTest, Timeout(120000)]
+        public IEnumerator PlacementSettlesAllTyresAndKeepsFeedbackQuietUntilRelease([ValueSource(nameof(SettlingCircuits))] string circuit)
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 " + circuit + " Scene.unity");
+            foreach (var platform in Object.FindObjectsOfType<Perrinn424.MotionSystemsPlatform>(true)) platform.enabled = false;
+            foreach (var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>(true)) writer.enabled = false;
+            yield return new EnterPlayMode();
+            yield return CheckSettling();
+            yield return new ExitPlayMode();
+        }
+        static IEnumerator CheckSettling()
+        {
+            var car = Object.FindObjectOfType<Perrinn424CarController>();
+            var pilot = car.GetComponentInChildren<Autopilot>(true);
+            if (pilot && pilot.IsOn) pilot.ToggleStatus();
+            var input = car.GetComponentInChildren<Perrinn424.Perrinn424Input>(true);
+            input.forceFeedbackEnabled = true;
+            input.forceFeedbackModel = Perrinn424.Perrinn424Input.ForceFeedbackModel.V2;
+            Action controls = () => {
+                var values = car.data.Get(Channel.Input);
+                values[InputData.Steer] = 0; values[InputData.Throttle] = 0; values[InputData.Brake] = 5000;
+            };
+            car.onBeforeUpdateBlocks += controls;
+            var transition = new Drive424GridTransition(car.transform);
+            car.RaceGridHold = () => transition.Held;
+            try {
+                yield return null;
+                Assert.That(Drive424RaceGrid.TryPose(car, 1, out var position, out var rotation), Is.True);
+                var body = car.GetComponent<Rigidbody>();
+                // A moving/turned source must not carry its old road loads onto the grid.
+                foreach (float yaw in new[] { 0f, 90f, 180f }) {
+                    car.Reposition(position + Vector3.up * .5f, rotation * Quaternion.Euler(0, yaw, 0));
+                    body.velocity = new Vector3(15, 0, 5);
+                    double fixedTime = Time.fixedTimeAsDouble;
+                    while (Time.fixedTimeAsDouble <= fixedTime) yield return null;
+                    transition.Cover();
+                    transition.Place(car, position, rotation, Drive424PairClient.Now);
+                    double deadline = Drive424PairClient.Now + 4;
+                    while (transition.Active && Drive424PairClient.Now < deadline) {
+                        transition.Step(Drive424PairClient.Now, Time.frameCount);
+                        yield return null;
+                    }
+                    Assert.That(transition.Active, Is.False, "Settling and reveal have a bounded duration.");
+                    Assert.That(transition.Held, Is.True);
+                    float load = 0;
+                    foreach (var wheel in car.wheelState) {
+                        Assert.That(wheel.grounded, Is.True, "Every tyre must reach the track before launch.");
+                        Assert.That(wheel.suspensionState.verticalTireLoad, Is.GreaterThan(0));
+                        load += wheel.suspensionState.verticalTireLoad;
+                    }
+                    float weight = body.mass * Physics.gravity.magnitude;
+                    Assert.That(load, Is.InRange(weight * .75f, weight * 1.25f), "Reject frozen suspension preload.");
+                    foreach (var actor in car.GetComponentsInChildren<Rigidbody>(true))
+                        Assert.That(actor.isKinematic, Is.False, "Suspension actors remain physical.");
+                    Assert.That(new Vector2(body.position.x - position.x, body.position.z - position.z).magnitude, Is.LessThan(.005f));
+                    Assert.That(Mathf.Abs(body.velocity.y), Is.LessThan(.1f));
+                    Assert.That(input.TransitionFeedbackGain, Is.Zero, "Finishing the picture fade must not restore grid torque.");
+                    Assert.That(input.GetForceFeedback().forceMagnitude, Is.Zero);
+                    transition.ReleaseAtGreen();
+                    Assert.That(input.TransitionFeedbackGain, Is.EqualTo(1));
+                    fixedTime = Time.fixedTimeAsDouble;
+                    while (Time.fixedTimeAsDouble <= fixedTime) yield return null;
+                }
+            } finally {
+                transition.Dispose(); car.RaceGridHold = null; car.onBeforeUpdateBlocks -= controls;
             }
         }
 

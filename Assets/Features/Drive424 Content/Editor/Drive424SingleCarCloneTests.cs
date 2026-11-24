@@ -263,7 +263,10 @@ public sealed class Drive424SingleCarCloneTests
     {
         var source=GameObject.Find("PERRINN 424 Le Mans").GetComponent<Perrinn424CarController>();
         var gridHold=new Drive424GridHold();bool releasedGrid=false;
-        if(gridHeld)gridHold.Place(source,source.GetComponent<Rigidbody>().position,source.GetComponent<Rigidbody>().rotation);
+        if(gridHeld) {
+            source.RaceGridHold=()=>!releasedGrid;
+            gridHold.Place(source,source.GetComponent<Rigidbody>().position,source.GetComponent<Rigidbody>().rotation);
+        }
         int originalId=source.GetInstanceID();
         int previousFrameRate=Application.targetFrameRate,previousVsync=QualitySettings.vSyncCount;
         QualitySettings.vSyncCount=0;Application.targetFrameRate=120;
@@ -356,7 +359,7 @@ public sealed class Drive424SingleCarCloneTests
                     } else {
                         Assert.That(root.GetComponent<Rigidbody>().isKinematic,Is.False);
                         if(gridHeld && !releasedGrid) {
-                            Assert.That(source.GetComponent<Rigidbody>().isKinematic,Is.True,"Clone creation must retain the local grid hold");
+                            Assert.That(source.GetComponent<Rigidbody>().isKinematic,Is.False,"The held local car must keep settling physically");
                             gridHold.Release();releasedGrid=true;
                             source.GetComponentInChildren<Perrinn424.AutopilotSystem.Autopilot>().ToggleStatus();
                         }
@@ -429,6 +432,7 @@ public sealed class Drive424SingleCarCloneTests
             }
         } finally {
             gridHold.Release();
+            if(gridHeld)source.RaceGridHold=null;
             Application.targetFrameRate=previousFrameRate;QualitySettings.vSyncCount=previousVsync;
             Application.logMessageReceived-=watchScheduler;if(presentation)Object.DestroyImmediate(presentation);if(feedback)Object.DestroyImmediate(feedback);if(runtime)Object.DestroyImmediate(runtime);}
     }

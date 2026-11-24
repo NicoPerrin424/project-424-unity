@@ -45,9 +45,9 @@ namespace Perrinn.Drive424
         }
         public void Place(Perrinn424CarController car, Vector3 position, Quaternion rotation, double now)
         {
-            hold.Place(car, position, rotation); heldCar = car; Held = true; Placed(now);
+            hold.Place(car, position, rotation); heldCar = car; Held = true; Placed(now); SetOpacity(Opacity);
         }
-        public void ReleaseHold() { Held = false; hold.Release(); heldCar = null; }
+        public void ReleaseHold() { Held = false; hold.Release(); heldCar = null; SetOpacity(Opacity); }
         public void ReleaseAtGreen()
         {
             var car = heldCar;
@@ -71,7 +71,7 @@ namespace Perrinn.Drive424
         {
             cover.color = new Color(0, 0, 0, alpha);
             if (input) {
-                if (alpha > 0) input.SetTransitionFeedback(this, 1 - alpha);
+                if (Held || alpha > 0) input.SetTransitionFeedback(this, Held ? 0 : 1 - alpha);
                 else input.RemoveTransitionFeedback(this);
             }
         }
@@ -87,6 +87,7 @@ namespace Perrinn.Drive424
             canvas.worldCamera = camera;
             canvas.renderMode = camera ? RenderMode.ScreenSpaceCamera : RenderMode.ScreenSpaceOverlay;
             if (camera) canvas.planeDistance = Mathf.Max(.1f, camera.nearClipPlane * 1.1f);
+            if (placed && Held && !hold.SettlementComplete) placedAt = now;
             float alpha;
             if (!placed) {
                 alpha = Mathf.SmoothStep(0, 1, (float)((now - began) / FadeOutSeconds));

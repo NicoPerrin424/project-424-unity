@@ -1,51 +1,46 @@
-using System;
+using System.Collections;
 using UnityEngine;
 using VehiclePhysics;
 
 namespace Perrinn.Drive424
 {
-    // Hold every actor, including generated unsprung bodies, without locking inertia axes.
+    // Pin only planar motion: heave, tilt and every suspension actor remain physical.
     public sealed class Drive424GridHold
     {
-        Rigidbody[] bodies;
-        bool[] kinematic;
-        public void Place(Perrinn424CarController car, Vector3 position, Quaternion rotation)
+        Perrinn424CarController car;
+        Coroutine routine;
+        Drive424TrackSettling settling;
+        public bool SettlementComplete => settling == null || settling.Complete;
+        public void Place(Perrinn424CarController owner, Vector3 position, Quaternion rotation)
         {
-            Release();
-            var actors = car.GetComponentsInChildren<Rigidbody>(true);
-            if (actors.Length > 64) throw new InvalidOperationException("Grid actor budget exceeded.");
-            Zero(actors);
-            // HardReposition resets asynchronously; keep the same solver and actor ownership.
+            Release(); car = owner; settling = new Drive424TrackSettling();
+            var motion = new Drive424VehicleMotion(car.GetComponent<Rigidbody>(), car);
             car.Reposition(position, rotation);
             car.SetWheelStateVars(new VehicleBase.WheelStateVars[car.wheelState.Length]);
             foreach (var wheel in car.wheelState) wheel.wheelCol.api.ResetMomentum();
-            Zero(actors);
-            bodies = actors;
-            kinematic = new bool[bodies.Length];
-            for (int i = 0; i < bodies.Length; i++) {
-                kinematic[i] = bodies[i].isKinematic;
-                // FreezeAll exposes zero inertia to the running vehicle solver.
-                bodies[i].isKinematic = true;
+            foreach (var actor in car.GetComponentsInChildren<Rigidbody>(true)) if (!actor.isKinematic) {
+                actor.velocity = Vector3.zero; actor.angularVelocity = Vector3.zero;
             }
             var state = car.GetVehicleStateVars();
             state.lastVelocity = state.lastAngularVelocity = Vector3.zero;
             car.SetVehicleStateVars(state);
             Physics.SyncTransforms();
+            routine = car.StartCoroutine(Hold(motion, position, rotation));
         }
-        static void Zero(Rigidbody[] actors)
+        IEnumerator Hold(Drive424VehicleMotion motion, Vector3 position, Quaternion rotation)
         {
-            foreach (var actor in actors) if (actor && !actor.isKinematic) {
-                actor.velocity = Vector3.zero; actor.angularVelocity = Vector3.zero;
+            var afterPhysics = new WaitForFixedUpdate();
+            while (car && car.isActiveAndEnabled) {
+                yield return afterPhysics;
+                if (!car) yield break;
+                motion.Pin(position, rotation);
+                settling.Step(car, Time.fixedDeltaTime);
             }
         }
         public void Release()
         {
-            if (bodies == null) return;
-            for (int i = 0; i < bodies.Length; i++) if (bodies[i])
-                bodies[i].isKinematic = kinematic[i];
-            Zero(bodies);
-            foreach (var actor in bodies) if (actor && !actor.isKinematic) actor.WakeUp();
-            bodies = null; kinematic = null;
+            if (car && routine != null) car.StopCoroutine(routine);
+            car = null; routine = null; settling = null;
         }
     }
 }

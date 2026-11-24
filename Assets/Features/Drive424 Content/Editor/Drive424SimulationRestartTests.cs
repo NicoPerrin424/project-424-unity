@@ -207,7 +207,8 @@ namespace Perrinn.Drive424.EditorTools
             Assert.That(old == null, Is.True, "Full reset replaces the old car.");
             Assert.That(coveredBeforeLoad, Is.True);
             Assert.That(sawReplacementMuted, Is.True, "The replacement starts with zero feedback before fading in.");
-            Assert.That(car.GetComponentInChildren<Perrinn424Input>().TransitionFeedbackGain, Is.EqualTo(1));
+            Assert.That(car.GetComponentInChildren<Perrinn424Input>().TransitionFeedbackGain, Is.EqualTo(circuit == "Goodwood" ? 0 : 1),
+                "The shared reveal must retain feedback suppression for a continuing grid hold.");
             if (connection != null) {
                 Assert.That(car.GetComponent<Drive424LiveRuntime>().Connection, Is.SameAs(connection));
                 Assert.That(connection.Running, Is.True);

@@ -181,7 +181,7 @@ namespace Perrinn424
                     yield return WaitUntilOrFail(() => !((Drive424GridTransition)transitionField.GetValue(run)).Active, 3f);
                     Assert.That(((Drive424GridTransition)transitionField.GetValue(run)).Held, Is.True,
                         "Finishing the visual fade must not release the car before green.");
-                    Assert.That(input.TransitionFeedbackGain, Is.EqualTo(1));
+                    Assert.That(input.TransitionFeedbackGain, Is.Zero, "A revealed grid stays quiet until green.");
                 }
                 run.enabled = false;
                 Assert.That(input.TransitionFeedbackGain, Is.EqualTo(1));
@@ -301,7 +301,7 @@ namespace Perrinn424
             Assert.That(active.GetValue(input), Is.True, "The test stays armed through the return to staging.");
             double green = (double)typeof(GoodwoodRun).GetField("greenAt", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(run);
             Assert.That(green - Time.timeAsDouble, Is.InRange(10d, 15d), "Goodwood uses its own 15-second countdown after the fade.");
-            Assert.That(input.TransitionFeedbackGain, Is.EqualTo(1), "Feedback has returned with the driving view.");
+            Assert.That(input.TransitionFeedbackGain, Is.Zero, "Feedback stays muted until the held start releases.");
             var display = car.GetComponent<Drive424TrafficDisplay>();
             Assert.That(display, Is.Not.Null, "Goodwood reuses the desktop/VR race-light display.");
             float previousScale = Time.timeScale;

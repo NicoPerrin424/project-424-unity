@@ -91,7 +91,7 @@ namespace Perrinn.Drive424.EditorTools
             while(Time.realtimeSinceStartup<until)yield return null;
             Assert.That(car.throttlePosition,Is.Zero);Assert.That(car.brakePosition,Is.EqualTo(.5f));
             Assert.That(car.gear,Is.EqualTo(1));Assert.That(Mathf.Abs(car.steerAngle),Is.GreaterThan(1));
-            Assert.That(Vector3.Distance(car.GetComponent<Rigidbody>().position,position),Is.LessThan(.3f));
+            Assert.That(Vector2.Distance(new Vector2(car.GetComponent<Rigidbody>().position.x,car.GetComponent<Rigidbody>().position.z),new Vector2(position.x,position.z)),Is.LessThan(.3f));
             held=false;
             until=Time.realtimeSinceStartup+.2f;while(Time.realtimeSinceStartup<until)yield return null;
             Assert.That(car.throttlePosition,Is.GreaterThan(.9f));Assert.That(car.brakePosition,Is.Zero);
@@ -412,7 +412,7 @@ namespace Perrinn.Drive424.EditorTools
             Assert.That(actors.Length,Is.GreaterThan(1));
             foreach(var body in actors)if(!body.isKinematic){Assert.That(body.velocity.magnitude,Is.LessThan(.001f));Assert.That(body.angularVelocity.magnitude,Is.LessThan(.001f));}
             float end=Time.realtimeSinceStartup+.5f;
-            while(Time.realtimeSinceStartup<end) {yield return null;Assert.That(Vector3.Distance(car.GetComponent<Rigidbody>().position,position),Is.LessThan(.005f));}
+            while(Time.realtimeSinceStartup<end) {yield return null;Assert.That(Vector2.Distance(new Vector2(car.GetComponent<Rigidbody>().position.x,car.GetComponent<Rigidbody>().position.z),new Vector2(position.x,position.z)),Is.LessThan(.005f));}
             hold.Release();car.RaceGridHold=null;
             Assert.That(car.GetComponent<Rigidbody>().constraints,Is.Not.EqualTo(RigidbodyConstraints.FreezeAll));
             end=Time.realtimeSinceStartup+.3f;

@@ -36,17 +36,8 @@ namespace Perrinn.Drive424
 
         VehicleBase physicsVehicle;
         Rigidbody body;
-        struct ActorMotion {
-            public Rigidbody Body;
-            public Vector3 Position,Velocity,Omega,Center;
-            public Quaternion Rotation;
-        }
-        ActorMotion[] actors;
-        void CacheActors()
-        {
-            var bodies=GetComponentsInChildren<Rigidbody>(true);actors=new ActorMotion[bodies.Length];
-            for(int i=0;i<bodies.Length;i++)actors[i].Body=bodies[i];
-        }
+        Drive424VehicleMotion motion;
+        void CacheActors() => motion = new Drive424VehicleMotion(body, physicsVehicle);
         Coroutine positionRoutine;
         static readonly WaitForFixedUpdate AfterPhysics=new WaitForFixedUpdate();
         Drive424TrackingTarget target;
@@ -69,7 +60,7 @@ namespace Perrinn.Drive424
         {
             physicsVehicle=vehicle;body=vehicle.GetComponent<Rigidbody>();CacheActors();vehicle.onBeforeUpdateBlocks+=BeforeBlocks;RefreshPositionRoutine();
         }
-        public override void OnDisableVehicle(){actors=null;StopPositionRoutine();vehicle.onBeforeUpdateBlocks-=BeforeBlocks;}
+        public override void OnDisableVehicle(){motion=null;StopPositionRoutine();vehicle.onBeforeUpdateBlocks-=BeforeBlocks;}
         void StopPositionRoutine(){if(positionRoutine!=null)StopCoroutine(positionRoutine);positionRoutine=null;}
         void RefreshPositionRoutine()
         {
@@ -157,41 +148,8 @@ namespace Perrinn.Drive424
 #if UNITY_EDITOR
             using var measurement=Drive424CloneProfile.Transport.Measure();
 #endif
-            if(actors==null)CacheActors();
-            var oldPosition=body.position;var oldRotation=body.rotation;
-            var oldVelocity=body.GetPointVelocity(oldPosition);var oldOmega=body.angularVelocity;
-            var turn=rotation*Quaternion.Inverse(oldRotation);
-            // Snapshot every actor first: moving the parent must not affect the input
-            // used to transport a child. Preserve all relative suspension motion.
-            for(int i=0;i<actors.Length;i++) {
-                var actor=actors[i].Body;if(!actor)continue;
-                actors[i].Position=actor.position;actors[i].Rotation=actor.rotation;
-                actors[i].Velocity=actor.velocity;actors[i].Omega=actor.angularVelocity;
-                actors[i].Center=actor.worldCenterOfMass;
-            }
-            for(int i=0;i<actors.Length;i++) {
-                var old=actors[i];var actor=old.Body;if(!actor)continue;
-                var relativeVelocity=old.Velocity-oldVelocity-Vector3.Cross(oldOmega,old.Center-oldPosition);
-                var centerOffset=turn*(old.Center-oldPosition);
-                actor.MovePosition(position+turn*(old.Position-oldPosition));
-                actor.MoveRotation(turn*old.Rotation);
-                if(actor.isKinematic)continue;
-                actor.angularVelocity=omega+turn*(old.Omega-oldOmega);
-                actor.velocity=rootVelocity+Vector3.Cross(omega,centerOffset)+turn*relativeVelocity;
-            }
-            // VPP retains a contact point to calculate tyre deformation. Transport
-            // that history as well, rather than turning a reanchor into tyre slip.
-            if(physicsVehicle!=null && physicsVehicle.wheelState!=null) {
-                foreach(var wheel in physicsVehicle.wheelState) {
-                    if(!(wheel.wheelCol?.api is KinematicWheelCollider api))continue;
-                    var correction=position-oldPosition;
-                    if(wheel.grounded) {
-                        Vector3 point=wheel.wheelContact.point;
-                        correction=position+turn*(point-oldPosition)-point;
-                    }
-                    api.Reposition(correction);
-                }
-            }
+            if(motion==null)CacheActors();
+            motion.Apply(position,rotation,rootVelocity,omega);
         }
 
         public bool TryTrackingTarget(double now,out Drive424TrackingTarget value,out float age)
