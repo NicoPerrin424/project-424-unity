@@ -225,4 +225,27 @@ public sealed class Drive424PairTimingTests
         Assert.That(peer.Tracking.HasAcceleration, Is.True);
         Assert.That(peer.Tracking.Acceleration.z, Is.EqualTo(2).Within(.001));
     }
+    [TestCase(.5f)] [TestCase(1f)] [TestCase(2f)]
+    public void BothClocksShareThePredictionAgeBoundaryAtEverySupportedRate(float rate)
+    {
+        var clock = new Drive424PairClock();
+        Drive424PairProtocol.State state = default;
+        for (uint n = 1; n <= 3; n++) state = Exchange(clock, n, 10 + n * .05, 500, .02, .02);
+        state.sequence = 3; state.simulationRate = rate;
+        double localSent = state.sentAt - clock.Offset;
+        double before = Drive424PairPredictionTime.MaximumAgeSeconds - .001;
+        double after = Drive424PairPredictionTime.MaximumAgeSeconds + .001;
+        Assert.That(clock.TryAge(state, localSent + before, out float age), Is.True);
+        Assert.That(age, Is.EqualTo(before * rate).Within(.00001));
+        Assert.That(clock.TryAge(state, localSent + after, out _, out var failure), Is.False);
+        Assert.That(failure, Is.EqualTo(Drive424PairPredictionFailure.AgeTooOld));
+        var anchor = Drive424PairPredictionTime.Capture(clock, state, localSent + .1, 7, 1);
+        Assert.That(Drive424PairPredictionTime.TryAge(Drive424PairClockMode.PhysicsStepTime, clock, state,
+            localSent + before, 7 + before - .1, anchor, out age), Is.True);
+        Assert.That(age, Is.EqualTo(before * rate).Within(.00001));
+        Assert.That(Drive424PairPredictionTime.TryAge(Drive424PairClockMode.PhysicsStepTime, clock, state,
+            localSent + after, 7 + after - .1, anchor, out _, out failure), Is.False);
+        Assert.That(failure, Is.EqualTo(Drive424PairPredictionFailure.AgeTooOld));
+    }
+
 }

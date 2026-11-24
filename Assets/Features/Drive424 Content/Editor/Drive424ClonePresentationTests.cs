@@ -144,7 +144,7 @@ public sealed class Drive424ClonePresentationTests
                     new object[] { observer, now + age - .05, age, age, 0f });
             };
             step(.05); Assert.That(renderer.forceRenderingOff, Is.False);
-            step(.2); Assert.That(renderer.forceRenderingOff, Is.False); Assert.That(detail.PredictionValid, Is.False);
+            step(.2); Assert.That(renderer.forceRenderingOff, Is.False); Assert.That(detail.PredictionValid, Is.True);
             step(.3); var position = body.position;
             Assert.That(renderer.forceRenderingOff, Is.False); Assert.That(detail.Level, Is.EqualTo(Drive424CloneDetailLevel.Predicted));
             Assert.That(input.PhysicsActive, Is.False); Assert.That(body.detectCollisions, Is.False);

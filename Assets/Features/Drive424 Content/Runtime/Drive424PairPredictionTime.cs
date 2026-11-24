@@ -16,6 +16,7 @@ namespace Perrinn.Drive424
     }
     public static class Drive424PairPredictionTime
     {
+        public const double MaximumAgeSeconds = .25;
         public static Drive424PairTimeAnchor Capture(Drive424PairClock clock, Drive424PairProtocol.State state,
             double now, double fixedTime, float localRate)
         {
@@ -39,7 +40,7 @@ namespace Perrinn.Drive424
             double age = anchor.wallAge + (fixedTime - anchor.fixedTime) / anchor.localRate;
             if (double.IsNaN(age) || double.IsInfinity(age)) failure = Drive424PairPredictionFailure.AgeNonFinite;
             else if (age < -.002) failure = Drive424PairPredictionFailure.AgeNegative;
-            else if (age > .15) failure = Drive424PairPredictionFailure.AgeTooOld;
+            else if (age > MaximumAgeSeconds) failure = Drive424PairPredictionFailure.AgeTooOld;
             if (failure != Drive424PairPredictionFailure.None) return false;
             seconds = (float)(Math.Max(0, age) * state.simulationRate); return true;
         }

@@ -137,7 +137,7 @@ public sealed class Drive424ReplayTests
             Assert.That(gate.IsColliding, Is.True, "Computed eligibility must reach the normal enabled state.");
             Assert.That(gate.PhysicalContactEnabled, Is.EqualTo(!replayBot));
             Assert.That(Physics.GetIgnoreCollision(first, second), Is.EqualTo(replayBot));
-            Assert.That(gate.ShowCollisionDisabled(1), Is.False, "The indicator follows eligibility, not suppression.");
+            Assert.That(gate.ShowCollisionDisabled(Time.unscaledTimeAsDouble + .31), Is.False, "The indicator follows eligibility, not suppression.");
             gate.Evaluate(true, .31, .5f); gate.Evaluate(true, .39, .5f);
             Assert.That(gate.IsColliding, Is.False, "Tracking failure remains computed for bots.");
             gate.SuspendForRecovery();

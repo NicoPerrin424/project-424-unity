@@ -105,7 +105,11 @@ namespace Perrinn.Drive424
             var peer = input.Client;
             if (peer == null || !peer.Running || !peer.HasFreshSnapshot) return float.NaN;
             var motion = peer.Presentation.Resolve(peer, now, LocalDelay(), Time.timeAsDouble);
-            if (!motion.Predicted) return float.NaN;
+            // A brief age gap must not evict an already physical clone and
+            // restart its solver/contact confidence. Continuation only ranks the
+            // incumbent; strict prediction still gates promotion and contact.
+            if (!motion.Predicted && !(Level == Drive424CloneDetailLevel.Physics && motion.Coasting))
+                return float.NaN;
             float distance = Vector3.Distance(observer, motion.Target.position);
             bool test = !float.IsNaN(TestGap) && !float.IsInfinity(TestGap);
             return Settings.Select(distance, Level, test ? TestGap : GapSeconds, test) == Drive424CloneDetailLevel.Physics

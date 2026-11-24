@@ -148,4 +148,17 @@ public sealed class Drive424ClonePredictionTests
             Assert.That(result.x,Is.EqualTo(rates.x).Within(.0001));Assert.That(result.z,Is.EqualTo(rates.z).Within(.0001));
         } finally {Object.DestroyImmediate(go);}
     }
+    [Test] public void CachedTargetDeadlineUsesTheSameAgeLimitAsThePredictor()
+    {
+        using var peer = Peer(out double now);
+        double advance = Drive424PairPredictionTime.MaximumAgeSeconds - .10;
+        Assert.That(Drive424PairTargetPrediction.TryPredict(peer, Drive424PairClockMode.PhysicsStepTime,
+            now + advance, Time.fixedTimeAsDouble + advance, out _, out _, out double until, out _, out _), Is.True);
+        Assert.That(until - (now + advance), Is.EqualTo(.02).Within(.00001));
+        Assert.That(Drive424PairTargetPrediction.TryPredict(peer, Drive424PairClockMode.PhysicsStepTime,
+            now + advance + .021, Time.fixedTimeAsDouble + advance + .021,
+            out _, out _, out _, out _, out var failure), Is.False);
+        Assert.That(failure, Is.EqualTo(Drive424PairPredictionFailure.AgeTooOld));
+    }
+
 }

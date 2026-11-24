@@ -28,7 +28,7 @@ namespace Perrinn.Drive424
             var state = client.TrackingState;
             if (!Drive424PairPredictionTime.TryAge(clock,client.Clock,state,now,simulationTime,
                 client.TrackingTimeAnchor,out seconds,out failure)) return false;
-            validUntil = now + Math.Max(0,.15-seconds/state.simulationRate);
+            validUntil = now + Math.Max(0,Drive424PairPredictionTime.MaximumAgeSeconds-seconds/state.simulationRate);
             seconds = Mathf.Max(0,seconds-delay); sequence = state.sequence;
             motion.Predict(seconds,out target.position,out target.rotation,out target.velocity,out target.angularVelocity);
             Acceleration=motion.Acceleration;AngularAcceleration=motion.AngularAcceleration;
