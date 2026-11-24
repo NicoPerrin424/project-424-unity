@@ -48,6 +48,43 @@ namespace Perrinn424.CameraSystem
             Camera.onPreRender += BeforeCameraRender;
         }
 
+        // Call immediately after copying the live hierarchy, while the clone is
+        // inactive and before removing any components. Runtime inspection state
+        // belongs to the viewed car, not to cars instantiated from it.
+        public static void RestoreCloneVisuals(GameObject source, GameObject clone)
+        {
+            var modes = source.GetComponentsInChildren<PhysicsCameraMode>(true);
+            bool needed = false;
+            foreach (var mode in modes) needed |= mode.ownsVisuals;
+            if (!needed) return;
+
+            var originals = source.GetComponentsInChildren<Component>(true);
+            var copies = clone.GetComponentsInChildren<Component>(true);
+            if (originals.Length != copies.Length)
+                throw new System.InvalidOperationException("Restore clone visuals before changing its hierarchy.");
+            var counterparts = new Dictionary<Component, Component>();
+            for (int i = 0; i < originals.Length; i++)
+                if (originals[i]) counterparts.Add(originals[i], copies[i]);
+
+            foreach (var mode in modes)
+            {
+                if (!mode.ownsVisuals) continue;
+                foreach (var state in mode.objectStates)
+                    if (state.Key)
+                        counterparts[state.Key.transform].gameObject.SetActive(state.Value);
+                foreach (var state in mode.wheelStates)
+                    if (state.Key)
+                        ((VPKinematicWheelCollider)counterparts[state.Key]).alwaysShowGizmos = state.Value;
+                foreach (var state in mode.bodyRenderers)
+                    if (state.renderer)
+                    {
+                        var renderer = (Renderer)counterparts[state.renderer];
+                        renderer.sharedMaterials = state.original;
+                        renderer.shadowCastingMode = state.shadows;
+                    }
+            }
+        }
+
         void OnDisable()
         {
             if (!ownsVisuals) return;

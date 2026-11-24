@@ -73,6 +73,63 @@ public sealed class Drive424SingleCarCloneTests
         Assert.That(echo.AcceptEditorEcho(motion,now),Is.False);
         echo.Dispose();Assert.That(echo.Running,Is.False);
     }
+    [UnityTest] public IEnumerator PhysicsCameraVisualsNeverPassToNewPeersOrBots()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/424 Le Mans Scene.unity");
+        yield return new EnterPlayMode();
+        for (int i = 0; i < 4; i++) yield return null;
+        VerifyIndependentCameraVisuals();
+        yield return new ExitPlayMode();
+    }
+    static void VerifyIndependentCameraVisuals()
+    {
+        var source = GameObject.Find("PERRINN 424 Le Mans").GetComponent<Perrinn424CarController>();
+        var controller = Object.FindObjectOfType<Perrinn424.CameraSystem.CameraController>();
+        var previous = controller.CurrentMode;
+        controller.SetMode(Perrinn424.CameraSystem.CameraController.Mode.SmoothFollow);
+        var body = source.transform.Find("424 Onshape Body");
+        var renderers = body.GetComponentsInChildren<Renderer>(true);
+        var materials = renderers.Select(r => r.sharedMaterials).ToArray();
+        var shadows = renderers.Select(r => r.shadowCastingMode).ToArray();
+        var wheels = source.GetComponentsInChildren<VehiclePhysics.VPKinematicWheelCollider>(true);
+        var gizmos = wheels.Select(w => w.alwaysShowGizmos).ToArray();
+        var mode = controller.physicsCameraRear.GetComponent<Perrinn424.CameraSystem.PhysicsCameraMode>();
+        var hidden = mode.disableGameObjects.Where(o => o).ToArray();
+        var active = hidden.Select(o => o.activeSelf).ToArray();
+        try {
+            foreach (bool physics in new[] { false, true })
+            foreach (bool bot in new[] { false, true }) {
+                controller.SetMode(physics ? Perrinn424.CameraSystem.CameraController.Mode.PhysicsRear
+                    : Perrinn424.CameraSystem.CameraController.Mode.SmoothFollow);
+                var viewedMaterials = renderers.Select(r => r.sharedMaterials).ToArray();
+                var viewedGizmos = wheels.Select(w => w.alwaysShowGizmos).ToArray();
+                using var echo = Drive424LiveConnection.CreateEditorEcho();
+                double now = Drive424PairClient.Now;
+                var state = Drive424PairClient.Capture(source);
+                state.sequence = 1; state.slot = 1; state.replayBot = bot;
+                state.sentAt = now; state.sourceTime = Time.fixedTimeAsDouble;
+                state.simulationRate = 1; state.timed = true;
+                Assert.That(echo.AcceptEditorEcho(state, now), Is.True);
+                using var clone = new Drive424PairClone(source, echo.Peer(1));
+                var copiedRenderers = clone.Root.transform.Find("424 Onshape Body").GetComponentsInChildren<Renderer>(true);
+                var copiedWheels = clone.Root.GetComponentsInChildren<VehiclePhysics.VPKinematicWheelCollider>(true);
+                Assert.That(copiedWheels.Select(w => w.alwaysShowGizmos), Is.EqualTo(gizmos));
+                for (int i = 0; i < renderers.Length; i++) {
+                    Assert.That(copiedRenderers[i].sharedMaterials, Is.EqualTo(materials[i]));
+                    Assert.That(copiedRenderers[i].shadowCastingMode, Is.EqualTo(shadows[i]));
+                    Assert.That(renderers[i].sharedMaterials, Is.EqualTo(viewedMaterials[i]), "Spawning preserves the viewed car");
+                }
+                Assert.That(wheels.Select(w => w.alwaysShowGizmos), Is.EqualTo(viewedGizmos));
+                for (int i = 0; i < hidden.Length; i++) {
+                    var copy = clone.Root.transform.Find(AnimationUtility.CalculateTransformPath(hidden[i].transform, source.transform));
+                    Assert.That(copy.gameObject.activeSelf, Is.EqualTo(active[i]));
+                }
+                controller.SetMode(Perrinn424.CameraSystem.CameraController.Mode.SmoothFollow);
+                for (int i = 0; i < renderers.Length; i++)
+                    Assert.That(copiedRenderers[i].sharedMaterials, Is.EqualTo(materials[i]), "Leaving Physics must not invalidate clone materials");
+            }
+        } finally { controller.SetMode(previous); }
+    }
     [UnityTest] public IEnumerator PeersAndReplayBotsUseOneContactAndKeepTheDrivenCarAtSeven()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/424 Le Mans Scene.unity");yield return new EnterPlayMode();

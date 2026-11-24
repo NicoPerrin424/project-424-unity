@@ -43,6 +43,7 @@ namespace Perrinn.Drive424
             var staging = new GameObject("Input clone staging"); staging.SetActive(false);
             try {
                 Root = Object.Instantiate(source.gameObject, staging.transform, true);
+                Perrinn424.CameraSystem.PhysicsCameraMode.RestoreCloneVisuals(source.gameObject, Root);
                 Root.name = "Remote car — paired driving";
                 Root.SetActive(false);
                 RemoveRuntimePhysics(Root);
