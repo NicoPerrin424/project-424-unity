@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/nordschleife/17559c6fd92a967bcbd3/StandaloneOSX",
-  "id": "17559c6fd92a967bcbd3",
+  "prefix": "drive-424/releases/nordschleife/414cfe3010e71a81540a/StandaloneOSX",
+  "id": "414cfe3010e71a81540a",
   "track": "nordschleife",
   "platform": "macos",
-  "version": 26,
+  "version": 27,
   "files": {
     "v1/catalog.json": {
       "size": 128514,
-      "sha256": "dea46772a799420893a2692eaec34fe73274117e6d3867f32eb07c2ed0631a66",
-      "object": "drive-424/releases/session-424-nordschleife/dea46772a799420893a2692eaec34fe73274117e6d3867f32eb07c2ed0631a66/StandaloneOSX/v1/catalog.json"
+      "sha256": "05431f84b9c75d375f57aaea3418f3feb12b562cf709d320bd5fa7aed26c1430",
+      "object": "drive-424/releases/session-424-nordschleife/05431f84b9c75d375f57aaea3418f3feb12b562cf709d320bd5fa7aed26c1430/StandaloneOSX/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_2665e17c72808d175592dab2cde85ae4.bundle": {
       "size": 18927003,
@@ -39,10 +39,10 @@
       "sha256": "615b3fc6cc0c70adf199505b4679f87adbe8b1fc7277085fdd6e05e4aa56774f",
       "object": "drive-424/releases/nordschleife-textures/615b3fc6cc0c70adf199505b4679f87adbe8b1fc7277085fdd6e05e4aa56774f/StandaloneOSX/v1/nordschleife-textures_assets_all_3945108323c12c2e8eb7c603fb6a4377.bundle"
     },
-    "v1/session-424-nordschleife_scenes_all_b8283b1a29ce11376080c4ac897c2ef0.bundle": {
-      "size": 9838623,
-      "sha256": "0f4b169e3dd6581790d304fd592aee3d2f2b50299f5b1fddb4b0186f61d40686",
-      "object": "drive-424/releases/session-424-nordschleife/0f4b169e3dd6581790d304fd592aee3d2f2b50299f5b1fddb4b0186f61d40686/StandaloneOSX/v1/session-424-nordschleife_scenes_all_b8283b1a29ce11376080c4ac897c2ef0.bundle"
+    "v1/session-424-nordschleife_scenes_all_64dfcb9a9eedd6ce3c3f87c26d2aacfc.bundle": {
+      "size": 9838501,
+      "sha256": "847d5b43b6c4e0a1afe79e2a189b2294d47bd4a8156ff41c8dc90c023b0031a1",
+      "object": "drive-424/releases/session-424-nordschleife/847d5b43b6c4e0a1afe79e2a189b2294d47bd4a8156ff41c8dc90c023b0031a1/StandaloneOSX/v1/session-424-nordschleife_scenes_all_64dfcb9a9eedd6ce3c3f87c26d2aacfc.bundle"
     },
     "car/car-settings.json": {
       "size": 120,

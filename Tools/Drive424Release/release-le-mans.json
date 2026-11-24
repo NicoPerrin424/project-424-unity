@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/le-mans/57b84e3e41cd092c4dd3/StandaloneOSX",
-  "id": "57b84e3e41cd092c4dd3",
+  "prefix": "drive-424/releases/le-mans/1a26501a4355725ca0c2/StandaloneOSX",
+  "id": "1a26501a4355725ca0c2",
   "track": "le-mans",
   "platform": "macos",
-  "version": 25,
+  "version": 26,
   "files": {
     "v1/catalog.json": {
-      "size": 161488,
-      "sha256": "c5b6dd629b491f335d13892c56615a9783000f92cd02d03bc87c31f21aa7bfdd",
-      "object": "drive-424/releases/session-424-le-mans/c5b6dd629b491f335d13892c56615a9783000f92cd02d03bc87c31f21aa7bfdd/StandaloneOSX/v1/catalog.json"
+      "size": 161492,
+      "sha256": "8176889b3d5a712f99ac31fb0634fd1acb4a4c215b546119ddce477f63573497",
+      "object": "drive-424/releases/session-424-le-mans/8176889b3d5a712f99ac31fb0634fd1acb4a4c215b546119ddce477f63573497/StandaloneOSX/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_8c1d165d6c9a534275cd854d369fede4.bundle": {
       "size": 18929109,
@@ -39,10 +39,10 @@
       "sha256": "dfe9f839f320bc5f243779919841d30e4f21b799b7891f38969210dfa5641f5b",
       "object": "drive-424/releases/le-mans-textures/dfe9f839f320bc5f243779919841d30e4f21b799b7891f38969210dfa5641f5b/StandaloneOSX/v1/le-mans-textures_assets_all_0612b3c8d457f36b711e2a7a514477f0.bundle"
     },
-    "v1/session-424-le-mans_scenes_all_5ac907c9e479150fa82bcdc9fcf0f7ec.bundle": {
-      "size": 101334365,
-      "sha256": "3d83cdae527d063c6521364be7474d8fd9700e2b755d33cb35a2352356f212e9",
-      "object": "drive-424/releases/session-424-le-mans/3d83cdae527d063c6521364be7474d8fd9700e2b755d33cb35a2352356f212e9/StandaloneOSX/v1/session-424-le-mans_scenes_all_5ac907c9e479150fa82bcdc9fcf0f7ec.bundle"
+    "v1/session-424-le-mans_scenes_all_afc3da08e6036fc4523134c2326cd8f5.bundle": {
+      "size": 101335583,
+      "sha256": "5a2ef31ddc134be40aed2d3c073921a632f5b368329fe2e28f7102cc0a50777f",
+      "object": "drive-424/releases/session-424-le-mans/5a2ef31ddc134be40aed2d3c073921a632f5b368329fe2e28f7102cc0a50777f/StandaloneOSX/v1/session-424-le-mans_scenes_all_afc3da08e6036fc4523134c2326cd8f5.bundle"
     },
     "car/car-settings.json": {
       "size": 120,
