@@ -84,6 +84,39 @@ namespace Perrinn.Drive424.EditorTools
             var actual=new Perrinn424RuntimeSetup.Setup();Assert.That(Perrinn424RuntimeSetup.CaptureSetup(car,actual),Is.True);
             Assert.That(actual.hydraulicBrakeBalance,Is.EqualTo(brake/100).Within(.00001));
         }
+        [UnityTest] public IEnumerator ActivePageStaysHighlightedAcrossNavigationAndHover()
+        {
+            yield return new EnterPlayMode();
+            foreach(bool vr in new[]{false,true}) {
+                var canvas=new GameObject("Setup navigation test",typeof(RectTransform),typeof(Canvas));
+                Material material=vr?new Material(Resources.Load<Shader>("VRRecenterGuide")):null;
+                try {
+                    var assembly=typeof(Drive424CarSetupModel).Assembly;
+                    var style=Activator.CreateInstance(assembly.GetType("Perrinn424.UI.DrivingMenuStyle"),new object[]{material,1f});
+                    var view=Activator.CreateInstance(assembly.GetType("Perrinn424.UI.CarSetupView"),new object[]{style,canvas.transform,(UnityAction)(()=>{}),material});
+                    var panel=(RectTransform)Field(view,"Root");panel.gameObject.SetActive(true);
+                    var model=(Drive424CarSetupModel)Field(view,"model");
+                    foreach(var p in SetupMenuDefinition.Shared.parameters)model.Values[p.id]=p.value;
+                    foreach(var area in SetupMenuDefinition.Shared.areas) {
+                        var button=panel.GetComponentsInChildren<Button>().Single(b=>b.GetComponentInChildren<Text>().text==area.name);
+                        button.onClick.Invoke();
+                        var other=panel.GetComponentsInChildren<Button>().Single(b=>b.GetComponentInChildren<Text>().text==(area.id=="motors"?"Tyres":"Motors"));
+                        Call(view,"RefreshPresentation",other);
+                        Assert.That(button.colors.normalColor,Is.EqualTo(SetupMenuDefinition.Shared.Accent));
+                        Assert.That(button.GetComponentInChildren<Text>().color,Is.EqualTo(SetupMenuDefinition.Shared.AccentInk));
+                        Assert.That(other.colors.normalColor,Is.EqualTo((Color)new Color32(39,53,62,255)));
+                        if(vr)Assert.That(button.targetGraphic.color,Is.EqualTo(SetupMenuDefinition.Shared.Accent));
+                        if(area.id=="motors") {
+                            Assert.That(panel.GetComponentsInChildren<Text>().Any(t=>t.text.Contains("μ coefficient")),Is.False);
+                            Assert.That(panel.GetComponentsInChildren<Text>().Any(t=>t.text=="rotor inertia"),Is.True);
+                        }
+                    }
+                } finally {Object.DestroyImmediate(canvas);if(material)Object.DestroyImmediate(material);}
+            }
+            Assert.That(Drive424SetupCatalogue.All.Any(p=>p.Id=="muFront"),Is.True,"Preserve the physics/recording catalogue");
+            Assert.That(Drive424SetupCatalogue.All.Any(p=>p.Id=="muRear"),Is.True);
+            yield return new ExitPlayMode();
+        }
         [Test] public void GeneratedGraphsMatchWebSamplesAndRetainUndefinedGaps()
         {
             var model=new Drive424CarSetupModel();

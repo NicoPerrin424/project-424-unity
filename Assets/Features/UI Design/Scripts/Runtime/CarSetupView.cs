@@ -16,6 +16,7 @@ namespace Perrinn424.UI
         readonly Drive424CarSetupModel model=new Drive424CarSetupModel();
         readonly RectTransform viewport,content;readonly ScrollRect scroll;
         readonly Text status;readonly Button apply,save,revert;
+        readonly Dictionary<string,Button> areaButtons=new Dictionary<string,Button>();
         readonly List<Action> refresh=new List<Action>();readonly List<CarSetupPlot> plots=new List<CarSetupPlot>();
         string area="overview";bool wasPending,appliedForSave;Transform lastSelection;
         Drive424SetupMailbox Mailbox=>model.Car?model.Car.GetComponent<Drive424SetupMailbox>():null;
@@ -30,7 +31,8 @@ namespace Perrinn424.UI
             style.Label(Root,"Car setup",220,12,560,42,28,Color.white);
             var areas=SetupMenuDefinition.Shared.areas;
             for(int i=0;i<areas.Length;i++) {string id=areas[i].id;
-                Compact(style.Button(Root,areas[i].name,20+i%4*195,66+i/4*48,187,44,()=>Build(id)),17);}
+                var button=style.Button(Root,areas[i].name,20+i%4*195,66+i/4*48,187,44,()=>Build(id));
+                areaButtons.Add(id,button);Compact(button,17);}
             apply=style.Button(Root,"Apply",20,170,165,44,Apply,true);
             save=style.Button(Root,"Apply & Save",197,170,175,44,Save,true);
             revert=style.Button(Root,"Revert to default",384,170,180,44,()=>Edit(()=>model.Reset(area)));
@@ -75,6 +77,16 @@ namespace Perrinn424.UI
             if(material!=null)foreach(var graphic in pageGraphics)if(graphic)graphic.enabled=InViewport(graphic.transform);
         }
         public void RefreshPresentation(Button hovered=null) {
+            foreach(var entry in areaButtons) {
+                var button=entry.Value;bool active=entry.Key==area;
+                Color normal=active?SetupMenuDefinition.Shared.Accent:DrivingMenuStyle.ButtonColor;
+                var colors=button.colors;colors.normalColor=normal;
+                colors.highlightedColor=colors.selectedColor=Color.Lerp(normal,Color.white,.14f);
+                colors.pressedColor=Color.Lerp(normal,DrivingMenuStyle.Background,.12f);
+                button.colors=colors;
+                button.targetGraphic.color=material==null?Color.white:hovered==button?colors.highlightedColor:normal;
+                button.GetComponentInChildren<Text>().color=active?SetupMenuDefinition.Shared.AccentInk:Color.white;
+            }
             save.GetComponentInChildren<Text>().color=SetupMenuDefinition.Shared.AccentInk;
             if(material!=null)save.targetGraphic.color=!save.interactable?save.colors.disabledColor:
                 hovered==save?save.colors.highlightedColor:save.colors.normalColor;
@@ -114,7 +126,7 @@ namespace Perrinn424.UI
         }
         void Refresh(){foreach(var action in refresh)action();foreach(var plot in plots)plot.SetVerticesDirty();Tick();}
         void Build(string id) {
-            area=id;refresh.Clear();plots.Clear();
+            area=id;RefreshPresentation();refresh.Clear();plots.Clear();
             foreach(Transform child in content){child.gameObject.SetActive(false);UnityEngine.Object.Destroy(child.gameObject);}
             if(model.Values.Count==0){pageButtons=Root.GetComponentsInChildren<Button>();visibleButtons=pageButtons;content.sizeDelta=new Vector2(744,0);return;}
             content.anchoredPosition=Vector2.zero;float y=0;
