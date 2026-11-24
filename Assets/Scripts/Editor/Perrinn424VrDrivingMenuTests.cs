@@ -354,6 +354,40 @@ public class Perrinn424VrDrivingMenuTests
         hatchButton.onClick.Invoke();
         Assert.That(hatch.Fitted && hatch.HeadrestFitted, Is.True);
 
+        Find(menu, "Session").onClick.Invoke();
+        var sessionPage = menu.parent.Find("Session");
+        yield return null;
+        Assert.That(sessionPage.gameObject.activeSelf, Is.True);
+        Assert.That(menu.gameObject.activeSelf, Is.False);
+        var join = Find(sessionPage, "Leave session");
+        Assert.That(join.GetComponentInChildren<Text>().text, Is.EqualTo("Join session"));
+        Assert.That(join.interactable, Is.False, "A solo launch without a delegated admission must request a new Drive.");
+        AssertSessionPage(sessionPage);
+        CaptureSessionPage(sessionPage, "session-desktop-unavailable");
+        using var sessionFixture = new SessionMenuFixture(car);
+        yield return null; yield return null;
+        Assert.That(sessionPage.GetComponentsInChildren<Text>().Any(t => t.text == "Session connected"), Is.True);
+        Assert.That(sessionPage.GetComponentsInChildren<Text>().Any(t => t.text == "2 cars"), Is.True);
+        Assert.That(sessionPage.GetComponentsInChildren<Text>().Any(t => t.text == "1 car"), Is.True);
+        Assert.That(join.interactable, Is.True);
+        CaptureSessionPage(sessionPage, "session-desktop-connected");
+        join.onClick.Invoke();
+        Assert.That(join.GetComponentInChildren<Text>().text, Is.EqualTo("Join session"));
+        Assert.That(autopilot.CanActivate, Is.True);
+        Assert.That(car.RaceGridHold, Is.Null);
+        Time.timeScale = .3f;
+        yield return null; yield return null;
+        Assert.That(Time.timeScale, Is.EqualTo(.3f));
+        CaptureSessionPage(sessionPage, "session-desktop-solo");
+        join.onClick.Invoke();
+        Assert.That(Time.timeScale, Is.EqualTo(1));
+        Assert.That(autopilot.CanActivate, Is.False);
+        Assert.That(join.GetComponentInChildren<Text>().text, Is.EqualTo("Leave session"));
+        join.onClick.Invoke();
+        Find(sessionPage, "Back to menu").onClick.Invoke();
+        Assert.That(menu.gameObject.activeSelf, Is.True);
+        Assert.That(sessionPage.gameObject.activeSelf, Is.False);
+
         Find(menu, "Exit driving").onClick.Invoke();
         Assert.That(menu.gameObject.activeSelf, Is.False);
         Assert.That(confirmation.gameObject.activeSelf, Is.True);
@@ -377,6 +411,13 @@ public class Perrinn424VrDrivingMenuTests
             var vrActions = vrMenu.GetComponentsInChildren<Button>().Select(item => item.name).ToArray();
             Assert.That(vrActions, Does.Contain("Re-center VR headset position"));
             Assert.That(vrActions.Where(name => name != "Re-center VR headset position"), Is.EqualTo(displayActions));
+            Click(vr, headsetCamera, Find(vrMenu, "Session"));
+            var vrSession = anchor.Find("VR Menu/Session");
+            Assert.That(vrSession.gameObject.activeSelf, Is.True);
+            AssertSessionPage(vrSession);
+            CaptureSessionPage(vrSession, "session-vr");
+            Click(vr, headsetCamera, Find(vrSession, "Back to menu"));
+            Assert.That(vrMenu.gameObject.activeSelf, Is.True);
             Click(vr, headsetCamera, Find(vrMenu, "Back to driving"));
         }
         finally
@@ -610,6 +651,81 @@ public class Perrinn424VrDrivingMenuTests
         var ray = new Ray(camera.transform.position, rect.TransformPoint(rect.rect.center) - camera.transform.position);
         Invoke(menu, "ProcessPointer", ray, true, false);
         Invoke(menu, "ProcessPointer", ray, false, true);
+    }
+
+    sealed class SessionMenuFixture : System.IDisposable
+    {
+        readonly System.Net.Sockets.UdpClient receiver;
+        readonly Drive424LiveConnection connection;
+        public SessionMenuFixture(Perrinn424CarController car)
+        {
+            long utc = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var admission = new Drive424PairAdmission {version = 1, protocol = "D4S1", slot = 0,
+                accountUid = "driver", trackId = "silverstone", host = "34.153.161.55", port = 42486,
+                sessionId = new string('a', 32), leaseId = new string('b', 32), issuedAt = utc, expiresAt = utc + 3600000,
+                key = System.Convert.ToBase64String(new byte[32]), ticket = System.Convert.ToBase64String(new byte[64]),
+                recovery = new Drive424RecoveryPermission {version = 1, id = new string('c', 32), token = new string('d', 80), expiresAt = utc + 3600000}};
+            var client = new Drive424RecoveryClient(admission, (action, id, token) => {
+                if (action == "join") return new System.Threading.Tasks.TaskCompletionSource<Drive424RecoveryClient.Reply>().Task;
+                return System.Threading.Tasks.Task.FromResult(new Drive424RecoveryClient.Reply {
+                    status = action == "status" ? "status" : action == "leave" ? "solo" : "closed",
+                    session = new Drive424RecoveryClient.SessionInfo { counts = new Drive424RecoveryClient.Counts {silverstone = 2, leMans = 1}} });
+            });
+            receiver = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+            connection = new Drive424LiveConnection(admission, "Driver", "blue");
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            ((System.Net.Sockets.UdpClient)typeof(Drive424LiveConnection).GetField("socket", hidden).GetValue(connection)).Close();
+            var socket = new System.Net.Sockets.UdpClient();
+            socket.Connect(System.Net.IPAddress.Loopback, ((System.Net.IPEndPoint)receiver.Client.LocalEndPoint).Port);
+            typeof(Drive424LiveConnection).GetField("socket", hidden).SetValue(connection, socket);
+            typeof(Drive424LiveConnection).GetField("recoveryClient", hidden).SetValue(connection, client);
+            var recovery = typeof(Drive424LiveConnection).GetField("recovery", hidden).GetValue(connection);
+            recovery.GetType().GetField("authorityUntil", hidden).SetValue(recovery, Drive424PairClient.Now + 60);
+            Drive424LiveRuntime.Attach(car, admission, "Driver", "blue", connection);
+        }
+        public void Dispose() { connection.Dispose(); receiver.Dispose(); }
+    }
+
+    static void AssertSessionPage(Transform page)
+    {
+        Canvas.ForceUpdateCanvases();
+        var buttons = page.GetComponentsInChildren<Button>();
+        Assert.That(buttons.Length, Is.EqualTo(2));
+        foreach (var button in buttons) {
+            var bounds = LocalBounds(page, (RectTransform)button.transform);
+            Assert.That(bounds.height, Is.GreaterThanOrEqualTo(44));
+            foreach (var text in page.GetComponentsInChildren<Text>()) {
+                if (text.transform.IsChildOf(button.transform)) continue;
+                Assert.That(bounds.Overlaps(LocalBounds(page, (RectTransform)text.transform)), Is.False,
+                    "Session control overlaps " + text.text);
+            }
+        }
+        Assert.That(LocalBounds(page, (RectTransform)buttons[0].transform)
+            .Overlaps(LocalBounds(page, (RectTransform)buttons[1].transform)), Is.False);
+    }
+
+    static void CaptureSessionPage(Transform page, string name)
+    {
+        var copy = Object.Instantiate(page.gameObject);
+        var canvas = new GameObject("Session capture", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+        var cameraObject = new GameObject("Session capture camera", typeof(Camera));
+        canvas.layer = 31;
+        var camera = cameraObject.GetComponent<Camera>();
+        camera.clearFlags = CameraClearFlags.SolidColor;
+        camera.backgroundColor = new Color32(14, 20, 25, 255);
+        camera.cullingMask = 1 << 31;
+        camera.nearClipPlane = .01f;
+        try {
+            copy.transform.SetParent(canvas.transform, false);
+            var rect = (RectTransform)copy.transform;
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f;
+            rect.anchoredPosition = Vector2.zero; rect.localScale = Vector3.one;
+            foreach (var item in copy.GetComponentsInChildren<Transform>()) item.gameObject.layer = 31;
+            var surface = canvas.GetComponent<Canvas>();
+            surface.renderMode = RenderMode.ScreenSpaceCamera; surface.worldCamera = camera; surface.planeDistance = 1;
+            canvas.GetComponent<CanvasScaler>().scaleFactor = 1.25f;
+            Capture(camera, name);
+        } finally { Object.DestroyImmediate(canvas); Object.DestroyImmediate(cameraObject); }
     }
 
     static void Capture(Camera camera, string name)

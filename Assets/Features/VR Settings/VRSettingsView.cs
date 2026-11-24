@@ -42,6 +42,7 @@ namespace VehiclePhysics.UI
         readonly DrivingGuideView guide;
         readonly CarSetupView carSetup;
         readonly DrivingDisplayView display;
+        readonly DrivingSessionView session;
         readonly DrivingLapTimingView lapTimes;
         Drive424TrafficDisplay traffic;
         const int LauncherLeft = 412;
@@ -113,7 +114,7 @@ namespace VehiclePhysics.UI
             var menuStyle = new DrivingMenuStyle(material);
             menuActions = new DrivingMenu(menuStyle, home.transform, new Rect(48, 80, 724, 0), 64, 30, 26,
                 close, toggleAutopilot, toggleHatch, reset, controls, () => ShowGuide(true),
-                timing ? (UnityAction)OpenLapTimes : null, () => ShowExitConfirmation(true), recenter, () => ShowSetup(true), () => ShowDisplay(true));
+                timing ? (UnityAction)OpenLapTimes : null, () => ShowExitConfirmation(true), recenter, () => ShowSetup(true), () => ShowDisplay(true), () => ShowSession(true));
             float panelHeight = menuActions.Bottom + 136;
             ((RectTransform)home.transform).sizeDelta = new Vector2(820, panelHeight);
             ((RectTransform)home.transform).anchoredPosition=new Vector2(0,-(850-panelHeight)/2);
@@ -128,6 +129,9 @@ namespace VehiclePhysics.UI
             display = new DrivingDisplayView(menuStyle, ui.transform, () => ShowDisplay(false));
             display.Root.anchoredPosition = new Vector2(0, -(850 - DrivingDisplayView.Height) / 2f);
             pages.Add(display.Root, display.Buttons);
+            session = new DrivingSessionView(menuStyle, ui.transform, () => ShowSession(false));
+            session.Root.anchoredPosition = new Vector2(0, -(850 - DrivingSessionView.Height) / 2f);
+            pages.Add(session.Root, session.Buttons);
 
             // Keep the timing stack aligned with the cockpit rig.
             pillarRig = camera.transform.parent;
@@ -260,6 +264,7 @@ namespace VehiclePhysics.UI
                 if (LapTimesOpen) return lapTimes.Root;
                 if (carSetup.IsOpen) return carSetup.Root;
                 if (display.IsOpen) return display.Root;
+                if (session.IsOpen) return session.Root;
                 if (guide.Root.gameObject.activeSelf) return guide.Root;
                 return home.activeSelf ? home.transform : launcher.transform;
             }
@@ -279,16 +284,23 @@ namespace VehiclePhysics.UI
             {
                 carSetup.Root.gameObject.SetActive(false);
                 display.Root.gameObject.SetActive(false);
+                session.Close();
                 exitConfirmation.SetActive(false);
                 guide.Root.gameObject.SetActive(false);
                 if (LapTimesOpen) lapTimes.Root.gameObject.SetActive(false);
             }
-            home.SetActive(settings && !inputs && !exitConfirmation.activeSelf && !guide.Root.gameObject.activeSelf && !LapTimesOpen && !carSetup.IsOpen && !display.IsOpen);
+            home.SetActive(settings && !inputs && !exitConfirmation.activeSelf && !guide.Root.gameObject.activeSelf && !LapTimesOpen && !carSetup.IsOpen && !display.IsOpen && !session.IsOpen);
             launcher.SetActive(!settings && !inputs);
             if (lapTimes != null) lapTimes.ShowSummary(launcher.activeSelf);
             else trafficMount.gameObject.SetActive(launcher.activeSelf);
             lapTimes?.Update(LapTimesOpen);
             firstUse.SetActive(showFirstUse && launcher.activeSelf);
+        }
+
+        void ShowSession(bool show)
+        {
+            if (show) session.Open(); else session.Close();
+            home.SetActive(!show);
         }
 
         void ShowDisplay(bool show)
@@ -342,6 +354,7 @@ namespace VehiclePhysics.UI
         {
             menuActions.Refresh(actions);
             carSetup.Tick();
+            session.Tick();
             cameraChoices.SetActive(actions.CameraViewsAvailable);
             foreach (var pair in cameraButtons)
             {

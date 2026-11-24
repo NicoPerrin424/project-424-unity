@@ -105,12 +105,13 @@ namespace Perrinn.Drive424
             Application.runInBackground = true;
             try {
                 runtime.connection = existing ?? new Drive424LiveConnection(admission, name, colour);
+                if (runtime.connection.Suspended) Application.runInBackground = runtime.previousBackground;
                 car.GetComponentInChildren<Perrinn424.AutopilotSystem.BaseAutopilot>()?.RefreshAvailability();
                 runtime.traffic = Drive424TrafficDisplay.Ensure(car.transform);
 #if UNITY_EDITOR
                 if (!runtime.connection.IsEditorEcho)
 #endif
-                    runtime.race = new Drive424RaceStart(car, runtime.connection, runtime.traffic);
+                    if (!runtime.connection.Suspended) runtime.race = new Drive424RaceStart(car, runtime.connection, runtime.traffic);
                 if (existing == null && admission.slot > 0) {
                     var body = car.GetComponent<Rigidbody>();
                     var start = body.position - body.rotation * Vector3.forward * (12 * admission.slot);
@@ -135,7 +136,7 @@ namespace Perrinn.Drive424
             // state before cleanup so Abort cannot close the transferred socket.
             race?.Release(); race = null;
             Stop();
-            return current != null && current.Running ? current : null;
+            return current != null && current.Alive ? current : null;
         }
 
         void Update()
@@ -145,7 +146,8 @@ namespace Perrinn.Drive424
                 Stop(); return;
             }
             connection.Step(owner);
-            if (!connection.Running) { Stop(); return; }
+            if (!connection.Alive) { Stop(); return; }
+            if (connection.Suspended) { traffic.ShowSession("solo"); return; }
             if (leaseVersion != connection.LeaseVersion) {
                 leaseVersion = connection.LeaseVersion;
                 race?.Release();
@@ -173,6 +175,25 @@ namespace Perrinn.Drive424
                 if (remote.Clone == null && peer.HasFreshSnapshot && now >= remote.NextSpawn) TrySpawn(slot, peer, now);
             }
             UpdateDetails();
+        }
+
+        public bool LeaveSession()
+        {
+            if (stopped || connection == null || !connection.LeaveSession()) return false;
+            race?.Release(); race = null;
+            for (int slot = 0; slot < remotes.Length; slot++) { Remove(slot); if (traffic) traffic.Remove(Key(slot)); }
+            if (traffic) { traffic.EndSession(false); traffic.ShowSession("solo"); }
+            Application.runInBackground = previousBackground;
+            owner.GetComponentInChildren<Perrinn424.AutopilotSystem.BaseAutopilot>()?.RefreshAvailability();
+            return true;
+        }
+
+        public bool JoinSession()
+        {
+            if (stopped || connection == null || !connection.JoinSession()) return false;
+            Application.runInBackground = true;
+            owner.GetComponentInChildren<Perrinn424.AutopilotSystem.BaseAutopilot>()?.RefreshAvailability();
+            return true;
         }
 
         void TrySpawn(int slot, Drive424PairClient peer, double now)

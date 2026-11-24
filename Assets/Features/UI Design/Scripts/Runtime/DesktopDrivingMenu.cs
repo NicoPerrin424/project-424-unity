@@ -30,6 +30,7 @@ namespace Perrinn424.UI
         readonly DrivingGuideView guide;
         readonly CarSetupView carSetup;
         readonly DrivingDisplayView display;
+        readonly DrivingSessionView session;
         readonly DrivingLapTimingView lapTimes;
         Drive424TrafficDisplay traffic;
 
@@ -61,7 +62,7 @@ namespace Perrinn424.UI
             style.Fill(DrivingMenuStyle.Rect(menu, "Header rule", 24, 69, 512, 2), DrivingMenuStyle.Line);
             menuActions = new DrivingMenu(style, menu, new Rect(24, 92, 512, 0), 58, 12, 12,
                 Close, ToggleAutopilot, ToggleHatch, ResetSimulation, OpenSettings, OpenGuide,
-                timer ? (UnityEngine.Events.UnityAction)OpenLapTimes : null, OpenExitConfirmation, setup: OpenSetup, display: OpenDisplay);
+                timer ? (UnityEngine.Events.UnityAction)OpenLapTimes : null, OpenExitConfirmation, setup: OpenSetup, display: OpenDisplay, session: OpenSession);
             if (timer)
             {
                 lapTimes = new DrivingLapTimingView(style, launcherParent, overlay.transform, DrivingLapTiming.GetOrCreate(timer), OpenMenu);
@@ -88,6 +89,8 @@ namespace Perrinn424.UI
             carSetup=new CarSetupView(style,overlay.transform,OpenMenu);Center(carSetup.Root);
             display = new DrivingDisplayView(style, overlay.transform, OpenMenu);
             Center(display.Root);
+            session = new DrivingSessionView(style, overlay.transform, OpenMenu);
+            Center(session.Root);
 
             if (inputSettings.inputSetupDialog)
             {
@@ -132,6 +135,7 @@ namespace Perrinn424.UI
                 launcher.gameObject.SetActive(available);
             lapTimes?.Update(LapTimesOpen);
             carSetup.Tick();
+            session.Tick();
             if (settingsOpen)
             {
                 settingsView.Refresh();
@@ -143,7 +147,7 @@ namespace Perrinn424.UI
             if (UnityInput.GetKeyDown(UnityKey.M))
             {
                 if (exitConfirmation.gameObject.activeSelf) OpenMenu();
-                else if (menu.gameObject.activeSelf || guide.Root.gameObject.activeSelf || LapTimesOpen || carSetup.IsOpen || display.IsOpen) Close();
+                else if (menu.gameObject.activeSelf || guide.Root.gameObject.activeSelf || LapTimesOpen || carSetup.IsOpen || display.IsOpen || session.IsOpen) Close();
                 else OpenMenu();
             }
 
@@ -158,6 +162,7 @@ namespace Perrinn424.UI
             if (LapTimesOpen) Fit(lapTimes.Root, bounds);
             if (carSetup.IsOpen) Fit(carSetup.Root,bounds);
             if (display.IsOpen) Fit(display.Root, bounds);
+            if (session.IsOpen) Fit(session.Root, bounds);
         }
 
         bool LapTimesOpen => lapTimes != null && lapTimes.Root && lapTimes.Root.gameObject.activeSelf;
@@ -204,6 +209,7 @@ namespace Perrinn424.UI
             VRDrivingActions.ExitDriving();
         }
 
+        void OpenSession() { Show(session.Root, session.Back); session.Open(); }
         void OpenDisplay() { display.Open(); Show(display.Root, display.Back); }
         void OpenSetup(){carSetup.Open();Show(carSetup.Root,carSetup.Back);}
         void OpenGuide() => Show(guide.Root, guide.Back);
@@ -243,6 +249,7 @@ namespace Perrinn424.UI
                     || (guide.Root && selection.IsChildOf(guide.Root))
                     || (carSetup.Root && selection.IsChildOf(carSetup.Root))
                     || (display.Root && selection.IsChildOf(display.Root))
+                    || (session.Root && selection.IsChildOf(session.Root))
                     || (LapTimesOpen && selection.IsChildOf(lapTimes.Root)))
                     system.SetSelectedGameObject(null);
             }
@@ -252,6 +259,7 @@ namespace Perrinn424.UI
             if (LapTimesOpen) lapTimes.Root.gameObject.SetActive(false);
             if (carSetup.IsOpen) carSetup.Root.gameObject.SetActive(false);
             if (display.IsOpen) display.Root.gameObject.SetActive(false);
+            session.Close();
         }
 
         static void Select(Button button)
@@ -292,6 +300,7 @@ namespace Perrinn424.UI
             if (guide.Root) UnityEngine.Object.Destroy(guide.Root.gameObject);
             if (carSetup.Root) UnityEngine.Object.Destroy(carSetup.Root.gameObject);
             if (display.Root) UnityEngine.Object.Destroy(display.Root.gameObject);
+            if (session.Root) UnityEngine.Object.Destroy(session.Root.gameObject);
             BindTraffic(null);
             lapTimes?.Dispose();
         }

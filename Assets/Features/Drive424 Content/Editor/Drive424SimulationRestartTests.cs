@@ -78,6 +78,65 @@ namespace Perrinn.Drive424.EditorTools
             } finally { Drive424SimulationRestart.ReloadCircuit = null; }
         }
 
+        [UnityTest, Timeout(30000)]
+        public IEnumerator ManualSoloResetRetainsTheRejoinPermissionWithoutReconnecting()
+        {
+            Prepare("Silverstone");
+            yield return new EnterPlayMode();
+            yield return VerifySoloReset();
+            yield return new ExitPlayMode();
+        }
+        static IEnumerator VerifySoloReset()
+        {
+            var car = Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
+            long utc = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            var admission = new Drive424PairAdmission { version = 1, protocol = "D4S1", slot = 0,
+                accountUid = "driver", trackId = "silverstone", host = "34.153.161.55", port = 42486,
+                sessionId = new string('a', 32), leaseId = new string('b', 32), issuedAt = utc, expiresAt = utc + 3600000,
+                key = System.Convert.ToBase64String(new byte[32]), ticket = System.Convert.ToBase64String(new byte[64]),
+                recovery = new Drive424RecoveryPermission {version = 1, id = new string('c', 32), token = new string('d', 80), expiresAt = utc + 3600000} };
+            int recoveries = 0;
+            var control = new Drive424RecoveryClient(admission, (action, id, token) => {
+                if (action == "recover" || action == "join") recoveries++;
+                return System.Threading.Tasks.Task.FromResult(new Drive424RecoveryClient.Reply {status = action == "leave" ? "solo" : "closed"});
+            });
+            using var receiver = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+            var connection = new Drive424LiveConnection(admission, "Driver", "blue");
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            ((System.Net.Sockets.UdpClient)typeof(Drive424LiveConnection).GetField("socket", hidden).GetValue(connection)).Close();
+            var socket = new System.Net.Sockets.UdpClient();
+            socket.Connect(System.Net.IPAddress.Loopback, ((System.Net.IPEndPoint)receiver.Client.LocalEndPoint).Port);
+            typeof(Drive424LiveConnection).GetField("socket", hidden).SetValue(connection, socket);
+            typeof(Drive424LiveConnection).GetField("recoveryClient", hidden).SetValue(connection, control);
+            var live = Drive424LiveRuntime.Attach(car, admission, "Driver", "blue", connection);
+            string path = car.gameObject.scene.path;
+            IEnumerator Reload() {
+                EditorSceneManager.LoadSceneInPlayMode(path, new UnityEngine.SceneManagement.LoadSceneParameters(UnityEngine.SceneManagement.LoadSceneMode.Single));
+                yield return null;
+            }
+            try {
+                Assert.That(live.LeaveSession(), Is.True);
+                Assert.That(car.GetComponentInChildren<Perrinn424.AutopilotSystem.BaseAutopilot>().CanActivate, Is.True);
+                Assert.That(car.RaceGridHold, Is.Null);
+                Drive424SimulationRestart.ReloadCircuit = Reload;
+                Assert.That(Drive424SimulationRestart.Request(), Is.True);
+                double deadline = Time.realtimeSinceStartupAsDouble + 15;
+                while (Drive424SimulationRestart.InProgress && Time.realtimeSinceStartupAsDouble < deadline) yield return null;
+                Assert.That(Drive424SimulationRestart.InProgress, Is.False);
+                var replacement = Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
+                var restored = replacement.GetComponent<Drive424LiveRuntime>();
+                Assert.That(restored.Connection, Is.SameAs(connection));
+                Assert.That(connection.Suspended, Is.True); Assert.That(connection.CanManageSession, Is.True);
+                Assert.That(Perrinn424.Utilities.TimeScaleController.IsRealTimeRequired, Is.False);
+                Assert.That(recoveries, Is.Zero);
+                Assert.That(replacement.RaceGridHold, Is.Null);
+                Assert.That(restored.JoinSession(), Is.True);
+                Assert.That(Perrinn424.Utilities.TimeScaleController.IsRealTimeRequired, Is.True);
+                Assert.That(replacement.GetComponentInChildren<Perrinn424.AutopilotSystem.BaseAutopilot>().CanActivate, Is.False);
+                restored.LeaveSession();
+            } finally { Drive424SimulationRestart.ReloadCircuit = null; connection.Dispose(); }
+        }
+
         static readonly string[] Circuits = { "Silverstone", "Nordschleife", "Le Mans", "Goodwood" };
         static void Prepare(string circuit)
         {

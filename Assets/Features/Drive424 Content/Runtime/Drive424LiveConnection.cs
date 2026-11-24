@@ -23,10 +23,14 @@ namespace Perrinn.Drive424
         IDisposable realTimeLease;
         public int LeaseVersion { get; private set; }
         public int Slot => admission.slot;
+        public bool Suspended => recoveryClient?.Suspended == true;
+        public bool Alive => !disposed && (Suspended || Running);
+        public bool CanManageSession => !disposed && recoveryClient?.CanManage == true;
+        public Drive424RecoveryClient SessionControl => recoveryClient;
         public bool Authorized => Running && !recovering && (recovery == null || recovery.Authorized(Drive424PairClient.Now));
-        public string Phase => recovering ? "reconnecting" : recovery?.Phase(Drive424PairClient.Now) ?? "active";
+        public string Phase => Suspended ? "solo" : recovering ? "reconnecting" : recovery?.Phase(Drive424PairClient.Now) ?? "active";
         bool autopilotAllowed;
-        public bool AutopilotAllowed => autopilotAllowed && admission != null && admission.Valid;
+        public bool AutopilotAllowed => Suspended || autopilotAllowed && admission != null && admission.Valid;
         byte[] key, ticket, appearanceKey, encryptedAppearance;
         readonly Drive424PairClient[] peers = new Drive424PairClient[Capacity];
         readonly byte[][] leases = new byte[Capacity][];
@@ -41,7 +45,7 @@ namespace Perrinn.Drive424
 #if UNITY_EDITOR
             if (editorEcho) { Drive424LiveRuntime.AttachEditorEcho(car, this); return; }
 #endif
-            if (!Running || recoveryClient == null && !admission.Valid) { Dispose(); return; }
+            if (!Alive || recoveryClient == null && !admission.Valid) { Dispose(); return; }
             Drive424LiveRuntime.Attach(car, admission, "", "white", this);
         }
         readonly double[] raceSends = new double[128];
@@ -62,7 +66,7 @@ namespace Perrinn.Drive424
         public bool AcceptEditorEcho(Drive424PairProtocol.State state, double now) =>
             editorEcho && Editor.Drive424InputMotion.Valid(state) && peers[1].AcceptEditorEcho(state, now);
 #endif
-        public bool Running => !disposed && (socket != null || recovering && recoveryClient != null && !recoveryClient.Terminal)
+        public bool Running => !disposed && !Suspended && (socket != null || recovering && recoveryClient != null && !recoveryClient.Terminal)
 #if UNITY_EDITOR
             || editorEcho
 #endif
@@ -157,6 +161,10 @@ namespace Perrinn.Drive424
         public void Step(Perrinn424CarController car)
         {
             double now = Drive424PairClient.Now;
+            if (Suspended) {
+                recoveryClient.Poll(now, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), out _);
+                return;
+            }
             if (!Running) return;
 #if UNITY_EDITOR
             if (editorEcho) { peers[1].ForgetStalePeer(now); return; }
@@ -280,6 +288,24 @@ namespace Perrinn.Drive424
             raceSends[sequence % 128] = now;
             if (sentSequences != null) sentSequences[sequence % 128] = sequence;
             socket.Send(packet, packet.Length);
+        }
+
+        public bool LeaveSession()
+        {
+            if (!CanManageSession || !recoveryClient.Leave()) return false;
+            CloseSocket(); recovering = false;
+            foreach (var peer in peers) peer?.ResetPeerLease();
+            realTimeLease?.Dispose(); realTimeLease = null;
+            Race = new Drive424RaceClock(); LeaseVersion++;
+            return true;
+        }
+
+        public bool JoinSession()
+        {
+            if (!CanManageSession || !recoveryClient.Join()) return false;
+            realTimeLease = TimeScaleController.RequireRealTime();
+            recovering = true; LeaseVersion++;
+            return true;
         }
 
         void BeginRecovery()

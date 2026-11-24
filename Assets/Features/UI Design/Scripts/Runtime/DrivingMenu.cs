@@ -21,7 +21,7 @@ namespace Perrinn424.UI
         public DrivingMenu(DrivingMenuStyle style, Transform parent, Rect area, float rowHeight, float rowGap,
             float columnGap, UnityAction resume, UnityAction toggleAutopilot, UnityAction toggleHatch,
             UnityAction resetSimulation, UnityAction settings, UnityAction guide, UnityAction lapTimes,
-            UnityAction confirmExit, UnityAction recenter = null, UnityAction setup = null, UnityAction display = null)
+            UnityAction confirmExit, UnityAction recenter = null, UnityAction setup = null, UnityAction display = null, UnityAction session = null)
         {
             float top = area.y;
             Resume = style.Button(parent, "Back to driving", area.x, top, area.width, rowHeight, resume, true);
@@ -45,11 +45,20 @@ namespace Perrinn424.UI
             if (lapTimes != null)
                 style.Button(parent, "Lap times", area.x + 2 * (width + columnGap), top, width, rowHeight, lapTimes);
             top += rowHeight + rowGap;
-            if (setup != null || display != null)
+            int options = (setup != null ? 1 : 0) + (display != null ? 1 : 0) + (session != null ? 1 : 0);
+            if (options > 0)
             {
-                float settingsWidth = setup != null && display != null ? half : area.width;
-                if (setup != null) style.Button(parent, "Car setup", area.x, top, settingsWidth, rowHeight, setup);
-                if (display != null) style.Button(parent, "Display", area.x + (setup != null ? half + columnGap : 0), top, settingsWidth, rowHeight, display);
+                float settingsWidth = (area.width - (options - 1) * columnGap) / options;
+                float left = area.x;
+                if (setup != null) {
+                    style.Button(parent, "Car setup", left, top, settingsWidth, rowHeight, setup);
+                    left += settingsWidth + columnGap;
+                }
+                if (display != null) {
+                    style.Button(parent, "Display", left, top, settingsWidth, rowHeight, display);
+                    left += settingsWidth + columnGap;
+                }
+                if (session != null) style.Button(parent, "Session", left, top, settingsWidth, rowHeight, session);
                 top += rowHeight + rowGap;
             }
             style.Button(parent, ExitLabel, area.x, top, area.width, rowHeight, confirmExit);
