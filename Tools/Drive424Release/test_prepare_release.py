@@ -97,8 +97,43 @@ class PreparationTests(unittest.TestCase):
     def prepared(self, platform):
         workspace = self.root/platform
         (workspace/'Assets/AddressableAssetsData').mkdir(parents=True)
+        shutil.copytree(self.tool/'Addressables', workspace/'Assets/AddressableAssetsData', dirs_exist_ok=True)
+        (workspace/'ProjectSettings').mkdir()
+        (workspace/'ProjectSettings/EditorBuildSettings.asset').write_text(
+            'EditorBuildSettings:\n  m_configObjects:\n'
+            '    com.unity.addressableassets: {fileID: 11400000, guid: '
+            '39cb4b34e94614ac4a28d27fd6bf7005, type: 2}\n')
         (workspace/'.drive424-build-copy').write_text('owned-test-snapshot')
         return workspace
+
+    def test_missing_or_mismatched_registration_fails_before_candidate_creation(self):
+        workspace = self.prepared('macos')
+        settings = workspace/'ProjectSettings/EditorBuildSettings.asset'
+        original = settings.read_text()
+        for text in ('EditorBuildSettings: {}\n', original.replace('39cb4b34', '00000000')):
+            settings.write_text(text)
+            with self.assertRaisesRegex(SystemExit, 'Addressables registration/settings'):
+                self.args('base', '--platforms', 'macos', '--macos-workspace', str(workspace))
+            self.assertEqual(settings.read_text(), text)
+            self.assertFalse(self.output.exists())
+
+    def test_direct_base_builder_rejects_unregistered_workspace_without_starting_unity(self):
+        workspace = self.prepared('macos')
+        (workspace/'ProjectSettings/EditorBuildSettings.asset').write_text('EditorBuildSettings: {}\n')
+        with patch('sys.argv', ['build', '--base-only', '--workspace', str(workspace),
+                                '--output', str(self.output)]), \
+                patch('build.shutil.disk_usage') as disk, patch('build.subprocess.run') as run:
+            disk.return_value.free = 4 * 1024**3
+            with self.assertRaisesRegex(SystemExit, 'Addressables registration/settings'):
+                build.main()
+            run.assert_not_called()
+
+    def test_prepared_settings_must_match_default_object(self):
+        workspace = self.prepared('macos')
+        default = workspace/'Assets/AddressableAssetsData/DefaultObject.asset'
+        default.write_text(default.read_text().replace('65563c76', '00000000'))
+        with self.assertRaisesRegex(SystemExit, 'Addressables registration/settings'):
+            build.verify_prepared_addressables(workspace)
 
     def test_base_uses_prepared_workspaces_once_per_platform(self):
         mac = self.prepared('macos')

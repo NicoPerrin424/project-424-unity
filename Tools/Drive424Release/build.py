@@ -28,6 +28,31 @@ def verify_release_audio(workspace):
                          'Muted diagnostic projects must not be used unchanged for player builds.')
 
 
+def verify_prepared_addressables(workspace):
+    """Check the retained asset references before paying for an Editor startup."""
+    layout = workspace/'Assets/AddressableAssetsData'
+    try:
+        default_guid = re.search(r'^guid: ([a-f0-9]{32})$',
+                                 (layout/'DefaultObject.asset.meta').read_text(), re.MULTILINE)
+        settings_guid = re.search(r'^guid: ([a-f0-9]{32})$',
+                                  (layout/'AddressableAssetSettings.asset.meta').read_text(), re.MULTILINE)
+        selected = re.search(r'^  m_AddressableAssetSettingsGuid: ([a-f0-9]{32})$',
+                            (layout/'DefaultObject.asset').read_text(), re.MULTILINE)
+        registration = re.search(r'^    com\.unity\.addressableassets: \{fileID: 11400000, guid: ([a-f0-9]{32}),',
+                                 (workspace/'ProjectSettings/EditorBuildSettings.asset').read_text(), re.MULTILINE)
+        valid = (default_guid and settings_guid and selected and registration
+                 and registration.group(1) == default_guid.group(1)
+                 and selected.group(1) == settings_guid.group(1)
+                 and (layout/'AddressableAssetSettings.asset').is_file())
+    except OSError:
+        valid = False
+    if not valid:
+        raise SystemExit('Base-only workspace has missing or mismatched Addressables registration/settings. '
+                         'Use a previously prepared release workspace; preserve its '
+                         'ProjectSettings/EditorBuildSettings.asset together with Assets/AddressableAssetsData. '
+                         'Use full preparation if no compatible prepared workspace is available.')
+
+
 def sync_drive424_scripts(source,workspace):
     """A prepared build copy must not retain retired/renamed feature scripts."""
     relative=Path('Assets/Features/Drive424 Content')
@@ -97,6 +122,8 @@ def main():
             stamp.write_text(json.dumps({'snapshotId': snapshot['id'], 'initialSourceCopyVerified': True})+'\n')
         (output/'source-inputs.json').write_text(json.dumps({'snapshotId': snapshot['id'], 'source': str(source),
             'workspace': str(workspace), 'initialSourceCopyVerified': True}, indent=2)+'\n')
+    if args.base_only:
+        verify_prepared_addressables(workspace)
     if (source/'Tools/LeMansGeometry').is_dir():
         shutil.copytree(source/'Tools/LeMansGeometry', workspace/'Tools/LeMansGeometry', dirs_exist_ok=True)
     (workspace/'.drive424-build-copy').write_text(str(source))

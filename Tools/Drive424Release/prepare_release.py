@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 from frozen_source import MANIFEST, freeze, verify_snapshot
+from build import verify_prepared_addressables
 
 TRACKS = ('nordschleife', 'silverstone', 'le-mans')
 PREVIEW_TRACKS = (*TRACKS, 'goodwood')
@@ -60,6 +61,7 @@ def arguments(argv=None):
                 parser.error('Base-only workspace is missing its ownership marker.')
             if not (workspace / 'Assets/AddressableAssetsData').is_dir():
                 parser.error('Base-only workspace is missing prepared Addressables settings.')
+            verify_prepared_addressables(workspace)
             setattr(args, platform + '_workspace', workspace)
             if runtime_data and not all((runtime_data / name).is_file() for name in ('settings.json', 'catalog.json')):
                 parser.error('Runtime data requires settings.json and catalog.json; the builder also verifies platform compatibility.')
