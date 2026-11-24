@@ -80,7 +80,7 @@ class Connection(ThreadingHTTPServer):
         self.reference_loaded=None
         try:self.launcher_id=launcher_id(self.root,self.platform,marker)
         except (OSError,ValueError):self.launcher_id=None
-        self.process_watch=None;self.drive_expires_at=0
+        self.process_watch=None;self.drive_expires_at=0;self.lap_watch=None
         self.process_lock=threading.Lock()
         self.setup_lock=threading.Lock();self.lock=threading.Lock();self.closing=threading.Event()
         self.token=None;self.origin=None;self.expires=0;self.approvals=[];self.app=None;self.pending=None;self.get_slots=threading.BoundedSemaphore(2);self.base_stamp=None
@@ -137,6 +137,7 @@ class Connection(ThreadingHTTPServer):
         self.approved_browser = digest if remembered else None
         self.manual_update_approved = digest is None
         self.process_watch = None
+        self.lap_watch = None
         self.origin = origin
         self.expires = time.monotonic() + 1200
         self.token = secrets.token_urlsafe(32)
@@ -174,6 +175,45 @@ class Connection(ThreadingHTTPServer):
         if self.process_watch is not None and int(time.time()*1000) < self.process_watch['expiresAt']:
             result['processWatch'] = {key:self.process_watch[key] for key in ('version','token','expiresAt')}
         return result
+    def issue_lap_watch(self, owner):
+        drive = self.recording_drive
+        if not drive or owner != drive['accountUid']:return None
+        if not self.lap_watch:
+            if not self.running():return None
+            self.lap_watch = dict(version=1, token=secrets.token_urlsafe(32), origin=self.origin,
+                accountUid=owner, sessionId=drive['sessionId'], releaseId=drive['releaseId'],
+                trackId=drive['trackId'], process=self.app, lastRunning=time.monotonic(), checked=0, result=None)
+        return {key:self.lap_watch[key] for key in ('version','token','accountUid','sessionId','releaseId','trackId')}
+
+    def accepts_lap_watch(self, origin, authorization):
+        watch, drive = self.lap_watch, self.recording_drive
+        if (not watch or not drive or watch['origin'] != origin
+                or (watch['process'] is not self.app and not (self.app is None and watch['process'].poll() is not None))
+                or any(watch[key] != drive[key] for key in ('accountUid','sessionId','releaseId','trackId'))
+                or not hmac.compare_digest(authorization, 'Bearer '+watch['token'])):return False
+        if self.running():
+            watch['lastRunning'] = time.monotonic()
+            return True
+        return time.monotonic() < watch['lastRunning'] + 1200
+
+    def live_laps(self, body, cancelled):
+        watch = self.lap_watch
+        if not watch or body != {'accountUid':watch['accountUid'], 'sessionId':watch['sessionId']}:
+            raise ValueError('Invalid live lap request.')
+        running = self.running()
+        result = dict(version=1, runningTrack=watch['trackId'] if running else None)
+        # Reuse bounded discovery; unchanged directory stamps never reread metadata.
+        # Even a caller ignoring the website cadence cannot force repeated scans.
+        if watch['result'] is None or time.monotonic() >= watch['checked'] + 5 or not running:
+            competition = self.recording_drive['competition']['id']
+            history = self.laps.history(watch['accountUid'], {watch['trackId']:competition}, cancelled,
+                drive=(watch['sessionId'],watch['trackId'],watch['releaseId']))
+            watch['result'] = dict(complete=history['complete'],
+                drive={'sessionId':watch['sessionId'], 'releaseId':watch['releaseId'], 'lap':history['driveBest']}
+                    if history.get('driveBest') else None)
+            watch['checked'] = time.monotonic()
+        return dict(result, **watch['result'])
+
     def base_compatible(self,track='nordschleife',store=None):
         if (store or self.selected(track)).schema == 1:return True
         marker=(self.player.parent if self.platform=='windows' else self.player.parents[3])/'content-api.json'
@@ -264,7 +304,7 @@ class Connection(ThreadingHTTPServer):
         if state['state']!='ready':return state
         if not self.base_compatible(track):raise ValueError('A compatible base application is required.')
         if not self.player.is_file():raise ValueError('The Drive 424 base application is not installed.')
-        self.recording_drive=None
+        self.recording_drive=None;self.lap_watch=None
         result=store.root/('opened.json' if track=='nordschleife' else 'opened-'+track+'.json');result.unlink(missing_ok=True)
         catalog=store.content/'v1/catalog.json'
         expected=store.config['files']['v1/catalog.json']['sha256']
@@ -327,6 +367,7 @@ class Connection(ThreadingHTTPServer):
         status['processWatch']=self.process_status().get('processWatch')
         if self.recording_drive and status['state']=='running':
             status['recordingSessionId']=context['sessionId']
+            status['lapWatch']=self.issue_lap_watch(owner)
         return status
 
 
@@ -361,8 +402,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header('X-Drive424-Mac-Installer','1')
             self.send_header('Cache-Control','no-store');self.end_headers();return
         url=urlsplit(self.path)
-        if url.path not in ('/api/releases','/api/approve','/api/status','/api/process','/api/action','/api/content','/api/launcher','/api/launcher-content','/api/laps','/api/lap-package','/api/reference','/api/setup'):return self.respond(404,{'error':'Unknown operation.'},origin)
-        operation_lock=server.setup_lock if url.path=='/api/setup' else server.process_lock if url.path=='/api/process' else server.lap_lock if url.path in ('/api/laps','/api/lap-package') else server.lock
+        if url.path not in ('/api/releases','/api/approve','/api/status','/api/process','/api/drive-laps','/api/action','/api/content','/api/launcher','/api/launcher-content','/api/laps','/api/lap-package','/api/reference','/api/setup'):return self.respond(404,{'error':'Unknown operation.'},origin)
+        operation_lock=server.setup_lock if url.path=='/api/setup' else server.process_lock if url.path=='/api/process' else server.lap_lock if url.path in ('/api/laps','/api/lap-package','/api/drive-laps') else server.lock
         if not operation_lock.acquire(blocking=False):return self.respond(409,{'error':'Wait for the current operation to finish.'},origin)
         try:
             if server.closing.is_set():return self.respond(409,{'error':'The launcher is updating.'},origin)
@@ -371,8 +412,9 @@ class Handler(BaseHTTPRequestHandler):
                                and server.installer_secret is not None
                                and hmac.compare_digest(self.headers.get('Authorization',''), 'Bearer '+server.installer_secret))
             if url.path!='/api/approve' and not local_installer:
+                lap_watching = url.path in ('/api/drive-laps','/api/laps','/api/lap-package') and server.accepts_lap_watch(origin,self.headers.get('Authorization',''))
                 watching = url.path == '/api/process' and server.accepts_process_watch(origin,self.headers.get('Authorization',''))
-                if not watching and (not server.token or server.origin!=origin or time.monotonic()>=server.expires or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+server.token)):
+                if not watching and not lap_watching and (not server.token or server.origin!=origin or time.monotonic()>=server.expires or not hmac.compare_digest(self.headers.get('Authorization',''),'Bearer '+server.token)):
                     return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
                 if server.approved_browser and not server.browser_approval.accepts(server.approved_browser):
                     return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
@@ -424,7 +466,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path=='/api/approve':
                     status,error=server.approve(self,origin,body)
                     if error:return self.respond(status,{'error':error},origin)
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'processStatusProtocol':1,'sessionRecoveryProtocol':1 if server.session_api and server.session_recovery_api else 0,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'lapAutoPostProtocol':1,'setupMenuProtocol':1 if server.setup_menu_api and server.car_setup_api else 0,'carSetupProtocol':1 if server.car_setup_api and server.appearance_api and server.recording_session_api else 0,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'autopilotPermissionProtocol':1 if server.session_api or server.pair_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'processStatusProtocol':1,'sessionRecoveryProtocol':1 if server.session_api and server.session_recovery_api else 0,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'lapAutoPostProtocol':1,'liveLapPostingProtocol':1,'setupMenuProtocol':1 if server.setup_menu_api and server.car_setup_api else 0,'carSetupProtocol':1 if server.car_setup_api and server.appearance_api and server.recording_session_api else 0,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'autopilotPermissionProtocol':1 if server.session_api or server.pair_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/setup':
                     mailbox=server.setup_mailbox
@@ -472,12 +514,14 @@ class Handler(BaseHTTPRequestHandler):
                     day=body.get('recordedLocalDate')
                     if day is None and url.path != '/api/reference':day=server.laps.days()[0]
                     competitions={name:store.config['competition']['id'] for name,store in server.stores.items() if 'competition' in store.config}
+                    metadata,_=lap_recording(server.laps,body['accountUid'],body['lapId'],body['competitionId'],competitions,day)
+                    if lap_watching and any(metadata.get(key) != server.lap_watch[key] for key in ('accountUid','sessionId','releaseId','trackId')):
+                        return self.respond(403,{'error':'This recording does not belong to the approved drive.'},origin)
                     if url.path=='/api/laps':
-                        metadata,_=lap_recording(server.laps,body['accountUid'],body['lapId'],body['competitionId'],competitions,day)
                         result={'recording':metadata}
                     else:
                         token=server.token
-                        cancelled=lambda:self.cancelled() or server.closing.is_set() or server.token!=token or time.monotonic()>=server.expires
+                        cancelled=lambda:self.cancelled() or server.closing.is_set() or (not server.accepts_lap_watch(origin,self.headers.get('Authorization','')) if lap_watching else server.token!=token or time.monotonic()>=server.expires)
                         data=lap_package(server.laps,body['accountUid'],body['lapId'],body['competitionId'],competitions,day=day,cancelled=cancelled)
                         self.send_response(200);self.send_header('Access-Control-Allow-Origin',origin);self.send_header('Vary','Origin')
                         self.send_header('Cache-Control','no-store');self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(len(data)));self.end_headers()
@@ -486,6 +530,9 @@ class Handler(BaseHTTPRequestHandler):
                             if cancelled() or time.monotonic()>=deadline:raise OSError('Cancelled.')
                             self.wfile.write(data[offset:offset+65536])
                         return
+                elif url.path=='/api/drive-laps':
+                    if not lap_watching:return self.respond(403,{'error':'Live lap permission required.'},origin)
+                    result=server.live_laps(body,self.cancelled)
                 elif url.path=='/api/process':
                     if body:raise ValueError('Invalid process status request.')
                     result=server.process_status()
@@ -498,6 +545,8 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError('Invalid status request.')
                     owner=account_uid(body['accountUid']) if 'accountUid' in body else None
                     result=server.status(body.get('track','nordschleife'),owner,self.cancelled,body.get('lapHistory',False),drive_id)
+                    grant=server.issue_lap_watch(owner)
+                    if grant:result['lapWatch']=grant
                 else:
                     if set(body)-{'action','track','accountUid','appearance','pair'} or body.get('action') not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
                     if body['action']=='prepare-update':

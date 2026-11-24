@@ -224,10 +224,10 @@ class LapDiscoveryTests(unittest.TestCase):
         server = Connection(self.root, data=self.root/'native-data', confirm=lambda *_: True, port=0)
         server.laps = self.store
         thread = threading.Thread(target=server.serve_forever, daemon=True);thread.start()
-        def call(path, body, token=None):
+        def call(path, body, token=None, origin='http://localhost:4200'):
             client = http.client.HTTPConnection('127.0.0.1', server.server_address[1], timeout=5)
             try:
-                headers = {'Origin': 'http://localhost:4200', 'Content-Type': 'application/json'}
+                headers = {'Origin': origin, 'Content-Type': 'application/json'}
                 if token:headers['Authorization'] = 'Bearer ' + token
                 client.request('POST', '/api/'+path, json.dumps(body), headers)
                 response = client.getresponse()
@@ -261,6 +261,37 @@ class LapDiscoveryTests(unittest.TestCase):
                 finished = call('status', request, token)[1]['finishedDrive']
                 self.assertEqual(finished['sessionId'], 'c'*32)
                 self.assertEqual(finished['lap']['lapId'], format(1, '032x'))
+            with patch('serve.competition_definition', return_value=definition):
+                server.app.poll.return_value = None
+                self.assertNotIn('lapWatch', call('status', {'accountUid':'other'}, token)[1])
+                grant = call('status', {'accountUid':'driver'}, token)[1]['lapWatch']
+                scoped = grant['token']
+                live = {'accountUid':'driver','sessionId':'c'*32}
+                self.assertEqual(call('drive-laps', live, scoped, origin='https://www.perrinn.com')[0], 401)
+                self.assertEqual(call('drive-laps', live, token)[0], 403, 'general permission is not a live-drive permission')
+                self.assertEqual(call('drive-laps', dict(live,accountUid='other'), scoped)[0], 400)
+                self.assertEqual(call('drive-laps', dict(live,sessionId='d'*32), scoped)[0], 400)
+                self.assertEqual(call('action', {'action':'stop'}, scoped)[0], 401, 'read permission never stops a player')
+                server.expires = 0
+                code, current = call('drive-laps', live, scoped)
+                self.assertEqual(code, 200)
+                self.assertEqual(current['runningTrack'], 'nordschleife')
+                self.assertEqual(current['drive']['lap']['lapId'], format(1,'032x'))
+                # A running owned process outlives both legacy time ceilings.
+                server.lap_watch['lastRunning'] -= 9*3600
+                self.assertEqual(call('drive-laps', live, scoped)[0], 200)
+                with patch('serve.lap_recording', return_value=({'accountUid':'other'},None)):
+                    self.assertEqual(call('laps', {'accountUid':'driver','lapId':'1'*32,
+                        'competitionId':definition['id']}, scoped)[0], 403)
+                owned = server.app
+                owned.poll.return_value = 0
+                server.app = None
+                self.assertIsNone(call('drive-laps', live, scoped)[1]['runningTrack'], 'explicit Stop retains the final read')
+                server.lap_watch['lastRunning'] -= 1201
+                self.assertEqual(call('drive-laps', live, scoped)[0], 401, 'exit grace cannot renew itself')
+                server.app = Mock()
+                server.app.poll.return_value = None
+                self.assertEqual(call('drive-laps', live, scoped)[0], 401, 'a replacement process cannot inherit permission')
             server.expires = 0
             self.assertEqual(call('status', {'accountUid': 'driver'}, token)[0], 401)
         finally:
