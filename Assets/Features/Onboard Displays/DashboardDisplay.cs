@@ -36,6 +36,7 @@ namespace Perrinn424
         public Text batteryCapacity;
 
         [Header("Collision Display")]
+        // Only the lap delta group; speed, gear and DRS stay active during a penalty.
         public GameObject normalDisplay;
         public GameObject collisionDisplay;
         public Text collisionCountdown;
@@ -94,7 +95,6 @@ namespace Perrinn424
             if (m_showingCollision)
             {
                 collisionCountdown.text = (Mathf.Ceil(remaining * 10f) / 10f).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s";
-                return;
             }
             m_elapsed += Time.deltaTime;
             if (m_elapsed > 1 / screenFPS)
@@ -174,7 +174,7 @@ namespace Perrinn424
                     bool switchingGear = vehicleData[VehicleData.GearboxShifting] != 0;
 
                     if (gearId == 0)
-                        gear.text = switchingGear ? " " : "N";
+                        gear.text = switchingGear && !m_showingCollision ? " " : "N";
                     else
                     if (gearId > 0)
                         gear.text = "D"; //gearId.ToString();

@@ -219,6 +219,40 @@ public class Perrinn424CollisionPenaltyTests
         }
     }
 
+    [Test]
+    public void PenaltyReplacesOnlyTheDeltaAndPreservesDrivingReadouts()
+    {
+        var root = PrefabUtility.LoadPrefabContents("Assets/Features/Onboard Displays/Mini Dash Display.prefab");
+        try
+        {
+            var dash = root.GetComponent<DashboardDisplay>();
+            // Prefab canvases are authored at zero scale until camera setup.
+            dash.GetComponentInChildren<Canvas>().transform.localScale = Vector3.one;
+            Canvas.ForceUpdateCanvases();
+            var show = typeof(DashboardDisplay).GetMethod("ShowCollision", Private);
+            foreach (bool active in new[] { true, false, true, false })
+            {
+                show.Invoke(dash, new object[] { active });
+                Assert.That(dash.collisionDisplay.activeSelf, Is.EqualTo(active));
+                Assert.That(dash.timeDifference.gameObject.activeInHierarchy, Is.EqualTo(!active));
+                Assert.That(dash.speedMps.isActiveAndEnabled, Is.True);
+                Assert.That(dash.gear.isActiveAndEnabled, Is.True);
+                Assert.That(dash.drsImage.isActiveAndEnabled, Is.True);
+                var warning = (RectTransform)dash.collisionDisplay.transform;
+                foreach (var readout in new RectTransform[] { dash.speedMps.rectTransform, dash.gear.rectTransform })
+                {
+                    var corners = new Vector3[4];
+                    readout.GetWorldCorners(corners);
+                    var min = (Vector2)warning.InverseTransformPoint(corners[0]);
+                    var max = (Vector2)warning.InverseTransformPoint(corners[2]);
+                    Assert.That(warning.rect.Overlaps(Rect.MinMaxRect(min.x, min.y, max.x, max.y)), Is.False,
+                        readout.name + " must not overlap the penalty footprint.");
+                }
+            }
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
+    }
+
     [UnityTest]
     public IEnumerator BodyContactRecordsWithoutPenaltyAndTrackExitLimitsPower([ValueSource(nameof(Scenes))] string scene)
     {
@@ -289,6 +323,8 @@ public class Perrinn424CollisionPenaltyTests
             Assert.That(penalty.RemainingSeconds, Is.Zero, "No collision means no penalty.");
             Assert.That(dash.normalDisplay.activeSelf, Is.True);
             CheckPowertrains(car, .8f);
+            if (scene == Scenes[0] && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Capture(dash, "mini-dash-normal");
 
             car.onRawCollision += countSolidContacts;
             penalty.BodyContact += countRecordedContacts;
@@ -414,6 +450,40 @@ public class Perrinn424CollisionPenaltyTests
             Assert.That(dash.normalDisplay.activeSelf, Is.False);
             Assert.That(dash.collisionDisplay.GetComponentsInChildren<UnityEngine.UI.Text>().Select(label => label.text),
                 Does.Contain("TRACK LIMITS"));
+            // Exercise actual vehicle channels while the penalty is showing.
+            // No physics step occurs between these writes and the display refresh.
+            var vehicleData = car.data.Get(Channel.Vehicle);
+            int savedSpeed = vehicleData[VehicleData.Speed];
+            int savedGear = vehicleData[VehicleData.GearboxGear];
+            int savedShifting = vehicleData[VehicleData.GearboxShifting];
+            int savedDrs = car.data.Get(Channel.Custom, Perrinn424Data.DrsPosition);
+            try
+            {
+                foreach (int gear in new[] { 1, 0, -1 })
+                {
+                    car.data.Set(Channel.Vehicle, VehicleData.Speed, 42000 + gear * 1000);
+                    car.data.Set(Channel.Vehicle, VehicleData.GearboxGear, gear);
+                    car.data.Set(Channel.Vehicle, VehicleData.GearboxShifting, gear == 0 ? 1 : 0);
+                    car.data.Set(Channel.Custom, Perrinn424Data.DrsPosition, gear == -1 ? 0 : 1000);
+                    typeof(DashboardDisplay).GetField("m_elapsed", Private).SetValue(dash, float.MaxValue);
+                    dash.UpdateVehicle();
+                    Assert.That(dash.speedMps.text, Is.EqualTo((42 + gear).ToString()));
+                    Assert.That(dash.gear.text, Is.EqualTo(gear > 0 ? "D" : gear == 0 ? "N" : "R"));
+                    Assert.That(dash.gear.isActiveAndEnabled, Is.True);
+                    Assert.That(dash.drsImage.color.a, Is.EqualTo(gear == -1 ? 0 : 1));
+                    Assert.That(dash.frontPowerCutImage.enabled, Is.False);
+                    Assert.That(dash.rearPowerCutImage.enabled, Is.False);
+                    if (scene == Scenes[0] && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                        Capture(dash, "mini-dash-penalty-" + dash.gear.text);
+                }
+            }
+            finally
+            {
+                car.data.Set(Channel.Vehicle, VehicleData.Speed, savedSpeed);
+                car.data.Set(Channel.Vehicle, VehicleData.GearboxGear, savedGear);
+                car.data.Set(Channel.Vehicle, VehicleData.GearboxShifting, savedShifting);
+                car.data.Set(Channel.Custom, Perrinn424Data.DrsPosition, savedDrs);
+            }
             // Capture the initial warning once: headless EditMode does not repaint
             // Game View continuously. Countdown, pause and expiry are asserted below.
             if (scene == Scenes[0] && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)

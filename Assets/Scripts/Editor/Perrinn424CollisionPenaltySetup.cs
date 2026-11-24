@@ -28,66 +28,93 @@ namespace Perrinn424.EditorTools
             }
             finally { PrefabUtility.UnloadPrefabContents(car); }
 
+            ConfigureMiniDash();
+            Perrinn424CollisionBoundarySetup.Validate();
+            Perrinn424CadProductionValidator.Run();
+            Debug.Log("424_COLLISION_PENALTY_SETUP_PASS");
+        }
+
+        public static void ConfigureMiniDash()
+        {
+            if (EditorApplication.isPlayingOrWillChangePlaymode)
+                throw new InvalidOperationException("Exit Play Mode before authoring the mini dash.");
             var dash = PrefabUtility.LoadPrefabContents(DashPath);
             try
             {
                 var display = dash.GetComponent<DashboardDisplay>();
                 var normal = dash.transform.Find("Canvas/Display") as RectTransform;
                 if (normal == null || display == null) throw new InvalidOperationException("Mini dash layout is missing.");
-                var previous = normal.parent.Find("Collision penalty");
-                if (previous != null) UnityEngine.Object.DestroyImmediate(previous.gameObject);
-                var overlay = new GameObject("Collision penalty", typeof(RectTransform), typeof(Image));
-                overlay.layer = normal.gameObject.layer;
-                var rect = (RectTransform)overlay.transform;
-                rect.SetParent(normal.parent, false);
-                // The physical mini LCD samples UV y=0..0.44, not the full texture.
-                // Fit the complete warning into that area, independently of canvas size.
-                // The display root scales its UI, but camera projection ignores
-                // transform scale. Convert texture coordinates into canvas anchors.
-                rect.anchorMin = CameraAnchor(Vector2.zero, dash.transform.localScale);
-                rect.anchorMax = CameraAnchor(new Vector2(1, .44f), dash.transform.localScale);
-                rect.pivot = new Vector2(.5f, .5f);
-                rect.offsetMin = rect.offsetMax = Vector2.zero;
-                var background = overlay.GetComponent<Image>();
-                background.color = new Color32(24, 13, 3, 255);
-                background.raycastTarget = false;
+                var delta = normal.Find("Lap delta") as RectTransform;
+                if (delta == null)
+                {
+                    delta = CreateRect(normal, "Lap delta");
+                    delta.anchorMin = Vector2.zero;
+                    delta.anchorMax = Vector2.one;
+                    delta.offsetMin = delta.offsetMax = Vector2.zero;
+                    display.timeDifference.transform.SetParent(delta, false);
+                    normal.Find("Delta caption").SetParent(delta, false);
+                }
+
+                // Share the central delta footprint on the physical LCD. Never
+                // cover or deactivate the speed, gear or top DRS indicator.
+                var warning = normal.Find("Collision penalty") as RectTransform
+                    ?? normal.parent.Find("Collision penalty") as RectTransform;
+                if (warning == null) warning = CreateRect(normal, "Collision penalty");
+                warning.SetParent(normal, false);
+                warning.anchorMin = warning.anchorMax = new Vector2(.5f, 1f);
+                warning.pivot = new Vector2(.5f, 1f);
+                warning.anchoredPosition = new Vector2(0, -26);
+                warning.sizeDelta = new Vector2(610, 266);
+                var background = warning.GetComponent<Image>();
+                if (background != null) UnityEngine.Object.DestroyImmediate(background);
                 var amber = new Color32(255, 190, 65, 255);
-                AddText(rect, display.speedMps.font, "Collision", "TRACK LIMITS", .57f, .94f, 90, amber);
-                display.collisionCountdown = AddText(rect, display.speedMps.font, "Countdown", $"{Perrinn424CollisionPenalty.MinimumTrackPenaltySeconds:0} s", .06f, .55f, 160, Color.white);
-                display.normalDisplay = normal.gameObject;
-                display.collisionDisplay = overlay;
+                display.collisionCountdown = AddText(warning, display.speedMps.font, "Countdown",
+                    $"{Perrinn424CollisionPenalty.MinimumTrackPenaltySeconds:0.0} s", 0, 170, 170, Color.white);
+                AddText(warning, display.speedMps.font, "Collision", "TRACK LIMITS", -162, 100, 60, amber);
+                var underline = warning.Find("Underline") as RectTransform;
+                if (underline == null) underline = CreateRect(warning, "Underline");
+                underline.anchorMin = underline.anchorMax = new Vector2(.5f, 0);
+                underline.pivot = new Vector2(.5f, 0);
+                underline.anchoredPosition = Vector2.zero;
+                underline.sizeDelta = new Vector2(590, 4);
+                var line = underline.GetComponent<Image>() ?? underline.gameObject.AddComponent<Image>();
+                line.color = amber;
+                line.raycastTarget = false;
+                display.normalDisplay = delta.gameObject;
+                display.collisionDisplay = warning.gameObject;
                 normal.gameObject.SetActive(true);
-                overlay.SetActive(false);
+                delta.gameObject.SetActive(true);
+                warning.gameObject.SetActive(false);
                 PrefabUtility.SaveAsPrefabAsset(dash, DashPath);
             }
             finally { PrefabUtility.UnloadPrefabContents(dash); }
-            Perrinn424CollisionBoundarySetup.Validate();
-            Perrinn424CadProductionValidator.Run();
-            Debug.Log("424_COLLISION_PENALTY_SETUP_PASS");
         }
 
-        static Vector2 CameraAnchor(Vector2 viewport, Vector3 scale)
+        static RectTransform CreateRect(RectTransform parent, string name)
         {
-            return new Vector2(.5f + (viewport.x - .5f) / scale.x, .5f + (viewport.y - .5f) / scale.y);
-        }
-
-        static Text AddText(RectTransform parent, Font font, string name, string value, float bottom, float top, int size, Color color)
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Text));
-            go.layer = parent.gameObject.layer;
-            var rect = (RectTransform)go.transform;
+            var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+            rect.gameObject.layer = parent.gameObject.layer;
             rect.SetParent(parent, false);
-            rect.anchorMin = new Vector2(.04f, bottom);
-            rect.anchorMax = new Vector2(.96f, top);
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
-            var text = go.GetComponent<Text>();
+            return rect;
+        }
+
+        static Text AddText(RectTransform parent, Font font, string name, string value,
+            float y, float height, int size, Color color)
+        {
+            var rect = parent.Find(name) as RectTransform;
+            if (rect == null) rect = CreateRect(parent, name);
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, 1);
+            rect.pivot = new Vector2(.5f, 1);
+            rect.anchoredPosition = new Vector2(0, y);
+            rect.sizeDelta = new Vector2(610, height);
+            var text = rect.GetComponent<Text>() ?? rect.gameObject.AddComponent<Text>();
             text.font = font;
             text.fontSize = size;
             text.resizeTextForBestFit = true;
             text.resizeTextMinSize = 16;
             text.resizeTextMaxSize = size;
-            text.fontStyle = FontStyle.Bold;
-            text.alignment = TextAnchor.MiddleCenter;
+            text.fontStyle = FontStyle.Normal;
+            text.alignment = TextAnchor.UpperCenter;
             text.color = color;
             text.text = value;
             text.raycastTarget = false;
