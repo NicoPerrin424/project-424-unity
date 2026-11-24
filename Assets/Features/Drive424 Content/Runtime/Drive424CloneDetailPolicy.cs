@@ -7,11 +7,11 @@ namespace Perrinn.Drive424
     [Serializable]
     public sealed class Drive424CloneDetailSettings
     {
-        public float PhysicsDistance = 50, VisibilityDistance = 200;
-        public float PhysicsAheadSeconds=1f, PhysicsBehindSeconds=.5f;
+        public float PhysicsDistance = 100, VisibilityDistance = 200;
+        public float PhysicsAheadSeconds=2f, PhysicsBehindSeconds=1f;
         public float HideAheadSeconds=5, HideBehindSeconds=2;
         static float Number(float value,float fallback,float min,float max) => Mathf.Clamp(float.IsNaN(value)||float.IsInfinity(value)?fallback:value,min,max);
-        public float NearDistance => Number(PhysicsDistance,50,5,200);
+        public float NearDistance => Number(PhysicsDistance,100,5,200);
         public float FarDistance => Number(VisibilityDistance,200,NearDistance+25,2000);
         public Drive424CloneDetailLevel Select(float distance,Drive424CloneDetailLevel current,float gap=float.NaN,bool testGap=false)
         {
@@ -19,7 +19,7 @@ namespace Perrinn.Drive424
             // HUD convention: a negative gap is ahead; positive is behind.
             if(!float.IsNaN(gap) && !float.IsInfinity(gap)) {
                 if(!testGap && distance<=NearDistance)return Drive424CloneDetailLevel.Physics;
-                float nearGap=gap<=0?Number(PhysicsAheadSeconds,1f,.1f,10):Number(PhysicsBehindSeconds,.5f,.1f,10);
+                float nearGap=gap<=0?Number(PhysicsAheadSeconds,2f,.1f,10):Number(PhysicsBehindSeconds,1f,.1f,10);
                 float farGap=gap<=0?Number(HideAheadSeconds,5,nearGap+.5f,60):Number(HideBehindSeconds,2,nearGap+.5f,60);
                 float magnitude=Mathf.Abs(gap);
                 if(magnitude <= nearGap*(current==Drive424CloneDetailLevel.Physics?1:.85f))return Drive424CloneDetailLevel.Physics;
