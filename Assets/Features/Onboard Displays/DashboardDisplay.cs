@@ -1,4 +1,4 @@
-
+﻿
 ﻿using Perrinn424.AutopilotSystem;
 using UnityEngine;
 using UnityEngine.UI;
@@ -39,7 +39,7 @@ namespace Perrinn424
         // Only the lap delta group; speed, gear and DRS stay active during a penalty.
         public GameObject normalDisplay;
         public GameObject collisionDisplay;
-        public Text collisionCountdown;
+        public Image collisionBar;
 
 
         float m_maxSpeed = float.MinValue;
@@ -94,7 +94,7 @@ namespace Perrinn424
             UpdatePowerCutBars(showCut ? m_car.FrontPowerCutFraction : 0f, showCut ? m_car.RearPowerCutFraction : 0f);
             if (m_showingCollision)
             {
-                collisionCountdown.text = (Mathf.Ceil(remaining * 10f) / 10f).ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + " s";
+                UpdatePenaltyBar(remaining);
             }
             m_elapsed += Time.deltaTime;
             if (m_elapsed > 1 / screenFPS)
@@ -265,9 +265,16 @@ namespace Perrinn424
             }
         }
 
+        void UpdatePenaltyBar(float remaining)
+        {
+            if (collisionBar == null) return;
+            float fraction = Mathf.Clamp01(remaining / Perrinn424CollisionPenalty.MaximumTrackPenaltySeconds);
+            collisionBar.rectTransform.anchorMax = new Vector2(fraction, 1f);
+        }
+
         void ShowCollision(bool show)
         {
-            if (normalDisplay == null || collisionDisplay == null || collisionCountdown == null) return;
+            if (normalDisplay == null || collisionDisplay == null || collisionBar == null) return;
             if (m_showingCollision != show)
                 m_elapsed = float.MaxValue; // Refresh normal values immediately when the warning ends.
             m_showingCollision = show;

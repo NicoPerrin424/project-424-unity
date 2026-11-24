@@ -9,7 +9,7 @@ using VehiclePhysics;
 [RequireComponent(typeof(Perrinn424CarController))]
 public class Perrinn424CollisionPenalty : VehicleBehaviour
 {
-    public const float MinimumTrackPenaltySeconds = 2f;
+    public const float MinimumTrackPenaltySeconds = 1.5f;
     public const float MaximumTrackPenaltySeconds = 8f;
     const float TrackPenaltySecondsPerSecond = 2f;
 

@@ -29,10 +29,13 @@ public class Perrinn424CollisionPenaltyTests
         "Assets/Scenes/424 Le Mans Scene.unity"
     }.Where(File.Exists).ToArray();
 
-    [TestCase(.02f, 2f)]
-    [TestCase(.2f, 2f)]
-    [TestCase(.5f, 2f)]
-    [TestCase(.99f, 2f)]
+    [TestCase(.02f, 1.5f)]
+    [TestCase(.2f, 1.5f)]
+    [TestCase(.5f, 1.5f)]
+    [TestCase(.74f, 1.5f)]
+    [TestCase(.75f, 1.5f)]
+    [TestCase(.76f, 1.52f)]
+    [TestCase(.99f, 1.98f)]
     [TestCase(1f, 2f)]
     [TestCase(1.01f, 2.02f)]
     [TestCase(2f, 4f)]
@@ -54,7 +57,7 @@ public class Perrinn424CollisionPenaltyTests
             Assert.That(Remaining(10), Is.Zero, "An off-track spawn is not an excursion.");
             Sample(true, 10);
             Sample(false, 10);
-            Assert.That(Remaining(10), Is.EqualTo(2));
+            Assert.That(Remaining(10), Is.EqualTo(1.5f));
             Sample(false, 10 + offTrackSeconds);
             Assert.That(Remaining(10 + offTrackSeconds), Is.EqualTo(expected).Within(.0001));
             Sample(true, 10 + offTrackSeconds);
@@ -213,10 +216,35 @@ public class Perrinn424CollisionPenaltyTests
                 var dash = root.GetComponentInChildren<DashboardDisplay>(true);
                 Assert.That(dash.normalDisplay.activeSelf, Is.True);
                 Assert.That(dash.collisionDisplay.activeSelf, Is.False);
-                Assert.That(dash.collisionCountdown.transform.IsChildOf(dash.collisionDisplay.transform), Is.True);
+                Assert.That(dash.collisionBar.transform.IsChildOf(dash.collisionDisplay.transform), Is.True);
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
         }
+    }
+
+    [Test]
+    public void HorizontalPenaltyBarUsesTheEightSecondScaleAndHasNoCountdownOrUnderline()
+    {
+        var root = PrefabUtility.LoadPrefabContents("Assets/Features/Onboard Displays/Mini Dash Display.prefab");
+        try
+        {
+            var dash = root.GetComponent<DashboardDisplay>();
+            Assert.That(dash.collisionBar, Is.Not.Null);
+            Assert.That(dash.collisionDisplay.transform.Find("Countdown"), Is.Null);
+            Assert.That(dash.collisionDisplay.transform.Find("Underline"), Is.Null);
+            var update = typeof(DashboardDisplay).GetMethod("UpdatePenaltyBar", Private);
+            foreach (float seconds in new[] { 8f, 4f, 1.5f, .1f, 0f, -1f, 9f })
+            {
+                update.Invoke(dash, new object[] { seconds });
+                var rect = dash.collisionBar.rectTransform;
+                Assert.That(rect.anchorMin, Is.EqualTo(Vector2.zero));
+                Assert.That(rect.anchorMax.x, Is.EqualTo(Mathf.Clamp01(seconds / 8f)).Within(.00001));
+                Assert.That(rect.anchorMax.y, Is.EqualTo(1));
+                Assert.That(rect.offsetMin, Is.EqualTo(Vector2.zero));
+                Assert.That(rect.offsetMax, Is.EqualTo(Vector2.zero));
+            }
+        }
+        finally { PrefabUtility.UnloadPrefabContents(root); }
     }
 
     [Test]
@@ -517,8 +545,8 @@ public class Perrinn424CollisionPenaltyTests
             yield return SimulatedSeconds(1.1f);
             Assert.That(penalty.RemainingSeconds, Is.InRange(1.5f, 2.6f));
             yield return null;
-            Assert.That(float.Parse(dash.collisionCountdown.text.Replace(" s", ""), System.Globalization.CultureInfo.InvariantCulture),
-                Is.InRange(1.5f, 2.7f));
+            Assert.That(dash.collisionBar.rectTransform.anchorMax.x * Perrinn424CollisionPenalty.MaximumTrackPenaltySeconds,
+                Is.EqualTo(penalty.RemainingSeconds).Within(.05f));
 
             Time.timeScale = 0;
             float paused = penalty.RemainingSeconds;
@@ -691,7 +719,7 @@ public class Perrinn424CollisionPenaltyTests
             image.Apply();
             File.WriteAllBytes(Path.Combine(output, name + "-physical-lcd.png"), image.EncodeToPNG());
             int amberPixels = image.GetPixels32().Count(c => c.r > 60 && c.r > c.g * 1.2f && c.g > c.b * 1.2f);
-            Assert.That(amberPixels, Is.GreaterThan(100), "The warning must render on the physical LCD mesh, beyond the white countdown.");
+            Assert.That(amberPixels, Is.GreaterThan(100), "The warning must render on the physical LCD mesh, with the horizontal remaining-time bar.");
         }
         finally
         {

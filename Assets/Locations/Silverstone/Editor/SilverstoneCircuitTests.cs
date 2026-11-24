@@ -320,14 +320,15 @@ public class SilverstoneCircuitTests
         Assert.That(penalty.RemainingSeconds, Is.EqualTo(8));
         var dash = car.GetComponentInChildren<DashboardDisplay>(true);
         dash.UpdateVehicle();
-        Assert.That(dash.collisionCountdown.text, Is.EqualTo("8.0 s"));
+        Assert.That(dash.collisionBar.rectTransform.anchorMax.x, Is.EqualTo(1));
         Place(straddling.Value - across * .4f);
         yield return WaitForPhysics(.06f);
         Assert.That(penalty.RemainingSeconds, Is.InRange(7.8f, 8f));
         yield return WaitForPhysics(1);
         Assert.That(penalty.RemainingSeconds, Is.InRange(6.7f, 7.1f));
         dash.UpdateVehicle();
-        Assert.That(dash.collisionCountdown.text, Does.Match(@"^\d\.\d s$"));
+        Assert.That(dash.collisionBar.rectTransform.anchorMax.x * Perrinn424CollisionPenalty.MaximumTrackPenaltySeconds,
+            Is.EqualTo(penalty.RemainingSeconds).Within(.05f));
         yield return WaitForPhysics(7.1f);
         Assert.That(penalty.Limiter, Is.EqualTo(1));
         dash.UpdateVehicle();

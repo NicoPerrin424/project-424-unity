@@ -68,18 +68,29 @@ namespace Perrinn424.EditorTools
                 var background = warning.GetComponent<Image>();
                 if (background != null) UnityEngine.Object.DestroyImmediate(background);
                 var amber = new Color32(255, 190, 65, 255);
-                display.collisionCountdown = AddText(warning, display.speedMps.font, "Countdown",
-                    $"{Perrinn424CollisionPenalty.MinimumTrackPenaltySeconds:0.0} s", 0, 170, 170, Color.white);
+                foreach (string obsolete in new[] { "Countdown", "Underline" })
+                {
+                    var child = warning.Find(obsolete);
+                    if (child != null) UnityEngine.Object.DestroyImmediate(child.gameObject);
+                }
+                var track = warning.Find("Penalty bar") as RectTransform;
+                if (track == null) track = CreateRect(warning, "Penalty bar");
+                track.anchorMin = track.anchorMax = new Vector2(.5f, 1);
+                track.pivot = new Vector2(.5f, .5f);
+                track.anchoredPosition = new Vector2(0, -85);
+                track.sizeDelta = new Vector2(590, 64);
+                var trackImage = track.GetComponent<Image>() ?? track.gameObject.AddComponent<Image>();
+                trackImage.color = new Color32(43, 43, 43, 255);
+                trackImage.raycastTarget = false;
+                var fill = track.Find("Remaining") as RectTransform;
+                if (fill == null) fill = CreateRect(track, "Remaining");
+                fill.anchorMin = Vector2.zero;
+                fill.anchorMax = Vector2.one;
+                fill.offsetMin = fill.offsetMax = Vector2.zero;
+                display.collisionBar = fill.GetComponent<Image>() ?? fill.gameObject.AddComponent<Image>();
+                display.collisionBar.color = amber;
+                display.collisionBar.raycastTarget = false;
                 AddText(warning, display.speedMps.font, "Collision", "TRACK LIMITS", -162, 100, 60, amber);
-                var underline = warning.Find("Underline") as RectTransform;
-                if (underline == null) underline = CreateRect(warning, "Underline");
-                underline.anchorMin = underline.anchorMax = new Vector2(.5f, 0);
-                underline.pivot = new Vector2(.5f, 0);
-                underline.anchoredPosition = Vector2.zero;
-                underline.sizeDelta = new Vector2(590, 4);
-                var line = underline.GetComponent<Image>() ?? underline.gameObject.AddComponent<Image>();
-                line.color = amber;
-                line.raycastTarget = false;
                 display.normalDisplay = delta.gameObject;
                 display.collisionDisplay = warning.gameObject;
                 normal.gameObject.SetActive(true);
