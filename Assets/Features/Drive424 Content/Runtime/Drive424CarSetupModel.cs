@@ -47,12 +47,12 @@ namespace Perrinn.Drive424
             foreach(var d in SetupMenuDefinition.Shared.parameters)if(d.area==area && d.live)Values[d.id]=d.value;
             if(area=="overview")Colour="white";
         }
-        public bool CanApply=>Car && Car.isActiveAndEnabled && Car.GetComponent<Rigidbody>().velocity.sqrMagnitude<.04f;
+        public bool CanApply=>Car && Car.isActiveAndEnabled;
         public Drive424UserSetupData Data() => new Drive424UserSetupData {schemaVersion=1,modelRevision=1,
             flap=Values["flap"],brake=Values["brake"],drive=Values["drive"],regen=Values["regen"],throttle=Values["throttle"],pedal=Values["pedal"],
             overrunTorque=Values["overrunTorque"],overrunBalance=Values["overrunBalance"],hydraulicGain=Values["hydraulicGain"]};
         public bool Apply() {
-            if(!CanApply)return false;
+            if(!CanApply){Error="Car setup unavailable.";return false;}
             try {Applying?.Invoke(Car);Drive424UserSetup.UpdateLive(Car.gameObject,Data());
                 if(Drive424CarPaint.Apply(Car.gameObject,Colour)==0)throw new InvalidOperationException("Car colour unavailable.");
                 Error=null;return true;

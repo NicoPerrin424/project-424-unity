@@ -1,10 +1,89 @@
 using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using Perrinn424;
+using Object=UnityEngine.Object;
 using NUnit.Framework;
 using Perrinn.Drive424;
 namespace Perrinn.Drive424.EditorTools
 {
     public class Drive424SetupMenuTests
     {
+        [Serializable] class Request {public string id;public Drive424UserSetupData carSetup;}
+        static object Field(object target,string name)=>target.GetType().GetField(name,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic).GetValue(target);
+        static void Call(object target,string name,params object[] args)=>target.GetType().GetMethod(name,BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic).Invoke(target,args);
+        [UnityTest] public IEnumerator MenuAppliesWhileMovingAndSavesOnlyAfterSuccessfulApplication()
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+            yield return new EnterPlayMode();
+            yield return ExerciseMenu();
+            yield return new ExitPlayMode();
+        }
+        static IEnumerator ExerciseMenu()
+        {
+            yield return null;
+            var car=Object.FindObjectOfType<Perrinn424CarController>();
+            Assert.That(car,Is.Not.Null);
+            string directory=Path.Combine(Path.GetTempPath(),"drive424-menu-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
+            int applying=0;Action<Perrinn424CarController> observe=c=>{Assert.That(c,Is.SameAs(car));applying++;};
+            Drive424CarSetupModel.Applying+=observe;
+            try {
+                foreach(bool vr in new[]{false,true}) {
+                    var canvas=new GameObject("Setup test canvas",typeof(RectTransform),typeof(Canvas));
+                    Material material=vr?new Material(Resources.Load<Shader>("VRRecenterGuide")):null;
+                    try {
+                        var assembly=typeof(Drive424CarSetupModel).Assembly;
+                        var style=Activator.CreateInstance(assembly.GetType("Perrinn424.UI.DrivingMenuStyle"),new object[]{material,1f});
+                        var view=Activator.CreateInstance(assembly.GetType("Perrinn424.UI.CarSetupView"),new object[]{style,canvas.transform,(UnityAction)(()=>{}),material});
+                        var panel=(RectTransform)Field(view,"Root");panel.gameObject.SetActive(true);
+                        var model=(Drive424CarSetupModel)Field(view,"model");Assert.That(model.Load(car),Is.True,model.Error);
+                        Call(view,"Build","driving");Call(view,"Tick");
+                        var apply=(Button)Field(view,"apply");var save=(Button)Field(view,"save");var status=(Text)Field(view,"status");
+                        Assert.That(apply.GetComponentInChildren<Text>().text,Is.EqualTo("Apply"));
+                        Assert.That(save.GetComponentInChildren<Text>().text,Is.EqualTo("Apply & Save"));
+                        Assert.That(save.interactable,Is.False,"Applying must remain available without a browser save connection");
+                        var body=car.GetComponent<Rigidbody>();body.velocity=Vector3.forward*30;
+                        model.Values["brake"]=51;Call(view,"Tick");Assert.That(apply.interactable,Is.True);
+                        apply.onClick.Invoke();AssertApplied(car,51);Assert.That(body.velocity.magnitude,Is.GreaterThan(20));
+                        Assert.That(File.Exists(Path.Combine(directory,"request.json")),Is.False);
+                        string json="{\"version\":1,\"accountUid\":\"driver\",\"sessionId\":\""+new string('a',32)+"\",\"expiresAt\":"+(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+60000)+"}";
+                        string context=Path.Combine(directory,"context.json");File.WriteAllText(context,json);
+                        Drive424SetupMailbox.Attach(car.gameObject,context,Drive424Competition.Hash(json),"driver");
+                        var mailbox=car.GetComponent<Drive424SetupMailbox>();
+                        model.Values["brake"]=52;Call(view,"Tick");Assert.That(save.interactable,Is.True);
+                        save.onClick.Invoke();AssertApplied(car,52);Assert.That(mailbox.Pending,Is.True);
+                        var request=JsonUtility.FromJson<Request>(File.ReadAllText(Path.Combine(directory,"request.json")));
+                        Assert.That(request.carSetup.brake,Is.EqualTo(52));Assert.That(status.text,Is.EqualTo("Setup applied. Saving…"));
+                        int before=applying;save.onClick.Invoke();apply.onClick.Invoke();Assert.That(applying,Is.EqualTo(before),"Pending saves block duplicate application and save");
+                        Complete(mailbox,directory,request.id,"failed");Call(view,"Tick");
+                        AssertApplied(car,52);Assert.That(status.text,Does.StartWith("Setup applied. ").And.Contain("Couldn’t save"));
+                        model.Values["brake"]=53;save.onClick.Invoke();AssertApplied(car,53);
+                        request=JsonUtility.FromJson<Request>(File.ReadAllText(Path.Combine(directory,"request.json")));
+                        Complete(mailbox,directory,request.id,"saved");Call(view,"Tick");Assert.That(status.text,Is.EqualTo("Setup applied and saved"));
+                        string previous=File.ReadAllText(Path.Combine(directory,"request.json"));before=applying;
+                        car.enabled=false;save.onClick.Invoke();
+                        Assert.That(File.ReadAllText(Path.Combine(directory,"request.json")),Is.EqualTo(previous),"Failed application must not request a save");
+                        Assert.That(applying,Is.EqualTo(before));Assert.That(status.text,Is.EqualTo("Car setup unavailable."));car.enabled=true;
+                        Object.DestroyImmediate(mailbox);File.Delete(Path.Combine(directory,"request.json"));File.Delete(Path.Combine(directory,"result.json"));
+                    } finally {Object.DestroyImmediate(canvas);if(material)Object.DestroyImmediate(material);}
+                }
+            } finally {Drive424CarSetupModel.Applying-=observe;Directory.Delete(directory,true);}
+        }
+        static void Complete(Drive424SetupMailbox mailbox,string directory,string id,string state) {
+            File.WriteAllText(Path.Combine(directory,"result.json"),"{\"id\":\""+id+"\",\"state\":\""+state+"\"}");
+            typeof(Drive424SetupMailbox).GetField("nextRead",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(mailbox,0f);Call(mailbox,"Update");
+        }
+        static void AssertApplied(Perrinn424CarController car,float brake) {
+            var actual=new Perrinn424RuntimeSetup.Setup();Assert.That(Perrinn424RuntimeSetup.CaptureSetup(car,actual),Is.True);
+            Assert.That(actual.hydraulicBrakeBalance,Is.EqualTo(brake/100).Within(.00001));
+        }
         [Test] public void GeneratedGraphsMatchWebSamplesAndRetainUndefinedGaps()
         {
             var model=new Drive424CarSetupModel();

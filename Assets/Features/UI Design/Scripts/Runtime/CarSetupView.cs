@@ -17,7 +17,7 @@ namespace Perrinn424.UI
         readonly RectTransform viewport,content;readonly ScrollRect scroll;
         readonly Text status;readonly Button apply,save,revert;
         readonly List<Action> refresh=new List<Action>();readonly List<CarSetupPlot> plots=new List<CarSetupPlot>();
-        string area="overview";bool wasPending;Transform lastSelection;
+        string area="overview";bool wasPending,appliedForSave;Transform lastSelection;
         Drive424SetupMailbox Mailbox=>model.Car?model.Car.GetComponent<Drive424SetupMailbox>():null;
         bool Busy=>Mailbox && Mailbox.Pending;
         Button[] pageButtons=new Button[0],visibleButtons=new Button[0];
@@ -31,8 +31,8 @@ namespace Perrinn424.UI
             var areas=SetupMenuDefinition.Shared.areas;
             for(int i=0;i<areas.Length;i++) {string id=areas[i].id;
                 Compact(style.Button(Root,areas[i].name,20+i%4*195,66+i/4*48,187,44,()=>Build(id)),17);}
-            apply=style.Button(Root,"Apply to Car",20,170,165,44,Apply,true);
-            save=style.Button(Root,"Save My Setup",197,170,175,44,Save,true);
+            apply=style.Button(Root,"Apply",20,170,165,44,Apply,true);
+            save=style.Button(Root,"Apply & Save",197,170,175,44,Save,true);
             revert=style.Button(Root,"Revert to default",384,170,180,44,()=>Edit(()=>model.Reset(area)));
             Compact(Back,18);Compact(apply,18);Compact(save,18);Compact(revert,18);
             status=style.Label(Root,"",20,217,730,40,17,DrivingMenuStyle.Muted);
@@ -56,6 +56,7 @@ namespace Perrinn424.UI
             label.fontSize=Mathf.RoundToInt(size*density);label.horizontalOverflow=HorizontalWrapMode.Wrap;
         }
         public void Open() {
+            appliedForSave=false;
             var car=Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
             if(!model.Load(car)){Root.gameObject.SetActive(true);Build(area);status.text=model.Error;return;}
             Root.gameObject.SetActive(true);Build(area);
@@ -94,12 +95,23 @@ namespace Perrinn424.UI
             if(wasPending!=Busy){wasPending=Busy;foreach(var action in refresh)action();}
             revert.interactable=!Busy && (area=="overview"?model.Colour!="white":SetupMenuDefinition.Shared.parameters.Any(p=>p.area==area && p.live && Math.Abs(model.Values[p.id]-p.value)>.0001));
             var mailbox=model.Car?model.Car.GetComponent<Drive424SetupMailbox>():null;
-            save.interactable=mailbox && !mailbox.Pending;RefreshPresentation();
-            if(mailbox && !string.IsNullOrEmpty(mailbox.Status))status.text=mailbox.Status;
+            save.interactable=model.CanApply && mailbox && !mailbox.Pending;RefreshPresentation();
+            if(mailbox && !string.IsNullOrEmpty(mailbox.Status))status.text=appliedForSave
+                ? mailbox.Status=="Setup saved"?"Setup applied and saved":"Setup applied. "+mailbox.Status
+                : mailbox.Status;
         }
-        void Edit(Action action){if(Busy)return;action();Mailbox?.ClearStatus();status.text="";Refresh();}
-        void Apply(){Mailbox?.ClearStatus();status.text=model.Apply()?"":model.Error;Refresh();}
-        void Save(){var mailbox=model.Car?model.Car.GetComponent<Drive424SetupMailbox>():null;if(mailbox)mailbox.Save(model.Data(),model.Colour);Tick();}
+        void Edit(Action action){if(Busy)return;action();appliedForSave=false;Mailbox?.ClearStatus();status.text="";Refresh();}
+        bool ApplySetup() {
+            if(Busy)return false;
+            appliedForSave=false;Mailbox?.ClearStatus();bool applied=model.Apply();
+            status.text=applied?"":model.Error;Refresh();return applied;
+        }
+        void Apply(){ApplySetup();}
+        void Save() {
+            var mailbox=Mailbox;
+            if(!mailbox || mailbox.Pending || !ApplySetup())return;
+            appliedForSave=true;mailbox.Save(model.Data(),model.Colour);Tick();
+        }
         void Refresh(){foreach(var action in refresh)action();foreach(var plot in plots)plot.SetVerticesDirty();Tick();}
         void Build(string id) {
             area=id;refresh.Clear();plots.Clear();
