@@ -128,6 +128,52 @@ class PreparationTests(unittest.TestCase):
                 build.main()
             run.assert_not_called()
 
+    def test_invalid_runtime_data_fails_in_both_entry_points_before_copying_or_creating_output(self):
+        workspace = self.prepared('macos')
+        for case in ('missing-directory', 'missing-settings', 'missing-catalog',
+                     'empty-settings', 'empty-catalog', 'oversized-settings', 'oversized-catalog',
+                     'directory-as-catalog'):
+            runtime = self.root/case
+            if case != 'missing-directory':
+                runtime.mkdir()
+                for name in ('settings', 'catalog'):
+                    path = runtime/(name+'.json')
+                    if case == 'missing-'+name:
+                        continue
+                    if case == 'directory-as-'+name:
+                        path.mkdir()
+                    else:
+                        path.write_text('' if case == 'empty-'+name else '{}')
+                        if case == 'oversized-'+name:
+                            with path.open('ab') as stream:
+                                stream.truncate(1024 * 1024 + 1)
+            for direct in (False, True):
+                with self.subTest(case=case, direct=direct), patch('build.subprocess.run') as run:
+                    with self.assertRaisesRegex(SystemExit, 'Runtime data requires'):
+                        if direct:
+                            with patch('sys.argv', ['build', '--base-only', '--workspace', str(workspace),
+                                                    '--runtime-data', str(runtime), '--output', str(self.output)]):
+                                build.main()
+                        else:
+                            self.args('base', '--platforms', 'macos', '--macos-workspace', str(workspace),
+                                      '--macos-runtime-data', str(runtime))
+                    run.assert_not_called()
+                    self.assertFalse(self.output.exists())
+
+    def test_valid_runtime_data_is_preserved_and_forwarded_to_the_builder(self):
+        workspace = self.prepared('macos')
+        runtime = self.root/'runtime';runtime.mkdir()
+        settings = runtime/'settings.json';settings.write_text('{}')
+        catalog = runtime/'catalog.json';catalog.write_bytes(b' ' * (1024 * 1024))
+        build.verify_runtime_data(runtime)  # Presence/size only; Unity validates the contents.
+        steps = prepare_release.plan(self.args('base', '--platforms', 'macos',
+            '--macos-workspace', str(workspace), '--macos-runtime-data', str(runtime)), self.tool)
+        command = steps[0]['command']
+        self.assertEqual(command[command.index('--runtime-data')+1], str(runtime.resolve()))
+        self.assertEqual(settings.read_text(), '{}')
+        self.assertEqual(catalog.read_bytes(), b' ' * (1024 * 1024))
+        self.assertFalse(self.output.exists())
+
     def test_prepared_settings_must_match_default_object(self):
         workspace = self.prepared('macos')
         default = workspace/'Assets/AddressableAssetsData/DefaultObject.asset'

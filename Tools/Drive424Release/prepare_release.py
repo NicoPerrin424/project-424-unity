@@ -8,7 +8,7 @@ import signal
 import subprocess
 import sys
 from frozen_source import MANIFEST, freeze, verify_snapshot
-from build import verify_prepared_addressables
+from build import verify_prepared_addressables, verify_runtime_data
 
 TRACKS = ('nordschleife', 'silverstone', 'le-mans')
 PREVIEW_TRACKS = (*TRACKS, 'goodwood')
@@ -63,8 +63,8 @@ def arguments(argv=None):
                 parser.error('Base-only workspace is missing prepared Addressables settings.')
             verify_prepared_addressables(workspace)
             setattr(args, platform + '_workspace', workspace)
-            if runtime_data and not all((runtime_data / name).is_file() for name in ('settings.json', 'catalog.json')):
-                parser.error('Runtime data requires settings.json and catalog.json; the builder also verifies platform compatibility.')
+            if runtime_data:
+                verify_runtime_data(runtime_data)
     return args
 
 

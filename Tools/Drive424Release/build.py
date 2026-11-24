@@ -28,6 +28,22 @@ def verify_release_audio(workspace):
                          'Muted diagnostic projects must not be used unchanged for player builds.')
 
 
+def verify_runtime_data(directory):
+    """Check supplied startup files before copying a project or starting Unity.
+
+    Unity remains responsible for JSON contents and platform compatibility.
+    """
+    for name in ('settings.json', 'catalog.json'):
+        path = Path(directory)/name
+        try:
+            if path.is_file() and 0 < path.stat().st_size <= 1024 * 1024:
+                continue
+        except OSError:
+            pass
+        raise SystemExit(f'Runtime data requires a nonempty file no larger than 1 MiB: {path}. '
+                         'Use StreamingAssets/aa from a verified same-platform player.')
+
+
 def verify_prepared_addressables(workspace):
     """Check the retained asset references before paying for an Editor startup."""
     layout = workspace/'Assets/AddressableAssetsData'
@@ -83,6 +99,8 @@ def main():
     parser.add_argument('--unity', default='/Applications/Unity/Hub/Editor/2021.3.45f2/Unity.app/Contents/MacOS/Unity')
     args = parser.parse_args()
     if args.runtime_data and not args.base_only:parser.error('--runtime-data requires --base-only')
+    if args.runtime_data:
+        verify_runtime_data(args.runtime_data)
     tool = Path(__file__).resolve().parent
     source = (args.source or tool.parent.parent).resolve()
     snapshot = None
