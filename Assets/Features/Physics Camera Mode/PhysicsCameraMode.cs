@@ -11,6 +11,13 @@ namespace Perrinn424.CameraSystem
         public VPKinematicWheelCollider[] wheelsToShowGizmos = new VPKinematicWheelCollider[0];
 
         readonly List<BodyRenderer> bodyRenderers = new List<BodyRenderer>();
+        readonly Dictionary<Material, Material> transparentMaterials = new Dictionary<Material, Material>();
+        readonly Dictionary<GameObject, bool> objectStates = new Dictionary<GameObject, bool>();
+        readonly Dictionary<VPKinematicWheelCollider, bool> wheelStates = new Dictionary<VPKinematicWheelCollider, bool>();
+        bool ownsVisuals;
+
+        // Runtime camera ownership comes from CameraController, including viewed clones.
+        public Camera RenderCamera { get; set; }
 
         sealed class BodyRenderer
         {
@@ -21,16 +28,47 @@ namespace Perrinn424.CameraSystem
 
         void OnEnable()
         {
-            SetGameObjectsActive(disableGameObjects, false);
-            SetWheelGizmos(true);
+            if (ownsVisuals) return;
+            ownsVisuals = true;
+            if (disableGameObjects != null)
+                foreach (var item in disableGameObjects)
+                    if (item && !objectStates.ContainsKey(item))
+                    {
+                        objectStates.Add(item, item.activeSelf);
+                        item.SetActive(false);
+                    }
+            if (wheelsToShowGizmos != null)
+                foreach (var wheel in wheelsToShowGizmos)
+                    if (wheel && !wheelStates.ContainsKey(wheel))
+                    {
+                        wheelStates.Add(wheel, wheel.alwaysShowGizmos);
+                        wheel.alwaysShowGizmos = true;
+                    }
             ShowTransparentBody();
+            Camera.onPreRender += BeforeCameraRender;
         }
 
         void OnDisable()
         {
+            if (!ownsVisuals) return;
+            ownsVisuals = false;
+            Camera.onPreRender -= BeforeCameraRender;
             RestoreBody();
-            SetGameObjectsActive(disableGameObjects, true);
-            SetWheelGizmos(false);
+            foreach (var state in objectStates)
+                if (state.Key) state.Key.SetActive(state.Value);
+            foreach (var state in wheelStates)
+                if (state.Key) state.Key.alwaysShowGizmos = state.Value;
+            objectStates.Clear();
+            wheelStates.Clear();
+        }
+
+        void BeforeCameraRender(Camera camera)
+        {
+            if (!ownsVisuals || !RenderCamera) return;
+            // VPP draws these in OnRenderObject for every camera. Keep the full
+            // overlay on the driving output, out of mirrors and reflection cubemaps.
+            foreach (var state in wheelStates)
+                if (state.Key) state.Key.alwaysShowGizmos = camera == RenderCamera;
         }
 
         void ShowTransparentBody()
@@ -40,7 +78,7 @@ namespace Perrinn424.CameraSystem
             var body = car ? car.transform.Find("424 Onshape Body") : null;
             if (!body) return;
             // The CAD body is separate from the wheel, brake and suspension meshes.
-            // Clone materials only for this view, including both LODs and moving flaps.
+            // Share one temporary copy per source material across LODs and moving flaps.
             foreach (var renderer in body.GetComponentsInChildren<Renderer>(true))
             {
                 var state = new BodyRenderer {
@@ -51,10 +89,19 @@ namespace Perrinn424.CameraSystem
                 for (int i = 0; i < state.original.Length; i++)
                 {
                     var original = state.original[i];
-                    if (!original) continue;
+                    if (!original || original.shader.name != "Standard")
+                    {
+                        state.transparent[i] = original;
+                        continue; // Preserve glass and other shaders without allocating copies.
+                    }
+                    if (transparentMaterials.TryGetValue(original, out var shared))
+                    {
+                        state.transparent[i] = shared;
+                        continue;
+                    }
                     var material = new Material(original);
+                    transparentMaterials.Add(original, material);
                     state.transparent[i] = material;
-                    if (material.shader.name != "Standard") continue; // Preserve the clear glass shader.
                     material.SetFloat("_Mode", 2);
                     material.SetOverrideTag("RenderType", "Transparent");
                     material.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
@@ -83,27 +130,15 @@ namespace Perrinn424.CameraSystem
                     state.renderer.sharedMaterials = state.original;
                     state.renderer.shadowCastingMode = state.shadows;
                 }
-                foreach (var material in state.transparent)
-                    if (material)
-                    {
-                        if (Application.isPlaying) Destroy(material);
-                        else DestroyImmediate(material);
-                    }
             }
+            foreach (var material in transparentMaterials.Values)
+                if (material)
+                {
+                    if (Application.isPlaying) Destroy(material);
+                    else DestroyImmediate(material);
+                }
+            transparentMaterials.Clear();
             bodyRenderers.Clear();
-        }
-
-        static void SetGameObjectsActive(GameObject[] objects, bool active)
-        {
-            if (objects == null) return;
-            foreach (var item in objects) if (item) item.SetActive(active);
-        }
-
-        void SetWheelGizmos(bool show)
-        {
-            if (wheelsToShowGizmos == null) return;
-            foreach (var wheel in wheelsToShowGizmos)
-                if (wheel) wheel.alwaysShowGizmos = show;
         }
     }
 }

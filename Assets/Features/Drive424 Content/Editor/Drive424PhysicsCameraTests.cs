@@ -79,16 +79,25 @@ namespace Perrinn.Drive424.EditorTools {
      for(int i=0;i<renderers.Length;i++) {
       var materials=renderers[i].sharedMaterials;
       for(int j=0;j<materials.Length;j++) {
-       Assert.That(materials[j],Is.Not.SameAs(originals[i][j]));
        if(materials[j].shader.name=="Standard") {
+        Assert.That(materials[j],Is.Not.SameAs(originals[i][j]));
         Assert.That(materials[j].color.a,Is.EqualTo(originals[i][j].color.a*.5f).Within(.0001f));
         Assert.That(materials[j].GetInt("_ZWrite"),Is.Zero);
         Assert.That(materials[j].IsKeywordEnabled("_ALPHABLEND_ON"),Is.True);
-       } else Assert.That(materials[j].shader,Is.SameAs(originals[i][j].shader));
+       } else Assert.That(materials[j],Is.SameAs(originals[i][j]));
       }
      }
      for(int i=0;i<wheels.Length;i++)Assert.That(wheels[i].sharedMaterials,Is.EqualTo(wheelMaterials[i]));
-     var temporary=renderers.SelectMany(r=>r.sharedMaterials).ToArray();
+     var bySource=new System.Collections.Generic.Dictionary<Material,Material>();
+     for(int i=0;i<renderers.Length;i++) {
+      var materials=renderers[i].sharedMaterials;
+      for(int j=0;j<materials.Length;j++) {
+       var source=originals[i][j];if(!source||source.shader.name!="Standard")continue;
+       if(bySource.TryGetValue(source,out var existing))Assert.That(materials[j],Is.SameAs(existing));
+       else bySource.Add(source,materials[j]);
+      }
+     }
+     var temporary=bySource.Values.ToArray();
      typeof(PhysicsCameraMode).GetMethod("OnDisable",flags).Invoke(mode,null);
      for(int i=0;i<renderers.Length;i++) {
       Assert.That(renderers[i].sharedMaterials,Is.EqualTo(originals[i]));
@@ -213,6 +222,51 @@ namespace Perrinn.Drive424.EditorTools {
      Assert.That(wheel.gizmos.verticalLoad,Is.EqualTo(forceVectors));
     }
    } finally {Object.DestroyImmediate(host);Object.DestroyImmediate(wheelHost);}
+  }
+  [Test] public void CameraSwitchRestoresAuthoredInactiveObjectsAndExistingWheelGizmos() {
+   var host=new GameObject("Inactive physics lifecycle fixture");host.SetActive(false);
+   var hidden=new GameObject("Originally hidden body");hidden.SetActive(false);
+   var visible=new GameObject("Originally visible body");
+   var wheelHost=new GameObject("Inactive configured wheel");wheelHost.SetActive(false);
+   try {
+    var wheel=wheelHost.AddComponent<VPKinematicWheelCollider>();wheel.alwaysShowGizmos=true;
+    var mode=host.AddComponent<PhysicsCameraMode>();
+    mode.disableGameObjects=new[]{hidden,visible,hidden,null};mode.wheelsToShowGizmos=new[]{wheel,wheel,null};
+    var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+    for(int cycle=0;cycle<3;cycle++) {
+     typeof(PhysicsCameraMode).GetMethod("OnEnable",flags).Invoke(mode,null);
+     typeof(PhysicsCameraMode).GetMethod("OnEnable",flags).Invoke(mode,null);
+     Assert.That(visible.activeSelf,Is.False);Assert.That(hidden.activeSelf,Is.False);
+     typeof(PhysicsCameraMode).GetMethod("OnDisable",flags).Invoke(mode,null);
+     typeof(PhysicsCameraMode).GetMethod("OnDisable",flags).Invoke(mode,null);
+     Assert.That(visible.activeSelf,Is.True);Assert.That(hidden.activeSelf,Is.False);
+     Assert.That(wheel.alwaysShowGizmos,Is.True);
+    }
+   } finally {Object.DestroyImmediate(host);Object.DestroyImmediate(hidden);Object.DestroyImmediate(visible);Object.DestroyImmediate(wheelHost);}
+  }
+  [Test] public void WheelOverlaysRenderOnlyForTheDrivingCameraAndReleaseCallbacksOnExit() {
+   var host=new GameObject("Inactive overlay fixture");host.SetActive(false);
+   var wheelHost=new GameObject("Inactive overlay wheel");wheelHost.SetActive(false);
+   var main=new GameObject("Driving output").AddComponent<Camera>();main.enabled=false;
+   var auxiliary=new GameObject("Mirror output").AddComponent<Camera>();auxiliary.enabled=false;
+   var target=new RenderTexture(32,32,16);main.targetTexture=target;auxiliary.targetTexture=target;
+   try {
+    var wheel=wheelHost.AddComponent<VPKinematicWheelCollider>();
+    var mode=host.AddComponent<PhysicsCameraMode>();mode.RenderCamera=main;mode.wheelsToShowGizmos=new[]{wheel};
+    var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+    for(int cycle=0;cycle<3;cycle++) {
+     typeof(PhysicsCameraMode).GetMethod("OnEnable",flags).Invoke(mode,null);
+     auxiliary.Render();Assert.That(wheel.alwaysShowGizmos,Is.False);
+     main.Render();Assert.That(wheel.alwaysShowGizmos,Is.True);
+     auxiliary.Render();Assert.That(wheel.alwaysShowGizmos,Is.False);
+     typeof(PhysicsCameraMode).GetMethod("OnDisable",flags).Invoke(mode,null);
+     main.Render();Assert.That(wheel.alwaysShowGizmos,Is.False,"Leaving Physics must remove its camera callback");
+    }
+    LogAssert.NoUnexpectedReceived();
+   } finally {
+    Object.DestroyImmediate(host);Object.DestroyImmediate(wheelHost);
+    Object.DestroyImmediate(main.gameObject);Object.DestroyImmediate(auxiliary.gameObject);Object.DestroyImmediate(target);
+   }
   }
   [Test] public void MissingOptionalArraysDoNotThrowWhenSwitchingModes() {
    var host=new GameObject("Empty camera mode test");host.SetActive(false);

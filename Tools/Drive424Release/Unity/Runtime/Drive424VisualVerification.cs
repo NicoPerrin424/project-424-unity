@@ -32,7 +32,7 @@ namespace Perrinn.Drive424 {
      }
      var cameras=UnityEngine.Object.FindObjectsOfType<PhysicsCameraMode>().Where(camera=>camera.isActiveAndEnabled).ToArray();
      if(mode==CameraController.Mode.PhysicsRear) {
-      if(cameras.Length!=1||cameras.Any(camera=>camera.wheelsToShowGizmos.Where(wheel=>wheel).Any(wheel=>!wheel.alwaysShowGizmos)))throw new InvalidOperationException("Physics camera did not enable wheel visuals.");
+      if(cameras.Length!=1||cameras[0].RenderCamera!=controller.mainCamera)throw new InvalidOperationException("Physics camera did not enable wheel visuals.");
      }
      ScreenCapture.CaptureScreenshot(Path.Combine(output,mode+".png"));yield return null;yield return null;
     }

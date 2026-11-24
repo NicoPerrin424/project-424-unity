@@ -218,6 +218,7 @@ namespace Perrinn424.CameraSystem
             if (physicsCameraFront != null) physicsCameraFront.SetActive(false);
             if (physicsCameraRear == null) return;
             var visuals = physicsCameraRear.GetComponent<PhysicsCameraMode>();
+            if (visuals) visuals.RenderCamera = mainCamera;
             if (!enabled && !keepReferenceActive)
             {
                 physicsCameraRear.SetActive(false);
