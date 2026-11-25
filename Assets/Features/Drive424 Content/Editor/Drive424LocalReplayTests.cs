@@ -191,7 +191,10 @@ public sealed class Drive424LocalReplayTests
             RuntimeField("actors",new Drive424ReplayActors(source,"test"));Time.timeScale=0;
             RuntimeField("index",new Drive424RecordingIndex {parts=new[]{new Drive424RecordingPart {id="cached",startedAt=0,endedAt=60000}}});
             string fixture=(string)typeof(Drive424RecordingTests).GetField("Fixture",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static).GetRawConstantValue();
-            ((Dictionary<string,Drive424RecordingData>)typeof(Drive424ReplayRuntime).GetField("cache",runtimeFlags).GetValue(runtime))["cached"]=Drive424RecordingData.Decode(Convert.FromBase64String(fixture),"silverstone");
+            var cached=Drive424RecordingData.Decode(Convert.FromBase64String(fixture),"silverstone");
+            cached.Header.startedAt=0;cached.Header.endedAt=60000;
+            for(int i=0;i<cached.Frames.Length;i++)cached.Frames[i].at=35000+i;
+            ((Dictionary<string,Drive424RecordingData>)typeof(Drive424ReplayRuntime).GetField("cache",runtimeFlags).GetValue(runtime))["cached"]=cached;
             try {
                 uiRoot.GetComponent<Canvas>().renderMode=RenderMode.ScreenSpaceOverlay;
                 long sought=-1;bool driveSeek=false;
@@ -244,6 +247,13 @@ public sealed class Drive424LocalReplayTests
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
                 float committed=Time.realtimeSinceStartup+.7f;while(Time.realtimeSinceStartup<committed)yield return null;
                 Assert.That((double)typeof(Drive424ReplayRuntime).GetField("at",runtimeFlags).GetValue(runtime),Is.EqualTo(dragged),"Drag release commits the inspected time through the runtime's seek throttle");
+                typeof(Drive424ReplayRuntime).GetMethod("Seek",runtimeFlags).Invoke(runtime,new object[]{10000L});
+                committed=Time.realtimeSinceStartup+.7f;while(Time.realtimeSinceStartup<committed)yield return null;
+                Assert.That((double)typeof(Drive424ReplayRuntime).GetField("at",runtimeFlags).GetValue(runtime),Is.EqualTo(10000),"Seeking before a chunk's first sample also preserves the chosen instant");
+                Assert.That(typeof(Drive424ReplayRuntime).GetField("request",runtimeFlags).GetValue(runtime),Is.Null);
+                typeof(Drive424ReplayRuntime).GetMethod("Toggle",runtimeFlags).Invoke(runtime,null);
+                yield return null;yield return null;
+                Assert.That((double)typeof(Drive424ReplayRuntime).GetField("at",runtimeFlags).GetValue(runtime),Is.InRange(35000,36000),"Play from that gap resumes the next recorded sample");
                 Assert.That(uiRoot.GetComponent<RectTransform>().rect.width,Is.GreaterThan(rect.rect.width*rect.lossyScale.x));
             } finally {runtime.Close();Object.DestroyImmediate(runtimeObject);timeline?.Dispose();Object.DestroyImmediate(uiRoot);Object.DestroyImmediate(events);}
             Object.DestroyImmediate(template);

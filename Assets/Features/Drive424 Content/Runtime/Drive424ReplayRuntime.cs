@@ -63,8 +63,9 @@ namespace Perrinn.Drive424
             if(loading!=null)return;
             if(data==null){
                 var next=index?.parts.FirstOrDefault(item=>item.startedAt>at);
-                loading=StartCoroutine(LoadAt(next?.startedAt??(long)at,true));return;
+                loading=StartCoroutine(LoadAt(next?.startedAt??(long)at,true,true));return;
             }
+            if(!playing && actors.Count==0 && cursor<data.Frames.Length){loading=StartCoroutine(LoadAt(data.Frames[cursor].at,true));return;}
             playing=!playing;
             if(playing){actors.Rebase((long)at);Time.timeScale=1;}else Time.timeScale=0;
         }
@@ -119,7 +120,7 @@ namespace Perrinn.Drive424
             hour=selected;view.SetHour(hour,index);
             yield return LoadAt(target,resume);
         }
-        IEnumerator LoadAt(long target,bool resume)
+        IEnumerator LoadAt(long target,bool resume,bool fromPlayback=false)
         {
             yield return null; // Let the owner retain the coroutine before a cached seek can complete.
             Time.timeScale=0;at=target;seeking=true;data=null;part=null;
@@ -144,7 +145,7 @@ namespace Perrinn.Drive424
                     while(cacheOrder.Count>2)cache.Remove(cacheOrder.Dequeue());
                 } catch {view.Status("Recording could not be verified.");playing=false;loading=null;seeking=false;yield break;}
             }
-            target=Math.Max(target,data.Frames.Length>0?data.Frames[0].at:target);at=target;
+            if(fromPlayback)target=Math.Max(target,data.Frames.Length>0?data.Frames[0].at:target);at=target;
             actors.Reset();
             // One bounded pass over at most 12,000 samples. Only the latest two per seat warm the shared predictor.
             var latest=new Dictionary<int,List<Drive424RecordingData.Frame>>();cursor=0;
@@ -210,7 +211,7 @@ namespace Perrinn.Drive424
                 }
                 if(at>part.endedAt) {
                     var next=index.parts.FirstOrDefault(item=>item.startedAt>part.startedAt);
-                    if(next!=null)loading=StartCoroutine(LoadAt(next.startedAt,true));
+                    if(next!=null)loading=StartCoroutine(LoadAt(next.startedAt,true,true));
                     else {playing=false;Time.timeScale=0;view.Status("");}
                 }
             }
