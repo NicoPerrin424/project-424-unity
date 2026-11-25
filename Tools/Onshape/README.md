@@ -368,29 +368,38 @@ track or instrument assemblies. Unity 2021.3 rendered the comparison; Unity
 6000.6.7f1 passed the production-car validator for both prefabs and five scenes.
 Regenerated CAD imports must preserve or reapply the dashboard normal repair.
 
-## Smaller side windows and raised HUD lower edge
+## Side windows and compact HUD
 
-The 6 November 2026 visual update follows Onshape microversion
-`a14a666e9ecb2b082cb5666f`. Side glazing and black trim use the updated CAD
-surfaces; the glazing lower edge is 30 mm higher. Existing painted and carbon
-window surrounds use a smooth local vertex deformation, with transformed normals
-and tangents and adaptive rim subdivisions where needed. The source FBXs,
-windscreen, wheels, materials, vehicle physics and driver-eye position retain
-their existing assets/settings. Original UV values are retained at existing
-vertices; new subdivision vertices interpolate their source triangle attributes.
+The side windows retain the 30 mm raised lower edge and front boundary from
+Onshape microversion `a14a666e9ecb2b082cb5666f`. The rear boundary follows the
+original `f2e07ba5cf70636496158e6d` CAD curve: restored 33.8976 mm rearward along
+the car, equivalent to the 25 mm gap between the parallel sloping rear edges.
+The lower rear corner joins that curve to the retained raised sill.
 
-Body LOD0 increases from 121,621 to 122,779 triangles; LOD1 increases from
-39,132 to 39,181. `window-update-report.json` records per-mesh changes and
-geometry checks. The existing base prefab gains only the two updated glass mesh
-references. The HUD is 37.5 mm high with its lower edge approximately 12 mm
-higher; its 8:1 render target retains the rear camera's 3:1 image proportions.
-The saved UI retains its existing object IDs and telemetry bindings.
-The race-glass shader retains its approved appearance; its side-pane projection
-bounds follow the smaller glazing in the same FBX-local metre coordinates.
+`Perrinn424WindowRearEdge.Apply` restores the saved CAD rear-edge samples and
+locally deforms the existing glass, black trim, painted and carbon surrounds at
+both LODs. It preserves triangle/vertex counts, UVs, materials, source FBXs,
+windscreen geometry, vehicle physics and driver-eye settings. Normals and
+tangents follow the local deformation. The checked-in
+`window-rear-edge-report.json` records source/result hashes and fold checks;
+the operation refuses to reapply to subsequently edited meshes. Its initial CAD
+inputs remain in `Private/Onshape/Window-HUD-review`; pass that folder with
+`-windowCad` when using a disposable project.
 
-The reviewed local comparison and detailed geometry evidence remain under
-`Private/Onshape/Window-HUD-review`. HUD and production-car validators pass in
-Unity 2021.3.45f2 and 6000.6.7f1. Run both validators after future model updates.
+The HUD housing remains 300 × 37.5 mm at its approved pose. Its 2048 × 256
+render target contains a 1280 × 256 rear-camera area, with compact numeric
+telemetry columns. The shared camera feed is 1200 × 240 (5:1), retaining its
+vertical resolution, 30° vertical field of view, mirror flip and original roof
+mount. The wider texture contains 67% more pixels; no additional camera pass,
+mesh or material is added. Other displays of the shared feed retain its 5:1
+proportions. The glass wear projection follows the restored side-pane bounds.
+
+Use `Perrinn424HudSetup.WidenRearView` to update the existing saved HUD layout
+without replacing its objects or telemetry references. The HUD and production-car
+validators check its dimensions and bindings; `Perrinn424VisibilityTests` covers
+the CAD cross-sections, raised sill, retained front edge, camera pose, text fit
+and shared-feed proportions. Static desktop renders supplement these checks;
+running-player frame time and headset readability remain acceptance checks.
 
 ## Lowered windscreen mask and livery brow
 

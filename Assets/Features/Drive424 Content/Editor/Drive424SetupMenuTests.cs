@@ -44,6 +44,34 @@ namespace Perrinn.Drive424.EditorTools
                         var view=Activator.CreateInstance(assembly.GetType("Perrinn424.UI.CarSetupView"),new object[]{style,canvas.transform,(UnityAction)(()=>{}),material});
                         var panel=(RectTransform)Field(view,"Root");panel.gameObject.SetActive(true);
                         var model=(Drive424CarSetupModel)Field(view,"model");Assert.That(model.Load(car),Is.True,model.Error);
+                        Assert.That(Array.Exists(SetupMenuDefinition.Shared.colours,c=>c.id=="sand"),Is.False);
+                        var label=car.GetComponent<Drive424DriverLabel>();
+                        if(!label)label=car.gameObject.AddComponent<Drive424DriverLabel>();
+                        label.Initialize(car.transform,new Drive424AppearanceData {displayName="Paint test driver",colourId="white"});
+                        foreach(var colour in SetupMenuDefinition.Shared.colours) {
+                            if(!new Drive424AppearanceData {colourId=colour.id}.DarkPaint)continue;
+                            model.SetColour(colour.id);Assert.That(model.Apply(),Is.True,model.Error);
+                            foreach(var hatchPanel in car.GetComponentsInChildren<Renderer>(true)) {
+                                if(hatchPanel.name!="Roof Hatch White LOD0" && hatchPanel.name!="Roof Hatch White LOD1")continue;
+                                var finish=new MaterialPropertyBlock();hatchPanel.GetPropertyBlock(finish,0);
+                                Assert.That(finish.GetFloat("_Glossiness"),Is.EqualTo(.45f));
+                                Assert.That(hatchPanel.sharedMaterial.GetFloat("_Glossiness"),Is.EqualTo(.75f));
+                            }
+                            foreach(var name in label.NameRenderers)Assert.That(name.GetComponent<TextMesh>().color,Is.EqualTo(Color.white));
+                            int branding=0;
+                            foreach(var renderer in car.GetComponentsInChildren<Renderer>(true)) {
+                                for(int slot=0;slot<renderer.sharedMaterials.Length;slot++) {
+                                    var artwork=renderer.sharedMaterials[slot];
+                                    if(!artwork || !artwork.shader || artwork.shader.name!="PERRINN/CAD Branding")continue;
+                                    var ink=new MaterialPropertyBlock();renderer.GetPropertyBlock(ink,slot);
+                                    Assert.That(ink.GetColor("_InkColor"),Is.EqualTo(Color.white));branding++;
+                                }
+                            }
+                            Assert.That(branding,Is.GreaterThan(0),"Production branding must receive white ink");
+                        }
+                        model.SetColour("white");Assert.That(model.Apply(),Is.True,model.Error);
+                        foreach(var name in label.NameRenderers)Assert.That(name.GetComponent<TextMesh>().color,
+                            Is.EqualTo(name.name=="Rear left"?Color.white:Color.black));
                         Call(view,"Build","driving");Call(view,"Tick");
                         var apply=(Button)Field(view,"apply");var save=(Button)Field(view,"save");var status=(Text)Field(view,"status");
                         Assert.That(apply.GetComponentInChildren<Text>().text,Is.EqualTo("Apply"));
@@ -142,7 +170,7 @@ namespace Perrinn.Drive424.EditorTools
                 Assert.That(model.Values[p.id],p.live?Is.LessThanOrEqualTo(p.max):Is.EqualTo(p.value));
                 if(p.live)editable++;
             }
-            Assert.That(editable,Is.EqualTo(9));
+            Assert.That(editable,Is.EqualTo(11));
         }
     }
 }

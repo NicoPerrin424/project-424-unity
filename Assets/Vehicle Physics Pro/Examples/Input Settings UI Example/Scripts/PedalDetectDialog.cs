@@ -181,7 +181,7 @@ public class PedalDetectDialog : InputDetectionDialogBase
 		if (okButton != null)
 			okButton.interactable = m_detected && (control.type != ControlType.Analog || m_direction != 0);
 
-		if (UnityInput.GetKeyDown(cancelKey))
+		if (UnityInput.GetKeyDownUnfiltered(cancelKey))
 			OnCancel();
 		}
 

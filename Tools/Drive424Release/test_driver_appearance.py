@@ -12,7 +12,7 @@ class AppearanceTests(unittest.TestCase):
     def value(self, **patch):
         return dict(version=1, accountUid='driver', displayName='Nicolas Perrin', colourId='white', **patch)
 
-    def test_all_nine_colours_and_name_are_carried_without_identity_replacement(self):
+    def test_all_colours_and_name_are_carried_without_identity_replacement(self):
         for colour in COLOURS:
             value=self.value();value['colourId']=colour
             self.assertEqual(validate_appearance(value,'driver'),value)
@@ -34,7 +34,7 @@ class AppearanceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);player=root/'player';player.write_bytes(b'')
             store=SimpleNamespace(root=root,content=root,config={'files':{'v1/catalog.json':{'sha256':'a'*64}}},settings=lambda:None)
-            connection=object.__new__(Connection)
+            connection=object.__new__(Connection);connection.setup_menu_api=False
             connection.selected=lambda _:store;connection.appearance_api=True;connection.recording_session_api=True
             connection.running=lambda:False;connection.status=lambda _:dict(state='ready');connection.base_compatible=lambda _:True
             connection.player=player;connection.app=None;connection.pending=None
@@ -79,3 +79,16 @@ class CarSetupTests(unittest.TestCase):
                          ('totalMass',900)]:
             value=self.value();value[key]=bad
             with self.assertRaises(ValueError):validate_car_setup(value)
+
+
+class TractionSetupTests(unittest.TestCase):
+    def test_tc_optional_pair_keeps_legacy_and_rejects_partial_or_invalid_values(self):
+        from driver_appearance import validate_car_setup
+        legacy = dict(schemaVersion=1, modelRevision=1, flap=2.5, brake=67, drive=50, regen=67,
+                      throttle=1.6, pedal=1, overrunTorque=-350, overrunBalance=12, hydraulicGain=100)
+        self.assertEqual(validate_car_setup(legacy), legacy)
+        current = dict(legacy, tcSlipTarget=10, tcStrength=100)
+        self.assertEqual(validate_car_setup(current), current)
+        for key, value in [('tcSlipTarget',0),('tcSlipTarget',31),('tcStrength',-1),('tcStrength',201),('tcStrength',True)]:
+            with self.assertRaises(ValueError):validate_car_setup(dict(current, **{key:value}))
+        with self.assertRaises(ValueError):validate_car_setup(dict(legacy, tcSlipTarget=10))

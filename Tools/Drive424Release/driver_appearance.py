@@ -4,7 +4,7 @@ import json
 import math
 import unicodedata
 
-COLOURS = ('white', 'silver', 'blue', 'teal', 'sage', 'gold', 'sand', 'coral', 'lilac')
+COLOURS = ('white', 'silver', 'blue', 'teal', 'sage', 'gold', 'sand', 'coral', 'lilac', 'graphite', 'midnight-blue', 'racing-green', 'deep-teal', 'burnt-copper', 'petrol-blue')
 MAX_APPEARANCE = 68 * 1024
 
 
@@ -47,6 +47,9 @@ def validate_car_setup(value):
     bounds = {'flap': (-10, 10), 'brake': (0, 100), 'drive': (0, 100), 'regen': (0, 100),
               'throttle': (1, 2), 'pedal': (1, 2), 'overrunTorque': (-1000, 0),
               'overrunBalance': (0, 100), 'hydraulicGain': (0, 200)}
+    tc_bounds = {'tcSlipTarget': (1, 30), 'tcStrength': (0, 200)}
+    if isinstance(value, dict) and set(value) & set(tc_bounds):
+        bounds.update(tc_bounds)
     if not isinstance(value, dict) or set(value) != set(bounds) | {'schemaVersion', 'modelRevision'}:
         raise ValueError('Unsupported car setup fields.')
     if any(type(value[k]) is not int or value[k] != 1 for k in ('schemaVersion', 'modelRevision')):

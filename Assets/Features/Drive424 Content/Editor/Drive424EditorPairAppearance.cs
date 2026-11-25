@@ -26,10 +26,17 @@ namespace Perrinn.Drive424.Editor
             foreach (var renderer in car.GetComponentsInChildren<Renderer>(true)) {
                 var materials = renderer.sharedMaterials;
                 for (int i = 0; i < materials.Length; i++) {
-                    if (!materials[i] || materials[i].name != "CAD White" || !materials[i].HasProperty("_Color")) continue;
+                    if (!materials[i]) continue;
+                    bool paint = materials[i].name == "CAD White" && materials[i].HasProperty("_Color");
+                    bool brandingInk = materials[i].shader && materials[i].shader.name == "PERRINN/CAD Branding" && materials[i].HasProperty("_InkColor");
+                    if (!paint && !brandingInk) continue;
                     int slot = i; var saved = new MaterialPropertyBlock(); renderer.GetPropertyBlock(saved, slot);
                     restore.Add(() => { if (renderer) renderer.SetPropertyBlock(saved.isEmpty ? null : saved, slot); });
                 }
+            }
+            foreach (var branding in car.GetComponentsInChildren<Perrinn424CadBranding>(true)) {
+                var saved = branding.DarkPaint;
+                restore.Add(() => { if (branding) branding.SetDarkPaint(saved); });
             }
             data.carSetup?.Validate();
             try {

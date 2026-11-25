@@ -146,6 +146,8 @@ namespace VehiclePhysics.UI
             RefreshRows();
         }
 
+        internal bool PickerOpen => picker.gameObject.activeSelf;
+
         internal void ClosePicker()
         {
             bool wasOpen = picker.gameObject.activeSelf;

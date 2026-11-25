@@ -9,6 +9,16 @@ namespace Perrinn424.UI
     // mode-specific or circuit-specific action and gives its space to the row.
     internal sealed class DrivingMenu
     {
+        static int backFrame = -1;
+
+        // Consume once across the dialog and presentation Update order.
+        internal static bool TakeBackKey(VersionCompatibility.UnityKey key)
+        {
+            if (backFrame == Time.frameCount || !VersionCompatibility.UnityInput.GetKeyDown(key)) return false;
+            backFrame = Time.frameCount;
+            return true;
+        }
+
         public const string Title = "Menu";
         public const string BackLabel = "Back to menu";
         public const string ExitLabel = "Exit driving";

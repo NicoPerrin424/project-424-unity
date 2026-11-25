@@ -4,7 +4,7 @@ import json
 import math
 import struct
 
-COLOURS = ('white', 'silver', 'blue', 'teal', 'sage', 'gold', 'sand', 'coral', 'lilac')
+COLOURS = ('white', 'silver', 'blue', 'teal', 'sage', 'gold', 'sand', 'coral', 'lilac', 'graphite', 'midnight-blue', 'racing-green', 'deep-teal', 'burnt-copper', 'petrol-blue')
 FIELDS = ('comZLocation', 'packTorqueOverrun', 'powerBalanceDrive', 'powerBalanceOverrun', 'powerBalanceRegen',
           'throttlePedalShape', 'brakePedalShape', 'hydraulicBrakeGain', 'hydraulicBrakeBalance', 'frontFlapAngleStatic',
           'frontFlapAngleDRS', 'frontFlapSczAtZeroDeg', 'frontFlapSczPerDeg', 'frontFlapDeflectionPreload',
@@ -24,8 +24,10 @@ def f32(value):
 
 
 def snapshot(value):
-    if (not isinstance(value, dict) or set(value) != {'schemaVersion', 'modelRevision', 'colourId', 'runtimeSetup', 'reverseGearLimiter'}
-            or type(value['schemaVersion']) is not int or value['schemaVersion'] != 1
+    tc = isinstance(value,dict) and value.get('schemaVersion') == 2
+    keys = {'schemaVersion', 'modelRevision', 'colourId', 'runtimeSetup', 'reverseGearLimiter'} | ({'tcSlipTarget','tcStrength'} if tc else set())
+    if (not isinstance(value, dict) or set(value) != keys
+            or type(value['schemaVersion']) is not int or value['schemaVersion'] not in (1,2)
             or type(value['modelRevision']) is not int or value['modelRevision'] != 1 or value['colourId'] not in COLOURS
             or not isinstance(value['runtimeSetup'], dict) or set(value['runtimeSetup']) != set(FIELDS)):
         raise ValueError('Unsupported applied car setup.')
@@ -34,13 +36,16 @@ def snapshot(value):
         if not low <= runtime[key] <= high:raise ValueError('Car setup is outside its permitted range.')
     reverse = f32(value['reverseGearLimiter'])
     if not 0 <= reverse <= 1 or len(json.dumps(value).encode()) > 4096:raise ValueError('Invalid applied car setup.')
-    return dict(schemaVersion=1, modelRevision=1, colourId=value['colourId'], runtimeSetup=runtime, reverseGearLimiter=reverse)
+    controls = {key:f32(value[key]) for key in ('tcSlipTarget','tcStrength')} if tc else {}
+    if tc and (not 1 <= controls['tcSlipTarget'] <= 30 or not 0 <= controls['tcStrength'] <= 200):raise ValueError('Invalid traction control setup.')
+    return dict(schemaVersion=value['schemaVersion'], modelRevision=1, colourId=value['colourId'], runtimeSetup=runtime, reverseGearLimiter=reverse, **controls)
 
 
 def fingerprint(value):
     data = snapshot(value)
     values = [data['runtimeSetup'][key] for key in FIELDS] + [data['reverseGearLimiter']]
-    raw = b'Drive424AppliedSetup/v1\n' + struct.pack('<iB17f', data['modelRevision'], COLOURS.index(data['colourId']), *values)
+    if data['schemaVersion']==2:values += [data['tcSlipTarget'],data['tcStrength']]
+    raw = ('Drive424AppliedSetup/v%d\n' % data['schemaVersion']).encode('ascii') + struct.pack('<iB%df' % len(values), data['modelRevision'], COLOURS.index(data['colourId']), *values)
     return hashlib.sha256(raw).hexdigest()
 
 

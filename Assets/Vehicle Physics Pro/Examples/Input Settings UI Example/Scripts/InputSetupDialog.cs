@@ -40,6 +40,7 @@ public class InputSetupDialog : MonoBehaviour
 	public ButtonLabelGroup gearUpSetup;
 	public ButtonLabelGroup gearDownSetup;
 	public ButtonLabelGroup liftAndCoastSetup;
+    public ButtonLabelGroup lookLeftSetup, lookRightSetup;
 	[Space(5)]
 	public Color defaultControlColor = GColor.ParseColorHex("#CCCCCC");
 	public Color activeControlColor = GColor.lightGreenA700;
@@ -48,6 +49,7 @@ public class InputSetupDialog : MonoBehaviour
 	[Space(5)]
 	public Button closeButton;
 	internal event System.Action Opened;
+	internal System.Action NavigateBack;
 
 	[Header("Dialogs")]
 	public WheelDetectDialog wheelDetectDialog;
@@ -59,7 +61,7 @@ public class InputSetupDialog : MonoBehaviour
 
 	class InputSetupDialogUser : InputUser
 		{
-		public InputSetupDialogUser (string idName) : base(idName) { }
+		public InputSetupDialogUser (string idName) : base(idName) { new Perrinn.Drive424.Drive424SetupButtons(this); }
 
 		public InputAxis steer 			= new InputAxis("Steer");
 		public InputSlider throttle		= new InputSlider("Throttle");
@@ -67,10 +69,19 @@ public class InputSetupDialog : MonoBehaviour
 		public InputButton gearUp		= new InputButton("GearShiftUp");
 		public InputButton gearDown		= new InputButton("GearShiftDown");
 		public InputButton liftAndCoast	= new InputButton("LiftAndCoast");
+        public InputButton lookLeft = new InputButton("LookLeft");
+        public InputButton lookRight = new InputButton("LookRight");
 		}
 
 
-	InputSetupDialogUser m_inputUser;
+	public static int ConfigurationRevision { get; private set; }
+    public static void NotifyConfigurationChanged()=>ConfigurationRevision++;
+    static readonly System.Collections.Generic.HashSet<InputSetupDialog> configuring = new System.Collections.Generic.HashSet<InputSetupDialog>();
+    public static bool IsConfiguringControls(string user) {
+        foreach(var dialog in configuring) if(dialog && dialog.carInputUser==user)return true;
+        return false;
+    }
+    InputSetupDialogUser m_inputUser;
 	GraphicRaycaster m_raycaster;
 	static readonly System.Collections.Generic.HashSet<InputSetupDialog> s_learningDialogs =
 		new System.Collections.Generic.HashSet<InputSetupDialog>();
@@ -93,6 +104,7 @@ public class InputSetupDialog : MonoBehaviour
 
 	void OnEnable ()
 		{
+		configuring.Add(this);ConfigurationRevision++;
 		// Initialize internal elements
 
 		m_inputUser = new InputSetupDialogUser(carInputUser);
@@ -114,6 +126,7 @@ public class InputSetupDialog : MonoBehaviour
 		UITools.AddListener(gearUpSetup, OnDetectGearUp);
 		UITools.AddListener(gearDownSetup, OnDetectGearDown);
 		UITools.AddListener(liftAndCoastSetup, OnDetectLiftAndCoast);
+        UITools.AddListener(lookLeftSetup, OnDetectLookLeft);UITools.AddListener(lookRightSetup, OnDetectLookRight);
 
 		// Ensure this dialog can be interacted with
 
@@ -124,13 +137,10 @@ public class InputSetupDialog : MonoBehaviour
 
 	void OnDisable ()
 		{
-		s_learningDialogs.Remove(this);
+		s_learningDialogs.Remove(this);Perrinn.Drive424.Drive424InputBindings.Capture(this,false);configuring.Remove(this);ConfigurationRevision++;
 		// Save customizable mapping to the input manager
 
-		InputMapping inputMapping = new InputMapping();
-		inputMapping.FromUser(m_inputUser);
-		InputManager.instance.customizableMapping = inputMapping;
-		InputManager.instance.ResetAllMappings();
+		Perrinn.Drive424.Drive424InputBindings.StoreUser(m_inputUser);
 
 		// Ensure to hide the other dialogs (i.e. if this one is disabled while other is open)
 
@@ -147,6 +157,7 @@ public class InputSetupDialog : MonoBehaviour
 		UITools.RemoveListener(gearUpSetup, OnDetectGearUp);
 		UITools.RemoveListener(gearDownSetup, OnDetectGearDown);
 		UITools.RemoveListener(liftAndCoastSetup, OnDetectLiftAndCoast);
+        UITools.RemoveListener(lookLeftSetup, OnDetectLookLeft);UITools.RemoveListener(lookRightSetup, OnDetectLookRight);
 		}
 
 
@@ -173,11 +184,11 @@ public class InputSetupDialog : MonoBehaviour
 
 		// Detect Esc
 
-		if (UnityInput.GetKeyDown(closeKey)
+		if (Perrinn424.UI.DrivingMenu.TakeBackKey(closeKey)
 			&& !UITools.IsEnabled(wheelDetectDialog)
 			&& !UITools.IsEnabled(pedalDetectDialog)
 			&& !UITools.IsEnabled(buttonDetectDialog))
-			OnClose();
+			{ if (NavigateBack != null) NavigateBack(); else OnClose(); }
 		}
 
 
@@ -217,6 +228,7 @@ public class InputSetupDialog : MonoBehaviour
 		UpdateActionLabel(gearUpSetup, m_inputUser.gearUp);
 		UpdateActionLabel(gearDownSetup, m_inputUser.gearDown);
 		UpdateActionLabel(liftAndCoastSetup, m_inputUser.liftAndCoast);
+        UpdateActionLabel(lookLeftSetup,m_inputUser.lookLeft);UpdateActionLabel(lookRightSetup,m_inputUser.lookRight);
 
 		// Update colors
 
@@ -226,6 +238,7 @@ public class InputSetupDialog : MonoBehaviour
 		HightlightLabel(gearUpSetup, m_inputUser.gearUp);
 		HightlightLabel(gearDownSetup, m_inputUser.gearDown);
 		HightlightLabel(liftAndCoastSetup, m_inputUser.liftAndCoast);
+        HightlightLabel(lookLeftSetup,m_inputUser.lookLeft);HightlightLabel(lookRightSetup,m_inputUser.lookRight);
 		}
 
 
@@ -336,12 +349,21 @@ public class InputSetupDialog : MonoBehaviour
 		}
 
 
-	// Launcher
+	void OnDetectLookLeft()=>StartCoroutine(DetectControl(buttonDetectDialog,m_inputUser.lookLeft));
+    void OnDetectLookRight()=>StartCoroutine(DetectControl(buttonDetectDialog,m_inputUser.lookRight));
+
+    // Launcher
 
 
 	IEnumerator DetectControl (InputDetectionDialogBase dialog, InputAction action)
 		{
 		s_learningDialogs.Add(this);
+        var buttonDialog=dialog as ButtonDetectDialog;
+        if(buttonDialog) {
+            var conflicts=new Perrinn.Drive424.Drive424InputBindings();
+            buttonDialog.validation=(device,control)=>conflicts.Conflict(carInputUser+"."+action.name,device,control);
+        }
+        Perrinn.Drive424.Drive424InputBindings.Capture(this,true);
 		try
 			{
 			// Make detect dialog modal
@@ -368,7 +390,7 @@ public class InputSetupDialog : MonoBehaviour
 
 			UITools.EnableRaycaster(this.gameObject);
 			}
-		finally { s_learningDialogs.Remove(this); }
+		finally { s_learningDialogs.Remove(this);if(buttonDialog)buttonDialog.validation=null;Perrinn.Drive424.Drive424InputBindings.Capture(this,false); }
 		}
 	}
 }

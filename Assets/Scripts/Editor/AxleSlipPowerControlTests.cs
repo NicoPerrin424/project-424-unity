@@ -75,6 +75,22 @@ public class AxleSlipPowerControlTests
         Assert.That(probe.Request(), Is.EqualTo(-100000f));
     }
 
+    [Test]
+    public void AdjustableDriveTargetAndStrengthKeepRegenCalibration()
+    {
+        var drive = new ControlProbe(100000f);
+        drive.Configure(.2f, 1f); drive.Begin(.15f, 30f, 34.5f);
+        Assert.That(drive.Request(), Is.EqualTo(100000f));
+        drive.Configure(.1f, 0f); drive.Begin(.3f, 30f, 39f);
+        Assert.That(drive.Request(), Is.EqualTo(100000f));
+        var normal = new ControlProbe(100000f); normal.Configure(.1f, 1f); normal.Begin(.11f, 30f, 33.3f);
+        var strong = new ControlProbe(100000f); strong.Configure(.1f, 2f); strong.Begin(.11f, 30f, 33.3f);
+        Assert.That(strong.Request(), Is.LessThan(normal.Request()));
+        var regen = new ControlProbe(-100000f); regen.Configure(.3f, 0f); regen.Begin(-.2f, 30f, 24f);
+        var baseline = new ControlProbe(-100000f); baseline.Begin(-.2f, 30f, 24f);
+        Assert.That(regen.Request(), Is.EqualTo(baseline.Request()));
+    }
+
     private sealed class ControlProbe
     {
         private readonly Type type = typeof(Perrinn424CarController).Assembly.GetType("Perrinn424.AxleSlipPowerControl", true);
@@ -89,6 +105,8 @@ public class AxleSlipPowerControlTests
 
         public void Begin(float slip, float speed, float wheel) =>
             type.GetMethod("BeginStep").Invoke(control, new object[] { slip, speed, wheel, .01f });
+
+        public void Configure(float target,float strength) => type.GetMethod("Configure").Invoke(control,new object[]{target,strength});
 
         public float Request()
         {
@@ -134,11 +152,9 @@ public class AxleSlipPowerControlTests
         var estimator = Object.FindObjectOfType<KFSpeedEstimator>();
         Assert.That(estimator.vehicle, Is.SameAs(car));
         var dash = car.GetComponentInChildren<DashboardDisplay>(true);
-        Assert.That(dash.frontPowerCutImage.rectTransform.anchoredPosition.x, Is.LessThan(0f));
-        Assert.That(dash.rearPowerCutImage.rectTransform.anchoredPosition.x, Is.GreaterThan(0f));
-        Assert.That(dash.drsImage.rectTransform.anchoredPosition.x, Is.Zero);
-        Assert.That(dash.drsImage.rectTransform.rect.width, Is.GreaterThan(dash.frontPowerCutImage.rectTransform.rect.width));
-        Assert.That(dash.rearPowerCutImage.rectTransform.rect.width, Is.EqualTo(dash.frontPowerCutImage.rectTransform.rect.width));
+        // The compact display layout is covered by Perrinn424MiniDashTests.
+        Assert.That(dash, Is.Not.Null);
+        Assert.That(dash.frontPowerCutImage, Is.Not.SameAs(dash.rearPowerCutImage));
 
         var maps = car.torqueMap.GetDualMguTorqueMap();
         var front = new MotorProbe(GetMotor(car, "m_frontPowertrain"), maps.TorqueProviderFront());

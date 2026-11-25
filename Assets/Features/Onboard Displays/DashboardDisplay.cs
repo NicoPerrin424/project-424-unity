@@ -40,6 +40,15 @@ namespace Perrinn424
         public GameObject normalDisplay;
         public GameObject collisionDisplay;
         public Image collisionBar;
+        public Text collisionCountdown;
+        public Text drsLabel;
+        public Image deltaBar;
+        public Image deltaZeroMarker;
+        [Min(.01f)] public float deltaBarRangeSeconds = 1f;
+
+        static readonly Color DeltaAhead = new Color32(16, 220, 80, 255);
+        static readonly Color DeltaBehind = new Color32(255, 64, 80, 255);
+        static readonly Color DeltaNeutral = new Color32(244, 246, 248, 255);
 
 
         float m_maxSpeed = float.MinValue;
@@ -58,6 +67,7 @@ namespace Perrinn424
         Perrinn424CarController m_car;
         float m_frontCutPhase;
         float m_rearCutPhase;
+        int m_penaltyTenths = -1;
 
         public override void OnEnableVehicle ()
         {
@@ -193,6 +203,8 @@ namespace Perrinn424
                 {
                     // drsImage.color = new Color32(255, 255, 255, (byte) (m_drsPosition * 255));
                     float drsPosition = vehicle.data.Get(Channel.Custom, Perrinn424Data.DrsPosition) / 1000.0f;
+                    if (drsLabel != null)
+                        drsLabel.color = drsPosition > 0f ? new Color32(8, 24, 40, 255) : new Color32(170, 183, 197, 255);
                     if (drsPosition > 0f)
                         drsImage.color = new Color32(255, 255, 255, 255);
                     else
@@ -227,15 +239,16 @@ namespace Perrinn424
                         if (m_autopilot != null && m_autopilot.HasReference)
                         {
                             float deltaTime = Mathf.Clamp(m_autopilot.DeltaTime, -42.4f, 42.4f);
-                            timeDifference.text = deltaTime.ToString("+0.00;-0.00");
+                            UpdateDelta(deltaTime);
                         }
                         else
                         {
-                            timeDifference.text = "--.--";
+                            UpdateDelta(null);
                         }
                     }
                     else
                     {
+                        UpdateDelta(null);
                         timeDifference.text = " 0.00";
                     }
                 }
@@ -265,8 +278,32 @@ namespace Perrinn424
             }
         }
 
+        // A missing reference never leaves a stale signed delta or coloured bar.
+        void UpdateDelta(float? delta)
+        {
+            bool available = delta.HasValue && !float.IsNaN(delta.Value) && !float.IsInfinity(delta.Value);
+            float value = available ? delta.Value : 0f;
+            timeDifference.text = available ? value.ToString("+0.00;-0.00") : "--.--";
+            timeDifference.color = value < 0 ? DeltaAhead : value > 0 ? DeltaBehind : DeltaNeutral;
+            if (deltaZeroMarker != null) deltaZeroMarker.enabled = available;
+            if (deltaBar == null) return;
+            deltaBar.enabled = available && value != 0;
+            float extent = Mathf.Clamp01(Mathf.Abs(value) / Mathf.Max(.01f, deltaBarRangeSeconds)) * .5f;
+            var rect = deltaBar.rectTransform;
+            rect.anchorMin = new Vector2(value < 0 ? .5f - extent : .5f, 0);
+            rect.anchorMax = new Vector2(value > 0 ? .5f + extent : .5f, 1);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            deltaBar.color = timeDifference.color;
+        }
+
         void UpdatePenaltyBar(float remaining)
         {
+            int tenths = Mathf.RoundToInt(Mathf.Max(0, remaining) * 10);
+            if (collisionCountdown != null && tenths != m_penaltyTenths)
+            {
+                m_penaltyTenths = tenths;
+                collisionCountdown.text = (tenths / 10f).ToString("0.0");
+            }
             if (collisionBar == null) return;
             float fraction = Mathf.Clamp01(remaining / Perrinn424CollisionPenalty.MaximumTrackPenaltySeconds);
             collisionBar.rectTransform.anchorMax = new Vector2(fraction, 1f);

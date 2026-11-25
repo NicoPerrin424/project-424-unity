@@ -223,19 +223,20 @@ public class Perrinn424CollisionPenaltyTests
     }
 
     [Test]
-    public void HorizontalPenaltyBarUsesTheEightSecondScaleAndHasNoCountdownOrUnderline()
+    public void HorizontalPenaltyBarAndCountdownUseTheSameRemainingTime()
     {
         var root = PrefabUtility.LoadPrefabContents("Assets/Features/Onboard Displays/Mini Dash Display.prefab");
         try
         {
             var dash = root.GetComponent<DashboardDisplay>();
             Assert.That(dash.collisionBar, Is.Not.Null);
-            Assert.That(dash.collisionDisplay.transform.Find("Countdown"), Is.Null);
+            Assert.That(dash.collisionCountdown, Is.Not.Null);
             Assert.That(dash.collisionDisplay.transform.Find("Underline"), Is.Null);
             var update = typeof(DashboardDisplay).GetMethod("UpdatePenaltyBar", Private);
             foreach (float seconds in new[] { 8f, 4f, 1.5f, .1f, 0f, -1f, 9f })
             {
                 update.Invoke(dash, new object[] { seconds });
+                Assert.That(dash.collisionCountdown.text, Is.EqualTo(Mathf.Max(0, seconds).ToString("0.0")));
                 var rect = dash.collisionBar.rectTransform;
                 Assert.That(rect.anchorMin, Is.EqualTo(Vector2.zero));
                 Assert.That(rect.anchorMax.x, Is.EqualTo(Mathf.Clamp01(seconds / 8f)).Within(.00001));
@@ -658,6 +659,15 @@ public class Perrinn424CollisionPenaltyTests
         // Batch EditMode tests do not continuously repaint Game View. Render the
         // already-verified physical-screen layout before reading its pixels.
         camera.Render();
+        var panel = dash.transform.Find("Canvas/Display") as RectTransform;
+        var screenCorners = new Vector3[4];
+        panel.GetWorldCorners(screenCorners);
+        var bottom = camera.WorldToViewportPoint(screenCorners[0]);
+        var top = camera.WorldToViewportPoint(screenCorners[2]);
+        Assert.That(bottom.x, Is.EqualTo(uvMin.x).Within(.002f), "Use the LCD width.");
+        Assert.That(bottom.y, Is.EqualTo(uvMin.y).Within(.002f), "Use the LCD bottom edge.");
+        Assert.That(top.x, Is.EqualTo(uvMax.x).Within(.002f), "Use the LCD width.");
+        Assert.That(top.y, Is.EqualTo(uvMax.y).Within(.002f), "Use the LCD top edge.");
         var target = camera.targetTexture;
         var old = RenderTexture.active;
         var sample = new Rect(uvMin.x * target.width, uvMin.y * target.height, (uvMax.x - uvMin.x) * target.width, (uvMax.y - uvMin.y) * target.height);
@@ -667,7 +677,8 @@ public class Perrinn424CollisionPenaltyTests
             RenderTexture.active = target;
             pixels.ReadPixels(new Rect(sample.x, sample.y, pixels.width, pixels.height), 0, 0);
             pixels.Apply();
-            const string output = "/private/tmp/drive424-collision-review/penalty";
+            string output = Environment.GetEnvironmentVariable("DRIVE424_MINI_DASH_PROOF")
+                ?? "/private/tmp/drive424-collision-review/penalty";
             Directory.CreateDirectory(output);
             File.WriteAllBytes(Path.Combine(output, name + ".png"), pixels.EncodeToPNG());
             if (dash.collisionDisplay.activeSelf) CapturePhysicalLcd(lcd, output, name);
@@ -700,6 +711,7 @@ public class Perrinn424CollisionPenaltyTests
             camera.enabled = false;
             camera.cullingMask = 1 << 31;
             camera.orthographic = true;
+            texture.Create();
             camera.targetTexture = texture;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = Color.black;
@@ -714,6 +726,7 @@ public class Perrinn424CollisionPenaltyTests
             float height = vertices.Max(v => v.y) - vertices.Min(v => v.y);
             camera.orthographicSize = Mathf.Max(height, width / camera.aspect) * .515f;
             camera.Render();
+            GL.Flush();
             RenderTexture.active = texture;
             image.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0);
             image.Apply();

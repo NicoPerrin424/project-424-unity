@@ -1,0 +1,81 @@
+{
+    "oldMicroversion": "f2e07ba5cf70636496158e6d",
+    "newMicroversion": "a14a666e9ecb2b082cb5666f",
+    "longitudinalOffsetMm": 33.89763641357422,
+    "parallelEdgeGapMm": 25.0,
+    "retainedSillRiseMm": 30.0,
+    "meshes": [
+        {
+            "path": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Carbon interior LOD0.asset",
+            "beforeSha256": "34694fe0cc7a12359cc523fc4a23e29ca785d319974f7fa0dd6e9d55ae3ca702",
+            "afterSha256": "6bf4192578037e8fe506054c2b245590e24b4120e7e6919bf5d614ca2ade6d7b",
+            "vertices": 22804,
+            "triangles": 23692,
+            "moved": 2496,
+            "snapped": 811,
+            "folded": 0,
+            "minJacobian": 0.5199963450431824,
+            "maximumMovementMm": 34.29472732543945
+        },
+        {
+            "path": "Assets/424 3D Model/Car Onshape 2026/Body Panels/White exterior LOD0.asset",
+            "beforeSha256": "2bb2767b04201aca4105c782093c9f13eb76bd77eb90ba69007c3efce236b867",
+            "afterSha256": "8c1bdbfcd514bef4b221a3b400b84ab960d17c359b19b0bc7cbf8406958614b1",
+            "vertices": 20670,
+            "triangles": 21182,
+            "moved": 400,
+            "snapped": 0,
+            "folded": 0,
+            "minJacobian": 1.0,
+            "maximumMovementMm": 33.89763641357422
+        },
+        {
+            "path": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Glass LOD0.asset",
+            "beforeSha256": "7fe874c74b655302baa26e1c9015128bc324ed10a99dd8cd83054c5a02f2a212",
+            "afterSha256": "c69e97f0e662c7ea81400a426df810d361e4188402364b67235c75da9fcc78cc",
+            "vertices": 3139,
+            "triangles": 3146,
+            "moved": 576,
+            "snapped": 145,
+            "folded": 0,
+            "minJacobian": 0.9775551557540894,
+            "maximumMovementMm": 34.26861572265625
+        },
+        {
+            "path": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Carbon interior LOD1.asset",
+            "beforeSha256": "3cc955503bf2c69b994fc10e8d5a13715f88a8a57124a396b85f6effae5fc7e2",
+            "afterSha256": "a5d52a1b6ff5df796ab4683b7ccfe612ca445f6ff14108528a5cc39b0c92d39c",
+            "vertices": 7525,
+            "triangles": 6422,
+            "moved": 362,
+            "snapped": 27,
+            "folded": 0,
+            "minJacobian": 0.5828140377998352,
+            "maximumMovementMm": 33.95295333862305
+        },
+        {
+            "path": "Assets/424 3D Model/Car Onshape 2026/Body Panels/White exterior LOD1.asset",
+            "beforeSha256": "b45e5937cfda56f804021934f84091334ea0da91a6648b697701652600d51541",
+            "afterSha256": "00663dafa3dc52a01097c760aa8b82df09a504a07c8c09bb37e69e7d5846ed45",
+            "vertices": 8854,
+            "triangles": 6644,
+            "moved": 124,
+            "snapped": 0,
+            "folded": 0,
+            "minJacobian": 1.0,
+            "maximumMovementMm": 33.89763641357422
+        },
+        {
+            "path": "Assets/424 3D Model/Car Onshape 2026/Body Panels/Glass LOD1.asset",
+            "beforeSha256": "65541158b6807d6f6aafeb5e37bc7a7fec2de66484b1a95cf1ed3c993e5dae1b",
+            "afterSha256": "90c1768268bc8a5a0d91d3c4ad6b33c01df20156bdcf6efd3e6699b6e19149ee",
+            "vertices": 652,
+            "triangles": 967,
+            "moved": 55,
+            "snapped": 19,
+            "folded": 0,
+            "minJacobian": 0.9349936842918396,
+            "maximumMovementMm": 35.676998138427737
+        }
+    ]
+}

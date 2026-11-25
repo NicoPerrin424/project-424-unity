@@ -33,7 +33,15 @@ public class ButtonDetectDialog : InputDetectionDialogBase
 	public Button restartButton;
 
 
-	InputButton m_testButton = new InputButton("Test Button");
+	[NonSerialized] public Func<DeviceDefinition,ControlDefinition,string> validation;
+    public Text conflictText;
+    public string Conflict {get;private set;}
+    public void ValidateDetected() {
+        Conflict=m_detected?validation?.Invoke(device,control):null;
+        UITools.SetText(conflictText,Conflict??"");
+        if(okButton)okButton.interactable=m_detected && Conflict==null;
+    }
+    InputButton m_testButton = new InputButton("Test Button");
 	bool m_detected = false;
 
 
@@ -85,7 +93,7 @@ public class ButtonDetectDialog : InputDetectionDialogBase
 				UITools.SetText(deviceText, deviceName);
 				UITools.SetText(controlText, control.name);
 
-				m_detected = true;
+				m_detected = true;ValidateDetected();
 				}
 
 			// Control detection procedure
@@ -98,9 +106,9 @@ public class ButtonDetectDialog : InputDetectionDialogBase
 		UITools.SetImageFill(buttonImage, m_testButton.Pressed()? 1.0f : 0.0f);
 
 		// Detect Esc
-		if (okButton != null) okButton.interactable = m_detected;
+        if(okButton)okButton.interactable=m_detected && Conflict==null;
 
-		if (UnityInput.GetKeyDown(cancelKey))
+		if (UnityInput.GetKeyDownUnfiltered(cancelKey))
 			OnCancel();
 		}
 
@@ -119,7 +127,7 @@ public class ButtonDetectDialog : InputDetectionDialogBase
 		InputManager.instance.OpenAllDevices();
 		InputManager.instance.TakeControlSnapshot();
 
-		m_detected = false;
+		m_detected = false;Conflict=null;UITools.SetText(conflictText,"");
 		assigned = false;
 		if (okButton != null) okButton.interactable = false;
 		}
@@ -133,7 +141,9 @@ public class ButtonDetectDialog : InputDetectionDialogBase
 
 	void OnAccept ()
 		{
-		assigned = m_detected;
+		ValidateDetected();
+        if(!m_detected || Conflict!=null)return;
+		assigned = true;
 		if (m_testButton.activeBindings.Count > 0)
 			settings = m_testButton.activeBindings[0].ReadSettings();
 

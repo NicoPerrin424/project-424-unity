@@ -21,8 +21,8 @@ namespace Perrinn424.EditorTools
         const string ScreenPath = MeshDirectory + "/Onshape HUD.prefab";
         public static readonly Vector3 FaceCentre = new Vector3(0, .855662151f, -.873384420f);
         public static readonly Quaternion FaceRotation = Quaternion.Euler(-19.707100515f, 0, 0);
-        const int ValueFontSize = 48;
-        const int LabelFontSize = 32;
+        const int ValueFontSize = 36;
+        const int LabelFontSize = 24;
         static readonly Color LabelColour = new Color32(167, 176, 184, 255);
 
         [MenuItem("PERRINN 424/Development/HUD/Update from approved layout", priority = 200)]
@@ -98,12 +98,13 @@ namespace Perrinn424.EditorTools
                 var cameraView = new GameObject("Rear Camera", typeof(RectTransform), typeof(RawImage));
                 cameraView.layer = 9;
                 cameraView.transform.SetParent(display, false);
-                // Both this image and its existing source render target have a 3:1 aspect.
-                Place((RectTransform)cameraView.transform, 640, 0, 768, 256);
+                // The saved display and source texture use a 5:1 rear-view image.
+                Place((RectTransform)cameraView.transform, 384, 0, 1280, 256);
                 hud.rearView = cameraView.GetComponent<RawImage>();
                 hud.rearView.texture = AssetDatabase.LoadAssetAtPath<RenderTexture>("Assets/Features/Utilities/Runtime/Camera/Content/Onboard Camera.renderTexture");
                 hud.rearView.raycastTarget = false;
                 ConfigureReferenceColumn(hud);
+                ConfigureWideLayout(hud);
                 var camera = root.GetComponentInChildren<Camera>(true);
                 camera.targetTexture = target;
                 camera.stereoTargetEye = StereoTargetEyeMask.None;
@@ -115,6 +116,40 @@ namespace Perrinn424.EditorTools
                 PrefabUtility.SaveAsPrefabAsset(root, DisplayPath);
             }
             finally { PrefabUtility.UnloadPrefabContents(root); }
+        }
+
+        public static void WidenRearView()
+        {
+            var root = PrefabUtility.LoadPrefabContents(DisplayPath);
+            try {
+                ConfigureWideLayout(root.GetComponentInChildren<OnboardHudDisplay>(true));
+                PrefabUtility.SaveAsPrefabAsset(root, DisplayPath);
+            } finally { PrefabUtility.UnloadPrefabContents(root); }
+            var feed = AssetDatabase.LoadAssetAtPath<RenderTexture>("Assets/Features/Utilities/Runtime/Camera/Content/Onboard Camera.renderTexture");
+            feed.Release(); feed.width = 1200; feed.height = 240; EditorUtility.SetDirty(feed);
+            AssetDatabase.SaveAssets();
+            Validate();
+        }
+
+        static void ConfigureWideLayout(OnboardHudDisplay hud)
+        {
+            Place(hud.rearView.rectTransform, 384, 0, 1280, 256);
+            var display = hud.transform;
+            var values = new[] { hud.throttle, hud.brake, hud.batteryTemperature };
+            foreach (var value in values) {
+                string name = value.name.Replace(" Value", "");
+                float y = -value.rectTransform.anchoredPosition.y;
+                Place((RectTransform)display.Find(name + " Label"), 16, y, 132, 60);
+                Place(value.rectTransform, 160, y, 150, 60);
+                Place((RectTransform)display.Find(name + " Unit"), 318, y, 50, 60);
+            }
+            foreach (var value in new[] { hud.framesPerSecond, hud.referenceLap, hud.recordedDate, hud.idealLap }) {
+                float y = -value.rectTransform.anchoredPosition.y;
+                Place((RectTransform)display.Find(value.name.Replace(" Value", " Label")), 1680, y, 120, 60);
+                Place(value.rectTransform, 1812, y, 212, 60);
+            }
+            foreach (var text in hud.GetComponentsInChildren<Text>(true))
+                text.fontSize = text.name.EndsWith(" Value") ? ValueFontSize : LabelFontSize;
         }
 
         static void ConfigureReferenceColumn(OnboardHudDisplay hud)
@@ -303,12 +338,22 @@ namespace Perrinn424.EditorTools
                 string name = value.name.Replace(" Value", "");
                 var label = (RectTransform)display.Find(name + " Label");
                 var unit = (RectTransform)display.Find(name + " Unit");
-                if (label.anchoredPosition.y != value.rectTransform.anchoredPosition.y || unit.anchoredPosition.y != value.rectTransform.anchoredPosition.y || label.anchoredPosition.x != 24 || unit.anchoredPosition.x != 506) throw new Exception("HUD label or unit grid is misaligned.");
+                if (label.anchoredPosition.y != value.rectTransform.anchoredPosition.y || unit.anchoredPosition.y != value.rectTransform.anchoredPosition.y || label.anchoredPosition.x != 16 || unit.anchoredPosition.x != 318) throw new Exception("HUD label or unit grid is misaligned.");
             }
             if (hud.GetComponentsInChildren<Image>(true).Any(i => i.type == Image.Type.Filled)) throw new Exception("HUD contains a bar graph.");
             var target = group.GetComponentInChildren<Camera>(true).targetTexture;
             if (target.width != 2048 || target.height != 256) throw new Exception("HUD render target must be 8:1.");
             if (screen.Find("LCD Screen").GetComponent<MeshRenderer>().sharedMaterial.GetTexture("_EmissionMap") != target) throw new Exception("HUD screen material is not connected to its render target.");
+            var image = hud.rearView.rectTransform;
+            if (image.anchoredPosition != new Vector2(384, 0) || image.sizeDelta != new Vector2(1280, 256)) throw new Exception("Rear-view image must use the approved 5:1 area inside the existing HUD.");
+            var feed = hud.rearView.texture;
+            if (feed.width != 1200 || feed.height != 240) throw new Exception("Rear-view feed must retain its vertical resolution at 5:1.");
+            foreach (var text in hud.GetComponentsInChildren<Text>(true)) {
+                var rect = text.rectTransform;
+                if (rect.anchoredPosition.x < image.anchoredPosition.x && rect.anchoredPosition.x + rect.sizeDelta.x > image.anchoredPosition.x - 8
+                    || rect.anchoredPosition.x > image.anchoredPosition.x && rect.anchoredPosition.x < image.anchoredPosition.x + image.sizeDelta.x + 8)
+                    throw new Exception("Telemetry overlaps the widened rear-view image.");
+            }
             var miniDash = car.GetComponentInChildren<DashboardDisplay>(true);
             if (miniDash == null || miniDash.timeDifference == null || miniDash.drsImage == null) throw new Exception("Mini dash delta or DRS was lost.");
         }

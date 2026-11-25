@@ -9,6 +9,7 @@ namespace VehiclePhysics.UI
 {
     internal sealed class InputSetupView : IDisposable
     {
+        internal const float InputsHeight=966;
         public readonly InputSetupDialog dialog;
         public readonly RectTransform root;
         readonly Canvas inputCanvas;
@@ -16,6 +17,13 @@ namespace VehiclePhysics.UI
         readonly Sprite white;
         readonly bool isVr;
         Action refreshSpecialTest;
+        Func<bool> backFromSpecialTest;
+
+        internal void Back()
+        {
+            if (backFromSpecialTest?.Invoke() == true) return;
+            dialog.closeButton.onClick.Invoke();
+        }
 
         public InputSetupView(InputSetupDialog source, Transform parent, Camera camera = null, Material material = null, float worldScale = 1, float fontDensity = 1)
         {
@@ -39,7 +47,7 @@ namespace VehiclePhysics.UI
             inputCanvas = dialog.GetComponent<Canvas>();
             root = (RectTransform)clone.transform;
             root.anchorMin = root.anchorMax = root.pivot = Vector2.one * .5f;
-            root.sizeDelta = new Vector2(820, 850);
+            root.sizeDelta = new Vector2(820, InputsHeight);
 
             var scaler = clone.GetComponent<CanvasScaler>();
             if (isVr && scaler != null) scaler.dynamicPixelsPerUnit = 2;
@@ -59,6 +67,7 @@ namespace VehiclePhysics.UI
             }
 
             BuildInputs();
+            dialog.NavigateBack = Back;
             BuildWheel(dialog.wheelDetectDialog);
             BuildPedal(dialog.pedalDetectDialog);
             BuildButton(dialog.buttonDetectDialog);
@@ -78,7 +87,7 @@ namespace VehiclePhysics.UI
 
         void BuildInputs()
         {
-            Prepare(dialog.transform, 820, 850);
+            Prepare(dialog.transform, 820, InputsHeight);
             Label(dialog.transform, "Settings", 32, 20, 650, 46, 34);
             Label(dialog.transform, "Controls & Inputs", 32, 76, 650, 32, 25).color = DrivingMenuStyle.Accent;
             dialog.steeringSetup = Binding("Steering", 126);
@@ -87,26 +96,27 @@ namespace VehiclePhysics.UI
             dialog.gearUpSetup = Binding("Gear up", 300);
             dialog.gearDownSetup = Binding("Gear down", 358);
             dialog.liftAndCoastSetup = Binding("Lift & coast", 416);
+            dialog.lookLeftSetup = Binding("Look left", 474);dialog.lookRightSetup = Binding("Look right", 532);
             dialog.throttleBar = Meter(dialog.transform, 360, 232, 420, 5);
             dialog.brakeBar = Meter(dialog.transform, 360, 290, 420, 5);
             if (Drive424WheelFeedback.Enabled)
             {
                 dialog.calibratedSteeringRange = Drive424WheelFeedback.SteeringRange;
                 dialog.steeringRangeSetup = null;
-                dialog.ffbForceGainSetup = Adjustment("Force feedback", 476, dialog.ffbForceGainSetup, 1f);
-                dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 526, dialog.ffbDamperGainSetup, 1f);
-                Label(dialog.transform, "360° steering", 32, 584, 756, 32, 19).color = DrivingMenuStyle.Muted;
+                dialog.ffbForceGainSetup = Adjustment("Force feedback", 592, dialog.ffbForceGainSetup, 1f);
+                dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 642, dialog.ffbDamperGainSetup, 1f);
+                Label(dialog.transform, "360° steering", 32, 700, 756, 32, 19).color = DrivingMenuStyle.Muted;
             }
             else
             {
-                dialog.steeringRangeSetup = Adjustment("Wheel range", 530, dialog.steeringRangeSetup);
-                dialog.ffbForceGainSetup = Adjustment("Force feedback", 590, dialog.ffbForceGainSetup);
-                dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 650, dialog.ffbDamperGainSetup);
+                dialog.steeringRangeSetup = Adjustment("Wheel range", 646, dialog.steeringRangeSetup);
+                dialog.ffbForceGainSetup = Adjustment("Force feedback", 706, dialog.ffbForceGainSetup);
+                dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 766, dialog.ffbDamperGainSetup);
                 Label(dialog.transform, isVr
                     ? "Select Assign, then move your wheel, pedal or button.\nController: point & trigger  |  Mouse: click"
-                    : "Select Assign, then move your wheel, pedal or button.", 32, 724, 756, 46, 19);
+                    : "Select Assign, then move your wheel, pedal or button.", 32, 840, 756, 46, 19);
             }
-            dialog.closeButton = Button(dialog.transform, "Save & back to menu", 180, 788, 460, 46, null);
+            dialog.closeButton = Button(dialog.transform, "Save & back to menu", 180, 904, 460, 46, null);
             BuildSpecialTests();
         }
 
@@ -192,7 +202,7 @@ namespace VehiclePhysics.UI
             {
                 replayView?.Hide();
                 graphicsView?.Hide();
-                parent.sizeDelta = new Vector2(820, show ? height : 850);
+                parent.sizeDelta = new Vector2(820, show ? height : InputsHeight);
                 foreach (var child in controls) child.SetActive(!show);
                 section.gameObject.SetActive(show);
             }
@@ -252,6 +262,17 @@ namespace VehiclePhysics.UI
                 parent.sizeDelta = new Vector2(820, visible ? SpecialTestGraphicsView.Height : height);
                 if (!visible && section.gameObject.activeInHierarchy && UnityEngine.EventSystems.EventSystem.current)
                     UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(graphicsButton.gameObject);
+            };
+            backFromSpecialTest = () => {
+                if (!section.gameObject.activeSelf) return false;
+                if (replayView.Visible) replayView.Hide();
+                else if (graphicsView.Visible) graphicsView.Hide();
+                else if (lapPlan.PickerOpen) lapPlan.ClosePicker();
+                else {
+                    Show(false);
+                    UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(open.gameObject);
+                }
+                return true;
             };
             section.gameObject.SetActive(false);
 
@@ -409,15 +430,17 @@ namespace VehiclePhysics.UI
 
         void BuildButton(ButtonDetectDialog detection)
         {
-            Prepare(detection.transform, 820, 500);
+            Prepare(detection.transform, 820, 570);
             Label(detection.transform, "Assign button", 32, 22, 756, 44, 32);
             Label(detection.transform, "Press the button you want to use.\nCheck the response, then select Confirm.", 32, 86, 756, 64, 23);
             detection.deviceText = Label(detection.transform, "", 32, 168, 756, 40, 21);
             detection.controlText = Label(detection.transform, "", 32, 214, 756, 40, 21);
             detection.buttonImage = Meter(detection.transform, 54, 292, 712, 30);
-            detection.cancelButton = Button(detection.transform, "Cancel", 32, 402, 230, 58, null);
-            detection.restartButton = Button(detection.transform, "Restart", 294, 402, 230, 58, null);
-            detection.okButton = Button(detection.transform, "Confirm", 556, 402, 230, 58, null);
+            detection.conflictText = Label(detection.transform, "", 32, 334, 756, 70, 20);
+            detection.conflictText.color = new Color32(239,172,150,255);
+            detection.cancelButton = Button(detection.transform, "Cancel", 32, 452, 230, 58, null);
+            detection.restartButton = Button(detection.transform, "Restart", 294, 452, 230, 58, null);
+            detection.okButton = Button(detection.transform, "Confirm", 556, 452, 230, 58, null);
         }
 
         void Prepare(Transform target, float width, float height)

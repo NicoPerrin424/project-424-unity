@@ -41,6 +41,21 @@ class LapPackageTests(unittest.TestCase):
         value['runtimeSetup'].update(hydraulicBrakeBalance=.63, throttlePedalShape=1.9)
         return dict(setupSnapshot=value, appliedSetupFingerprint=fingerprint(value), permittedSetupOnly=True)
 
+    def test_tc_evidence_is_bounded_versioned_and_preserves_old_baselines(self):
+        from lap_setup import fingerprint, snapshot, frozen_matches
+        legacy=self.applied_setup()['setupSnapshot']
+        current=dict(legacy,schemaVersion=2,tcSlipTarget=15,tcStrength=75)
+        self.assertNotEqual(fingerprint(current),fingerprint(legacy))
+        self.assertEqual(fingerprint(current),'fe2e8bc162767569d14640292ce302a58ec910dbc54fcaac37c6f528a3234877')
+        for key,value in [('tcSlipTarget',0),('tcSlipTarget',31),('tcStrength',201),('tcStrength',True)]:
+            with self.assertRaises(ValueError):snapshot(dict(current,**{key:value}))
+        self.data.update(setupSnapshot=current,appliedSetupFingerprint=fingerprint(current),permittedSetupOnly=True,officialSetupOnly=False)
+        self.meta.write_text(json.dumps(self.data))
+        value=self.export();size=struct.unpack_from('<I',value,8)[0]
+        exported=json.loads(value[12:12+size])['recording']
+        self.assertEqual(exported['setupSnapshot']['tcSlipTarget'],15)
+        self.assertEqual(exported['setupSnapshot']['tcStrength'],75)
+
     def test_applied_setup_hash_matches_server_and_survives_package_export(self):
         from lap_setup import eligible_setup, frozen_matches, setup_fields
         applied = self.applied_setup()

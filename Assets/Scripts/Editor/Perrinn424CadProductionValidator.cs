@@ -62,6 +62,7 @@ namespace Perrinn424.EditorTools
                 if (!retained && new[] { "Meshes/Perrinn 424 V2/", "Meshes/Perrinn 424 V3/", "Meshes/chassis narrow 2/", "Meshes/driver and equipment/" }.Any(p => path.StartsWith(p, StringComparison.Ordinal)))
                     throw new InvalidOperationException("Old car graphics remain: " + path);
             }
+            CheckSteeringWheel(car);
             var projector = car.GetComponentInChildren<Projector>(true);
             if (projector != null && (projector.ignoreLayers & (1 << layer)) == 0) throw new InvalidOperationException("Ground shadow projects onto the vehicle.");
             var levels = body.GetComponent<LODGroup>().GetLODs();
@@ -107,6 +108,23 @@ namespace Perrinn424.EditorTools
             var marks = car.GetComponentsInChildren<MeshRenderer>(true).Where(r => r.name.StartsWith("Branding LOD", StringComparison.Ordinal)).ToArray();
             if (marks.Length != 2 || marks.Any(r => r.gameObject.layer != layer || r.sharedMaterial.mainTexture == null))
                 throw new InvalidOperationException("Classic branding failed to initialize on the vehicle layer.");
+        }
+        // Preserve the painted white logo instead of silently falling back to
+        // the legacy wheel material, which can leave only its normal-map outline.
+        internal static void CheckSteeringWheel(GameObject car)
+        {
+            const string folder = "Assets/424 3D Model/Car Onshape 2026/Steering Wheel 2025/";
+            var material = AssetDatabase.LoadAssetAtPath<Material>(folder + "424 Steering Wheel 2025.mat");
+            var wheel = car.transform.Find("Meshes/424 Steering Wheel V2");
+            var renderer = wheel ? wheel.GetComponent<MeshRenderer>() : null;
+            if (!material || !renderer || renderer.sharedMaterials.Length != 1 || renderer.sharedMaterial != material
+                || material.shader.name != "Standard" || material.color != Color.white || material.GetFloat("_Mode") != 0
+                || !material.IsKeywordEnabled("_METALLICGLOSSMAP"))
+                throw new InvalidOperationException("Steering wheel must retain the opaque white-logo material and metallic mask.");
+            foreach (var map in new[] { new[] { "_MainTex", "BaseMap" }, new[] { "_MetallicGlossMap", "MaskMap" }, new[] { "_BumpMap", "Normal" } })
+                if (AssetDatabase.GetAssetPath(material.GetTexture(map[0])) != folder + "424 Steering Wheel 2025 " + map[1] + ".png"
+                    || material.GetTextureScale(map[0]) != Vector2.one || material.GetTextureOffset(map[0]) != Vector2.zero)
+                    throw new InvalidOperationException("Steering-wheel logo map or UV mapping differs: " + map[0]);
         }
     }
 }

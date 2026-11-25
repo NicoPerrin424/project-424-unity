@@ -47,6 +47,76 @@ public sealed class Drive424EditorPairAppearanceTests
             }
         } finally { UnityEngine.Object.DestroyImmediate(car); }
     }
+    [TestCase("graphite")]
+    [TestCase("midnight-blue")]
+    [TestCase("racing-green")]
+    [TestCase("deep-teal")]
+    [TestCase("burnt-copper")]
+    [TestCase("petrol-blue")]
+    public void DarkPaintUpdatesSideNamesAndIndependentBrandingAndRestoresOnDisconnect(string colour)
+    {
+        var car = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        var other = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        var paint = new Material(Shader.Find("Standard")) { name = "CAD White" };
+        var ink = new Material(Resources.Load<Shader>("424Branding/Branding"));
+        car.GetComponent<Renderer>().sharedMaterials = new[] { paint, ink };
+        other.GetComponent<Renderer>().sharedMaterials = new[] { paint, ink };
+        try {
+            var data = Data(); data.colourId = colour;
+            Assert.That(data.DarkPaint, Is.True);
+            using (var appearance = new Drive424EditorPairAppearance(car, data, "mac-driver")) {
+                var block = new MaterialPropertyBlock();
+                car.GetComponent<Renderer>().GetPropertyBlock(block, 1);
+                Assert.That(block.GetColor("_InkColor"), Is.EqualTo(Color.white));
+                other.GetComponent<Renderer>().GetPropertyBlock(block, 1);
+                Assert.That(block.isEmpty, Is.True, "Shared artwork does not share driver ink overrides");
+                foreach (var name in car.GetComponentsInChildren<TextMesh>()) Assert.That(name.color, Is.EqualTo(Color.white));
+                Drive424CarPaint.Apply(car, "gold");
+                foreach (var name in car.GetComponentsInChildren<TextMesh>())
+                    Assert.That(name.color, Is.EqualTo(name.name == "Rear left" ? Color.white : Color.black));
+                car.GetComponent<Renderer>().GetPropertyBlock(block, 1);
+                Assert.That(block.GetColor("_InkColor"), Is.EqualTo(Color.black));
+                Assert.That(ink.GetColor("_InkColor"), Is.EqualTo(Color.black));
+            }
+            var restored = new MaterialPropertyBlock(); car.GetComponent<Renderer>().GetPropertyBlock(restored, 1);
+            Assert.That(restored.isEmpty, Is.True);
+        } finally {
+            UnityEngine.Object.DestroyImmediate(car); UnityEngine.Object.DestroyImmediate(other);
+            UnityEngine.Object.DestroyImmediate(paint); UnityEngine.Object.DestroyImmediate(ink);
+        }
+    }
+    [TestCase("graphite")]
+    [TestCase("burnt-copper")]
+    [TestCase("petrol-blue")]
+    public void HatchFinishLeavesBodyReflectionsUnchangedAndRestoresLightPaint(string colour)
+    {
+        var car=GameObject.CreatePrimitive(PrimitiveType.Cube);
+        var paint=new Material(Shader.Find("Standard")) {name="CAD White"};
+        paint.SetFloat("_Glossiness",.75f);
+        car.GetComponent<Renderer>().sharedMaterial=paint;
+        var hatch=GameObject.CreatePrimitive(PrimitiveType.Cube);hatch.name="Roof Hatch White LOD0";
+        hatch.transform.SetParent(car.transform,false);hatch.GetComponent<Renderer>().sharedMaterial=paint;
+        var bodyProperties=new MaterialPropertyBlock();bodyProperties.SetFloat("_Glossiness",.71f);
+        car.GetComponent<Renderer>().SetPropertyBlock(bodyProperties,0);
+        try {
+            Drive424CarPaint.Apply(car,colour);
+            var current=new MaterialPropertyBlock();car.GetComponent<Renderer>().GetPropertyBlock(current,0);
+            Assert.That(current.GetFloat("_Glossiness"),Is.EqualTo(.71f),"Main body reflection override is preserved");
+            hatch.GetComponent<Renderer>().GetPropertyBlock(current,0);
+            Assert.That(current.GetFloat("_Glossiness"),Is.EqualTo(.45f));
+            Assert.That(paint.GetFloat("_Glossiness"),Is.EqualTo(.75f),"Shared paint material is unchanged");
+            foreach(var light in new[]{"gold","white"}) {
+                Drive424CarPaint.Apply(car,colour);Drive424CarPaint.Apply(car,light);
+                hatch.GetComponent<Renderer>().GetPropertyBlock(current,0);
+                Assert.That(current.GetFloat("_Glossiness"),Is.EqualTo(.75f));
+                car.GetComponent<Renderer>().GetPropertyBlock(current,0);
+                Assert.That(current.GetFloat("_Glossiness"),Is.EqualTo(.71f));
+            }
+            hatch.name="Roof Hatch White LOD1";Drive424CarPaint.Apply(car,colour);
+            hatch.GetComponent<Renderer>().GetPropertyBlock(current,0);
+            Assert.That(current.GetFloat("_Glossiness"),Is.EqualTo(.45f),"Both hatch detail levels match");
+        } finally {UnityEngine.Object.DestroyImmediate(car);UnityEngine.Object.DestroyImmediate(paint);}
+    }
     static Drive424AppearanceData Data() => new Drive424AppearanceData {
         version = 1, accountUid = "mac-driver", displayName = "424 driver", colourId = "teal"
     };

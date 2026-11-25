@@ -41,6 +41,9 @@ namespace Perrinn.Drive424.EditorTools
             copy.runtimeSetup.powerBalanceDrive=.6f;
             Assert.That(copy.Matches(applied.runtimeSetup,applied.reverseGearLimiter,"sage"),Is.False);
             Assert.That(applied.Matches(applied.runtimeSetup,applied.reverseGearLimiter,"white"),Is.False);
+            applied.schemaVersion=2;applied.tcSlipTarget=15;applied.tcStrength=75;
+            Assert.That(applied.Fingerprint(),Is.EqualTo("fe2e8bc162767569d14640292ce302a58ec910dbc54fcaac37c6f528a3234877"));
+            applied.tcSlipTarget=31;Assert.That(applied.Fingerprint(),Is.Null);
             applied.colourId="unknown";Assert.That(applied.Fingerprint(),Is.Null);
         }
         [Test] public void RightWheelChangesAreDetectedAndDisplayed()

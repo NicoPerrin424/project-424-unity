@@ -13,7 +13,8 @@ namespace Perrinn424
 
 class Perrinn424InputUser : InputUser
 	{
-	public Perrinn424InputUser (string idName) : base(idName) { }
+	public Perrinn424InputUser (string idName) : base(idName) { setup = new Perrinn.Drive424.Drive424SetupButtons(this); }
+	public readonly Perrinn.Drive424.Drive424SetupButtons setup;
 
 	public InputAxis steer 			= new InputAxis("Steer");
 	public InputSlider throttle		= new InputSlider("Throttle");
@@ -21,6 +22,8 @@ class Perrinn424InputUser : InputUser
 	public InputButton gearUp		= new InputButton("GearShiftUp");
 	public InputButton gearDown		= new InputButton("GearShiftDown");
 	public InputButton liftAndCoast	= new InputButton("LiftAndCoast");
+    public InputButton lookLeft = new InputButton("LookLeft");
+    public InputButton lookRight = new InputButton("LookRight");
 
 	float m_keyboardSteer;
 	float m_keyboardThrottle;
@@ -110,6 +113,9 @@ public class Perrinn424Input : VehicleBehaviour
 	// Private fields
 
 	Perrinn424InputUser m_input;
+	// Presentation-only reads use the existing registered driver input user.
+	public bool CockpitLookLeftHeld => m_input != null && m_input.lookLeft.Pressed();
+	public bool CockpitLookRightHeld => m_input != null && m_input.lookRight.Pressed();
 	bool m_waitForLearningPedalRelease;
 	ForceFeedbackModelV1 m_ffbV1;
 	ForceFeedbackModelV2 m_ffbV2;
@@ -260,10 +266,12 @@ public class Perrinn424Input : VehicleBehaviour
 		float throttleInput = Mathf.Clamp01(m_input.ReadThrottle() + externalThrottle);
 		float brakeInput = Mathf.Clamp01(m_input.ReadBrake() + externalBrake);
 
-		bool learning = VehiclePhysics.UI.InputSetupDialog.IsLearningControls(inputUserName);
+		bool learning = VehiclePhysics.UI.InputSetupDialog.IsLearningControls(inputUserName) || Perrinn.Drive424.Drive424InputBindings.Capturing;
 		if (learning) m_waitForLearningPedalRelease = true;
 		else if (throttleInput <= .1f && brakeInput <= .1f) m_waitForLearningPedalRelease = false;
 		bool hold = learning || m_waitForLearningPedalRelease;
+        m_input.setup.Tick(vehicle as Perrinn424CarController,
+            hold || Perrinn.Drive424.Drive424InputBindings.Editing || VehiclePhysics.UI.InputSetupDialog.IsConfiguringControls(inputUserName));
 		if (vehicle is Perrinn424CarController learningCar) learningCar.InputLearningHeld = hold;
 		if (hold)
 			{
@@ -274,6 +282,7 @@ public class Perrinn424Input : VehicleBehaviour
 			inputData[InputData.Retarder] = 0;
 			return;
 			}
+
 
 		inputData[InputData.Throttle] = (int)(throttleInput * 10000);
 		inputData[InputData.Brake] = (int)(brakeInput * 10000);

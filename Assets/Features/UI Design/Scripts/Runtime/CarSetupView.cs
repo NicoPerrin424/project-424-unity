@@ -15,7 +15,9 @@ namespace Perrinn424.UI
         readonly DrivingMenuStyle style;readonly Material material;
         readonly Drive424CarSetupModel model=new Drive424CarSetupModel();
         readonly RectTransform viewport,content;readonly ScrollRect scroll;
-        readonly Text status;readonly Button apply,save,revert;
+        readonly Text status;readonly Button apply,save,revert,assign;
+        readonly CarSetupAssignments assignments;
+        public Transform Page=>assignments.Listening?assignments.Page:Root;
         readonly Dictionary<string,Button> areaButtons=new Dictionary<string,Button>();
         readonly List<Action> refresh=new List<Action>();readonly List<CarSetupPlot> plots=new List<CarSetupPlot>();
         string area="overview";bool wasPending,appliedForSave;Transform lastSelection;
@@ -24,6 +26,13 @@ namespace Perrinn424.UI
         Button[] pageButtons=new Button[0],visibleButtons=new Button[0];
         Graphic[] pageGraphics=new Graphic[0];float lastScroll=float.NaN;
         public bool IsOpen=>Root.gameObject.activeSelf;
+        internal bool BackFromAssignment()
+        {
+            // Capture dialogs handle Escape themselves and suppress shortcuts for the closing frame.
+            if (!assignments.Mode) return false;
+            assignments.Toggle();
+            return true;
+        }
         public CarSetupView(DrivingMenuStyle style,Transform parent,UnityAction back,Material material=null) {
             this.style=style;this.material=material;
             Root=DrivingMenuStyle.Rect(parent,"Car setup",0,0,820,800);style.Fill(Root,DrivingMenuStyle.Background,true);
@@ -36,7 +45,9 @@ namespace Perrinn424.UI
             apply=style.Button(Root,"Apply",20,170,165,44,Apply,true);
             save=style.Button(Root,"Apply & Save",197,170,175,44,Save,true);
             revert=style.Button(Root,"Revert to default",384,170,180,44,()=>Edit(()=>model.Reset(area)));
-            Compact(Back,18);Compact(apply,18);Compact(save,18);Compact(revert,18);
+            assign=style.Button(Root,"Assign buttons",576,170,224,44,()=>assignments.Toggle());
+            Compact(Back,18);Compact(apply,18);Compact(save,18);Compact(revert,18);Compact(assign,18);
+            assignments=Root.gameObject.AddComponent<CarSetupAssignments>();assignments.Initialize(style,Refresh);
             status=style.Label(Root,"",20,217,730,40,17,DrivingMenuStyle.Muted);
             viewport=DrivingMenuStyle.Rect(Root,"Setup viewport",20,260,744,512);
             style.Fill(viewport,DrivingMenuStyle.Background,true);viewport.gameObject.AddComponent<RectMask2D>();
@@ -60,12 +71,13 @@ namespace Perrinn424.UI
         public void Open() {
             appliedForSave=false;
             var car=Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
+            assignments.Bind(car);
             if(!model.Load(car)){Root.gameObject.SetActive(true);Build(area);status.text=model.Error;return;}
             Root.gameObject.SetActive(true);Build(area);
             status.text=Mailbox?Mailbox.Status:"Connect from Drive 424 to save your setup.";
         }
         void Move(float amount) {float y=Mathf.Clamp(content.anchoredPosition.y+amount,0,Mathf.Max(0,content.sizeDelta.y-viewport.rect.height));content.anchoredPosition=new Vector2(0,y);}
-        public Button[] Buttons=>visibleButtons;
+        public Button[] Buttons=>assignments.Listening?assignments.Page.GetComponentsInChildren<Button>():visibleButtons;
         bool InViewport(Transform target) {
             if(!target.IsChildOf(content))return true;
             var bounds=RectTransformUtility.CalculateRelativeRectTransformBounds(viewport,target);
@@ -77,6 +89,7 @@ namespace Perrinn424.UI
             if(material!=null)foreach(var graphic in pageGraphics)if(graphic)graphic.enabled=InViewport(graphic.transform);
         }
         public void RefreshPresentation(Button hovered=null) {
+            assignments?.RefreshPresentation(hovered,material!=null);
             foreach(var entry in areaButtons) {
                 var button=entry.Value;bool active=entry.Key==area;
                 Color normal=active?SetupMenuDefinition.Shared.Accent:DrivingMenuStyle.ButtonColor;
@@ -87,12 +100,20 @@ namespace Perrinn424.UI
                 button.targetGraphic.color=material==null?Color.white:hovered==button?colors.highlightedColor:normal;
                 button.GetComponentInChildren<Text>().color=active?SetupMenuDefinition.Shared.AccentInk:Color.white;
             }
-            save.GetComponentInChildren<Text>().color=SetupMenuDefinition.Shared.AccentInk;
+            var assignColors=assign.colors;
+            Color assignNormal=assignments.Mode?DrivingMenuStyle.Highlight:DrivingMenuStyle.ButtonColor;
+            assignColors.normalColor=assignNormal;assignColors.highlightedColor=assignColors.selectedColor=Color.Lerp(assignNormal,Color.white,.14f);
+            assign.colors=assignColors;
+            assign.targetGraphic.color=material==null?Color.white:hovered==assign?assignColors.highlightedColor:assignNormal;
+            apply.GetComponentInChildren<Text>().color=assignments.Mode?Color.gray:Color.white;
+            revert.GetComponentInChildren<Text>().color=assignments.Mode?Color.gray:Color.white;
+            save.GetComponentInChildren<Text>().color=assignments.Mode?Color.gray:SetupMenuDefinition.Shared.AccentInk;
             if(material!=null)save.targetGraphic.color=!save.interactable?save.colors.disabledColor:
                 hovered==save?save.colors.highlightedColor:save.colors.normalColor;
         }
         public void Tick() {
             if(!IsOpen)return;
+            assignments.Tick();
             if(material==null && EventSystem.current) {
                 var selected=EventSystem.current.currentSelectedGameObject?.transform;
                 if(selected!=lastSelection){lastSelection=selected;
@@ -103,16 +124,22 @@ namespace Perrinn424.UI
             }
             Clip();
             if(model.Values.Count==0){apply.interactable=save.interactable=revert.interactable=false;RefreshPresentation();return;}
-            apply.interactable=model.CanApply && !Busy;
+            apply.interactable=model.CanApply && !Busy && !assignments.Mode;
+            assign.interactable=assignments.Available && !Busy && !assignments.Listening;
+            assign.GetComponentInChildren<Text>().text=assignments.Mode?"✓ Done assigning":"Assign buttons";
+            foreach(var button in areaButtons.Values)button.interactable=!assignments.Listening;
+            Back.interactable=!assignments.Listening;
             if(wasPending!=Busy){wasPending=Busy;foreach(var action in refresh)action();}
-            revert.interactable=!Busy && (area=="overview"?model.Colour!="white":SetupMenuDefinition.Shared.parameters.Any(p=>p.area==area && p.live && Math.Abs(model.Values[p.id]-p.value)>.0001));
+            revert.interactable=!Busy && !assignments.Mode && (area=="overview"?model.Colour!="white":SetupMenuDefinition.Shared.parameters.Any(p=>p.area==area && p.live && Math.Abs(model.Values[p.id]-p.value)>.0001));
             var mailbox=model.Car?model.Car.GetComponent<Drive424SetupMailbox>():null;
-            save.interactable=model.CanApply && mailbox && !mailbox.Pending;RefreshPresentation();
-            if(mailbox && !string.IsNullOrEmpty(mailbox.Status))status.text=appliedForSave
+            save.interactable=model.CanApply && mailbox && !mailbox.Pending && !assignments.Mode;RefreshPresentation();
+            if(assignments.Mode)status.text=assignments.Error??"Select + or − to assign a button.";
+            else if(assignments.Error!=null)status.text=assignments.Error;
+            else if(mailbox && !string.IsNullOrEmpty(mailbox.Status))status.text=appliedForSave
                 ? mailbox.Status=="Setup saved"?"Setup applied and saved":"Setup applied. "+mailbox.Status
                 : mailbox.Status;
         }
-        void Edit(Action action){if(Busy)return;action();appliedForSave=false;Mailbox?.ClearStatus();status.text="";Refresh();}
+        void Edit(Action action){if(Busy || assignments.Mode)return;action();appliedForSave=false;Mailbox?.ClearStatus();status.text="";Refresh();}
         bool ApplySetup() {
             if(Busy)return false;
             appliedForSave=false;Mailbox?.ClearStatus();bool applied=model.Apply();
@@ -127,7 +154,7 @@ namespace Perrinn424.UI
         void Refresh(){foreach(var action in refresh)action();foreach(var plot in plots)plot.SetVerticesDirty();Tick();}
         void Build(string id) {
             area=id;RefreshPresentation();refresh.Clear();plots.Clear();
-            foreach(Transform child in content){child.gameObject.SetActive(false);UnityEngine.Object.Destroy(child.gameObject);}
+            for(int i=content.childCount-1;i>=0;i--){var child=content.GetChild(i).gameObject;child.SetActive(false);if(Application.isPlaying)UnityEngine.Object.Destroy(child);else UnityEngine.Object.DestroyImmediate(child);}
             if(model.Values.Count==0){pageButtons=Root.GetComponentsInChildren<Button>();visibleButtons=pageButtons;content.sizeDelta=new Vector2(744,0);return;}
             content.anchoredPosition=Vector2.zero;float y=0;
             var definition=SetupMenuDefinition.Shared;
@@ -140,9 +167,13 @@ namespace Perrinn424.UI
             if(area=="overview") {
                 var label=style.Label(content,"Car colour",0,y,700,36,20,Color.white);
                 refresh.Add(()=>label.text="Car colour  "+(definition.colours.FirstOrDefault(c=>c.id==model.Colour)?.name??model.Colour)+(model.Colour=="white"?"":" (White)"));y+=48;
+                var less=style.Button(content,"−",310,y-48,36,44,()=>Colour(-1));
+                var more=style.Button(content,"+",502,y-48,36,44,()=>Colour(1));
+                Binding(less,"carColour",-1);Binding(more,"carColour",1);
+                refresh.Add(()=>less.interactable=more.interactable=!Busy && !assignments.Listening);
                 for(int i=0;i<definition.colours.Length;i++) {var c=definition.colours[i];
                     var button=style.Button(content,c.name,i%4*180,y+i/4*50,168,44,()=>Edit(()=>model.SetColour(c.id)));
-                    refresh.Add(()=>button.interactable=!Busy);
+                    refresh.Add(()=>button.interactable=!Busy && !assignments.Mode);
                     Compact(button,18);button.GetComponentInChildren<Text>().alignment=TextAnchor.MiddleRight;
                     if(ColorUtility.TryParseHtmlString(c.hex,out var color))style.Fill(DrivingMenuStyle.Rect(button.transform,"Paint",12,12,20,20),color);
                     var selected=style.Fill(DrivingMenuStyle.Rect(button.transform,"Selected colour",0,0,4,44),definition.Accent);
@@ -187,14 +218,34 @@ namespace Perrinn424.UI
             pageButtons=Root.GetComponentsInChildren<Button>();pageGraphics=content.GetComponentsInChildren<Graphic>();lastScroll=float.NaN;Refresh();
         }
         void Control(SetupMenuParameter d,float x,float y,float width) {
-            var minus=style.Button(content,"−",x,y,36,44,()=>Edit(()=>model.Step(d,-1)));
+            var minus=style.Button(content,"−",x,y,36,44,()=>{if(assignments.Mode)assignments.Open(d.id,-1,d.name);else Edit(()=>model.Step(d,-1));});
             var value=style.Label(content,"",x+40,y,width-80,44,17,Color.white,FontStyle.Normal,TextAnchor.MiddleCenter);
-            var plus=style.Button(content,"+",x+width-36,y,36,44,()=>Edit(()=>model.Step(d,1)));
+            var plus=style.Button(content,"+",x+width-36,y,36,44,()=>{if(assignments.Mode)assignments.Open(d.id,1,d.name);else Edit(()=>model.Step(d,1));});
             string controlName=string.IsNullOrEmpty(d.accessibleName)?(string.IsNullOrEmpty(d.axle)?d.name:d.axle+" "+d.name):d.accessibleName;
             minus.gameObject.name="Decrease "+controlName;plus.gameObject.name="Increase "+controlName;
+            if(d.live){Binding(minus,d.id,-1);Binding(plus,d.id,1);}
             refresh.Add(()=>{float current=model.Values[d.id];bool changed=Math.Abs(current-d.value)>.0001;
                 value.text=d.Format(current)+d.unit+(changed?" ("+d.Format(d.value)+")":"");value.color=changed?SetupMenuDefinition.Shared.Accent:Color.white;
-                minus.interactable=!Busy && d.live && current>d.min;plus.interactable=!Busy && d.live && current<d.max;});
+                minus.interactable=!Busy && !assignments.Listening && d.live && (assignments.Mode || current>d.min);plus.interactable=!Busy && !assignments.Listening && d.live && (assignments.Mode || current<d.max);});
+        }
+        void Colour(int direction) {
+            if(assignments.Mode){assignments.Open("carColour",direction,"Car colour");return;}
+            var colours=SetupMenuDefinition.Shared.colours;int index=Array.FindIndex(colours,c=>c.id==model.Colour);
+            Edit(()=>model.SetColour(colours[(Math.Max(0,index)+direction+colours.Length)%colours.Length].id));
+        }
+        void Binding(Button button,string id,int direction) {
+            var label=button.GetComponentInChildren<Text>();
+            var markObject=DrivingMenuStyle.Rect(button.transform,"Assignment status",0,0,36,44).gameObject;
+            var graphic=markObject.AddComponent<SetupBindingGraphic>();graphic.material=material;graphic.raycastTarget=false;
+            var badge=style.Label(button.transform,"",2,28,32,14,10,SetupMenuDefinition.Shared.AccentInk,FontStyle.Bold,TextAnchor.MiddleCenter);
+            var chip=style.Fill(DrivingMenuStyle.Rect(button.transform,"Binding badge",2,28,32,14),SetupMenuDefinition.Shared.Accent);
+            chip.transform.SetSiblingIndex(badge.transform.GetSiblingIndex());
+            refresh.Add(()=> {
+                string text=Drive424InputBindings.Badge(assignments.Action(id,direction));bool bound=text.Length>0;
+                badge.text=text;badge.gameObject.SetActive(bound);chip.gameObject.SetActive(bound);
+                label.alignment=bound?TextAnchor.UpperCenter:TextAnchor.MiddleCenter;
+                graphic.Assigning=assignments.Mode;graphic.Bound=bound;graphic.SetVerticesDirty();
+            });
         }
         static string Axis(float value)=>Math.Abs(value)>=1000?(value/1000).ToString("0.#")+"k":value.ToString("0.##");
         void Graph(SetupMenuGraph d,float x,float y,float width) {

@@ -20,6 +20,142 @@ using Path = System.IO.Path;
 public class Perrinn424VrDrivingMenuTests
 {
     [UnityTest]
+    public IEnumerator EscapeNavigatesOneLevelThroughDesktopPagesAndBackToDriving()
+    {
+        EditorSceneManager.OpenScene(Scenes[0]);
+        var handler = Object.FindObjectOfType<InputSetupHandler>();
+        string settings = Path.Combine(Path.GetTempPath(), "drive424-escape-" + System.Guid.NewGuid().ToString("N") + ".json");
+        handler.fileName = settings;
+        foreach (var camera in Object.FindObjectsOfType<VRCamera>())
+        { camera.autoInitializeVR = false; camera.forceDeviceTrackingMode = false; }
+        foreach (var behaviour in Object.FindObjectsOfType<MonoBehaviour>())
+            if (behaviour.GetType().Name == "MotionSystemsPlatform" || behaviour.GetType().Name == "TelemetryLapWriter") behaviour.enabled = false;
+        foreach (var provider in Object.FindObjectsOfType<DynismaInputProvider>()) provider.enabled = false;
+        yield return new EnterPlayMode();
+        yield return null;
+        handler = Object.FindObjectOfType<InputSetupHandler>();
+        var keyboard = UnityEngine.InputSystem.InputSystem.AddDevice<UnityEngine.InputSystem.Keyboard>();
+        var launcher = Object.FindObjectsOfType<Button>().Single(b => b.name == "Menu");
+        var menu = launcher.transform.parent.Find("Desktop driving menu");
+        launcher.onClick.Invoke();
+        foreach (string page in new[] { "Session", "Display", "Car setup", "Driving guide", "Lap times", "Exit driving" })
+        {
+            Find(menu, page).onClick.Invoke();
+            Assert.That(menu.gameObject.activeSelf, Is.False, page);
+            if (page == "Car setup") {
+                var setupPage = menu.parent.Find("Car setup");
+                var assign = Find(setupPage, "Assign buttons");
+                assign.onClick.Invoke();
+                Assert.That(assign.GetComponentInChildren<Text>().text, Is.EqualTo("✓ Done assigning"));
+                yield return Escape(keyboard);
+                Assert.That(setupPage.gameObject.activeSelf, Is.True, "Leave assignment mode first");
+                Assert.That(assign.GetComponentInChildren<Text>().text, Is.EqualTo("Assign buttons"));
+            }
+            yield return Escape(keyboard);
+            Assert.That(menu.gameObject.activeSelf, Is.True, page + " returns to menu");
+        }
+        Find(menu, "Settings").onClick.Invoke();
+        yield return null;
+        var dialog = handler.activeDialog;
+        Find(dialog.transform, "Special tests  ›").onClick.Invoke();
+        var section = dialog.transform.Find("Special tests section");
+        foreach (string page in new[] { "Replay bots  ›", "Graphics tests  ›", "Test type" })
+        {
+            Find(section, page).onClick.Invoke();
+            yield return Escape(keyboard);
+            Assert.That(section.gameObject.activeSelf, Is.True, page + " keeps special tests open");
+            Assert.That(section.Find("Replay bots").gameObject.activeSelf, Is.False);
+            Assert.That(section.Find("Graphics tests").gameObject.activeSelf, Is.False);
+            Assert.That(section.Find("Lap model options").gameObject.activeSelf, Is.False);
+        }
+        yield return Escape(keyboard);
+        Assert.That(section.gameObject.activeSelf, Is.False);
+        Assert.That(dialog.gameObject.activeSelf, Is.True);
+        dialog.lookLeftSetup.button.onClick.Invoke();
+        yield return null;
+        yield return Escape(keyboard);
+        Assert.That(dialog.buttonDetectDialog.gameObject.activeSelf, Is.False);
+        Assert.That(dialog.gameObject.activeSelf, Is.True, "Cancel capture only");
+        yield return Escape(keyboard);
+        Assert.That(handler.isSetupOpen, Is.False);
+        Assert.That(menu.gameObject.activeSelf, Is.True, "Closing controls must not skip menu");
+        yield return Escape(keyboard);
+        Assert.That(menu.gameObject.activeSelf, Is.False, "Back to driving");
+        yield return Escape(keyboard);
+        Assert.That(menu.gameObject.activeSelf, Is.False, "Escape while driving stays in driving");
+        var vr = handler.GetComponent<VRInputSettings>();
+        vr.enabled = false;
+        var headset = Object.FindObjectsOfType<VRCamera>().Select(c => c.GetComponent<Camera>()).First(c => c.isActiveAndEnabled);
+        bool previousFfb = InputManager.instance.runtime.disableForceFeedback;
+        Invoke(vr, "Activate", headset);
+        try {
+            Invoke(vr, "OpenSettings");
+            var view = typeof(VRInputSettings).GetField("view", Private).GetValue(vr);
+            var home = Find(GameObject.Find("VR Menu Anchor").transform, "Back to driving").transform.parent;
+            foreach (string page in new[] { "Session", "Display", "Car setup", "Driving guide", "Lap times", "Exit driving" }) {
+                Find(home, page).onClick.Invoke();
+                Assert.That(home.gameObject.activeSelf, Is.False);
+                Invoke(view, "NavigateBack");
+                Assert.That(home.gameObject.activeSelf, Is.True, "VR " + page);
+            }
+            Invoke(view, "NavigateBack");
+            Assert.That(home.gameObject.activeSelf, Is.False);
+            Assert.That((bool)typeof(VRInputSettings).GetField("menuActive", Private).GetValue(vr), Is.False);
+            Assert.That(InputManager.instance.runtime.disableForceFeedback, Is.EqualTo(previousFfb));
+        }
+        finally { Invoke(vr, "Deactivate"); }
+        UnityEngine.InputSystem.InputSystem.RemoveDevice(keyboard);
+        if (File.Exists(settings)) File.Delete(settings);
+        yield return new ExitPlayMode();
+    }
+
+    static IEnumerator Escape(UnityEngine.InputSystem.Keyboard keyboard)
+    {
+        var settings = UnityEngine.InputSystem.InputSystem.settings;
+        var background = settings.backgroundBehavior;
+        var editorInput = settings.editorInputBehaviorInPlayMode;
+        settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+        settings.editorInputBehaviorInPlayMode = UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        bool delivered = false;
+        System.Action deliver = () => {
+            if (UnityEngine.InputSystem.LowLevel.InputState.currentUpdateType == UnityEngine.InputSystem.LowLevel.InputUpdateType.Editor) return;
+            keyboard.MakeCurrent();
+            typeof(VersionCompatibility.UnityInput).GetMethod("DoUpdate", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
+            if (!VersionCompatibility.UnityInput.GetKeyDownUnfiltered(VersionCompatibility.UnityKey.Escape)) return;
+            delivered = true;
+            var handler = Object.FindObjectOfType<InputSetupHandler>();
+            var dialog = handler.activeDialog;
+            if (dialog) {
+                if (dialog.buttonDetectDialog.gameObject.activeSelf) Invoke(dialog.buttonDetectDialog, "Update");
+                Invoke(dialog, "Update");
+            }
+            foreach (var ui in Object.FindObjectsOfType<Perrinn424.UI.UserInterfaceController>()) {
+                var presentation = ui.GetType().GetField("drivingMenu", Private).GetValue(ui);
+                if (presentation != null) {
+                    presentation.GetType().GetMethod("Update").Invoke(presentation, null);
+                    presentation.GetType().GetMethod("Update").Invoke(presentation, null);
+                }
+            }
+        };
+        UnityEngine.InputSystem.InputSystem.onAfterUpdate += deliver;
+        try {
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard,
+                new UnityEngine.InputSystem.LowLevel.KeyboardState(UnityEngine.InputSystem.Key.Escape));
+            UnityEngine.InputSystem.InputSystem.Update();
+            Assert.That(delivered, Is.True, "Deliver Escape in the game's input update, outside the Editor test-runner phase");
+        }
+        finally {
+            UnityEngine.InputSystem.InputSystem.onAfterUpdate -= deliver;
+            UnityEngine.InputSystem.InputSystem.QueueStateEvent(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState());
+            UnityEngine.InputSystem.InputSystem.Update();
+            settings.backgroundBehavior = background;
+            settings.editorInputBehaviorInPlayMode = editorInput;
+        }
+        yield return null;
+        yield return null;
+    }
+
+    [UnityTest]
     public IEnumerator ReplayEntryClearsSpecialTestControlsAndReturnsFromItsSubpage()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
@@ -249,7 +385,7 @@ public class Perrinn424VrDrivingMenuTests
             Assert.That(followButton.targetGraphic.color, Is.EqualTo(hoverColour), "A stationary controller must retain hover feedback across refreshes.");
             Click(vr,camera,menu);
             Click(vr,camera,Find(home,"Car setup"));
-            var setupApply=anchor.GetComponentsInChildren<Button>().Single(b=>b.name=="Apply to Car");
+            var setupApply=anchor.GetComponentsInChildren<Button>().Single(b=>b.name=="Apply");
             var setupRoot=setupApply.transform.parent;
             Assert.That(home.gameObject.activeSelf,Is.False);
             Click(vr,camera,Find(setupRoot,"Acceleration & braking"));

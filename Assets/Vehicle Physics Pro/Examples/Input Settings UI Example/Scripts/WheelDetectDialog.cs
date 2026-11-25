@@ -264,7 +264,7 @@ public class WheelDetectDialog : InputDetectionDialogBase
 		m_check.Sample(response);
 		RefreshFeedback(response);
 
-		if (UnityInput.GetKeyDown(cancelKey))
+		if (UnityInput.GetKeyDownUnfiltered(cancelKey))
 			OnCancel();
 		}
 

@@ -99,6 +99,8 @@ public class Perrinn424CarController : VehicleBase
 
 	// Safety aids
 
+	[Range(1f, 30f)] public float tractionSlipTarget = 10f;
+	[Range(0f, 200f)] public float tractionStrength = 100f;
 	public TractionControl.Settings tractionControl = new TractionControl.Settings();
 
 	// Other
@@ -738,6 +740,8 @@ public class Perrinn424CarController : VehicleBase
 			SpeedEstimator.GetEstimatedAxleSpeeds(out frontAxleSpeed, out rearAxleSpeed);
 			estimatedSpeed = SpeedEstimator.KFSpeed;
 			}
+		m_frontPowertrain.slipControl.Configure(tractionSlipTarget/100f,tractionStrength/100f);
+		m_rearPowertrain.slipControl.Configure(tractionSlipTarget/100f,tractionStrength/100f);
 		m_frontPowertrain.slipControl.BeginStep(frontSlip, estimatedSpeed, frontAxleSpeed, Time.fixedDeltaTime);
 		m_rearPowertrain.slipControl.BeginStep(rearSlip, estimatedSpeed, rearAxleSpeed, Time.fixedDeltaTime);
 

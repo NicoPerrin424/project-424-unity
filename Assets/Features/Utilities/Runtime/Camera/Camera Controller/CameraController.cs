@@ -47,6 +47,7 @@ namespace Perrinn424.CameraSystem
         private CameraFovController m_fovController;
         private CircularIterator<Mode> m_modeIterator;
         private float m_savedCameraFov;
+        private DesktopCockpitLook m_cockpitLook;
         private Transform m_helmetTarget;
         private Renderer[] m_helmetRenderers = new Renderer[0];
         private bool[] m_helmetSuppressed = new bool[0];
@@ -56,6 +57,7 @@ namespace Perrinn424.CameraSystem
 
         private void OnEnable()
         {
+            m_cockpitLook = new DesktopCockpitLook();
             m_modeIterator = new CircularIterator<Mode>(selectableModes);
             m_vppController = tvCameraSystem.GetComponent<VPCameraController>();
             m_cmController = tvCameraSystem.GetComponent<CinemachineBrain>();
@@ -69,6 +71,8 @@ namespace Perrinn424.CameraSystem
 
         private void OnDisable()
         {
+            m_cockpitLook?.Dispose();
+            m_cockpitLook = null;
             Camera.onPreCull -= BeforeCameraRender;
             Camera.onPostRender -= AfterCameraRender;
             RestoreHelmet();
@@ -106,6 +110,7 @@ namespace Perrinn424.CameraSystem
         private void BeforeCameraRender(Camera camera)
         {
             if (camera != mainCamera) return;
+            m_cockpitLook?.BeforeRender(camera, m_vppController ? m_vppController.target : null, CurrentMode == Mode.Driver);
             SetHelmetVisibility(camera, VRCamera.IsVRActive() && CurrentMode == Mode.Driver);
         }
 
@@ -136,6 +141,7 @@ namespace Perrinn424.CameraSystem
 
         private void AfterCameraRender(Camera camera)
         {
+            m_cockpitLook?.AfterRender(camera);
             if (camera == m_helmetHiddenFor) RestoreHelmet();
         }
 
@@ -147,8 +153,12 @@ namespace Perrinn424.CameraSystem
             m_helmetHiddenFor = null;
         }
 
+        private void OnApplicationFocus(bool focused) { if (!focused) m_cockpitLook?.Cancel(); }
+        private void OnApplicationPause(bool paused) { if (paused) m_cockpitLook?.Cancel(); }
+
         public void SetMode(Mode mode)
         {
+            m_cockpitLook?.Cancel();
             // Keep serialized enum values and legacy requests compatible after
             // retiring the front physics and separate world-orbit selections.
             if (mode == Mode.PhysicsFront) mode = Mode.PhysicsRear;

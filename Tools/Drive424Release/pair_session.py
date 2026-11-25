@@ -63,7 +63,7 @@ def validate_pair(value, owner, track, now=None):
         driver = value['remoteDriver']
         if not isinstance(driver, dict) or set(driver) - {'colourId'} != {'accountUid', 'displayName', 'avatarUrl'}:
             raise ValueError('Invalid driver presentation.')
-        if 'colourId' in driver and driver['colourId'] not in ('white', 'silver', 'blue', 'teal', 'sage', 'gold', 'sand', 'coral', 'lilac'):
+        if 'colourId' in driver and driver['colourId'] not in ('white', 'silver', 'blue', 'teal', 'sage', 'gold', 'sand', 'coral', 'lilac', 'graphite', 'midnight-blue', 'racing-green', 'deep-teal', 'burnt-copper', 'petrol-blue'):
             raise ValueError('Invalid driver colour.')
         uid, name, avatar = driver['accountUid'], driver['displayName'], driver['avatarUrl']
         from urllib.parse import urlsplit

@@ -700,7 +700,15 @@ public static class UnityInput
 
 	// Public API
 
-	public static bool escapeKeyPressed => m_escapeKeyPressed;
+	static bool m_keyDownSuppressed;
+    static int m_suppressedThroughFrame=-1;
+    public static bool keyDownSuppressed {
+        get=>m_keyDownSuppressed || Time.frameCount<=m_suppressedThroughFrame;
+        set {m_keyDownSuppressed=value;if(!value)m_suppressedThroughFrame=Time.frameCount;}
+    }
+    public static bool GetKeyDown(UnityKey key)=>!keyDownSuppressed && GetKeyDownUnfiltered(key);
+
+    public static bool escapeKeyPressed => m_escapeKeyPressed;
 
 	public static bool anyKey => m_anyKey;
 	public static bool anyKeyDown => m_anyKeyDown;
@@ -932,7 +940,7 @@ public static class UnityInput
 	// No need to do extra handling.
 
 	public static bool GetKey (UnityKey key) => Input.GetKey((KeyCode)key);
-	public static bool GetKeyDown (UnityKey key) => Input.GetKeyDown((KeyCode)key);
+	public static bool GetKeyDownUnfiltered (UnityKey key) => Input.GetKeyDown((KeyCode)key);
 	public static bool GetKeyUp (UnityKey key) => Input.GetKeyUp((KeyCode)key);
 
 	static void UpdateCollectiveControls ()
@@ -996,7 +1004,7 @@ public static class UnityInput
 			}
 		}
 
-	public static bool GetKeyDown (UnityKey key)
+	public static bool GetKeyDownUnfiltered (UnityKey key)
 		{
 		if (key >= UnityKey.Mouse0)
 			{

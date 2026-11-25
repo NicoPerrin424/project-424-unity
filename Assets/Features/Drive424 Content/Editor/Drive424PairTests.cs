@@ -382,6 +382,8 @@ public sealed class Drive424PairTests
 
     [TestCase("blue")]
     [TestCase("white")]
+    [TestCase("graphite")]
+    [TestCase("burnt-copper")]
     public void ActualPairedCarHasIndependentPaintAndPhysicalNames(string colour)
     {
         var staging = new GameObject("Inactive appearance source"); staging.SetActive(false);
@@ -412,6 +414,8 @@ public sealed class Drive424PairTests
                 Assert.That(labels[0].NameRenderers.Length, Is.EqualTo(3));
                 foreach (var renderer in labels[0].NameRenderers) {
                     Assert.That(renderer.GetComponent<TextMesh>().text, Is.EqualTo("Alex Driver"));
+                    bool whiteInk = renderer.name == "Rear left" || new Drive424AppearanceData { colourId = colour }.DarkPaint;
+                    Assert.That(renderer.GetComponent<TextMesh>().color, Is.EqualTo(whiteInk ? Color.white : Color.black));
                     Assert.That(renderer.enabled && renderer.gameObject.activeSelf, Is.True);
                 }
                 foreach (var renderer in source.GetComponent<Drive424DriverLabel>().NameRenderers)

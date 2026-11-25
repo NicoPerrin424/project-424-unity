@@ -144,6 +144,8 @@ namespace Perrinn424.UI
             if (!available) return;
             if (returnFromSettings) OpenMenu();
 
+            if (DrivingMenu.TakeBackKey(UnityKey.Escape)) NavigateBack();
+
             if (UnityInput.GetKeyDown(UnityKey.M))
             {
                 if (exitConfirmation.gameObject.activeSelf) OpenMenu();
@@ -163,6 +165,14 @@ namespace Perrinn424.UI
             if (carSetup.IsOpen) Fit(carSetup.Root,bounds);
             if (display.IsOpen) Fit(display.Root, bounds);
             if (session.IsOpen) Fit(session.Root, bounds);
+        }
+
+        internal void NavigateBack()
+        {
+            if (carSetup.IsOpen && carSetup.BackFromAssignment()) return;
+            if (exitConfirmation.gameObject.activeSelf || guide.Root.gameObject.activeSelf || LapTimesOpen
+                || carSetup.IsOpen || display.IsOpen || session.IsOpen) OpenMenu();
+            else if (menu.gameObject.activeSelf) Close();
         }
 
         bool LapTimesOpen => lapTimes != null && lapTimes.Root && lapTimes.Root.gameObject.activeSelf;

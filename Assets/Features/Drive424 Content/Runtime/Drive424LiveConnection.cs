@@ -13,7 +13,7 @@ namespace Perrinn.Drive424
     {
         public const int Capacity = 10;
         const int Mac = Drive424PairProtocol.Mac;
-        static readonly string[] Colours = { "white", "silver", "blue", "teal", "sage", "gold", "sand", "coral", "lilac" };
+        static readonly string[] Colours = Drive424AppearanceData.ColourIds;
         Drive424PairAdmission admission;
         Drive424SessionRecovery recovery;
         readonly Drive424RecoveryClient recoveryClient;

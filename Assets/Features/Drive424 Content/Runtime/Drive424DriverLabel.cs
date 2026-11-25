@@ -28,12 +28,20 @@ namespace Perrinn.Drive424
             lettering = new GameObject("Driver names");
             lettering.transform.SetParent(car, false);
             lettering.hideFlags = hideFlags;
+            var sideInk = appearance.DarkPaint ? Color.white : Color.black;
             // Coordinates are in the authored 424 car frame; Z=0 is the front axle plane.
             // The panel surface is X=+/-0.95145; a 2mm offset avoids z-fighting.
-            Add("Right side", appearance.displayName, new Vector3(.9535f, .4f, -.64f), Quaternion.Euler(0, -90, 0), Color.black, .11f, .66f);
-            Add("Left side", appearance.displayName, new Vector3(-.9535f, .4f, -.64f), Quaternion.Euler(0, 90, 0), Color.black, .11f, .66f);
+            Add("Right side", appearance.displayName, new Vector3(.9535f, .4f, -.64f), Quaternion.Euler(0, -90, 0), sideInk, .11f, .66f);
+            Add("Left side", appearance.displayName, new Vector3(-.9535f, .4f, -.64f), Quaternion.Euler(0, 90, 0), sideInk, .11f, .66f);
             // Fixed black bodywork below the wing; left as viewed from behind.
             Add("Rear left", appearance.displayName, new Vector3(-.5f, .365f, -3.747f), Quaternion.identity, Color.white, .06f, .3f);
+        }
+
+        public void SetDarkPaint(bool dark)
+        {
+            if (!lettering) return;
+            foreach (var text in lettering.GetComponentsInChildren<TextMesh>(true))
+                text.color = text.name == "Rear left" || dark ? Color.white : Color.black;
         }
 
         void Add(string location, string name, Vector3 position, Quaternion rotation, Color colour, float height, float width)

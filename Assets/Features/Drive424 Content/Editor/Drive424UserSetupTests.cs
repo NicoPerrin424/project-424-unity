@@ -11,9 +11,13 @@ namespace Perrinn.Drive424.EditorTools
 {
     public class Drive424UserSetupTests
     {
+        [Test] public void LegacyJsonKeepsTractionDefaults() {
+            var data=JsonUtility.FromJson<Drive424UserSetupData>("{\"schemaVersion\":1,\"modelRevision\":1,\"throttle\":1.6,\"pedal\":1}");
+            Assert.That(data.tcSlipTarget,Is.EqualTo(10));Assert.That(data.tcStrength,Is.EqualTo(100));
+        }
         static Drive424UserSetupData Data() => new Drive424UserSetupData { schemaVersion = 1, modelRevision = 1,
             flap = 3, brake = 63, drive = 45, regen = 61, throttle = 1.9f, pedal = 1.2f,
-            overrunTorque = -400, overrunBalance = 20, hydraulicGain = 110 };
+            overrunTorque = -400, overrunBalance = 20, hydraulicGain = 110, tcSlipTarget = 15, tcStrength = 75 };
         [UnityTest] public IEnumerator RunningCarKeepsOnePhysicsLoopAcrossSetupApplicationAndRestore()
         {
             EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
@@ -41,6 +45,8 @@ namespace Perrinn.Drive424.EditorTools
                 for (int cycle = 0; cycle < 2; cycle++) {
                     applied = Drive424UserSetup.Apply(car.gameObject, Data());
                     Assert.That(car.enabled, Is.True);
+                    Assert.That(car.tractionSlipTarget, Is.EqualTo(15));
+                    Assert.That(car.tractionStrength, Is.EqualTo(75));
                     Assert.That(car.data, Is.SameAs(dataBus));
                     for (int wheel = 0; wheel < wheelStates.Length; wheel++)
                         Assert.That(car.wheelState[wheel], Is.SameAs(wheelStates[wheel]), "Setup must preserve suspension and telemetry wheel references");
@@ -65,6 +71,8 @@ namespace Perrinn.Drive424.EditorTools
                     applied.Dispose(); applied = null;
                     Assert.That(car.torqueMap, Is.SameAs(original));
                     Assert.That(car.enabled, Is.True);
+                    Assert.That(car.tractionSlipTarget, Is.EqualTo(10));
+                    Assert.That(car.tractionStrength, Is.EqualTo(100));
                     Assert.That(car.data, Is.SameAs(dataBus));
                     for (int wheel = 0; wheel < wheelStates.Length; wheel++)
                         Assert.That(car.wheelState[wheel], Is.SameAs(wheelStates[wheel]), "Setup must preserve suspension and telemetry wheel references");

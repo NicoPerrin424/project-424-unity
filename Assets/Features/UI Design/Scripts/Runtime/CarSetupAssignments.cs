@@ -1,0 +1,112 @@
+using System;
+using System.Linq;
+using Perrinn.Drive424;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using VehiclePhysics.InputManagement;
+using VehiclePhysics.UI;
+namespace Perrinn424.UI
+{
+    // Assignment owns the existing local input mapping, independently of car-setup drafts and account saves.
+    internal sealed class CarSetupAssignments : MonoBehaviour
+    {
+        public bool Mode {get;private set;}
+        public bool Listening=>target!=null;
+        public Transform Page=>Listening?dialog.transform:transform;
+        public string Error {get;private set;}
+        public bool Available=>input && handler && handler.isActiveAndEnabled;
+        Perrinn424Input input;
+        InputSetupHandler handler;
+        RectTransform shade;
+        ButtonDetectDialog dialog;
+        Text title,current;
+        Button clear;
+        InputAction target;
+        Drive424InputBindings conflicts;
+        Action changed;
+        public void Initialize(DrivingMenuStyle style,Action refresh) {
+            changed=refresh;
+            shade=DrivingMenuStyle.Rect(transform,"Setup assignment overlay",0,0,820,800);
+            style.Fill(shade,new Color(0,0,0,.78f),true);shade.gameObject.SetActive(false);
+            var panel=DrivingMenuStyle.Rect(shade,"Assign setup button",80,190,660,420);
+            style.Fill(panel,DrivingMenuStyle.Background,true);
+            dialog=panel.gameObject.AddComponent<ButtonDetectDialog>();
+            title=style.Label(panel,"",24,18,612,42,25,Color.white);
+            style.Label(panel,"Press a wheel or keyboard button.",24,68,612,30,19,DrivingMenuStyle.Muted);
+            current=style.Label(panel,"",24,106,612,26,16,DrivingMenuStyle.Muted);
+            dialog.deviceText=style.Label(panel,"",24,150,612,28,18,DrivingMenuStyle.Muted);
+            dialog.controlText=style.Label(panel,"",24,185,612,42,29,Color.white);
+            dialog.buttonImage=style.Fill(DrivingMenuStyle.Rect(panel,"Button response",24,240,612,4),DrivingMenuStyle.Accent);
+            dialog.buttonImage.type=Image.Type.Filled;dialog.buttonImage.fillMethod=Image.FillMethod.Horizontal;
+            dialog.conflictText=style.Label(panel,"",24,260,612,64,18,new Color32(239,172,150,255));
+            dialog.conflictText.horizontalOverflow=HorizontalWrapMode.Wrap;
+            dialog.cancelButton=style.Button(panel,"Cancel",24,350,172,48,()=>{});
+            clear=style.Button(panel,"Clear assignment",208,350,224,48,Clear);
+            dialog.okButton=style.Button(panel,"Confirm",444,350,192,48,()=>{},true);
+            var colors=dialog.okButton.colors;colors.normalColor=SetupMenuDefinition.Shared.Accent;
+            colors.disabledColor=Color.Lerp(colors.normalColor,DrivingMenuStyle.Background,.6f);dialog.okButton.colors=colors;
+            dialog.okButton.targetGraphic.color=Color.white;
+            dialog.okButton.GetComponentInChildren<Text>().color=SetupMenuDefinition.Shared.AccentInk;
+        }
+        public void Bind(Perrinn424CarController car) {
+            CancelMode();input=car?car.GetComponentInChildren<Perrinn424Input>(true):null;
+            handler=UnityEngine.Object.FindObjectOfType<InputSetupHandler>();Error=null;
+        }
+        public void Toggle() {
+            if(!Available)return;
+            Mode=!Mode;Drive424InputBindings.Edit(this,Mode);Error=null;changed?.Invoke();
+        }
+        public InputAction Action(string id,int direction)=>input?Drive424InputBindings.Find(input.inputUserName,id,direction):null;
+        public void Open(string id,int direction,string name) {
+            if(!Mode||Listening||!Available)return;
+            dialog.assigned=false;target=Action(id,direction);
+            if(target==null){Error="This control is unavailable.";changed?.Invoke();return;}
+            conflicts=new Drive424InputBindings();
+            dialog.validation=(device,control)=>conflicts.Conflict(input.inputUserName+"."+target.name,device,control);
+            title.text=name+(direction>0?"  +":"  −");
+            current.text="Current · "+(target.bindings.Count>0?target.bindings[0].control.name:"Unassigned");
+            clear.interactable=target.bindings.Count>0;
+            Drive424InputBindings.Capture(this,true);
+            shade.gameObject.SetActive(true);dialog.gameObject.SetActive(true);shade.SetAsLastSibling();
+            if(EventSystem.current)EventSystem.current.SetSelectedGameObject(dialog.cancelButton.gameObject);
+        }
+        public void Tick() {
+            if(target==null||dialog.gameObject.activeSelf)return;
+            if(dialog.assigned) {
+                // Revalidate immediately before mutation; another mapping change cannot steal this input.
+                var latest=new Drive424InputBindings();
+                Error=latest.Conflict(input.inputUserName+"."+target.name,dialog.device,dialog.control);
+                if(Error==null) {
+                    InputManager.instance.ClearActionBindings(target);
+                    InputManager.instance.CreateBinding(target,dialog.device,dialog.control,dialog.settings);
+                    InputManager.instance.RefreshActionBindings(target);Persist();
+                }
+            }
+            CloseDialog();changed?.Invoke();
+        }
+        void Persist() {
+            try {Drive424InputBindings.Store(input.inputUserName,target);handler.SaveCurrentInputSettings();Error=handler.saveError;}
+            catch(Exception) {Error="Controls changed, but could not be saved. Reopen assignment and try again.";}
+        }
+        void Clear() {
+            if(target==null)return;
+            InputManager.instance.ClearActionBindings(target);InputManager.instance.RefreshActionBindings(target);
+            Persist();CloseDialog();changed?.Invoke();
+        }
+        void CloseDialog() {
+            target=null;
+            if(shade)shade.gameObject.SetActive(false);
+            if(dialog)dialog.validation=null;
+            Drive424InputBindings.Capture(this,false);
+        }
+        public void RefreshPresentation(Button hovered, bool vr) {
+            if(!Listening)return;
+            dialog.okButton.GetComponentInChildren<Text>().color=SetupMenuDefinition.Shared.AccentInk;
+            if(vr)dialog.okButton.targetGraphic.color=!dialog.okButton.interactable?dialog.okButton.colors.disabledColor:
+                hovered==dialog.okButton?dialog.okButton.colors.highlightedColor:dialog.okButton.colors.normalColor;
+        }
+        public void CancelMode() {CloseDialog();Mode=false;Drive424InputBindings.Edit(this,false);}
+        void OnDisable()=>CancelMode();
+    }
+}

@@ -51,6 +51,8 @@ namespace VehiclePhysics.UI
             }
             if (view == null) return;
             UpdatePresentation();
+            if (settingsOpen && !handler.isSetupOpen && DrivingMenu.TakeBackKey(UnityKey.Escape))
+                view.NavigateBack();
         }
 
         void UpdatePresentation()

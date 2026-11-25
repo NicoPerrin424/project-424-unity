@@ -13,33 +13,36 @@ namespace Perrinn.Drive424
         public string colourId;
         public Perrinn424RuntimeSetup.Setup runtimeSetup;
         public float reverseGearLimiter;
+        public float tcSlipTarget=10f,tcStrength=100f;
         public static Drive424LapSetup Capture(Perrinn424CarController car,Drive424SetupReader reader) {
             var values=new Perrinn424RuntimeSetup.Setup();
             if (!Perrinn424RuntimeSetup.CaptureSetup(car,reader.Aero,values)) return null;
-            return new Drive424LapSetup {colourId=reader.ColourId,runtimeSetup=values,reverseGearLimiter=car.reverseGearLimiter};
+            return new Drive424LapSetup {schemaVersion=2,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,colourId=reader.ColourId,runtimeSetup=values,reverseGearLimiter=car.reverseGearLimiter};
         }
-        public bool Matches(Perrinn424RuntimeSetup.Setup current,float reverse,string colour) =>
-            runtimeSetup!=null && runtimeSetup.Matches(current) && reverseGearLimiter==reverse && colourId==colour;
+        public bool Matches(Perrinn424RuntimeSetup.Setup current,float reverse,string colour,float slipTarget=10f,float strength=100f) =>
+            tcSlipTarget==slipTarget && tcStrength==strength && runtimeSetup!=null && runtimeSetup.Matches(current) && reverseGearLimiter==reverse && colourId==colour;
         public string Fingerprint() {
-            if (schemaVersion!=1 || modelRevision!=1 || runtimeSetup==null) return null;
+            if ((schemaVersion!=1 && schemaVersion!=2) || modelRevision!=1 || runtimeSetup==null) return null;
             int colour=Array.IndexOf(Drive424AppearanceData.ColourIds,colourId);if(colour<0)return null;
             var s=runtimeSetup;
             var values=new[] {s.comZLocation,s.packTorqueOverrun,s.powerBalanceDrive,s.powerBalanceOverrun,s.powerBalanceRegen,
                 s.throttlePedalShape,s.brakePedalShape,s.hydraulicBrakeGain,s.hydraulicBrakeBalance,s.frontFlapAngleStatic,
                 s.frontFlapAngleDRS,s.frontFlapSczAtZeroDeg,s.frontFlapSczPerDeg,s.frontFlapDeflectionPreload,
                 s.frontFlapDeflectionStiffness,s.frontFlapDeflectionMax,reverseGearLimiter};
+            if(schemaVersion==2 && (!Range(tcSlipTarget,1,30) || !Range(tcStrength,0,200)))return null;
+            if(schemaVersion==2) {Array.Resize(ref values,values.Length+2);values[values.Length-2]=tcSlipTarget;values[values.Length-1]=tcStrength;}
             using(var bytes=new MemoryStream(128)) using(var writer=new BinaryWriter(bytes)) {
-                writer.Write(Encoding.ASCII.GetBytes("Drive424AppliedSetup/v1\n"));writer.Write(modelRevision);writer.Write((byte)colour);
+                writer.Write(Encoding.ASCII.GetBytes("Drive424AppliedSetup/v"+schemaVersion+"\n"));writer.Write(modelRevision);writer.Write((byte)colour);
                 foreach(float value in values){if(!Finite(value))return null;writer.Write(value==0?0f:value);}
                 using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes.ToArray())).Replace("-","").ToLowerInvariant();
             }
         }
         static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
         static bool Range(float v,float min,float max) => Finite(v) && v>=min && v<=max;
-        public static bool Permitted(Drive424OfficialSetup baseline,Perrinn424RuntimeSetup.Setup observed,float reverse) {
+        public static bool Permitted(Drive424OfficialSetup baseline,Perrinn424RuntimeSetup.Setup observed,float reverse,float slipTarget=10f,float strength=100f) {
             if(baseline?.runtimeSetup==null || observed==null || baseline.reverseGearLimiter!=reverse)return false;
             var d=baseline.runtimeSetup;var s=observed;
-            return s.comZLocation==d.comZLocation && s.frontFlapAngleDRS==d.frontFlapAngleDRS
+            return Range(slipTarget,1,30) && Range(strength,0,200) && s.comZLocation==d.comZLocation && s.frontFlapAngleDRS==d.frontFlapAngleDRS
                 && s.frontFlapSczAtZeroDeg==d.frontFlapSczAtZeroDeg && s.frontFlapSczPerDeg==d.frontFlapSczPerDeg
                 && s.frontFlapDeflectionPreload==d.frontFlapDeflectionPreload
                 && s.frontFlapDeflectionStiffness==d.frontFlapDeflectionStiffness && s.frontFlapDeflectionMax==d.frontFlapDeflectionMax

@@ -20,6 +20,18 @@ public class Perrinn424CadBranding : MonoBehaviour
     Material material;
     GameObject visuals;
     bool initialized;
+    bool darkPaint;
+    public bool DarkPaint => darkPaint;
+    public void SetDarkPaint(bool dark)
+    {
+        darkPaint = dark;
+        if (!visuals) return;
+        foreach (var renderer in visuals.GetComponentsInChildren<Renderer>(true)) {
+            var properties = new MaterialPropertyBlock(); renderer.GetPropertyBlock(properties, 0);
+            properties.SetColor("_InkColor", dark ? Color.white : Color.black);
+            renderer.SetPropertyBlock(properties, 0);
+        }
+    }
 
     void OnEnable() { if (Application.isPlaying) Initialize(); }
 
@@ -43,6 +55,7 @@ public class Perrinn424CadBranding : MonoBehaviour
         int layer = body.gameObject.layer;
         material = new Material(shader) { name = "424 Classic branding", mainTexture = atlas };
         material.SetFloat("_Cutoff", .45f);
+        SetDarkPaint(darkPaint);
         visuals = new GameObject("424 Classic branding") { layer = layer };
         visuals.transform.SetParent(car, false);
         meshes = new Mesh[2];
@@ -71,6 +84,7 @@ public class Perrinn424CadBranding : MonoBehaviour
         }
         group.SetLODs(levels);
         initialized = true;
+        SetDarkPaint(darkPaint);
     }
 
     void OnDestroy()

@@ -843,8 +843,13 @@ public class Perrinn424VrSettingsTests
         var pixels = new Texture2D(1600, 1000, TextureFormat.RGB24, false);
         try
         {
+            texture.Create();
             camera.targetTexture = texture;
+            RenderTexture.active = texture;
+            GL.Clear(true, true, camera.backgroundColor);
+            Canvas.ForceUpdateCanvases();
             camera.Render();
+            GL.Flush();
             RenderTexture.active = texture;
             pixels.ReadPixels(new Rect(0, 0, 1600, 1000), 0, 0);
             pixels.Apply();

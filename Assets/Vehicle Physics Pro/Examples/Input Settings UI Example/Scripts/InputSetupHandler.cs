@@ -88,7 +88,8 @@ public class InputSetupHandler : MonoBehaviour
 				EdyCommonTools.ObjectUtility.CopyObjectOverwrite<InputSettings>(data.settings, ref InputManager.instance.settings);
 
 				// Apply mapping
-				InputManager.instance.customizableMapping = data.mapping;
+				Perrinn.Drive424.Drive424InputBindings.NormalizeLegacySetupActions(data.mapping);
+                InputManager.instance.customizableMapping = data.mapping;
 				InputManager.instance.ResetAllMappings();
 				hasSavedSetup = data.mapping.bindings.Count > 0;
 				}
@@ -166,7 +167,11 @@ public class InputSetupHandler : MonoBehaviour
 	void FinishSetup ()
 		{
 		activeDialog = null;
+        SaveCurrentInputSettings();
+        }
 
+    public void SaveCurrentInputSettings() {
+        saveError=null;
 		InputSetupData data = new InputSetupData()
 			{
 			mapping = InputManager.instance.customizableMapping,

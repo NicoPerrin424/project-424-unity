@@ -12,8 +12,10 @@ namespace Perrinn.Drive424
         public int version;
         public string accountUid, displayName, colourId;
         public Drive424UserSetupData carSetup;
-        public static readonly string[] ColourIds = { "white", "silver", "blue", "teal", "sage", "gold", "sand", "coral", "lilac" };
-        static readonly string[] Hex = { "#D9DEE3", "#BAC2CB", "#97B5D1", "#96C6C2", "#B4C89D", "#D9B765", "#D4B79B", "#D9A093", "#B8A4CD" };
+        public static readonly string[] ColourIds = { "white", "silver", "blue", "teal", "sage", "gold", "sand", "coral", "lilac", "graphite", "midnight-blue", "racing-green", "deep-teal", "burnt-copper", "petrol-blue" };
+        static readonly string[] Hex = { "#D9DEE3", "#BAC2CB", "#97B5D1", "#96C6C2", "#B4C89D", "#D9B765", "#D4B79B", "#D9A093", "#B8A4CD", "#292D33", "#172B4D", "#173D32", "#12474B", "#713E28", "#254653" };
+
+        public bool DarkPaint { get { var rgb = Paint.linear; return .2126f * rgb.r + .7152f * rgb.g + .0722f * rgb.b < .18f; } }
 
         public Color Paint
         {
@@ -58,16 +60,31 @@ namespace Perrinn.Drive424
                 for (int i = 0; i < materials.Length; i++)
                 {
                     var material = materials[i];
-                    if (!material || material.name != "CAD White" || !material.HasProperty("_Color")) continue;
+                    if (!material) continue;
+                    if (material.shader && material.shader.name == "PERRINN/CAD Branding" && material.HasProperty("_InkColor")) {
+                        var ink = new MaterialPropertyBlock(); renderer.GetPropertyBlock(ink, i);
+                        ink.SetColor("_InkColor", data.DarkPaint ? Color.white : Color.black);
+                        renderer.SetPropertyBlock(ink, i);
+                    }
+                    if (material.name != "CAD White" || !material.HasProperty("_Color")) continue;
                     var properties = new MaterialPropertyBlock(); renderer.GetPropertyBlock(properties, i);
                     // A cloned car can carry the local driver's paint override, including when the opponent chose white.
                     if (colourId != "white" || !properties.isEmpty) {
                         properties.SetColor("_Color", colourId == "white" ? material.GetColor("_Color") : paint);
+                        // The flat roof hatch needs broader reflections to match the surrounding body.
+                        // Keep the main body's authored finish and all shared materials untouched.
+                        bool hatch = renderer.name == "Roof Hatch White LOD0" || renderer.name == "Roof Hatch White LOD1";
+                        if (hatch && material.HasProperty("_Glossiness"))
+                            properties.SetFloat("_Glossiness", data.DarkPaint ? .45f : material.GetFloat("_Glossiness"));
                         renderer.SetPropertyBlock(properties, i);
                     }
                     changed++;
                 }
             }
+            foreach (var branding in car.GetComponentsInChildren<Perrinn424CadBranding>(true))
+                branding.SetDarkPaint(data.DarkPaint);
+            foreach (var label in car.GetComponentsInChildren<Drive424DriverLabel>(true))
+                label.SetDarkPaint(data.DarkPaint);
             return changed;
         }
     }
