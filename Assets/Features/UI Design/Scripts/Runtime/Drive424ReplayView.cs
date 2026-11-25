@@ -14,7 +14,7 @@ namespace Perrinn424.UI
         string feedback="";
         readonly Slider slider;
         readonly Drive424ReplayTimeline timeline;
-        readonly RectTransform[] bars=new RectTransform[Drive424ReplayTimeline.MaximumBars];
+
         readonly Text[] ticks=new Text[5];
         readonly Action<long> seek,selectHour;
         long hour;
@@ -34,23 +34,19 @@ namespace Perrinn424.UI
             for(int i=0;i<=Drive424ReplayRuntime.RetentionDays;i++)date.options.Add(new Dropdown.OptionData(DateTime.UtcNow.Date.AddDays(-i).ToString("dd MMM yyyy")));
             date.RefreshShownValue();
             style.Button(root,"Exit replay",1652,16,200,48,()=>close());
-            var graph=DrivingMenuStyle.Rect(root,"Close racing activity",20,104,1832,60);
-            for(int i=0;i<bars.Length;i++) {
-                bars[i]=DrivingMenuStyle.Rect(graph,"Activity",i*1832f/bars.Length,60,1832f/bars.Length-1.5f,0);
-                bars[i].pivot=new Vector2(0,0);style.Fill(bars[i],DrivingMenuStyle.Highlight);
-            }
-            var area=DrivingMenuStyle.Rect(root,"Replay time",20,104,1832,89);
+            var area=DrivingMenuStyle.Rect(root,"Replay time",20,164,1832,29);
             style.Fill(area,Color.clear,true);
-            var line=DrivingMenuStyle.Rect(area,"Track",0,65,1832,2);style.Fill(line,DrivingMenuStyle.Line);
-            var handleArea=DrivingMenuStyle.Rect(area,"Handle area",0,0,1832,89);
-            var handle=DrivingMenuStyle.Rect(handleArea,"Handle",0,0,20,44);style.Fill(handle,Color.clear,true);
+            var line=DrivingMenuStyle.Rect(area,"Track",0,5,1832,4);style.Fill(line,DrivingMenuStyle.Line);
+            var progress=DrivingMenuStyle.Rect(area,"Progress",0,5,1832,4);style.Fill(progress,new Color32(255,55,55,255));
+            var handleArea=DrivingMenuStyle.Rect(area,"Handle area",0,5,1832,4);
+            var handle=DrivingMenuStyle.Rect(handleArea,"Handle",0,0,12,12);handle.gameObject.AddComponent<Drive424ReplayScrubber>();
             handle.anchorMin=handle.anchorMax=new Vector2(0,.5f);handle.pivot=new Vector2(.5f,.5f);
-            var playhead=DrivingMenuStyle.Rect(handle,"Playhead",9,-22,2,89);style.Fill(playhead,DrivingMenuStyle.Accent);
-            slider=area.gameObject.AddComponent<Drive424ReplaySeekSlider>();slider.handleRect=handle;slider.targetGraphic=handle.GetComponent<Image>();
+
+            slider=area.gameObject.AddComponent<Drive424ReplaySeekSlider>();slider.handleRect=handle;slider.targetGraphic=handle.GetComponent<Graphic>();slider.transition=Selectable.Transition.None;
             slider.minValue=0;slider.maxValue=86399999;slider.wholeNumbers=true;
             slider.onValueChanged.AddListener(value=>{if(!setting && !timeline.Redrawing)this.seek(timeline.SelectedTime(value));});
             for(int i=0;i<5;i++)ticks[i]=style.Label(root,"—",20+i*438,189,130,24,18,DrivingMenuStyle.Muted);
-            timeline=area.gameObject.AddComponent<Drive424ReplayTimeline>();timeline.Configure(slider,bars,ticks,root);
+            timeline=area.gameObject.AddComponent<Drive424ReplayTimeline>();timeline.Configure(slider,ticks,root);
 
         }
         Dropdown Dropdown(Transform parent,string name,float x,float y,float width,UnityAction<int> changed)
@@ -72,12 +68,14 @@ namespace Perrinn424.UI
         }
         public void SetHour(long selected,Drive424RecordingIndex index)
         {
-            hour=selected;setting=true;
+            hour=selected;setting=true;date.captionText.color=Color.white;date.gameObject.name="Recording date";
             var instant=DateTimeOffset.FromUnixTimeMilliseconds(hour).UtcDateTime;
             date.SetValueWithoutNotify(Mathf.Clamp((int)(DateTime.UtcNow.Date-instant.Date).TotalDays,0,Drive424ReplayRuntime.RetentionDays));date.RefreshShownValue();
             timeline.SetDay(hour,index);
             setting=false;
         }
+        public void UpdateIndex(Drive424RecordingIndex index){timeline.UpdateIndex(index);}
+        public void IndexUnavailable(){date.captionText.color=new Color32(220,140,140,255);date.gameObject.name="Recording date unavailable";}
         long CurrentTime;
         public void Tick(long at,bool playing,string followed,int cars)
         {

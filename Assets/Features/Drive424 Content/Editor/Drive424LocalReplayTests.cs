@@ -189,7 +189,11 @@ public sealed class Drive424LocalReplayTests
             RuntimeField("access",new Drive424RecordingAccess {version=1,accountUid="test",trackId="silverstone",token="signed.permission",expiresAt=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+60000,
                 indexUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex",chunkUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk"});
             RuntimeField("actors",new Drive424ReplayActors(source,"test"));Time.timeScale=0;
-            RuntimeField("index",new Drive424RecordingIndex {parts=new[]{new Drive424RecordingPart {id="cached",startedAt=0,endedAt=60000}}});
+            var loadedIndex=new Drive424RecordingIndex {parts=new[]{new Drive424RecordingPart {id="cached",startedAt=0,endedAt=60000}}};
+            RuntimeField("index",loadedIndex);
+            var loadedHours=(Dictionary<long,Drive424RecordingIndex>)typeof(Drive424ReplayRuntime).GetField("hours",runtimeFlags).GetValue(runtime);
+            loadedHours[61200000]=new Drive424RecordingIndex {parts=Array.Empty<Drive424RecordingPart>()};
+            loadedHours[0]=loadedIndex;loadedHours[64800000]=new Drive424RecordingIndex {parts=Array.Empty<Drive424RecordingPart>()};
             string fixture=(string)typeof(Drive424RecordingTests).GetField("Fixture",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static).GetRawConstantValue();
             var cached=Drive424RecordingData.Decode(Convert.FromBase64String(fixture),"silverstone");
             cached.Header.startedAt=0;cached.Header.endedAt=60000;
@@ -224,47 +228,60 @@ public sealed class Drive424LocalReplayTests
                 var hits=new List<UnityEngine.EventSystems.RaycastResult>();
                 uiRoot.GetComponent<UnityEngine.UI.GraphicRaycaster>().Raycast(pointer,hits);
                 Assert.That(hits,Is.Not.Empty,"The timeline needs a real clickable hit area");
-                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
-                Assert.That(sought,Is.EqualTo(64800000),"Clicking a subtle race marker selects its exact confirmed start");
-                int firstBarSeek=seekCount;
-                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.751f,-rect.rect.height*.5f)));
-                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.dragHandler);
-                Assert.That(seekCount,Is.EqualTo(firstBarSeek),"Moving within one highlighted bar does not issue another seek");
-                Assert.That(slider.value,Is.EqualTo(64800000).Within(8),"The held playhead snaps to the highlighted bar start");
-                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.75f,-rect.rect.height*.5f)));
-                viewType.GetMethod("Tick").Invoke(timeline,new object[]{0L,false,"Recorded driver",2});
-                Assert.That(slider.value,Is.EqualTo(64800000).Within(8),"A rendered update must not pull the held cursor back");
-                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+                void Send(UnityEngine.EventSystems.ExecuteEvents.EventFunction<UnityEngine.EventSystems.IPointerDownHandler> handler) =>
+                    UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,handler);
+                void Click(int previousCount,int count) {
+                    pointer.clickCount=previousCount;
+                    Send(UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+                    // Match StandaloneInputModule: clickCount is assigned after pointerDown.
+                    pointer.clickCount=count;
+                    UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+                    UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+                }
+                Click(0,1);
+                Assert.That(sought,Is.EqualTo(64800000).Within(8),"A click selects the exact progress position");
                 yield return null;yield return null;
-                Assert.That((double)typeof(Drive424ReplayRuntime).GetField("at",runtimeFlags).GetValue(runtime),Is.EqualTo(64800000),"Selecting a gap keeps the requested time instead of snapping to another recording");
-                Assert.That(typeof(Drive424ReplayRuntime).GetField("request",runtimeFlags).GetValue(runtime),Is.Null,"A gap seek makes no recording download");
+                Assert.That((double)typeof(Drive424ReplayRuntime).GetField("at",runtimeFlags).GetValue(runtime),Is.EqualTo(sought),"Selecting a known gap preserves the exact time");
+                Assert.That(typeof(Drive424ReplayRuntime).GetField("request",runtimeFlags).GetValue(runtime),Is.Null,"A cached empty hour makes no download");
                 long beforeZoom=sought;
                 pointer.scrollDelta=Vector2.up;
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
                 var inspected=Array.Find(uiRoot.GetComponentsInChildren<UnityEngine.UI.Text>(),t=>t.transform.parent.name=="Inspected time label");
                 Assert.That(inspected,Is.Not.Null);Assert.That(inspected.text,Is.EqualTo("Race start · 18:00:00"));
+                var curve=rect.Find("Recorded activity").GetComponent<UnityEngine.UI.Graphic>();
+                Assert.That(curve.GetComponent<CanvasRenderer>(),Is.Not.Null);
+                Assert.That(slider.handleRect.GetComponent<CanvasRenderer>(),Is.Not.Null);
+                Assert.That(curve.raycastTarget,Is.False,"The activity curve is decorative");
+                Assert.That(rect.Find("Inspected bar"),Is.Null);Assert.That(rect.Find("Inspected time"),Is.Null);
+                viewType.GetMethod("Tick").Invoke(timeline,new object[]{64800000L,false,"Recorded driver",2});
+                Assert.That(((RectTransform)rect.Find("Progress")).rect.width,Is.EqualTo(rect.rect.width*.75f).Within(.01));
+                Assert.That(rect.Find("Progress").GetComponent<UnityEngine.UI.Image>().color.r,Is.EqualTo(1));
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
                 Assert.That(slider.maxValue,Is.EqualTo(21600000-1));
-                Assert.That(sought,Is.EqualTo(beforeZoom),"Inspecting and zooming must not start another download");
+                Assert.That(sought,Is.EqualTo(beforeZoom),"Zooming makes no seek");
                 for(int zoom=0;zoom<4;zoom++)UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
-                var stepProperty=slider.GetType().GetProperty("StepMilliseconds");
-                Assert.That((long)stepProperty.GetValue(slider),Is.EqualTo(1000),"Zoomed-in bars stop at the recorded one-second activity resolution");
-                pointer.clickCount=2;long beforeReset=sought;
-                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
-                Assert.That(slider.maxValue,Is.EqualTo(86399999));
-                Assert.That(inspected.gameObject.activeInHierarchy,Is.True,"Double-click keeps hover inspection usable in the full-day view");
-                Assert.That(sought,Is.EqualTo(beforeReset),"Double-click resets zoom without issuing a seek");
-                Assert.That((long)stepProperty.GetValue(slider),Is.EqualTo(300000),"Full-day bars represent five-minute intervals");
-                pointer.clickCount=1;
+                long beforeReset=sought;
+                Click(1,2);
+                Assert.That(slider.maxValue,Is.EqualTo(86399999),"The second click resets full-day zoom using native event order");
+                Assert.That(inspected.gameObject.activeInHierarchy,Is.True);
+                Assert.That(sought,Is.EqualTo(beforeReset),"The second click resets without seeking");
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
                 pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.5f,-rect.rect.height*.5f)));
-                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+                Send(UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
                 pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.25f,-rect.rect.height*.5f)));
+                int beforeDrag=seekCount;
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.dragHandler);
-                long dragged=sought;Assert.That(dragged,Is.LessThan(64800000));
+                Assert.That(rect.Find("Zoom range").gameObject.activeSelf,Is.True);
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
-                float committed=Time.realtimeSinceStartup+.7f;while(Time.realtimeSinceStartup<committed)yield return null;
-                Assert.That((double)typeof(Drive424ReplayRuntime).GetField("at",runtimeFlags).GetValue(runtime),Is.EqualTo(dragged),"Drag release commits the inspected time through the runtime's seek throttle");
+                Assert.That(slider.maxValue,Is.InRange(5398999,5400999),"Ordinary drag zooms to a quarter of the six-hour view");
+                Assert.That(seekCount,Is.EqualTo(beforeDrag),"A zoom range never seeks or downloads a chunk");
+                Assert.That(rect.Find("Zoom range").gameObject.activeSelf,Is.False);
+                // Seek between activity samples, proving there is no remaining bin snapping.
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.3333f,-rect.rect.height*.5f)));
+                driveSeek=false;Click(0,1);
+                Assert.That(sought%1000,Is.Not.EqualTo(0),"Clicking the progress track does not snap to seconds or activity bins");
+                driveSeek=true;
+                float committed;
                 typeof(Drive424ReplayRuntime).GetMethod("Seek",runtimeFlags).Invoke(runtime,new object[]{10000L});
                 committed=Time.realtimeSinceStartup+.7f;while(Time.realtimeSinceStartup<committed)yield return null;
                 Assert.That((double)typeof(Drive424ReplayRuntime).GetField("at",runtimeFlags).GetValue(runtime),Is.EqualTo(10000),"Seeking before a chunk's first sample also preserves the chosen instant");
@@ -273,6 +290,50 @@ public sealed class Drive424LocalReplayTests
                 yield return null;yield return null;
                 Assert.That((double)typeof(Drive424ReplayRuntime).GetField("at",runtimeFlags).GetValue(runtime),Is.InRange(35000,36000),"Play from that gap resumes the next recorded sample");
                 Assert.That(uiRoot.GetComponent<RectTransform>().rect.width,Is.GreaterThan(rect.rect.width*rect.lossyScale.x));
+                // The selected hour becomes usable before any other hourly metadata finishes.
+                long day=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/86400000*86400000-86400000;
+                var order=new List<long>();bool holdBackground=true;int activeRequests=0,maximumRequests=0;
+                IEnumerator IndexResponse(string url,string body,int maximum,Action<byte[]> complete) {
+                    long selectedHour=long.Parse(System.Text.RegularExpressions.Regex.Match(body,"[0-9]+").Value);
+                    order.Add(selectedHour);activeRequests++;maximumRequests=Math.Max(maximumRequests,activeRequests);
+                    Assert.That(maximum,Is.EqualTo(512*1024));
+                    while(holdBackground && selectedHour!=day+18*3600000L)yield return null;
+                    yield return null;
+                    complete(System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(new Drive424RecordingIndex {
+                        version=1,trackId="silverstone",hour=selectedHour,parts=Array.Empty<Drive424RecordingPart>()})));
+                    activeRequests--;
+                }
+                RuntimeField("recordingDownloadForTests",(Func<string,string,int,Action<byte[]>,IEnumerator>)IndexResponse);
+                loadedHours.Clear();RuntimeField("lastSeek",-10d);
+                // Start the day at the requested time, as opening replay does.
+                RuntimeField("hour",day);RuntimeField("indexDeadline",Drive424PairClient.Now+45);
+                RuntimeField("index",new Drive424RecordingIndex {parts=Array.Empty<Drive424RecordingPart>()});
+                viewType.GetMethod("SetHour").Invoke(timeline,new object[]{day,new Drive424RecordingIndex {parts=Array.Empty<Drive424RecordingPart>()}});
+                typeof(Drive424ReplayRuntime).GetMethod("Seek",runtimeFlags).Invoke(runtime,new object[]{day+18*3600000L+5000});
+                float ready=Time.realtimeSinceStartup+2;
+                while(typeof(Drive424ReplayRuntime).GetField("loading",runtimeFlags).GetValue(runtime)!=null && Time.realtimeSinceStartup<ready)yield return null;
+                Assert.That(order[0],Is.EqualTo(day+18*3600000L),"A seek prioritizes its own hour over earlier hours of the day");
+                Assert.That(typeof(Drive424ReplayRuntime).GetField("loading",runtimeFlags).GetValue(runtime),Is.Null,"Background day indexes do not keep the player in Loading");
+                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
+                float zoomed=slider.maxValue;
+                holdBackground=false;
+                for(int frame=0;frame<60 && loadedHours.Count<24;frame++)yield return null;
+                Assert.That(loadedHours.Count,Is.EqualTo(24));Assert.That(order.Count,Is.EqualTo(24));
+                Assert.That(maximumRequests,Is.EqualTo(1),"Progressive indexing stays serial");
+                Assert.That(slider.maxValue,Is.EqualTo(zoomed),"Arriving metadata preserves the user's zoom");
+                Assert.That(typeof(Drive424ReplayRuntime).GetField("request",runtimeFlags).GetValue(runtime),Is.Null,"The loading regression uses no network");
+                int failures=0;
+                IEnumerator FailedIndex(string url,string body,int maximum,Action<byte[]> complete){failures++;yield return null;}
+                RuntimeField("recordingDownloadForTests",(Func<string,string,int,Action<byte[]>,IEnumerator>)FailedIndex);
+                loadedHours.Remove(day+20*3600000L);RuntimeField("lastSeek",-10d);
+                typeof(Drive424ReplayRuntime).GetMethod("Seek",runtimeFlags).Invoke(runtime,new object[]{day+20*3600000L+5000});
+                for(int frame=0;frame<5;frame++)yield return null;
+                Assert.That(typeof(Drive424ReplayRuntime).GetField("loading",runtimeFlags).GetValue(runtime),Is.Null);
+                Assert.That(viewType.GetField("feedback",runtimeFlags).GetValue(timeline),Is.EqualTo("Unavailable"),"A failed hour must not leave Loading displayed");
+                RuntimeField("lastSeek",-10d);
+                typeof(Drive424ReplayRuntime).GetMethod("Seek",runtimeFlags).Invoke(runtime,new object[]{day+20*3600000L+10000});
+                for(int frame=0;frame<5;frame++)yield return null;
+                Assert.That(failures,Is.EqualTo(1),"Failed background hours are not retried automatically");
             } finally {runtime.Close();Object.DestroyImmediate(runtimeObject);timeline?.Dispose();Object.DestroyImmediate(uiRoot);Object.DestroyImmediate(events);}
             Object.DestroyImmediate(template);
         } finally {
