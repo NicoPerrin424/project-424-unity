@@ -566,7 +566,7 @@ class Handler(BaseHTTPRequestHandler):
                     grant=server.issue_lap_watch(owner)
                     if grant:result['lapWatch']=grant
                 else:
-                    if set(body)-{'action','track','accountUid','appearance','pair'} or body.get('action') not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
+                    if set(body)-{'action','track','accountUid','appearance','pair','replayAccess'} or body.get('action') not in ('install','launch','stop','prepare-update'):raise ValueError('Unknown operation.')
                     if body['action']=='prepare-update':
                         if set(body)!={'action'}:raise ValueError('Invalid update action.')
                         if not local_installer and not server.manual_update_approved:return self.respond(403,{'error':'Approve the launcher update on this computer.'},origin)

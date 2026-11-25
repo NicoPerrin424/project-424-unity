@@ -98,6 +98,40 @@ class LauncherUpdateTests(unittest.TestCase):
             if thread.is_alive(): server.shutdown()
             server.server_close(); thread.join(timeout=3)
 
+    def test_http_launch_accepts_replay_permission_and_keeps_other_actions_strict(self):
+        from pair_session import validate_replay
+        import time
+        access=dict(version=1,accountUid='driver',trackId='nordschleife',token='signed.permission',
+                    expiresAt=int(time.time()*1000)+60000,
+                    indexUrl='https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex',
+                    chunkUrl='https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk')
+        server=Connection(self.root,data=self.root/'ReplayData',confirm=lambda *_:True,port=0)
+        server.recording_replay_api=True
+        def launch(handler,track,owner,appearance=None,pair=None,replay_access=None):
+            if replay_access is not None:validate_replay(replay_access,owner,track)
+            return {'state':'ready','runningTrack':None,'track':track}
+        server.launch=MagicMock(side_effect=launch)
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        def call(path,body,token=None):
+            client=http.client.HTTPConnection('127.0.0.1',server.server_address[1],timeout=3)
+            headers={'Origin':'https://www.perrinn.com','Content-Type':'application/json'}
+            if token:headers['Authorization']='Bearer '+token
+            try:
+                client.request('POST','/api/'+path,json.dumps(body),headers)
+                response=client.getresponse();return response.status,json.loads(response.read())
+            finally:client.close()
+        try:
+            token=call('approve',{})[1]['token']
+            body=dict(action='launch',track='nordschleife',accountUid='driver',replayAccess=access)
+            self.assertEqual(call('action',body,token)[0],200)
+            self.assertEqual(server.launch.call_args.args[-1],access)
+            self.assertEqual(call('action',dict(body,replayAccess=dict(access,accountUid='other')),token)[0],400)
+            self.assertEqual(call('action',dict(body,unexpected=True),token)[0],400)
+            self.assertEqual(call('action',dict(body,action='install'),token)[0],400)
+            self.assertEqual(call('action',dict(body,action='stop'),token)[0],400)
+            self.assertEqual(call('action',{k:v for k,v in body.items() if k!='replayAccess'},token)[0],200)
+        finally:server.shutdown();server.server_close();thread.join(timeout=3)
+
     def test_installer_refuses_running_simulation_and_never_falls_back_to_killing(self):
         pair = {'platform':'macos','token':'a'*32,'releases':{'nordschleife':'a'*20,'silverstone':'b'*20},'launcherProtocol':2}
         with patch('installer_update.sys.platform','darwin'), patch('installer_update.listening',return_value=True), \
