@@ -21,6 +21,7 @@ namespace Perrinn.Drive424
         Drive424RecordingIndex index;
         Drive424RecordingData data;
         Drive424RecordingPart part;
+        readonly Dictionary<long,Drive424RecordingIndex> hours=new Dictionary<long,Drive424RecordingIndex>();
         readonly Dictionary<string,Drive424RecordingData> cache=new Dictionary<string,Drive424RecordingData>();
         readonly HashSet<string> prefetchTried=new HashSet<string>();
         readonly Queue<string> cacheOrder=new Queue<string>();
@@ -47,14 +48,14 @@ namespace Perrinn.Drive424
             if(access==null || !access.Valid)throw new InvalidOperationException("Start a new drive to enable replay.");
             string scene=access.trackId=="silverstone"?"424 Silverstone Scene":access.trackId=="le-mans"?"424 Le Mans Scene":"424 Nordschleife Scene";
             if(source.gameObject.scene.name!=scene)throw new InvalidOperationException("Choose a recording on the current circuit.");
-            var live=source.GetComponent<Drive424LiveRuntime>()?.Connection;
-            if(live?.Running==true && !live.LeaveSession())throw new InvalidOperationException("Leave the live session before replaying.");
+            var live=source.GetComponent<Drive424LiveRuntime>();
+            if(live?.Connection?.Running==true && !live.LeaveSession())throw new InvalidOperationException("Leave the live session before replaying.");
             if(source.GetComponent<Drive424PairRuntime>()?.Running==true)throw new InvalidOperationException("End paired driving before replaying.");
             Time.timeScale=0;
             actors=new Drive424ReplayActors(source,access.accountUid,access.TakeAvatarRead);
-            view=new Drive424ReplayView(parent,Toggle,Seek,SelectHour,Close,()=>actors.SelectNext());
+            view=new Drive424ReplayView(parent,Toggle,Seek,SelectHour,Close);
             at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()-120000;
-            hour=(long)at/3600000*3600000;
+            hour=(long)at/86400000*86400000;
             loading=StartCoroutine(LoadHour(hour,(long)at));
         }
         void Toggle()
@@ -66,7 +67,8 @@ namespace Perrinn.Drive424
         }
         void Seek(long target)
         {
-            pendingSeek=target;
+            if(index==null)return;
+            pendingSeek=Math.Max(hour,Math.Min(hour+86399999,target));
             if(Drive424PairClient.Now-lastSeek<.5)return;
             ApplySeek();
         }
@@ -78,7 +80,7 @@ namespace Perrinn.Drive424
         }
         void SelectHour(long value)
         {
-            CancelLoad();playing=false;hour=value;
+            CancelLoad();playing=false;index=null;data=null;actors.Reset();hour=value;
             loading=StartCoroutine(LoadHour(value,value));
         }
         void CancelLoad()
@@ -91,13 +93,26 @@ namespace Perrinn.Drive424
         IEnumerator LoadHour(long selected,long target,bool resume=false)
         {
             Time.timeScale=0;view.Status("Loading recording…");
-            if(!access.TakeIndexRead()){view.Status("Replay browsing limit reached. Start a new drive.");loading=null;yield break;}
-            byte[] bytes=null;
-            yield return Download(access.indexUrl,JsonUtility.ToJson(new HourRequest {hour=selected}),512*1024,value=>bytes=value);
-            if(bytes==null){loading=null;yield break;}
-            try {index=JsonUtility.FromJson<Drive424RecordingIndex>(Encoding.UTF8.GetString(bytes));
-                if(index==null || !index.Valid(access.trackId,selected))throw new InvalidOperationException();}
-            catch {view.Status("Recording index unavailable.");loading=null;yield break;}
+            var parts=new List<Drive424RecordingPart>();
+            long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            double deadline=Drive424PairClient.Now+45;
+            for(int offset=0;offset<24;offset++) {
+                long selectedHour=selected+offset*3600000L;
+                if(selectedHour>now || selectedHour+3600000<=now-7*86400000L)continue;
+                if(hours.TryGetValue(selectedHour,out var saved)){parts.AddRange(saved.parts);continue;}
+                if(Drive424PairClient.Now>deadline || !access.TakeIndexRead()) {
+                    view.Status("Recording index unavailable.");loading=null;yield break;
+                }
+                byte[] bytes=null;
+                yield return Download(access.indexUrl,JsonUtility.ToJson(new HourRequest {hour=selectedHour}),512*1024,value=>bytes=value);
+                if(bytes==null){loading=null;yield break;}
+                Drive424RecordingIndex slice=null;
+                try {slice=JsonUtility.FromJson<Drive424RecordingIndex>(Encoding.UTF8.GetString(bytes));
+                    if(slice==null || !slice.Valid(access.trackId,selectedHour))throw new InvalidOperationException();}
+                catch {view.Status("Recording index unavailable.");loading=null;yield break;}
+                if(selectedHour+3600000<=now)hours[selectedHour]=slice;parts.AddRange(slice.parts);
+            }
+            index=new Drive424RecordingIndex {parts=parts.OrderBy(item=>item.startedAt).ToArray()};
             hour=selected;view.SetHour(hour,index);
             yield return LoadAt(target,resume);
         }
@@ -106,9 +121,11 @@ namespace Perrinn.Drive424
             yield return null; // Let the owner retain the coroutine before a cached seek can complete.
             Time.timeScale=0;at=target;seeking=true;data=null;part=null;
             while(prefetch!=null)yield return null;
-            if(index==null || target<hour || target>=hour+3600000){loading=null;seeking=false;yield break;}
+            if(index==null || target<hour || target>=hour+86400000){loading=null;seeking=false;yield break;}
             part=index.parts.LastOrDefault(item=>item.startedAt<=target && item.endedAt>=target);
-            if(part==null){actors.Reset();view.Status("No recording at this time.");playing=false;loading=null;seeking=false;yield break;}
+            if(part==null)part=index.parts.FirstOrDefault(item=>item.startedAt>=target)??index.parts.LastOrDefault();
+            if(part==null){actors.Reset();view.Status("");playing=false;loading=null;seeking=false;yield break;}
+            target=Math.Max(part.startedAt,Math.Min(part.endedAt,target));at=target;
             if(!cache.TryGetValue(part.id,out data)) {
                 if(!access.TakeChunkRead()){view.Status("Replay download limit reached. Start a new drive.");loading=null;seeking=false;yield break;}
                 view.Status("Loading recording…");byte[] bytes=null;
@@ -125,6 +142,7 @@ namespace Perrinn.Drive424
                     while(cacheOrder.Count>2)cache.Remove(cacheOrder.Dequeue());
                 } catch {view.Status("Recording could not be verified.");playing=false;loading=null;seeking=false;yield break;}
             }
+            target=Math.Max(target,data.Frames.Length>0?data.Frames[0].at:target);at=target;
             actors.Reset();
             // One bounded pass over at most 12,000 samples. Only the latest two per seat warm the shared predictor.
             var latest=new Dictionary<int,List<Drive424RecordingData.Frame>>();cursor=0;
@@ -135,7 +153,7 @@ namespace Perrinn.Drive424
             }
             foreach(var frame in latest.Values.SelectMany(value=>value).OrderBy(value=>value.at))
                 if(target-frame.at<=250)actors.Feed(frame,data.Header.drivers[frame.car],target);
-            actors.Rebase(target);actors.Tick(target,true);view.Status(actors.Count==0?"No cars at this time.":data.Header.incomplete?"Partial recording":"");
+            actors.Rebase(target);actors.Tick(target,true);view.Status("");
             playing=resume;Time.timeScale=playing?1:0;loading=null;seeking=false;
         }
         IEnumerator Prefetch(Drive424RecordingPart upcoming)
@@ -188,14 +206,13 @@ namespace Perrinn.Drive424
                     var frame=data.Frames[cursor++];actors.Feed(frame,data.Header.drivers[frame.car],(long)at);
                 }
                 if(at>part.endedAt) {
-                    var next=index.parts.FirstOrDefault(item=>item.startedAt>=part.endedAt && item.startedAt<=part.endedAt+1000);
+                    var next=index.parts.FirstOrDefault(item=>item.startedAt>part.startedAt);
                     if(next!=null)loading=StartCoroutine(LoadAt(next.startedAt,true));
-                    else if(at>=hour+3600000)loading=StartCoroutine(LoadHour(hour+3600000,hour+3600000,true));
-                    else {playing=false;Time.timeScale=0;view.Status("End of recording.");}
+                    else {playing=false;Time.timeScale=0;view.Status("");}
                 }
             }
             if(playing && loading==null && prefetch==null && request==null && part!=null && part.endedAt-at<5000) {
-                var next=index.parts.FirstOrDefault(item=>item.startedAt>=part.endedAt && item.startedAt<=part.endedAt+1000);
+                var next=index.parts.FirstOrDefault(item=>item.startedAt>part.startedAt);
                 if(next!=null && !cache.ContainsKey(next.id) && prefetchTried.Add(next.id))prefetch=StartCoroutine(Prefetch(next));
             }
             if(loading==null && !seeking)actors.Tick((long)at,!playing);

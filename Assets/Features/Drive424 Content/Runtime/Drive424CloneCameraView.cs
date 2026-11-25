@@ -27,6 +27,8 @@ namespace Perrinn.Drive424
         Drive424EditorCameraOwner cameraOwner;
         GameObject proxy;
         Transform followed;
+        PhysicsCameraMode replayPhysics;
+        Drive424ReplayCameraOutput replayOutput;
         bool bound, disposed;
         public bool Active => bound && !disposed;
         public CameraController.Mode Mode => controller ? controller.CurrentMode : CameraController.Mode.Driver;
@@ -133,6 +135,52 @@ namespace Perrinn.Drive424
             copy.localRotation = Quaternion.Inverse(owner.rotation) * source.rotation;
             anchors.Add(source, copy); return copy;
         }
+        // Replay keeps the selected simulated car as the parent of the camera
+        // anchors so orbit/physics views resolve that car's suspension and aero.
+        public bool FollowVehicle(Transform target)
+        {
+            if (!Active || !target) return false;
+            if (!replayOutput) { replayOutput=controller.mainCamera.gameObject.AddComponent<Drive424ReplayCameraOutput>();replayOutput.Bind(controller,owner); }
+            replayOutput.Followed=target;
+            if (followed != target) {
+                var mode = controller.CurrentMode;
+                controller.SetMode(CameraController.Mode.Driver);
+                if (replayPhysics) Object.DestroyImmediate(replayPhysics);
+                proxy.transform.SetParent(target, true);
+                if (controller.physicsCameraRear) {
+                    var anchor = controller.physicsCameraRear;
+                    anchor.SetActive(false);
+                    replayPhysics = anchor.AddComponent<PhysicsCameraMode>();
+                    replayPhysics.wheelsToShowGizmos = target.GetComponentsInChildren<VPKinematicWheelCollider>(true);
+                    var authored = originalRear ? originalRear.GetComponent<PhysicsCameraMode>() : null;
+                    var hidden = new List<GameObject>();
+                    if (authored) foreach (var item in authored.disableGameObjects) {
+                        var mapped = item ? Counterpart(item.transform, target) : null;
+                        if (mapped) hidden.Add(mapped.gameObject);
+                    }
+                    replayPhysics.disableGameObjects = hidden.ToArray();
+                }
+                rig.SetTargetConfig(proxy.GetComponentInChildren<VPCameraTarget>(true));
+                foreach (var shot in shots) if (shot.Camera) shot.Camera.PreviousStateIsValid = false;
+                controller.SetMode(mode);
+            }
+            return Follow(target);
+        }
+        public void ReleaseVehicle()
+        {
+            if (replayPhysics) { replayPhysics.enabled = false; Object.DestroyImmediate(replayPhysics); }
+            if (proxy) proxy.transform.SetParent(null, true);
+            if (replayOutput) replayOutput.Followed=null;
+            followed = null;
+        }
+        Transform Counterpart(Transform original, Transform target)
+        {
+            if (original == owner) return target;
+            if (!original || !original.IsChildOf(owner)) return null;
+            string path = original.name;
+            while (original.parent != owner) { original = original.parent; path = original.name + "/" + path; }
+            return target.Find(path);
+        }
         public bool Follow(Transform target) => target && FollowPose(target,target.position,target.rotation);
         public bool FollowPose(Transform target,Vector3 position,Quaternion rotation)
         {
@@ -159,6 +207,8 @@ namespace Perrinn.Drive424
                 if (rig) { rig.customCameraIndex = originalIndex; rig.ResetCamera(); }
                 if (controller && controller.mainCamera) controller.mainCamera.fieldOfView = originalFov;
             }
+            if (replayPhysics) Object.DestroyImmediate(replayPhysics);
+            if (replayOutput) Object.DestroyImmediate(replayOutput);
             bound = false;
             if (cameraOwner) Object.DestroyImmediate(cameraOwner); cameraOwner = null;
             if (proxy) Object.DestroyImmediate(proxy); proxy = null;

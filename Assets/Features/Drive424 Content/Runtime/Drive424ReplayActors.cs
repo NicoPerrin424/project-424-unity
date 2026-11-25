@@ -19,9 +19,11 @@ namespace Perrinn.Drive424
         readonly Drive424TrafficDisplay traffic;
         readonly Drive424CloneCameraView camera;
         readonly Drive424ReplaySourceHold hold;
+        readonly Drive424ReplayCockpit cockpit;
         readonly Drive424ClonePhysicsBudget physicsBudget=new Drive424ClonePhysicsBudget(10);
         readonly float[] physicsDistances=new float[10];
         double nextPhysicsSelection;
+        int lastPresented=-1;
         int selected=-1;long at;bool manualSelection;string preferred;
         public string[] Names=>actors.OrderBy(pair=>pair.Key).Select(pair=>pair.Value.Driver.Presentation.displayName).ToArray();
         public int Count=>actors.Values.Count(actor=>actor.Clone!=null && at-actor.At<=250);
@@ -32,7 +34,9 @@ namespace Perrinn.Drive424
             this.source=source;this.owner=owner;this.avatarBudget=avatarBudget;
             camera=Drive424CloneCameraView.Create(source.transform);
             traffic=Drive424TrafficDisplay.Ensure(source.transform);
+            traffic.SetReplaySelection(Select);
             hold=new Drive424ReplaySourceHold(source);
+            cockpit=new Drive424ReplayCockpit(source);
         }
         public void Feed(Drive424RecordingData.Frame frame,Drive424RecordedDriver driver,long time)
         {
@@ -48,7 +52,10 @@ namespace Perrinn.Drive424
             uint epoch=actor.Peer.ReferenceEpoch;
             if(!actor.Peer.AcceptRecording(frame.state,Drive424PairClient.Now,age))return;
             actor.At=frame.at;actor.Latest=frame.state;
-            if(actor.Clone!=null && actor.Peer.ReferenceEpoch!=epoch){actor.Clone.Dispose();actor.Clone=null;}
+            if(actor.Clone!=null && actor.Peer.ReferenceEpoch!=epoch){
+                if(selected==driver.slot){camera.ReleaseVehicle();cockpit.Follow(null);}
+                actor.Clone.Dispose();actor.Clone=null;
+            }
             if(actor.Clone==null) {
                 actor.Clone=hold.Create(actor.Peer);
                 Drive424CarPaint.ApplyRemote(actor.Clone.Root,driver.Presentation);
@@ -76,6 +83,11 @@ namespace Perrinn.Drive424
                 actor.Peer.RebaseRecording(Drive424PairClient.Now,Math.Min(.25,actor.Latest.poseAge+Math.Max(0,time-actor.At)/1000d));
             }
         }
+        void Select(string key)
+        {
+            if(!key.StartsWith("recorded-") || !int.TryParse(key.Substring(9),out int slot) || !actors.TryGetValue(slot,out var actor) || actor.Clone==null)return;
+            manualSelection=true;selected=slot;preferred=actor.Driver.id;nextPhysicsSelection=0;
+        }
         public void SelectNext()
         {
             manualSelection=true;
@@ -91,9 +103,11 @@ namespace Perrinn.Drive424
                 selected=actors.FirstOrDefault(pair=>pair.Value.Clone!=null).Key;
                 actors.TryGetValue(selected,out followed);
             }
+            if(followed!=null && lastPresented!=selected){followed.PresentationReady=false;lastPresented=selected;}
             var observer=followed?.Clone?.Root?followed.Clone.Root.transform:null;
             if(observer) {
-                camera.Follow(observer);
+                camera.FollowVehicle(observer);
+                cockpit.Follow(followed.Clone.Car);cockpit.Tick(followed.Latest);
                 traffic.SetReplayObserver(observer,followed.Driver.Presentation.displayName,()=>at/1000d,avatarBudget);
             }
             double now=Drive424PairClient.Now;
@@ -122,18 +136,20 @@ namespace Perrinn.Drive424
         void Remove(int slot)
         {
             if(!actors.TryGetValue(slot,out var actor))return;
+            if(slot==selected){camera.ReleaseVehicle();cockpit.Follow(null);}
             traffic.Remove("recorded-"+slot);registered.Remove("recorded-"+slot);actor.Dispose();actors.Remove(slot);
         }
         public void Reset()
         {
+            camera.ReleaseVehicle();cockpit.Follow(null);
             foreach(var slot in actors.Keys.ToArray())Remove(slot);
-            selected=-1;nextPhysicsSelection=0;
+            selected=lastPresented=-1;nextPhysicsSelection=0;
         }
         public void Dispose()
         {
-            camera.Dispose();
+            cockpit.Dispose();camera.Dispose();
             foreach(var slot in actors.Keys.ToArray())Remove(slot);
-            traffic.SetReplayObserver(null,null,null);hold.Dispose();
+            traffic.SetReplaySelection(null);traffic.SetReplayObserver(null,null,null);hold.Dispose();
         }
     }
 }

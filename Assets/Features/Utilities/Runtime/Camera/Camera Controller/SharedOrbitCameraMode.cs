@@ -38,7 +38,8 @@ namespace Perrinn424.CameraSystem
         {
             base.SetTargetConfig(target);
             var nextPivot = target.lookAtPoint ? target.lookAtPoint : target.transform;
-            if (config == target && pivot == nextPivot) return;
+            var nextVehicle = target.vehicle ? target.vehicle : target.GetComponentInParent<VehicleBase>(true);
+            if (config == target && pivot == nextPivot && viewedVehicle == nextVehicle) return;
             config = target;
             pivot = nextPivot;
             ResolveVehicle();

@@ -49,6 +49,9 @@ namespace Perrinn.Drive424
         readonly GameObject[] rows = new GameObject[MaxCars];
         readonly string[] rowIds = new string[MaxCars];
         readonly int[] rowSides = new int[MaxCars];
+        Action<string> replaySelect;
+        public void SetReplaySelection(Action<string> select) { replaySelect=select; }
+        void SelectReplayRow(int row) { if(replayClock!=null && rowIds[row]!=null)replaySelect?.Invoke(rowIds[row]); }
         string ownName;
         UnityWebRequest avatarRequest;
         Text sessionLabel;
@@ -66,6 +69,11 @@ namespace Perrinn.Drive424
             string nextName=pose?name:drivingName;
             bool changed=ownName!=nextName || (replayClock==null)!=(clock==null);
             replayObserver=pose;replayClock=clock;replayAvatarBudget=avatarBudget;ownName=nextName;
+            foreach(var row in rows)if(row) {
+                row.GetComponent<Button>().interactable=clock!=null;
+                row.GetComponent<Image>().raycastTarget=clock!=null;
+            }
+            if(ownPositionText)ownPositionText.color=clock!=null?DrivingMenuStyle.Accent:new Color32(203,212,222,255);
             if(changed)RefreshOwnPosition();ShowSession(sessionPhase);
         }
         Autopilot autopilot;
@@ -310,7 +318,7 @@ namespace Perrinn.Drive424
             if(left)Rect(left,8,11,line,1);if(right)Rect(right,PanelWidth-8-line,11,line,1);
         }
         void Build() {
-            var root = new GameObject("Relative traffic", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            var root = new GameObject("Relative traffic", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             root.transform.SetParent(owner, false);
             canvas = root.GetComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -339,6 +347,10 @@ namespace Perrinn.Drive424
                 var row = new GameObject("Traffic row " + i, typeof(RectTransform), typeof(Image));
                 row.transform.SetParent(panel, false); rows[i] = row;
                 var rowBackground = row.GetComponent<Image>(); rowBackground.color = DrivingMenuStyle.Background; rowBackground.raycastTarget = false;
+                int rowIndex=i;
+                var button=row.AddComponent<Button>();button.targetGraphic=rowBackground;button.interactable=false;
+                button.colors=new ColorBlock {normalColor=Color.white,highlightedColor=new Color32(110,210,220,255),pressedColor=new Color32(70,160,180,255),selectedColor=new Color32(110,210,220,255),disabledColor=Color.white,colorMultiplier=1,fadeDuration=.1f};
+                button.onClick.AddListener(()=>SelectReplayRow(rowIndex));
                 var photo = new GameObject("Avatar", typeof(RectTransform), typeof(RawImage)); photo.transform.SetParent(row.transform, false);
                 Rect((RectTransform)photo.transform, 6, 4, 28, 28); photos[i] = photo.GetComponent<RawImage>(); photos[i].raycastTarget = false;
                 initials[i] = Label(row.transform, "Initials", 6, 4, 28, 28, 16, TextAnchor.MiddleCenter);
@@ -430,10 +442,10 @@ namespace Perrinn.Drive424
             for(int i=0;i<rows.Length;i++)if(rows[i].activeSelf) {
                 measured|=rowSides[i]!=0;unknown|=rowSides[i]==0;
             }
-            ownPosition.SetActive(measured);unknownDivider.SetActive(measured && unknown);
+            ownPosition.SetActive(measured || replayObserver);unknownDivider.SetActive(measured && unknown);
             float firstRowY=y;
             PlaceRows(-1,x,ref y);
-            if(measured) {
+            if(measured || replayObserver) {
                 if(y>firstRowY)y+=8;
                 Rect((RectTransform)ownPosition.transform,x,y,PanelWidth,24);y+=34;
             }

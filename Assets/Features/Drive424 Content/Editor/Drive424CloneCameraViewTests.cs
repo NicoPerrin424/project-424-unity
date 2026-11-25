@@ -208,6 +208,26 @@ public sealed class Drive424CloneCameraViewTests
         } finally { view.Dispose(); fixture.Dispose(); }
         yield return new ExitPlayMode();
     }
+    [Test] public void ReplayPhysicsAndTvBindToSelectedCarAndSurviveReplacingActors()
+    {
+        using var fixture=new Fixture();
+        var original=fixture.Rig.target;var originalShot=fixture.Shot.LookAt;
+        using(var view=new Drive424CloneCameraView(fixture.Controller,fixture.Source.transform)) {
+            Assert.That(view.FollowVehicle(fixture.Clone.transform),Is.True);
+            Assert.That(fixture.Rig.target.IsChildOf(fixture.Clone.transform),Is.True);
+            var physics=fixture.Controller.physicsCameraRear.GetComponent<PhysicsCameraMode>();
+            Assert.That(physics,Is.Not.Null);
+            Assert.That(Vector3.Distance(fixture.Shot.LookAt.position,fixture.Clone.transform.position),Is.LessThan(10));
+            fixture.Clone.transform.position+=Vector3.forward*500;
+            view.FollowVehicle(fixture.Clone.transform);
+            Assert.That(Vector3.Distance(fixture.Shot.LookAt.position,fixture.Clone.transform.position),Is.LessThan(10));
+            var proxy=fixture.Rig.target;
+            view.ReleaseVehicle();Object.DestroyImmediate(fixture.Clone);
+            Assert.That(proxy,Is.Not.Null,"Replacing replay actors must retain the owned camera rig");
+        }
+        Assert.That(fixture.Rig.target,Is.SameAs(original));
+        Assert.That(fixture.Shot.LookAt,Is.SameAs(originalShot));
+    }
     [UnityTearDown] public IEnumerator LeavePlayMode()
     {
         if (Application.isPlaying) yield return new ExitPlayMode();

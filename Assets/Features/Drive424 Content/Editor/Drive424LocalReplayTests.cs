@@ -140,23 +140,37 @@ public sealed class Drive424LocalReplayTests
             try {
                 Time.timeScale=0;
                 using(var recorded=new Drive424ReplayActors(source,"recorded-driver")) {
-                    for(int car=0;car<2;car++) {
+                    for(int car=0;car<9;car++) {
                         var state=Motion();state.position=new Vector3(car*15,1,0);
-                        var driver=new Drive424RecordedDriver {id=car==0?"own":"bot",slot=car,accountUid=car==0?"recorded-driver":"",
-                            name=car==0?"Recorded driver":"Recorded bot",colourId="blue",bot=car==1};
+                        var driver=new Drive424RecordedDriver {id=car==0?"own":"bot"+car,slot=car,accountUid=car==0?"recorded-driver":"",
+                            name=car==0?"Recorded driver":"Recorded bot "+car,colourId="blue",bot=car>0};
                         recorded.Feed(new Drive424RecordingData.Frame {at=950,car=car,state=state},driver,1000);
                         state.sequence=2;state.sourceTime+=.05;state.position+=state.velocity*.05f;
                         recorded.Feed(new Drive424RecordingData.Frame {at=1000,car=car,state=state},driver,1000);
                     }
                     recorded.Rebase(1000);recorded.Tick(1000,true);
-                    Assert.That(recorded.Count,Is.EqualTo(2));Assert.That(recorded.SelectedName,Is.EqualTo("Recorded driver"));
+                    Assert.That(recorded.Count,Is.EqualTo(9));Assert.That(recorded.SelectedName,Is.EqualTo("Recorded driver"));
+                    Assert.That(recorded.Names.Length,Is.EqualTo(9));
+                    var entries=(System.Collections.IDictionary)typeof(Drive424TrafficDisplay).GetField("cars",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(source.GetComponent<Drive424TrafficDisplay>());
+                    Assert.That(entries.Count,Is.EqualTo(8),"Every other recorded driver occupies a relative-position row");
                     var marker=(UnityEngine.UI.Text)typeof(Drive424TrafficDisplay).GetField("ownPositionText",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(source.GetComponent<Drive424TrafficDisplay>());
                     Assert.That(marker.text,Is.EqualTo("Recorded driver"));
+                    var traffic=source.GetComponent<Drive424TrafficDisplay>();
+                    var flags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+                    typeof(Drive424TrafficDisplay).GetMethod("Update",flags).Invoke(traffic,null);
+                    var ids=(string[])typeof(Drive424TrafficDisplay).GetField("rowIds",flags).GetValue(traffic);
+                    var rows=(GameObject[])typeof(Drive424TrafficDisplay).GetField("rows",flags).GetValue(traffic);
+                    rows[Array.IndexOf(ids,"recorded-8")].GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                    recorded.Tick(1000,true);Assert.That(recorded.SelectedName,Is.EqualTo("Recorded bot 8"));
+                    typeof(Drive424TrafficDisplay).GetField("nextRefresh",flags).SetValue(traffic,0f);
+                    typeof(Drive424TrafficDisplay).GetMethod("Update",flags).Invoke(traffic,null);
+                    rows[Array.IndexOf(ids,"recorded-0")].GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                    recorded.Tick(1000,true);Assert.That(recorded.SelectedName,Is.EqualTo("Recorded driver"));
                     Assert.That(source.paused,Is.True);Assert.That(body.isKinematic,Is.True);
                     Assert.That(recorded.SelectedCar.GetComponent<Drive424PairInput>().Collisions.PhysicalContactEnabled,Is.False);
                     Assert.That(recorded.SelectedCar.GetComponent<Perrinn424CarController>().paused,Is.False);
                     Assert.That(recorded.SelectedCar.GetComponentsInChildren<Perrinn424.Perrinn424Input>(true),Is.Empty);
-                    recorded.SelectNext();recorded.Tick(1000,true);Assert.That(recorded.SelectedName,Is.EqualTo("Recorded bot"));Assert.That(marker.text,Is.EqualTo("Recorded bot"));
+                    recorded.SelectNext();recorded.Tick(1000,true);Assert.That(recorded.SelectedName,Is.EqualTo("Recorded bot 1"));Assert.That(marker.text,Is.EqualTo("Recorded bot 1"));
                     recorded.Reset();Assert.That(recorded.Count,Is.Zero);
                 }
             } finally {Time.timeScale=previousTime;}
@@ -172,8 +186,15 @@ public sealed class Drive424LocalReplayTests
                 long sought=-1;
                 var viewType=typeof(Perrinn424.UI.UserInterfaceController).Assembly.GetType("Perrinn424.UI.Drive424ReplayView",true);
                 timeline=(IDisposable)Activator.CreateInstance(viewType,new object[] {uiRoot.transform,(Action)(()=>{}),
-                    (Action<long>)(value=>sought=value),(Action<long>)(_=>{}),(Action)(()=>{}),(Action)(()=>{})});
+                    (Action<long>)(value=>sought=value),(Action<long>)(_=>{}),(Action)(()=>{})});
                 viewType.GetMethod("Tick").Invoke(timeline,new object[] {0L,false,"Recorded driver",2});
+                var buttons=uiRoot.GetComponentsInChildren<UnityEngine.UI.Button>();
+                var back=Array.Find(buttons,b=>b.GetComponentInChildren<UnityEngine.UI.Text>().text=="‹ 10s");
+                var forward=Array.Find(buttons,b=>b.GetComponentInChildren<UnityEngine.UI.Text>().text=="10s ›");
+                Assert.That(back,Is.Not.Null);Assert.That(forward,Is.Not.Null);
+                back.onClick.Invoke();Assert.That(sought,Is.EqualTo(-10000));
+                forward.onClick.Invoke();Assert.That(sought,Is.EqualTo(10000));
+                Assert.That(uiRoot.GetComponentsInChildren<UnityEngine.UI.Dropdown>().Length,Is.EqualTo(1));
                 Canvas.ForceUpdateCanvases();
                 yield return null; // Populate native CanvasRenderer depths before the pointer raycast.
                 var slider=uiRoot.GetComponentInChildren<UnityEngine.UI.Slider>();
@@ -186,7 +207,15 @@ public sealed class Drive424LocalReplayTests
                 uiRoot.GetComponent<UnityEngine.UI.GraphicRaycaster>().Raycast(pointer,hits);
                 Assert.That(hits,Is.Not.Empty,"The timeline needs a real clickable hit area");
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
-                Assert.That(sought,Is.GreaterThan(1800000),"Clicking the right half seeks into that part of the hour");
+                Assert.That(sought,Is.GreaterThan(43200000),"Clicking the right half seeks into that part of the day");
+                long beforeZoom=sought;
+                pointer.scrollDelta=Vector2.up;
+                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
+                var inspected=Array.Find(uiRoot.GetComponentsInChildren<UnityEngine.UI.Text>(),t=>t.transform.parent.name=="Inspected time label");
+                Assert.That(inspected,Is.Not.Null);Assert.That(inspected.text,Does.Match(@"^\d{2}:\d{2}:\d{2}$"));
+                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
+                Assert.That(slider.maxValue,Is.EqualTo(21600000-1));
+                Assert.That(sought,Is.EqualTo(beforeZoom),"Inspecting and zooming must not start another download");
                 Assert.That(uiRoot.GetComponent<RectTransform>().rect.width,Is.GreaterThan(rect.rect.width*rect.lossyScale.x));
             } finally {timeline?.Dispose();Object.DestroyImmediate(uiRoot);Object.DestroyImmediate(events);}
             Object.DestroyImmediate(template);
