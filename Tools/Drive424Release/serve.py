@@ -77,7 +77,7 @@ class Connection(ThreadingHTTPServer):
         self.pair_api=locals().get('base',{}).get('pairSessionApi')==1
         self.recording_replay_api=locals().get('base',{}).get('recordingReplayApi')==1
         self.car_setup_api=locals().get('base',{}).get('carSetupApi',0)
-        if type(self.car_setup_api) is not int or self.car_setup_api not in (1,2):self.car_setup_api=0
+        if type(self.car_setup_api) is not int or self.car_setup_api not in (1,2,3):self.car_setup_api=0
         self.setup_menu_api=locals().get('base',{}).get('carSetupMenuApi')==1
         self.pair_appearance_api=self.pair_api and locals().get('base',{}).get('pairAppearanceApi')==1
         self.reference_loaded=None
