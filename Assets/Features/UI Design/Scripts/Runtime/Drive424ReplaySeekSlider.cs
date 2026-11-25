@@ -37,7 +37,8 @@ namespace Perrinn424.UI
             if(pointer.button!=PointerEventData.InputButton.Left || !IsActive() || !IsInteractable() || dragged)return;
             // StandaloneInputModule sets clickCount AFTER pointerDown, before pointerClick.
             if(pointer.clickCount>=2){ResetZoom?.Invoke(pointer);return;}
-            value=Position(pointer);
+            float next=Position(pointer);
+            if(value==next)onValueChanged.Invoke(next);else value=next;
         }
         public void OnEndDrag(PointerEventData pointer){if(pointer.pointerId==pointerId)PointerHeld=false;}
         public override void OnMove(AxisEventData data)

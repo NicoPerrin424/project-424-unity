@@ -276,6 +276,10 @@ public sealed class Drive424LocalReplayTests
                 Assert.That(slider.maxValue,Is.InRange(5398999,5400999),"Ordinary drag zooms to a quarter of the six-hour view");
                 Assert.That(seekCount,Is.EqualTo(beforeDrag),"A zoom range never seeks or downloads a chunk");
                 Assert.That(rect.Find("Zoom range").gameObject.activeSelf,Is.False);
+                viewType.GetMethod("Tick").Invoke(timeline,new object[]{86400000L,false,"Recorded driver",2});
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width,-rect.rect.height*.5f)));
+                driveSeek=false;int beforeEdge=seekCount;Click(0,1);
+                Assert.That(seekCount,Is.EqualTo(beforeEdge+1),"Clicking the edge still seeks when playback is outside the zoom window");
                 // Seek between activity samples, proving there is no remaining bin snapping.
                 pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.3333f,-rect.rect.height*.5f)));
                 driveSeek=false;Click(0,1);
