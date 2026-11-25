@@ -81,8 +81,8 @@ def validate_pair(value, owner, track, now=None):
 
 
 class PairHandoff:
-    def __init__(self, value, owner, track):
-        self.payload = json.dumps(validate_pair(value, owner, track), separators=(',', ':')).encode()
+    def __init__(self, value, owner, track, validator=validate_pair):
+        self.payload = json.dumps(validator(value, owner, track), separators=(',', ':')).encode()
         if len(self.payload) > 4096:
             raise ValueError('Driving session exceeds its limit.')
         self.nonce = secrets.token_hex(32)
@@ -145,3 +145,26 @@ class PairHandoff:
             self.thread.join(timeout=1.5)
         self.payload = b''
         self.nonce = ''
+
+
+def validate_replay(value, owner, track):
+    origin = 'https://us-central1-perrinn-d5fc1.cloudfunctions.net/'
+    fields = {'version','accountUid','trackId','token','expiresAt','indexUrl','chunkUrl'}
+    now = int(time.time() * 1000)
+    if (not isinstance(value,dict) or set(value) != fields or value['version'] != 1
+            or value['accountUid'] != owner or value['trackId'] != track
+            or track not in ('nordschleife','silverstone','le-mans')
+            or type(value['expiresAt']) is not int or not now < value['expiresAt'] <= now + 28805000
+            or not isinstance(value['token'],str) or not re.fullmatch('[A-Za-z0-9_.-]{1,1024}',value['token'])
+            or value['indexUrl'] != origin + 'getDrive424RecordingIndex'
+            or value['chunkUrl'] != origin + 'getDrive424RecordingChunk'):
+        raise ValueError('Invalid replay permission.')
+    return dict(value)
+
+
+class ReplayHandoff(PairHandoff):
+    def __init__(self,value,owner,track):
+        super().__init__(value,owner,track,validate_replay)
+
+    def environment(self):
+        return dict(os.environ, DRIVE424_REPLAY_PORT=str(self.port), DRIVE424_REPLAY_NONCE=self.nonce)

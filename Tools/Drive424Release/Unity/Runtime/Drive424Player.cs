@@ -37,6 +37,7 @@ namespace Perrinn.Drive424
         Perrinn424.AutopilotSystem.RecordedLap sessionReference;
         string referenceHash;
         Drive424PairAdmission pairAdmission;
+        [SerializeField] string slipControlTelemetryJson;
 
         IEnumerator Start()
         {
@@ -59,6 +60,7 @@ namespace Perrinn.Drive424
         IEnumerator Open()
         {
             yield return Drive424PairRuntime.Receive(value => pairAdmission = value);
+            yield return Drive424RecordingAccess.Receive();
             track = Argument("-drive424Track") ?? "nordschleife";
             if (pairAdmission != null && pairAdmission.trackId != track) throw new InvalidOperationException("Driving session circuit mismatch.");
             if (track != "nordschleife" && track != "silverstone" && track != "le-mans" && track != "goodwood") throw new InvalidOperationException("Unsupported circuit.");
@@ -203,9 +205,18 @@ namespace Perrinn.Drive424
             foreach (var car in FindObjectsOfType<Perrinn424CarController>())
             {
                 carSettings.Apply(car);
+                ApplyTelemetryTemplates(car);
                 observedReverseLimiter = car.reverseGearLimiter;
                 appliedVehicles++;
             }
+        }
+
+        public void ApplyTelemetryTemplates(Perrinn424CarController car)
+        {
+            if(string.IsNullOrEmpty(slipControlTelemetryJson))return;
+            foreach(var tools in car.GetComponentsInChildren<VehiclePhysics.VPTelemetryDisplay>(true))
+                foreach(var template in tools.templates)
+                    if(template && template.name=="Slip Control")JsonUtility.FromJsonOverwrite(slipControlTelemetryJson,template);
         }
 
         void ApplySessionReference()

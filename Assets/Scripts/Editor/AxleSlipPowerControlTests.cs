@@ -83,12 +83,48 @@ public class AxleSlipPowerControlTests
         Assert.That(drive.Request(), Is.EqualTo(100000f));
         drive.Configure(.1f, 0f); drive.Begin(.3f, 30f, 39f);
         Assert.That(drive.Request(), Is.EqualTo(100000f));
-        var normal = new ControlProbe(100000f); normal.Configure(.1f, 1f); normal.Begin(.11f, 30f, 33.3f);
-        var strong = new ControlProbe(100000f); strong.Configure(.1f, 2f); strong.Begin(.11f, 30f, 33.3f);
+        var normal = new ControlProbe(100000f); normal.Configure(.1f, .5f); normal.Begin(.11f, 30f, 33.3f);
+        var strong = new ControlProbe(100000f); strong.Configure(.1f, 1f); strong.Begin(.11f, 30f, 33.3f);
         Assert.That(strong.Request(), Is.LessThan(normal.Request()));
         var regen = new ControlProbe(-100000f); regen.Configure(.3f, 0f); regen.Begin(-.2f, 30f, 24f);
         var baseline = new ControlProbe(-100000f); baseline.Begin(-.2f, 30f, 24f);
         Assert.That(regen.Request(), Is.EqualTo(baseline.Request()));
+    }
+
+    [TestCase(0f)]
+    [TestCase(.25f)]
+    [TestCase(.5f)]
+    [TestCase(.75f)]
+    [TestCase(1f)]
+    public void BrakingAuthorityIsIndependentAndUsesItsOwnTarget(float authority)
+    {
+        var regen=new ControlProbe(-100000f);
+        regen.Configure(.05f,0f,.2f,authority);regen.Begin(-.15f,30f,25.5f);
+        Assert.That(regen.Request(),Is.EqualTo(-100000f),"Below braking target");
+        regen.Configure(.2f,0f,.05f,authority);regen.Begin(-.06f,30f,28.2f);
+        float applied=regen.Request();
+        if(authority==0f)Assert.That(applied,Is.EqualTo(-100000f));
+        else Assert.That(applied,Is.GreaterThan(-100000f));
+        var drive=new ControlProbe(100000f);
+        drive.Configure(.05f,1f,.2f,0f);drive.Begin(.06f,30f,31.8f);
+        Assert.That(drive.Request(),Is.LessThan(100000f),"Braking off leaves drive active");
+        var full=new ControlProbe(-100000f);
+        full.Configure(.1f,1f,.05f,1f);full.Begin(-.06f,30f,28.2f);
+        Assert.That(applied,Is.GreaterThanOrEqualTo(-100000f).And.LessThanOrEqualTo(full.Request()));
+    }
+
+    [Test]
+    public void TelemetryReportsIndependentLiveTargetsAndAuthorities()
+    {
+        var root=new GameObject("Slip telemetry");root.SetActive(false);
+        try {
+            var car=root.AddComponent<Perrinn424CarController>();
+            car.tractionSlipTarget=15;car.brakingSlipTarget=7;car.tractionStrength=25;car.brakingStrength=75;
+            var channels=new Perrinn424MguTelemetry.SlipControlTelemetry();
+            var values=new float[channels.GetChannelCount()];channels.PollValues(values,0,car);
+            Assert.That(values[0],Is.EqualTo(.15f));Assert.That(values[1],Is.EqualTo(-.07f));
+            Assert.That(values[8],Is.EqualTo(.25f));Assert.That(values[9],Is.EqualTo(.75f));
+        } finally {Object.DestroyImmediate(root);}
     }
 
     private sealed class ControlProbe
@@ -106,7 +142,7 @@ public class AxleSlipPowerControlTests
         public void Begin(float slip, float speed, float wheel) =>
             type.GetMethod("BeginStep").Invoke(control, new object[] { slip, speed, wheel, .01f });
 
-        public void Configure(float target,float strength) => type.GetMethod("Configure").Invoke(control,new object[]{target,strength});
+        public void Configure(float target,float strength,float brakingTarget=.1f,float brakingAuthority=1f) => type.GetMethod("Configure").Invoke(control,new object[]{target,strength,brakingTarget,brakingAuthority});
 
         public float Request()
         {
@@ -186,10 +222,11 @@ public class AxleSlipPowerControlTests
         Assert.That(estimator.KFSpeed, Is.GreaterThanOrEqualTo(18f), "Car must be rolling for both power directions.");
 
         injectSlip = true;
+        car.tractionSlipTarget=12;car.tractionStrength=75;car.brakingSlipTarget=8;car.brakingStrength=50;
         car.axleSlipControl = true;
         frontSlip = .20f;
         rearSlip = .05f;
-        yield return NextStep();
+        yield return NextStep(car);
         Assert.That(front.BaselineKw, Is.GreaterThan(30f));
         Assert.That(front.ActualKw, Is.GreaterThanOrEqualTo(0f).And.LessThan(front.BaselineKw));
         Assert.That(rear.ActualKw, Is.EqualTo(rear.BaselineKw));
@@ -200,16 +237,23 @@ public class AxleSlipPowerControlTests
         Assert.That(dash.rearPowerCutImage.enabled, Is.False);
         Debug.Log($"Drive front {front.BaselineKw:F1} → {front.ActualKw:F1} kW, rear {rear.ActualKw:F1} kW unchanged.");
 
+        car.tractionStrength=0;
+        yield return NextStep(car);
+        Assert.That(front.ActualKw,Is.EqualTo(front.BaselineKw),"Acceleration authority zero");
+        car.tractionStrength=75;
+        yield return NextStep(car);
+        Assert.That(front.ActualKw,Is.LessThan(front.BaselineKw));
+
         // Switch drive off within the limit before commanding regen on the rear.
         frontSlip = 0f;
-        yield return NextStep();
+        yield return NextStep(car);
         Assert.That(car.FrontPowerCutFraction, Is.Zero);
         Assert.That(dash.frontPowerCutImage.enabled, Is.False);
 
         brake = true;
         frontSlip = .30f; // Wrong sign for a negative electrical request.
         rearSlip = -.20f;
-        yield return NextStep();
+        yield return NextStep(car);
         Assert.That(rear.BaselineKw, Is.LessThan(-30f));
         Assert.That(rear.ActualKw, Is.GreaterThan(rear.BaselineKw).And.LessThanOrEqualTo(0f));
         Assert.That(front.ActualKw, Is.EqualTo(front.BaselineKw));
@@ -219,10 +263,14 @@ public class AxleSlipPowerControlTests
         Assert.That(dash.rearPowerCutImage.enabled, Is.True);
         Debug.Log($"Regen rear {rear.BaselineKw:F1} → {rear.ActualKw:F1} kW, front {front.ActualKw:F1} kW unchanged.");
 
+        car.brakingStrength=0;
+        yield return NextStep(car);
+        Assert.That(rear.ActualKw,Is.EqualTo(rear.BaselineKw),"Braking authority zero");
+        car.brakingStrength=100;
         rearSlip = -.95f;
         for (int i = 0; i < 4; i++)
         {
-            yield return NextStep();
+            yield return NextStep(car);
             // Solver evaluations can request slightly different power within one fixed step.
             Assert.That(Mathf.Abs(rear.ActualKw), Is.LessThan(Mathf.Abs(rear.BaselineKw) * .02f));
             Assert.That(car.RearPowerCutFraction, Is.EqualTo(1f));
@@ -231,7 +279,7 @@ public class AxleSlipPowerControlTests
 
         injectSlip = false;
         estimator.enabled = false;
-        yield return NextStep();
+        yield return NextStep(car);
         Assert.That(rear.ActualKw, Is.EqualTo(rear.BaselineKw));
         Assert.That(car.RearPowerCutFraction, Is.Zero);
         Assert.That(dash.rearPowerCutImage.enabled, Is.False);
@@ -239,10 +287,12 @@ public class AxleSlipPowerControlTests
 
     private static void CheckPowerTelemetry(Perrinn424CarController car, bool cutFront)
     {
-        var data = new float[8];
+        var data = new float[10];
         new Perrinn424MguTelemetry.SlipControlTelemetry().PollValues(data, 0, car);
-        Assert.That(data[0], Is.EqualTo(.10f));
-        Assert.That(data[1], Is.EqualTo(-.10f));
+        Assert.That(data[0], Is.EqualTo(car.tractionSlipTarget/100f));
+        Assert.That(data[1], Is.EqualTo(-car.brakingSlipTarget/100f));
+        Assert.That(data[8],Is.EqualTo(car.tractionStrength/100f));
+        Assert.That(data[9],Is.EqualTo(car.brakingStrength/100f));
         const int front = 0;
         const int rear = 1;
         int active = cutFront ? front : rear;
@@ -253,11 +303,13 @@ public class AxleSlipPowerControlTests
         Assert.That(Mathf.Abs(data[4 + active]), Is.EqualTo(Mathf.Abs(data[2 + active]) - data[6 + active]).Within(.01f));
     }
 
-    private static IEnumerator NextStep()
+    private static IEnumerator NextStep(Perrinn424CarController car)
     {
-        double previous = Time.fixedTimeAsDouble;
-        while (Time.fixedTimeAsDouble == previous)
-            yield return null;
+        // The Editor test runner can resume before the solver publishes this tick's output.
+        // Wait for a completed telemetry frame, then let the dashboard consume it.
+        int previous = car.telemetry.latest.frame;
+        while (car.telemetry.latest.frame <= previous) yield return null;
+        yield return null;
     }
 
     private static void SetEstimatedSlip(Perrinn424CarController car, KFSpeedEstimator estimator,

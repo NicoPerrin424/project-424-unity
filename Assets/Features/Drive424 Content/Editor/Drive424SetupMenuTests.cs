@@ -73,6 +73,12 @@ namespace Perrinn.Drive424.EditorTools
                         foreach(var name in label.NameRenderers)Assert.That(name.GetComponent<TextMesh>().color,
                             Is.EqualTo(name.name=="Rear left"?Color.white:Color.black));
                         Call(view,"Build","driving");Call(view,"Tick");
+                        foreach(var pair in new[]{new[]{"Braking slip target","Acceleration slip target"},new[]{"Braking slip authority","Acceleration slip authority"}}) {
+                            var buttons=panel.GetComponentsInChildren<Button>();
+                            var left=(RectTransform)buttons.Single(b=>b.name=="Increase "+pair[0]).transform;
+                            var right=(RectTransform)buttons.Single(b=>b.name=="Increase "+pair[1]).transform;
+                            Assert.That(left.anchoredPosition.y,Is.EqualTo(right.anchoredPosition.y),"Slip rows align across braking and acceleration");
+                        }
                         var apply=(Button)Field(view,"apply");var save=(Button)Field(view,"save");var status=(Text)Field(view,"status");
                         Assert.That(apply.GetComponentInChildren<Text>().text,Is.EqualTo("Apply"));
                         Assert.That(save.GetComponentInChildren<Text>().text,Is.EqualTo("Apply & Save"));
@@ -170,7 +176,7 @@ namespace Perrinn.Drive424.EditorTools
                 Assert.That(model.Values[p.id],p.live?Is.LessThanOrEqualTo(p.max):Is.EqualTo(p.value));
                 if(p.live)editable++;
             }
-            Assert.That(editable,Is.EqualTo(11));
+            Assert.That(editable,Is.EqualTo(13));
         }
     }
 }

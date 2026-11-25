@@ -26,7 +26,7 @@ from release_build import build_number
 from driver_appearance import appearance_arguments, validate_appearance, MAX_APPEARANCE
 from launcher_update import LauncherUpdate
 from reference_store import ReferenceStore
-from pair_session import PairHandoff, validate_pair
+from pair_session import PairHandoff, ReplayHandoff, validate_pair, validate_replay
 from setup_mailbox import SetupMailbox
 MAX_REFERENCE=16*1024*1024+8192
 from lap_store import LapStore, account_uid, competition_definition
@@ -75,6 +75,7 @@ class Connection(ThreadingHTTPServer):
         self.session_recovery_api=locals().get('base',{}).get('sessionRecoveryApi')==1
         self.session_api=locals().get('base',{}).get('liveSessionApi')==1
         self.pair_api=locals().get('base',{}).get('pairSessionApi')==1
+        self.recording_replay_api=locals().get('base',{}).get('recordingReplayApi')==1
         self.car_setup_api=locals().get('base',{}).get('carSetupApi',0)
         if type(self.car_setup_api) is not int or self.car_setup_api not in (1,2):self.car_setup_api=0
         self.setup_menu_api=locals().get('base',{}).get('carSetupMenuApi')==1
@@ -284,7 +285,7 @@ class Connection(ThreadingHTTPServer):
                 if not handler.connection.recv(1,socket.MSG_PEEK):raise OSError('Cancelled.')
                 raise ValueError('Unexpected connection data.')
 
-    def launch(self,handler,track='nordschleife',owner=None,appearance=None,pair=None):
+    def launch(self,handler,track='nordschleife',owner=None,appearance=None,pair=None,replay_access=None):
         store=self.selected(track)
         if track == 'goodwood' and (owner is None or owner != self.goodwood_owner or pair is not None):
             raise ValueError('Goodwood is available only to its preview account.')
@@ -301,6 +302,9 @@ class Connection(ThreadingHTTPServer):
             if ('carSetup' in appearance and getattr(self,'car_setup_api',0)<2
                     and any(appearance['carSetup'].get(k,d)!=d for k,d in [('tcSlipTarget',10),('tcStrength',100)])):
                 raise ValueError('Update Drive 424 before applying traction control settings.')
+            if ('carSetup' in appearance and getattr(self,'car_setup_api',0)<3
+                    and any(appearance['carSetup'].get(k,d)!=d for k,d in [('brakingSlipTarget',10),('brakingStrength',100)])):
+                raise ValueError('Update Drive 424 before applying braking slip control settings.')
             if 'carSetup' in appearance and not getattr(self,'car_setup_api',False):
                 raise ValueError('Update Drive 424 to apply car setups.')
         if self.running():raise ValueError('Close the simulation before changing it.')
@@ -338,14 +342,22 @@ class Connection(ThreadingHTTPServer):
             session_arguments=['-drive424Session',str(session_path),'-drive424SessionSha256',hashlib.sha256(session_bytes).hexdigest()]
         presentation_arguments=[]
         handoff=None
+        replay_handoff=None
+        if replay_access is not None:
+            if not getattr(self,'recording_replay_api',False):raise ValueError('Update Drive 424 for replay.')
+            validate_replay(replay_access,owner,track)
         try:
             if pair is not None:handoff=PairHandoff(pair,owner,track)
+            if replay_access is not None:replay_handoff=ReplayHandoff(replay_access,owner,track)
+            player_environment=dict(os.environ)
+            if handoff:player_environment.update(handoff.environment())
+            if replay_handoff:player_environment.update(replay_handoff.environment())
             presentation_arguments=appearance_arguments(store.root,appearance,owner)
             self.setup_mailbox=SetupMailbox(store.root,owner) if owner and appearance is not None and self.setup_menu_api else None
             setup_menu_arguments=self.setup_mailbox.arguments if self.setup_mailbox else []
             with (store.root/'player-output.log').open('wb') as output:
                 self.app=subprocess.Popen([str(self.player),'-drive424Catalog',str(catalog),'-drive424CatalogSha256',expected,
-                    '-drive424Track',track,*settings_arguments,*session_arguments,*reference_arguments,*presentation_arguments,*setup_menu_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT,**({'env':handoff.environment()} if handoff else {}))
+                    '-drive424Track',track,*settings_arguments,*session_arguments,*reference_arguments,*presentation_arguments,*setup_menu_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT,env=player_environment)
             self.active_track=track;self.active_store=store
             self.drive_expires_at=min(int(time.time()*1000)+28800000,pair['expiresAt'] if pair else int(time.time()*1000)+28800000)
             self.process_watch=None;self.issue_process_watch()
@@ -364,6 +376,7 @@ class Connection(ThreadingHTTPServer):
         except Exception:self.stop(self.app);raise
         finally:
             if handoff:handoff.close()
+            if replay_handoff:replay_handoff.close()
             self.pending=None
             if presentation_arguments:(store.root/'driver-appearance.json').unlink(missing_ok=True)
         self.recording_drive=context if context and context['competition'] else None
@@ -471,7 +484,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path=='/api/approve':
                     status,error=server.approve(self,origin,body)
                     if error:return self.respond(status,{'error':error},origin)
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'processStatusProtocol':1,'sessionRecoveryProtocol':1 if server.session_api and server.session_recovery_api else 0,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'lapAutoPostProtocol':1,'liveLapPostingProtocol':1,'setupMenuProtocol':1 if server.setup_menu_api and server.car_setup_api else 0,'carSetupProtocol':server.car_setup_api if server.car_setup_api and server.appearance_api and server.recording_session_api else 0,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'autopilotPermissionProtocol':1 if server.session_api or server.pair_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'processStatusProtocol':1,'sessionRecoveryProtocol':1 if server.session_api and server.session_recovery_api else 0,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'lapAutoPostProtocol':1,'liveLapPostingProtocol':1,'setupMenuProtocol':1 if server.setup_menu_api and server.car_setup_api else 0,'carSetupProtocol':server.car_setup_api if server.car_setup_api and server.appearance_api and server.recording_session_api else 0,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'recordingReplayProtocol':1 if getattr(server,'recording_replay_api',False) else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'autopilotPermissionProtocol':1 if server.session_api or server.pair_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path=='/api/setup':
                     mailbox=server.setup_mailbox
@@ -562,6 +575,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.respond(200,{'updating':True},origin)
                         threading.Thread(target=server.shutdown,daemon=True).start()
                         return
+                    if 'replayAccess' in body and body.get('action')!='launch':raise ValueError('Replay permission is accepted only at launch.')
                     if 'pair' in body and body.get('action')!='launch':raise ValueError('Driving sessions are only accepted at launch.')
                     if 'appearance' in body and body.get('action')!='launch':raise ValueError('Driver appearance is only accepted at launch.')
                     track=body.get('track','nordschleife');store=server.selected(track)
@@ -574,7 +588,8 @@ class Handler(BaseHTTPRequestHandler):
                             store.install();result=server.status(track)
                         else:
                             owner=account_uid(body['accountUid']) if 'accountUid' in body else None
-                            if 'pair' in body:result=server.launch(self,track,owner,body.get('appearance'),body['pair'])
+                            if 'replayAccess' in body:result=server.launch(self,track,owner,body.get('appearance'),body.get('pair'),body['replayAccess'])
+                            elif 'pair' in body:result=server.launch(self,track,owner,body.get('appearance'),body['pair'])
                             else:result=server.launch(self,track,owner,body['appearance']) if 'appearance' in body else server.launch(self,track,owner)
             self.respond(200,result,origin)
         except LapValidationError as error:self.respond(400,{'error':str(error)},origin)

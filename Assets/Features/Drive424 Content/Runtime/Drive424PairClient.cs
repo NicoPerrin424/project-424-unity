@@ -96,7 +96,34 @@ namespace Perrinn.Drive424
             } catch (SocketException) { Status = "Driving connection unavailable"; Dispose(); }
               catch (ObjectDisposedException) { Dispose(); }
         }
+        public static Drive424PairClient CreateRecordingPeer() => new Drive424PairClient();
+        // Recorded receipts use the current physics timeline, without inventing network acknowledgements.
+        public bool RebaseRecording(double now, double age)
+        {
+            if (!peerOnly || !HasSnapshot || double.IsNaN(age) || double.IsInfinity(age) || age < 0 || age > .25) return false;
+            LatestTimeAnchor = new Drive424PairTimeAnchor { valid = true, sequence = Latest.sequence,
+                fixedTime = Time.fixedTimeAsDouble, localRate = 1, wallAge = age };
+            if (TrackingState.sequence == Latest.sequence) TrackingTimeAnchor = LatestTimeAnchor;
+            ReceivedAt = lastReceive = now;
+            TrackingReceivedAt = now;
+            return true;
+        }
+        public bool AcceptRecording(Drive424PairProtocol.State state, double now, double age)
+        {
+            if (!peerOnly || !state.timed || double.IsNaN(age) || double.IsInfinity(age)
+                || age < 0 || age > .25 || Time.timeScale != 1 && Time.timeScale != 0) return false;
+            state.replayBot = true;
+            state.ackSequence = 0; state.ackReceivedAt = 0; state.sentAt = now;
+            if (!Accept(state, now)) return false;
+            var anchor = new Drive424PairTimeAnchor { valid = true, sequence = state.sequence,
+                fixedTime = Time.fixedTimeAsDouble, localRate = 1, wallAge = age };
+            LatestTimeAnchor = anchor;
+            if (TrackingState.sequence == state.sequence) TrackingTimeAnchor = anchor;
+            return true;
+        }
 #if UNITY_EDITOR
+        public static Drive424PairClient CreateEditorReplay() => CreateRecordingPeer();
+        public bool AcceptEditorReplay(Drive424PairProtocol.State state, double now, double age) => AcceptRecording(state, now, age);
         internal bool AcceptEditorEcho(Drive424PairProtocol.State state, double now)
         {
             if (!peerOnly || double.IsNaN(now) || double.IsInfinity(now) || double.IsNaN(state.sentAt)

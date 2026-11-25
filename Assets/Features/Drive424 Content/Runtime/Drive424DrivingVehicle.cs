@@ -9,10 +9,8 @@ namespace Perrinn.Drive424
     {
         public static VehicleBase Resolve(Camera camera)
         {
-#if UNITY_EDITOR
             var logical = Drive424EditorCameraOwner.Resolve(camera);
             if (logical) return logical;
-#endif
             var owner = camera ? camera.GetComponentInParent<VehicleBase>() : null;
             if (owner) return owner;
             var rig = camera ? camera.GetComponentInParent<VPCameraController>() : null;

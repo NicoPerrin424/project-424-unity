@@ -34,6 +34,7 @@ namespace Perrinn.Drive424
     {
         public const int Header = 96, TimedHeader = 120, Mac = 32;
         public static int LiveHeader(byte[] packet) => TimedHeader;
+        [Serializable]
         public struct State
         {
             public bool replayBot;

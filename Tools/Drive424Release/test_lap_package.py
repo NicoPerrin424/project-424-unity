@@ -56,6 +56,24 @@ class LapPackageTests(unittest.TestCase):
         self.assertEqual(exported['setupSnapshot']['tcSlipTarget'],15)
         self.assertEqual(exported['setupSnapshot']['tcStrength'],75)
 
+    def test_split_slip_evidence_matches_server_hash_and_retains_historical_ranges(self):
+        from lap_setup import fingerprint, snapshot
+        legacy=self.applied_setup()['setupSnapshot']
+        current=dict(legacy,schemaVersion=3,tcSlipTarget=15,tcStrength=25,brakingSlipTarget=7,brakingStrength=75)
+        self.assertEqual(fingerprint(current),'6965cbd541b9bc0a2f38f8c6b3ce57632766ea988c4ad35913b7a4aee4020c35')
+        for key in ('tcSlipTarget','brakingSlipTarget'):
+            for value in (4,21,10.5,True,float('nan'),float('inf')):
+                with self.assertRaises(ValueError):snapshot(dict(current,**{key:value}))
+        for key in ('tcStrength','brakingStrength'):
+            for value in (0,25,50,75,100):snapshot(dict(current,**{key:value}))
+            for value in (-1,101,95,True):
+                with self.assertRaises(ValueError):snapshot(dict(current,**{key:value}))
+        snapshot(dict(legacy,schemaVersion=2,tcSlipTarget=30,tcStrength=195))
+        self.data.update(setupSnapshot=current,appliedSetupFingerprint=fingerprint(current),permittedSetupOnly=True,officialSetupOnly=False)
+        self.meta.write_text(json.dumps(self.data))
+        raw=self.export();size=struct.unpack_from('<I',raw,8)[0]
+        self.assertEqual(json.loads(raw[12:12+size])['recording']['setupSnapshot']['brakingStrength'],75)
+
     def test_applied_setup_hash_matches_server_and_survives_package_export(self):
         from lap_setup import eligible_setup, frozen_matches, setup_fields
         applied = self.applied_setup()

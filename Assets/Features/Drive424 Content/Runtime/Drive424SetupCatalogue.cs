@@ -18,8 +18,10 @@ namespace Perrinn.Drive424
             public string Format(float value) => Boolean ? (value != 0 ? "On" : "Off") : value.ToString("F"+Precision, CultureInfo.InvariantCulture);
         }
         public static readonly Entry[] All = {
-            new Entry("tcSlipTarget", "TC slip target", 10f, "%", 0, true, false, c => c.Car.tractionSlipTarget),
-            new Entry("tcStrength", "TC intervention strength", 100f, "%", 0, true, false, c => c.Car.tractionStrength),
+            new Entry("tcSlipTarget", "Acceleration slip target", 10f, "%", 0, true, false, c => c.Car.tractionSlipTarget),
+            new Entry("brakingSlipTarget", "Braking slip target", 10f, "%", 0, true, false, c => c.Car.brakingSlipTarget),
+            new Entry("brakingStrength", "Braking slip authority", 100f, "%", 0, true, false, c => c.Car.brakingStrength),
+            new Entry("tcStrength", "Acceleration slip authority", 100f, "%", 0, true, false, c => c.Car.tractionStrength),
             new Entry("flap", "Front flap angle", 2.5f, "°", 1, true, false, c => c.Aero.frontFlapStaticAngle),
             new Entry("brake", "Hydraulic brake balance", 67f, "%", 0, true, false, c => c.Map.hydraulicBrakeBalance * 100f),
             new Entry("drive", "Drive power distribution", 50f, "%", 0, true, false, c => c.Map.powerBalanceDrive * 100f),

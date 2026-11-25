@@ -115,3 +115,17 @@ class PairSessionTests(unittest.TestCase):
         self.assertFalse(handoff.thread.is_alive());self.assertEqual(handoff.payload,b'');self.assertFalse(handoff.delivered)
 
 if __name__=='__main__':unittest.main()
+
+
+class RecordingPermissionTests(unittest.TestCase):
+    def test_replay_permission_is_circuit_owner_and_endpoint_scoped(self):
+        from pair_session import validate_replay
+        import time
+        value={'version':1,'accountUid':'driver','trackId':'silverstone','token':'signed.permission',
+               'expiresAt':int(time.time()*1000)+60000,
+               'indexUrl':'https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex',
+               'chunkUrl':'https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk'}
+        self.assertEqual(validate_replay(value,'driver','silverstone'),value)
+        for field,replacement in [('accountUid','other'),('trackId','le-mans'),('chunkUrl','https://example.com'),('expiresAt',0)]:
+            changed=dict(value);changed[field]=replacement
+            with self.assertRaises(ValueError):validate_replay(changed,'driver','silverstone')

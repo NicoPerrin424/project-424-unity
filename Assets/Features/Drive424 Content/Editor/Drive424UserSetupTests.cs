@@ -17,7 +17,7 @@ namespace Perrinn.Drive424.EditorTools
         }
         static Drive424UserSetupData Data() => new Drive424UserSetupData { schemaVersion = 1, modelRevision = 1,
             flap = 3, brake = 63, drive = 45, regen = 61, throttle = 1.9f, pedal = 1.2f,
-            overrunTorque = -400, overrunBalance = 20, hydraulicGain = 110, tcSlipTarget = 15, tcStrength = 75 };
+            overrunTorque = -400, overrunBalance = 20, hydraulicGain = 110, tcSlipTarget = 15, tcStrength = 75, brakingSlipTarget=7, brakingStrength=25 };
         [UnityTest] public IEnumerator RunningCarKeepsOnePhysicsLoopAcrossSetupApplicationAndRestore()
         {
             EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
@@ -47,6 +47,7 @@ namespace Perrinn.Drive424.EditorTools
                     Assert.That(car.enabled, Is.True);
                     Assert.That(car.tractionSlipTarget, Is.EqualTo(15));
                     Assert.That(car.tractionStrength, Is.EqualTo(75));
+                    Assert.That(car.brakingSlipTarget,Is.EqualTo(7));Assert.That(car.brakingStrength,Is.EqualTo(25));
                     Assert.That(car.data, Is.SameAs(dataBus));
                     for (int wheel = 0; wheel < wheelStates.Length; wheel++)
                         Assert.That(car.wheelState[wheel], Is.SameAs(wheelStates[wheel]), "Setup must preserve suspension and telemetry wheel references");
@@ -73,6 +74,7 @@ namespace Perrinn.Drive424.EditorTools
                     Assert.That(car.enabled, Is.True);
                     Assert.That(car.tractionSlipTarget, Is.EqualTo(10));
                     Assert.That(car.tractionStrength, Is.EqualTo(100));
+                    Assert.That(car.brakingSlipTarget,Is.EqualTo(10));Assert.That(car.brakingStrength,Is.EqualTo(100));
                     Assert.That(car.data, Is.SameAs(dataBus));
                     for (int wheel = 0; wheel < wheelStates.Length; wheel++)
                         Assert.That(car.wheelState[wheel], Is.SameAs(wheelStates[wheel]), "Setup must preserve suspension and telemetry wheel references");
@@ -97,7 +99,8 @@ namespace Perrinn.Drive424.EditorTools
             foreach (var mutate in new Action<Drive424UserSetupData>[] { d => d.schemaVersion = 2, d => d.modelRevision = 2,
                 d => d.throttle = .9f, d => d.pedal = 2.1f, d => d.brake = -1, d => d.regen = 101,
                 d => d.flap = float.NaN, d => d.drive = float.PositiveInfinity, d => d.overrunTorque = 1,
-                d => d.overrunBalance = 101, d => d.hydraulicGain = 201 }) {
+                d => d.overrunBalance = 101, d => d.hydraulicGain = 201, d=>d.tcSlipTarget=4, d=>d.tcSlipTarget=21, d=>d.tcStrength=95,
+                d=>d.brakingSlipTarget=4, d=>d.brakingSlipTarget=20.5f, d=>d.brakingStrength=101, d=>d.brakingStrength=1 }) {
                 var data = Data(); mutate(data); Assert.Throws<System.IO.InvalidDataException>(() => data.Validate());
             }
         }

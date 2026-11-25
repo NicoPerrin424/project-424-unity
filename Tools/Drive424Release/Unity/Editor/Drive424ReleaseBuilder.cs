@@ -100,7 +100,13 @@ public static class Drive424ReleaseBuilder
     internal static string CreateBaseScene()
     {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-        new GameObject("Drive 424").AddComponent<Drive424Player>();
+        var player=new GameObject("Drive 424").AddComponent<Drive424Player>();
+        var template=AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/424 Setups/Telemetry/Slip Control.asset");
+        if(!template)throw new InvalidOperationException("Missing Slip Control telemetry definition.");
+        string json=JsonUtility.ToJson(template);
+        if(json.Length>65536 || !json.Contains("SlipControlRegenAuthority"))throw new InvalidOperationException("Incomplete Slip Control telemetry definition.");
+        var serialized=new SerializedObject(player);
+        serialized.FindProperty("slipControlTelemetryJson").stringValue=json;serialized.ApplyModifiedPropertiesWithoutUndo();
         const string path = "Assets/Drive424Release/Base.unity";
         if (!EditorSceneManager.SaveScene(scene, path))
             throw new InvalidOperationException("Could not save the Drive 424 startup scene.");
@@ -155,7 +161,7 @@ public static class Drive424ReleaseBuilder
         string digest;
         using (var sha = SHA256.Create()) using (var input = File.OpenRead(assembly))
             digest = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
-        File.WriteAllText(Path.Combine(output, "Player/content-api.json"), "{\"contentApi\":2,\"referenceApi\":1,\"recordingSessionApi\":2,\"referenceFallbackApi\":1,\"referenceBenchmarkApi\":1,\"driverAppearanceApi\":1,\"carSetupApi\":2,\"carSetupMenuApi\":1,\"pairSessionApi\":1,\"liveSessionApi\":1,\"sessionRecoveryApi\":1,\"pairAppearanceApi\":1,\"settingsSchema\":1,\"tracks\":[\"nordschleife\",\"silverstone\",\"le-mans\",\"goodwood\"],\"assemblySha256\":\"" + digest + "\"}");
+        File.WriteAllText(Path.Combine(output, "Player/content-api.json"), "{\"contentApi\":2,\"referenceApi\":1,\"recordingSessionApi\":2,\"referenceFallbackApi\":1,\"referenceBenchmarkApi\":1,\"driverAppearanceApi\":1,\"carSetupApi\":3,\"carSetupMenuApi\":1,\"pairSessionApi\":1,\"liveSessionApi\":1,\"sessionRecoveryApi\":1,\"recordingReplayApi\":1,\"pairAppearanceApi\":1,\"settingsSchema\":1,\"tracks\":[\"nordschleife\",\"silverstone\",\"le-mans\",\"goodwood\"],\"assemblySha256\":\"" + digest + "\"}");
         Debug.Log("DRIVE424_RELEASE_BUILD_OK contentBytes=" + bytes + " files=" + fileCount + " baseBytes=" + report.summary.totalSize);
     }
 }

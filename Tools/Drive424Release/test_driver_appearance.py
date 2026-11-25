@@ -38,6 +38,7 @@ class AppearanceTests(unittest.TestCase):
             connection.selected=lambda _:store;connection.appearance_api=True;connection.recording_session_api=True
             connection.running=lambda:False;connection.status=lambda _:dict(state='ready');connection.base_compatible=lambda _:True
             connection.player=player;connection.app=None;connection.pending=None
+            connection.stores={'nordschleife':store};connection.launcher_id='a'*64
             with patch('serve.LapStore.session',return_value={}), patch('serve.subprocess.Popen',side_effect=OSError('cannot start')):
                 with self.assertRaises(OSError):connection.launch(None,owner='driver',appearance=self.value())
             self.assertFalse((root/'driver-appearance.json').exists())
@@ -92,3 +93,19 @@ class TractionSetupTests(unittest.TestCase):
         for key, value in [('tcSlipTarget',0),('tcSlipTarget',31),('tcStrength',-1),('tcStrength',201),('tcStrength',True)]:
             with self.assertRaises(ValueError):validate_car_setup(dict(current, **{key:value}))
         with self.assertRaises(ValueError):validate_car_setup(dict(legacy, tcSlipTarget=10))
+
+    def test_split_controls_accept_only_complete_bounded_choices(self):
+        from driver_appearance import validate_car_setup
+        current=dict(schemaVersion=1,modelRevision=1,flap=2.5,brake=67,drive=50,regen=67,throttle=1.6,pedal=1,
+                     overrunTorque=-350,overrunBalance=12,hydraulicGain=100,tcSlipTarget=15,tcStrength=25,brakingSlipTarget=7,brakingStrength=75)
+        self.assertEqual(validate_car_setup(current),current)
+        for key in ('tcSlipTarget','brakingSlipTarget'):
+            for value in (4,21,10.5,True):
+                with self.assertRaises(ValueError):validate_car_setup(dict(current,**{key:value}))
+        for key in ('tcStrength','brakingStrength'):
+            for value in (0,25,50,75,100):validate_car_setup(dict(current,**{key:value}))
+            for value in (-1,101,95,True):
+                with self.assertRaises(ValueError):validate_car_setup(dict(current,**{key:value}))
+        for key in ('tcSlipTarget','tcStrength','brakingSlipTarget','brakingStrength'):
+            partial=dict(current);del partial[key]
+            with self.assertRaises(ValueError):validate_car_setup(partial)

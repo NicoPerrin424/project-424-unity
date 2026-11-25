@@ -83,7 +83,7 @@ namespace Perrinn.Drive424.EditorTools
                 assignments.GetType().GetField("handler",Flags).SetValue(assignments,handler);
                 var panel=(RectTransform)Field(view,"Root");panel.gameObject.SetActive(true);Call(view,"Build","driving");
                 ((Button)Field(view,"assign")).onClick.Invoke();Assert.That((bool)assignments.GetType().GetProperty("Mode").GetValue(assignments),Is.True);
-                var target=panel.GetComponentsInChildren<Button>().Single(b=>b.name=="Increase TC slip target");
+                var target=panel.GetComponentsInChildren<Button>().Single(b=>b.name=="Increase Acceleration slip target");
                 target.onClick.Invoke();Assert.That(Drive424InputBindings.Capturing,Is.True);
                 var dialog=(ButtonDetectDialog)Field(assignments,"dialog");
                 Assert.That(view.GetType().GetProperty("Page").GetValue(view),Is.EqualTo(dialog.transform));

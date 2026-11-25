@@ -1,4 +1,3 @@
-#if UNITY_EDITOR
 using UnityEngine;
 using VehiclePhysics;
 
@@ -12,4 +11,3 @@ namespace Perrinn.Drive424
             ? camera.GetComponent<Drive424EditorCameraOwner>()?.Owner : null;
     }
 }
-#endif

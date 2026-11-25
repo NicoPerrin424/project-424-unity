@@ -1,0 +1,217 @@
+using System;
+using System.IO;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEditor.SceneManagement;
+using UnityEngine.TestTools;
+using NUnit.Framework;
+using Perrinn.Drive424;
+using UnityEditor;
+using UnityEngine;
+using Object = UnityEngine.Object;
+using Cinemachine;
+using EdyCommonTools;
+using Perrinn424.CameraSystem;
+using VehiclePhysics;
+
+public sealed class Drive424LocalReplayTests
+{
+    static Drive424PairProtocol.State Motion(uint sequence = 1) => new Drive424PairProtocol.State {
+        timed = true, sequence = sequence, sourceTime = 100 + sequence * .05, simulationRate = 1,
+        rotation = Quaternion.identity, position = new Vector3(sequence * .5f, 1, 0), velocity = Vector3.right * 10,
+        steer = 500, throttle = 7000, gear = 2, replayBot = true
+    };
+    static Drive424LocalReplayData Clip() => new Drive424LocalReplayData {
+        scenePath = "Assets/Scenes/424 Silverstone Scene.unity", duration = 1,
+        samples = new[] {
+            new Drive424LocalReplayData.Sample { time = 0, car = 0, state = Motion() },
+            new Drive424LocalReplayData.Sample { time = .05, car = 0, state = Motion(2) }
+        }
+    };
+    [Test] public void LocalFileRoundTripsMotionWithoutTransportCredentialsAndNeverOverwrites()
+    {
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try {
+            Clip().Save(path); var loaded = Drive424LocalReplayData.Load(path);
+            Assert.That(loaded.samples.Length, Is.EqualTo(2));
+            Assert.That(loaded.samples[1].state.position, Is.EqualTo(Motion(2).position));
+            Assert.That(loaded.samples[1].state.throttle, Is.EqualTo(7000));
+            Assert.That(loaded.samples[1].time, Is.EqualTo(.05));
+            Assert.That(loaded.samples[1].state.ackSequence, Is.Zero);
+            Assert.Throws<IOException>(() => Clip().Save(path));
+        } finally { File.Delete(path); }
+    }
+    [Test] public void RejectsInvalidTimelinesMotionAndWorkBounds()
+    {
+        var data = Clip(); data.duration = 61; Assert.Throws<InvalidDataException>(data.Validate);
+        data = Clip(); data.samples[0].time = -.1; Assert.Throws<InvalidDataException>(data.Validate);
+        data = Clip(); data.samples[1].time = -.1; Assert.Throws<InvalidDataException>(data.Validate);
+        data = Clip(); data.samples[1].state.velocity.x = float.NaN; Assert.Throws<InvalidDataException>(data.Validate);
+        data = Clip(); data.samples[1].state.sequence = 1; Assert.Throws<InvalidDataException>(data.Validate);
+        data = Clip(); data.samples[1].state.ackSequence = 20; Assert.Throws<InvalidDataException>(data.Validate);
+        data = Clip(); data.samples = new Drive424LocalReplayData.Sample[2601]; Assert.Throws<InvalidDataException>(data.Validate);
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try {
+            using (var stream = File.Create(path)) stream.SetLength(Drive424LocalReplayData.MaximumBytes + 1);
+            Assert.Throws<InvalidDataException>(() => Drive424LocalReplayData.Load(path));
+        } finally { File.Delete(path); }
+    }
+    [Test] public void ReplayUsesProductionPredictionWithoutLiveClockHandshakeAndPreservesExpiry()
+    {
+        using var peer = Drive424PairClient.CreateEditorReplay();
+        double now = Drive424PairClient.Now;
+        Assert.That(peer.AcceptEditorReplay(Motion(), now, .02), Is.True);
+        Assert.That(peer.Clock.Ready, Is.False, "Replay must not manufacture a live network handshake");
+        Assert.That(peer.AcceptEditorReplay(Motion(2), now, .04), Is.True);
+        Assert.That(Drive424PairTargetPrediction.TryPredict(peer, Drive424PairClockMode.PhysicsStepTime, now,
+            Time.fixedTimeAsDouble, out var target, out float age, out _, out _, out var failure), Is.True, failure.ToString());
+        Assert.That(age, Is.EqualTo(.04).Within(.001));
+        Assert.That(target.position.x, Is.GreaterThan(Motion(2).position.x));
+        Assert.That(peer.Latest.replayBot, Is.True);
+        Assert.That(peer.AcceptEditorReplay(Motion(3), now, .251), Is.False);
+        Assert.That(peer.AcceptEditorReplay(Motion(3), now, double.NaN), Is.False);
+        Assert.That(peer.AcceptEditorReplay(Motion(2), now, .01), Is.False);
+        Assert.That(Drive424PairTargetPrediction.TryPredict(peer, Drive424PairClockMode.PhysicsStepTime, now + .3,
+            Time.fixedTimeAsDouble + .3, out _, out _, out _, out _, out _), Is.False);
+    }
+    [UnityTest, Timeout(30000)]
+    public IEnumerator SavedTwoCarRecordingRunsRealClonePhysicsWithoutANetworkConnection()
+    {
+        const string scenePath = "Assets/LocalReplayPhysicsFixture-test-only.unity";
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        EditorSceneManager.SaveScene(scene, scenePath);
+        yield return new EnterPlayMode();
+        var staging = new GameObject("Inactive replay template"); staging.SetActive(false);
+        var ground = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        ground.transform.position = new Vector3(0, -.5f, 0); ground.transform.localScale = new Vector3(200, 1, 200);
+        var rigObject = new GameObject("Replay output rig"); rigObject.SetActive(false);
+        var controls = new GameObject("Replay camera controls"); controls.SetActive(false);
+        Drive424LocalReplayPlayer player = null;
+        string path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
+            var template = Object.Instantiate(prefab, staging.transform);
+            foreach (var script in template.GetComponentsInChildren<MonoBehaviour>(true))
+                if (script && !Drive424PairClone.Keeps(script.GetType())) script.enabled = false;
+            foreach (var camera in template.GetComponentsInChildren<Camera>(true)) camera.enabled = false;
+            foreach (var listener in template.GetComponentsInChildren<AudioListener>(true)) listener.enabled = false;
+            var source = template.GetComponent<Perrinn424CarController>();
+            var body = source.GetComponent<Rigidbody>(); body.position = new Vector3(-30, 1, -30);
+            var config = template.GetComponentInChildren<VPCameraTarget>(true);
+            var rig = rigObject.AddComponent<VPCameraController>(); rig.target = template.transform;
+            rigObject.AddComponent<CinemachineBrain>();
+            var output = new GameObject("Replay camera"); output.transform.SetParent(rigObject.transform);
+            var outputCamera = output.AddComponent<Camera>(); output.AddComponent<CameraFovController>();
+            var controller = controls.AddComponent<CameraController>();
+            controller.mainCamera = outputCamera; controller.tvCameraSystem = rigObject.transform;
+            template.transform.SetParent(null, true);
+            rigObject.SetActive(true); controls.SetActive(true);
+            yield return null;
+            var samples = new List<Drive424LocalReplayData.Sample>();
+            for (int step = 0; step < 20; step++) for (int car = 0; car < 2; car++) {
+                var state = Motion((uint)step + 1); state.slot = car; state.steer = 0; state.throttle = 0;
+                state.position = new Vector3(step * .5f, 1, car * 15);
+                samples.Add(new Drive424LocalReplayData.Sample { time = step * .05, car = car, state = state });
+            }
+            new Drive424LocalReplayData { scenePath = scenePath, duration = 1, samples = samples.ToArray() }.Save(path);
+            body.velocity = Vector3.zero; body.angularVelocity = Vector3.zero;
+            var originalTarget = rig.target;
+            player = new Drive424LocalReplayPlayer(source, Drive424LocalReplayData.Load(path));
+            Assert.That(rig.target, Is.Not.EqualTo(originalTarget));
+            while (player.Elapsed < .9) { player.Step(); yield return null; }
+            player.Step();
+            var hulls = new Collider[2];
+            for (int car = 0; car < 2; car++) {
+                var clone = player.Car(car); Assert.That(clone, Is.Not.Null);
+                Assert.That(clone.GetComponent<Perrinn424CarController>().wheelCount, Is.EqualTo(4));
+                Assert.That(clone.GetComponent<Drive424PairInput>().PositionUpdates, Is.GreaterThan(20));
+                Assert.That(clone.transform.position.x, Is.GreaterThan(5));
+                Assert.That(clone.GetComponent<Drive424PairInput>().Collisions.PhysicalContactEnabled, Is.False);
+                hulls[car] = clone.GetComponent<Perrinn424CollisionPenalty>().bodyCollider;
+                Assert.That(Physics.GetIgnoreCollision(source.GetComponent<Perrinn424CollisionPenalty>().bodyCollider, hulls[car]), Is.True);
+            }
+            Assert.That(Physics.GetIgnoreCollision(hulls[0], hulls[1]), Is.True);
+            player.Followed = 1; player.Step();
+            player.Dispose(); player = null;
+            Assert.That(rig.target, Is.EqualTo(originalTarget), "Stopping restores the original camera");
+            var originalRenderers=template.GetComponentsInChildren<Renderer>(true);
+            var originalVisible=Array.ConvertAll(originalRenderers,item=>item.enabled);
+            float previousTime=Time.timeScale;
+            try {
+                Time.timeScale=0;
+                using(var recorded=new Drive424ReplayActors(source,"recorded-driver")) {
+                    for(int car=0;car<2;car++) {
+                        var state=Motion();state.position=new Vector3(car*15,1,0);
+                        var driver=new Drive424RecordedDriver {id=car==0?"own":"bot",slot=car,accountUid=car==0?"recorded-driver":"",
+                            name=car==0?"Recorded driver":"Recorded bot",colourId="blue",bot=car==1};
+                        recorded.Feed(new Drive424RecordingData.Frame {at=950,car=car,state=state},driver,1000);
+                        state.sequence=2;state.sourceTime+=.05;state.position+=state.velocity*.05f;
+                        recorded.Feed(new Drive424RecordingData.Frame {at=1000,car=car,state=state},driver,1000);
+                    }
+                    recorded.Rebase(1000);recorded.Tick(1000,true);
+                    Assert.That(recorded.Count,Is.EqualTo(2));Assert.That(recorded.SelectedName,Is.EqualTo("Recorded driver"));
+                    var marker=(UnityEngine.UI.Text)typeof(Drive424TrafficDisplay).GetField("ownPositionText",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance).GetValue(source.GetComponent<Drive424TrafficDisplay>());
+                    Assert.That(marker.text,Is.EqualTo("Recorded driver"));
+                    Assert.That(source.paused,Is.True);Assert.That(body.isKinematic,Is.True);
+                    Assert.That(recorded.SelectedCar.GetComponent<Drive424PairInput>().Collisions.PhysicalContactEnabled,Is.False);
+                    Assert.That(recorded.SelectedCar.GetComponent<Perrinn424CarController>().paused,Is.False);
+                    Assert.That(recorded.SelectedCar.GetComponentsInChildren<Perrinn424.Perrinn424Input>(true),Is.Empty);
+                    recorded.SelectNext();recorded.Tick(1000,true);Assert.That(recorded.SelectedName,Is.EqualTo("Recorded bot"));Assert.That(marker.text,Is.EqualTo("Recorded bot"));
+                    recorded.Reset();Assert.That(recorded.Count,Is.Zero);
+                }
+            } finally {Time.timeScale=previousTime;}
+            Assert.That(body.isKinematic,Is.False);Assert.That(source.paused,Is.False);
+            Assert.That(Array.ConvertAll(originalRenderers,item=>item.enabled),Is.EqualTo(originalVisible));
+            Assert.That(rig.target,Is.EqualTo(originalTarget));
+            // Exercise the shipped timeline through real UI raycasts, rather than invoking its seek callback.
+            var uiRoot=new GameObject("Recorded timeline test",typeof(RectTransform),typeof(UnityEngine.Canvas),typeof(UnityEngine.UI.GraphicRaycaster));
+            var events=new GameObject("Replay UI events",typeof(UnityEngine.EventSystems.EventSystem));
+            IDisposable timeline=null;
+            try {
+                uiRoot.GetComponent<Canvas>().renderMode=RenderMode.ScreenSpaceOverlay;
+                long sought=-1;
+                var viewType=typeof(Perrinn424.UI.UserInterfaceController).Assembly.GetType("Perrinn424.UI.Drive424ReplayView",true);
+                timeline=(IDisposable)Activator.CreateInstance(viewType,new object[] {uiRoot.transform,(Action)(()=>{}),
+                    (Action<long>)(value=>sought=value),(Action<long>)(_=>{}),(Action)(()=>{}),(Action)(()=>{})});
+                viewType.GetMethod("Tick").Invoke(timeline,new object[] {0L,false,"Recorded driver",2});
+                Canvas.ForceUpdateCanvases();
+                yield return null; // Populate native CanvasRenderer depths before the pointer raycast.
+                var slider=uiRoot.GetComponentInChildren<UnityEngine.UI.Slider>();
+                var rect=(RectTransform)slider.transform;
+                var pointer=new UnityEngine.EventSystems.PointerEventData(events.GetComponent<UnityEngine.EventSystems.EventSystem>()) {
+                    button=UnityEngine.EventSystems.PointerEventData.InputButton.Left,
+                    position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.75f,-rect.rect.height*.5f)))
+                };
+                var hits=new List<UnityEngine.EventSystems.RaycastResult>();
+                uiRoot.GetComponent<UnityEngine.UI.GraphicRaycaster>().Raycast(pointer,hits);
+                Assert.That(hits,Is.Not.Empty,"The timeline needs a real clickable hit area");
+                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+                Assert.That(sought,Is.GreaterThan(1800000),"Clicking the right half seeks into that part of the hour");
+                Assert.That(uiRoot.GetComponent<RectTransform>().rect.width,Is.GreaterThan(rect.rect.width*rect.lossyScale.x));
+            } finally {timeline?.Dispose();Object.DestroyImmediate(uiRoot);Object.DestroyImmediate(events);}
+            Object.DestroyImmediate(template);
+        } finally {
+            player?.Dispose(); Object.DestroyImmediate(controls); Object.DestroyImmediate(rigObject);
+            Object.DestroyImmediate(staging); Object.DestroyImmediate(ground); File.Delete(path);
+        }
+        yield return new ExitPlayMode();
+        AssetDatabase.DeleteAsset(scenePath);
+    }
+    [Test] public void RecordedInputCreatesTheProductionPhysicsCloneAndDisablesOwnerContact()
+    {
+        var staging = new GameObject("Inactive replay source"); staging.SetActive(false);
+        Drive424PairClone clone = null;
+        using var peer = Drive424PairClient.CreateEditorReplay();
+        try {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
+            var source = Object.Instantiate(prefab, staging.transform).GetComponent<Perrinn424CarController>();
+            Assert.That(peer.AcceptEditorReplay(Motion(), Drive424PairClient.Now, 0), Is.True);
+            clone = new Drive424PairClone(source, peer);
+            Assert.That(clone.Car, Is.Not.Null); Assert.That(clone.Input.Client, Is.SameAs(peer));
+            Assert.That(clone.Root.GetComponent<Rigidbody>().isKinematic, Is.False);
+            Assert.That(clone.Input.Collisions.PhysicalContactEnabled, Is.False);
+            Assert.That(clone.Input.Collisions.ReplayBot, Is.True);
+            Assert.That(clone.Root.GetComponent<Drive424LiveRuntime>(), Is.Null);
+        } finally { clone?.Dispose(); Object.DestroyImmediate(staging); }
+    }
+}

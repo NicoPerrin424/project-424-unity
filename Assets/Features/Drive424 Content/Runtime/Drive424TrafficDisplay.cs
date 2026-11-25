@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using Perrinn424.AutopilotSystem;
 using Perrinn424.UI;
 using UnityEngine;
@@ -34,6 +35,13 @@ namespace Perrinn.Drive424
         readonly Dictionary<string, Car> cars = new Dictionary<string, Car>();
         readonly Dictionary<string, Texture2D> avatarCache = new Dictionary<string, Texture2D>();
         readonly HashSet<string> avatarAttempts = new HashSet<string>();
+        readonly Dictionary<string,Texture2D> replayAvatars=new Dictionary<string,Texture2D>();
+        readonly HashSet<string> replayAvatarAttempts=new HashSet<string>();
+        Func<bool> replayAvatarBudget;
+        Dictionary<string,Texture2D> CurrentAvatars=>replayClock!=null?replayAvatars:avatarCache;
+        HashSet<string> CurrentAvatarAttempts=>replayClock!=null?replayAvatarAttempts:avatarAttempts;
+        string AvatarKey(Drive424TrafficDriver driver)=>replayClock!=null?driver.accountUid+"\n"+driver.avatarUrl:driver.accountUid;
+
         readonly Drive424TrafficSelection selection = new Drive424TrafficSelection();
         readonly Text[] names = new Text[MaxCars], gaps = new Text[MaxCars], initials = new Text[MaxCars];
         readonly Drive424TrafficStatusIcon[][] indicators = new Drive424TrafficStatusIcon[MaxCars][];
@@ -49,6 +57,17 @@ namespace Perrinn.Drive424
         Drive424SetupDisplay setupDisplay;
         float sessionNoticeUntil;
         Transform owner;
+        Transform replayObserver;
+        Func<double> replayClock;
+        string drivingName;
+        double CurrentTime => replayClock?.Invoke() ?? Drive424PairClient.Now;
+        public void SetReplayObserver(Transform pose,string name,Func<double> clock,Func<bool> avatarBudget=null) {
+            if(replayObserver!=pose || (replayClock==null)!=(clock==null))nextGapRefresh=0;
+            string nextName=pose?name:drivingName;
+            bool changed=ownName!=nextName || (replayClock==null)!=(clock==null);
+            replayObserver=pose;replayClock=clock;replayAvatarBudget=avatarBudget;ownName=nextName;
+            if(changed)RefreshOwnPosition();ShowSession(sessionPhase);
+        }
         Autopilot autopilot;
         RecordedLap reference;
         Drive424TrafficTrace trace;
@@ -68,6 +87,7 @@ namespace Perrinn.Drive424
         public void ShowSession(string phase) {
             sessionPhase = phase;
             if (!sessionLabel) return;
+            if(replayObserver){sessionLabel.text="Replay";sessionIndicator.color=new Color32(0,235,235,255);return;}
             sessionLabel.text = phase == "active" ? "Session connected"
                 : phase == "joining" ? "Joining session…"
                 : phase == "reconnecting" ? "Reconnecting…"
@@ -83,7 +103,7 @@ namespace Perrinn.Drive424
         }
         public void Initialize(Transform drivingCar, string displayName = null) {
             owner = drivingCar;
-            ownName = displayName ?? drivingCar.GetComponent<Drive424DriverLabel>()?.DisplayName;
+            ownName = displayName ?? drivingCar.GetComponent<Drive424DriverLabel>()?.DisplayName;drivingName=ownName;
             autopilot = owner.GetComponentInChildren<Autopilot>();
             Build();
             BindDesktop();
@@ -105,8 +125,8 @@ namespace Perrinn.Drive424
             if (cars.Count >= MaxCars || !pose || driver == null) return;
             var car = new Car { Pose = pose, Driver = driver, Fresh = fresh, Collisions = pose.GetComponent<Drive424PairCollisions>(), Input=pose.GetComponent<Drive424PairInput>() };
             if (!string.IsNullOrEmpty(driver.accountUid)) {
-                avatarCache.TryGetValue(driver.accountUid, out car.Avatar);
-                car.AvatarAttempted = avatarAttempts.Contains(driver.accountUid);
+                CurrentAvatars.TryGetValue(AvatarKey(driver), out car.Avatar);
+                car.AvatarAttempted = CurrentAvatarAttempts.Contains(AvatarKey(driver));
             }
             cars.Add(id, car);
         }
@@ -185,8 +205,9 @@ namespace Perrinn.Drive424
                 names[i].text = name;
                 initials[i].text = Initials(name);
                 var car = cars[value.Id];
-                if (!car.AvatarAttempted && avatarRequest == null && avatarAttempts.Count < MaxCars && !string.IsNullOrEmpty(car.Driver.accountUid) && SafeAvatar(car.Driver.avatarUrl)) {
-                    car.AvatarAttempted = true; avatarAttempts.Add(car.Driver.accountUid); StartCoroutine(LoadAvatar(value.Id, car));
+                if (!car.AvatarAttempted && avatarRequest == null && CurrentAvatarAttempts.Count < (replayClock!=null?320:MaxCars) && !string.IsNullOrEmpty(car.Driver.accountUid) && SafeAvatar(car.Driver.avatarUrl)) {
+                    car.AvatarAttempted = true; CurrentAvatarAttempts.Add(AvatarKey(car.Driver));
+                    if(replayClock==null || replayAvatarBudget==null || replayAvatarBudget())StartCoroutine(LoadAvatar(value.Id, car));
                 }
                 var avatar = car.Avatar;
                 photos[i].texture = avatar; photos[i].enabled = avatar;
@@ -197,17 +218,17 @@ namespace Perrinn.Drive424
             UpdateAvailabilityIndicators();
         }
 
-        void LateUpdate() => RefreshGaps(Drive424PairClient.Now);
+        void LateUpdate() => RefreshGaps(CurrentTime);
         void RefreshGaps(double now)
         {
             if(double.IsNaN(now)||double.IsInfinity(now))return;
-            if(!owner || cars.Count==0 || Time.timeScale<=0)return;
+            if(!owner || cars.Count==0 || Time.timeScale<=0 && !replayObserver)return;
             if(now<nextGapRefresh)return;
             nextGapRefresh=now+GapRefreshSeconds; // 5 Hz, no catch-up; UI layout/avatar work remains 1 Hz.
             var current=autopilot?autopilot.recordedLap:null;
             if(current!=reference){reference=current;trace=current?new Drive424TrafficTrace(current):null;}
             float ownTime=0;
-            bool ownValid=trace!=null && trace.TryTime(owner.position,out ownTime);
+            bool ownValid=trace!=null && trace.TryTime(replayObserver?replayObserver.position:owner.position,out ownTime);
             foreach(var car in cars.Values) {
                 float gap=float.NaN;
                 Vector3 position=car.Pose?car.Pose.position:Vector3.zero;
@@ -227,7 +248,7 @@ namespace Perrinn.Drive424
             for (int i = 0; i < rows.Length; i++) {
                 if (!rows[i].activeSelf) continue;
                 var car = cars[rowIds[i]];
-                bool fresh = (sessionPhase == "active" || sessionPhase == "solo") && MotionAvailable(car,Drive424PairClient.Now);
+                bool fresh = (sessionPhase == "active" || sessionPhase == "solo") && MotionAvailable(car,CurrentTime);
                 // Never show an old numeric gap after a stale interval, even if
                 // fresh packets return before the next bounded gap projection.
                 if (!fresh) {car.GapText = "—";car.GapSeconds=float.NaN;}
@@ -274,6 +295,20 @@ namespace Perrinn.Drive424
         }
         Text ownPositionText;
         GameObject ownPosition, unknownDivider;
+        void RefreshOwnPosition()
+        {
+            if(!ownPositionText)return;
+            var nameInfo=new System.Globalization.StringInfo((ownName??"").Trim());
+            string name=nameInfo.LengthInTextElements>18?nameInfo.SubstringByTextElements(0,18)+"…":nameInfo.String;
+            ownPositionText.text=replayClock!=null?(string.IsNullOrWhiteSpace(name)?"Driver":name)
+                :string.IsNullOrWhiteSpace(name)?"You":name+" · You";
+            float width=Mathf.Min(PanelWidth-32,Mathf.Ceil(ownPositionText.preferredWidth)+20);
+            float line=(PanelWidth-width)*.5f-8;
+            Rect(ownPositionText.rectTransform,(PanelWidth-width)*.5f,0,width,24);
+            var left=ownPosition.transform.Find("Left rule") as RectTransform;
+            var right=ownPosition.transform.Find("Right rule") as RectTransform;
+            if(left)Rect(left,8,11,line,1);if(right)Rect(right,PanelWidth-8-line,11,line,1);
+        }
         void Build() {
             var root = new GameObject("Relative traffic", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
             root.transform.SetParent(owner, false);
@@ -294,15 +329,10 @@ namespace Perrinn.Drive424
             var markerBackground=ownPosition.GetComponent<Image>();
             markerBackground.color=new Color32(24,35,43,255);markerBackground.raycastTarget=false;
             ownPositionText=Label(ownPosition.transform,"You",0,0,PanelWidth,24,14,TextAnchor.MiddleCenter);
-            var nameInfo=new System.Globalization.StringInfo((ownName??"").Trim());
-            string name=nameInfo.LengthInTextElements>18?nameInfo.SubstringByTextElements(0,18)+"…":nameInfo.String;
-            ownPositionText.text=string.IsNullOrWhiteSpace(name)?"You":name+" · You";
             ownPositionText.color=new Color32(203,212,222,255);
-            float labelWidth=Mathf.Min(PanelWidth-32,Mathf.Ceil(ownPositionText.preferredWidth)+20);
-            float lineWidth=(PanelWidth-labelWidth)*.5f-8;
-            Rect(ownPositionText.rectTransform,(PanelWidth-labelWidth)*.5f,0,labelWidth,24);
-            Divider(ownPosition.transform,"Left rule",8,11,lineWidth);
-            Divider(ownPosition.transform,"Right rule",PanelWidth-8-lineWidth,11,lineWidth);
+            Divider(ownPosition.transform,"Left rule",8,11,0);
+            Divider(ownPosition.transform,"Right rule",PanelWidth-8,11,0);
+            RefreshOwnPosition();
             ownPosition.SetActive(false);
             unknownDivider=Divider(panel,"Unplaced opponents",0,0,PanelWidth);unknownDivider.SetActive(false);
             for (int i = 0; i < MaxCars; i++) {
@@ -448,6 +478,7 @@ namespace Perrinn.Drive424
             && uri.Scheme == "https" && uri.IsDefaultPort && string.IsNullOrEmpty(uri.UserInfo)
             && (uri.Host == "firebasestorage.googleapis.com" || uri.Host == "storage.googleapis.com");
         IEnumerator LoadAvatar(string id, Car car) {
+            bool replay=replayClock!=null;string key=AvatarKey(car.Driver);
             try { using (var request = new UnityWebRequest(car.Driver.avatarUrl, "GET")) {
                 avatarRequest = request;
                 var download = new BoundedImage(); request.downloadHandler = download; request.timeout = 5; request.redirectLimit = 0;
@@ -456,9 +487,16 @@ namespace Perrinn.Drive424
                 if (request.result != UnityWebRequest.Result.Success || !cars.TryGetValue(id, out current) || current != car) yield break;
                 var bytes = download.Bytes();
                 if (!SmallImage(bytes)) yield break;
-                var texture = new Texture2D(2, 2);
+                var texture = replay?new Texture2D(2,2,TextureFormat.RGBA32,false):new Texture2D(2,2);
                 if (!texture.LoadImage(bytes) || texture.width > 512 || texture.height > 512) { Destroy(texture); yield break; }
-                car.Avatar = texture; avatarCache[car.Driver.accountUid] = texture;
+                car.Avatar = texture;
+                var cache=replay?replayAvatars:avatarCache;
+                if(replay && cache.Count>=32) {
+                    string discard=null;
+                    foreach(var pair in cache)if(!cars.Values.Any(shown=>shown.Avatar==pair.Value)){discard=pair.Key;break;}
+                    if(discard!=null){Destroy(cache[discard]);cache.Remove(discard);}
+                }
+                cache[key] = texture;
             } } finally { avatarRequest = null; }
         }
         // Validate dimensions before decoding a public thumbnail into a texture.
@@ -507,6 +545,8 @@ namespace Perrinn.Drive424
             if (lightSprite) Destroy(lightSprite);
             if (lightTexture) Destroy(lightTexture);
             foreach (var avatar in avatarCache.Values) if (avatar) Destroy(avatar);
+            foreach(var avatar in replayAvatars.Values)if(avatar)Destroy(avatar);
+            replayAvatars.Clear();replayAvatarAttempts.Clear();
             avatarCache.Clear(); avatarAttempts.Clear(); cars.Clear();
             if (Mounted && panel) Destroy(panel.gameObject);
             if (canvas) Destroy(canvas.gameObject);

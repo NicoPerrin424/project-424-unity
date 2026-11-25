@@ -57,6 +57,7 @@ namespace Perrinn.Drive424
         #if UNITY_EDITOR
         bool editorEcho;
         public bool IsEditorEcho => editorEcho;
+        public event Action<Drive424PairProtocol.State, double> EditorSnapshotSent;
         public static Drive424LiveConnection CreateEditorEcho() => new Drive424LiveConnection();
         Drive424LiveConnection()
         {
@@ -288,6 +289,9 @@ namespace Perrinn.Drive424
             raceSends[sequence % 128] = now;
             if (sentSequences != null) sentSequences[sequence % 128] = sequence;
             socket.Send(packet, packet.Length);
+#if UNITY_EDITOR
+            if (!stop) EditorSnapshotSent?.Invoke(state, now);
+#endif
         }
 
         public bool LeaveSession()

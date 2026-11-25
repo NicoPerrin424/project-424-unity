@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   settings:
     templateName: Slip Control
-    verticalRange: 10
+    verticalRange: 12
     channels:
     - name: Speed
       displayName:
@@ -87,7 +87,7 @@ MonoBehaviour:
       logScale: 100
       displayColor: {r: 0.76, g: 0.55, b: 0.98, a: 1}
     - name: SlipControlDriveLimit
-      displayName: Drive Limit
+      displayName: Acceleration Target
       labelOffset: 0
       displayOrigin: 6.55
       displayRange: 1.65
@@ -97,7 +97,7 @@ MonoBehaviour:
       logScale: 100
       displayColor: {r: 0.77, g: 0.8, b: 0.84, a: 0.72}
     - name: SlipControlRegenLimit
-      displayName: Regen Limit
+      displayName: Braking Target
       labelOffset: -1
       displayOrigin: 6.55
       displayRange: 1.65
@@ -166,3 +166,23 @@ MonoBehaviour:
       logarithmic: 0
       logScale: 100
       displayColor: {r: 0.76, g: 0.55, b: 0.98, a: 1}
+    - name: SlipControlDriveAuthority
+      displayName: Acceleration Authority
+      labelOffset: 1
+      displayOrigin: 10.4
+      displayRange: 1.2
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.34, g: 0.96, b: 0.37, a: 0.8}
+    - name: SlipControlRegenAuthority
+      displayName: Braking Authority
+      labelOffset: 0
+      displayOrigin: 10.4
+      displayRange: 1.2
+      fitPositiveRange: 0
+      mirror: 0
+      logarithmic: 0
+      logScale: 100
+      displayColor: {r: 0.96, g: 0.35, b: 0.3, a: 0.8}

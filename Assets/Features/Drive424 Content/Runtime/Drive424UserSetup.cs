@@ -12,13 +12,18 @@ namespace Perrinn.Drive424
         public int schemaVersion, modelRevision;
         public float flap, brake, drive, regen, throttle, pedal, overrunTorque, overrunBalance, hydraulicGain;
         public float tcSlipTarget = 10f, tcStrength = 100f;
+        public float brakingSlipTarget = 10f, brakingStrength = 100f;
         public void Validate()
         {
             if (schemaVersion != 1 || modelRevision != 1) throw new InvalidDataException("Unsupported car setup.");
             Range(flap, -10, 10); Range(brake, 0, 100); Range(drive, 0, 100); Range(regen, 0, 100);
             Range(throttle, 1, 2); Range(pedal, 1, 2); Range(overrunTorque, -1000, 0);
-            Range(tcSlipTarget, 1, 30); Range(tcStrength, 0, 200);
+            Slip(tcSlipTarget,tcStrength); Slip(brakingSlipTarget,brakingStrength);
             Range(overrunBalance, 0, 100); Range(hydraulicGain, 0, 200);
+        }
+        static void Slip(float target,float authority) {
+            Range(target,5,20);Range(authority,0,100);
+            if(target%1!=0 || authority%25!=0)throw new InvalidDataException("Invalid slip control increment.");
         }
         static void Range(float value, float min, float max)
         {
@@ -27,7 +32,7 @@ namespace Perrinn.Drive424
         }
         public bool Matches(Perrinn424RuntimeSetup.Setup value, Perrinn424CarController car = null)
         {
-            return (!car || (car.tractionSlipTarget==tcSlipTarget && car.tractionStrength==tcStrength)) && value != null && Near(value.frontFlapAngleStatic, flap) && Near(value.hydraulicBrakeBalance, brake / 100f)
+            return (!car || (car.tractionSlipTarget==tcSlipTarget && car.tractionStrength==tcStrength && car.brakingSlipTarget==brakingSlipTarget && car.brakingStrength==brakingStrength)) && value != null && Near(value.frontFlapAngleStatic, flap) && Near(value.hydraulicBrakeBalance, brake / 100f)
                 && Near(value.powerBalanceDrive, drive / 100f) && Near(value.powerBalanceRegen, regen / 100f)
                 && Near(value.throttlePedalShape, throttle) && Near(value.brakePedalShape, pedal)
                 && Near(value.packTorqueOverrun, overrunTorque) && Near(value.powerBalanceOverrun, overrunBalance / 100f)
@@ -44,7 +49,7 @@ namespace Perrinn.Drive424
         DualMguTorqueMapAsset original, owned;
         Perrinn424RuntimeSetup fileSetup;
         bool fileEnabled;
-        float originalFlap, originalTcSlip, originalTcStrength;
+        float originalFlap, originalTcSlip, originalTcStrength, originalBrakingSlip, originalBrakingStrength;
         public static Drive424UserSetup Apply(GameObject target, Drive424UserSetupData data)
         {
             if (data == null) return null;
@@ -57,6 +62,7 @@ namespace Perrinn.Drive424
             var result = target.AddComponent<Drive424UserSetup>();
             result.car = car; result.aero = aero; result.original = original; result.originalFlap = aero.frontFlapStaticAngle;
             result.originalTcSlip = car.tractionSlipTarget; result.originalTcStrength = car.tractionStrength;
+            result.originalBrakingSlip=car.brakingSlipTarget;result.originalBrakingStrength=car.brakingStrength;
             result.fileSetup = target.GetComponent<Perrinn424RuntimeSetup>();
             result.fileEnabled = result.fileSetup && result.fileSetup.enabled;
             try {
@@ -69,6 +75,7 @@ namespace Perrinn.Drive424
                 map.packTorqueOverrun = data.overrunTorque; map.hydraulicBrakeGain = data.hydraulicGain;
                 car.SetTorqueMap(result.owned); aero.frontFlapStaticAngle = data.flap;
                 car.tractionSlipTarget = data.tcSlipTarget; car.tractionStrength = data.tcStrength;
+                car.brakingSlipTarget=data.brakingSlipTarget;car.brakingStrength=data.brakingStrength;
                 var observed = new Perrinn424RuntimeSetup.Setup();
                 if (!Perrinn424RuntimeSetup.CaptureSetup(car, aero, observed) || !data.Matches(observed,car))
                     throw new InvalidOperationException("The car did not apply the selected setup.");
@@ -86,7 +93,7 @@ namespace Perrinn.Drive424
             var previous=new Drive424UserSetupData {schemaVersion=1,modelRevision=1,flap=aero.frontFlapStaticAngle,
                 brake=map.hydraulicBrakeBalance*100,drive=map.powerBalanceDrive*100,regen=map.powerBalanceRegen*100,
                 throttle=map.throttleShape,pedal=map.brakeShape,overrunTorque=map.packTorqueOverrun,
-                overrunBalance=map.powerBalanceOverrun*100,hydraulicGain=map.hydraulicBrakeGain,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength};
+                overrunBalance=map.powerBalanceOverrun*100,hydraulicGain=map.hydraulicBrakeGain,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,brakingSlipTarget=car.brakingSlipTarget,brakingStrength=car.brakingStrength};
             try {
                 current.Write(data);car.SetTorqueMap(current.owned);
                 var observed=new Perrinn424RuntimeSetup.Setup();
@@ -104,6 +111,7 @@ namespace Perrinn.Drive424
             map.powerBalanceOverrun=data.overrunBalance/100;map.throttleShape=data.throttle;map.brakeShape=data.pedal;
             map.packTorqueOverrun=data.overrunTorque;map.hydraulicBrakeGain=data.hydraulicGain;aero.frontFlapStaticAngle=data.flap;
             car.tractionSlipTarget=data.tcSlipTarget;car.tractionStrength=data.tcStrength;
+            car.brakingSlipTarget=data.brakingSlipTarget;car.brakingStrength=data.brakingStrength;
         }
         public void Dispose() { Restore(); DestroyImmediate(this); }
         void OnDestroy() => Restore();
@@ -112,6 +120,7 @@ namespace Perrinn.Drive424
             if (car && original) {
                 car.SetTorqueMap(original);
                 car.tractionSlipTarget=originalTcSlip;car.tractionStrength=originalTcStrength;
+                car.brakingSlipTarget=originalBrakingSlip;car.brakingStrength=originalBrakingStrength;
                 if (aero) aero.frontFlapStaticAngle = originalFlap;
             }
             if (fileSetup) fileSetup.enabled = fileEnabled;

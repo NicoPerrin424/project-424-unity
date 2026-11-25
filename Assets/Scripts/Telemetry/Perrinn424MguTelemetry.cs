@@ -121,7 +121,7 @@ public class Perrinn424MguTelemetry : VehicleBehaviour
 
 	public class SlipControlTelemetry : Telemetry.ChannelGroup
 		{
-		public override int GetChannelCount () => 8;
+		public override int GetChannelCount () => 10;
 
 		public override Telemetry.PollFrequency GetPollFrequency () => Telemetry.PollFrequency.Normal;
 
@@ -139,6 +139,8 @@ public class Perrinn424MguTelemetry : VehicleBehaviour
 			channels[5].SetNameAndSemantic("SlipControlAppliedPowerRear", Telemetry.Semantic.Custom, signedPower);
 			channels[6].SetNameAndSemantic("SlipControlPowerCutFront", Telemetry.Semantic.Custom, cutPower);
 			channels[7].SetNameAndSemantic("SlipControlPowerCutRear", Telemetry.Semantic.Custom, cutPower);
+            channels[8].SetNameAndSemantic("SlipControlDriveAuthority", Telemetry.Semantic.Ratio);
+            channels[9].SetNameAndSemantic("SlipControlRegenAuthority", Telemetry.Semantic.Ratio);
 			}
 
 		public override void PollValues (float[] values, int index, Object instance)
@@ -146,8 +148,10 @@ public class Perrinn424MguTelemetry : VehicleBehaviour
 			var car = (Perrinn424CarController)instance;
 			var front = car.ReadSlipControlPower(true);
 			var rear = car.ReadSlipControlPower(false);
-			values[index] = Perrinn424.AxleSlipPowerControl.SlipLimit;
-			values[index + 1] = -Perrinn424.AxleSlipPowerControl.SlipLimit;
+			values[index] = car.tractionSlipTarget/100f;
+			values[index + 1] = -car.brakingSlipTarget/100f;
+            values[index + 8] = car.tractionStrength/100f;
+            values[index + 9] = car.brakingStrength/100f;
 			values[index + 2] = front.RequestedKw;
 			values[index + 3] = rear.RequestedKw;
 			values[index + 4] = front.AppliedKw;

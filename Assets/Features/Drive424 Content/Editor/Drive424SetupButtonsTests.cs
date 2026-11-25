@@ -43,7 +43,7 @@ namespace Perrinn.Drive424.EditorTools
                 plus.held=plus.edge=true;tick(false);Assert.That(car.tractionSlipTarget,Is.EqualTo(11));Assert.That(applications,Is.EqualTo(1));
                 plus.edge=false;tick(false);Assert.That(car.tractionSlipTarget,Is.EqualTo(11));
                 plus.edge=minus.edge=true;tick(false);Assert.That(applications,Is.EqualTo(1));
-                minus.edge=false;car.tractionSlipTarget=30;tick(false);Assert.That(car.tractionSlipTarget,Is.EqualTo(30));Assert.That(applications,Is.EqualTo(1));
+                minus.edge=false;car.tractionSlipTarget=20;tick(false);Assert.That(car.tractionSlipTarget,Is.EqualTo(20));Assert.That(applications,Is.EqualTo(1));
                 car.tractionSlipTarget=12;tick(true);tick(false);Assert.That(car.tractionSlipTarget,Is.EqualTo(12));
                 plus.held=plus.edge=false;tick(false);plus.held=plus.edge=true;tick(false);Assert.That(car.tractionSlipTarget,Is.EqualTo(13));
                 var revision=typeof(VehiclePhysics.UI.InputSetupDialog).GetProperty("ConfigurationRevision");

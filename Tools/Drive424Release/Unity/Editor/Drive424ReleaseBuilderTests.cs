@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using Perrinn.Drive424;
 using UnityEditor;
@@ -23,6 +24,27 @@ public class Drive424ReleaseBuilderTests
         Assert.That(player, Is.Not.Null);
         string guid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(MonoScript.FromMonoBehaviour(player)));
         Assert.That(File.ReadAllText(path), Does.Contain("guid: " + guid));
+    }
+
+    [Test]
+    public void CurrentTelemetryDefinitionReplacesDownloadedLegacyGraphWithoutChangingTheSourceAsset()
+    {
+        Drive424ReleaseBuilder.CreateBaseScene();
+        var player=UnityEngine.Object.FindObjectOfType<Drive424Player>();
+        var car=PrefabUtility.LoadPrefabContents("Assets/424 Setups/PERRINN 424 base.prefab");
+        ScriptableObject copy=null;
+        try {
+            var tools=car.GetComponentInChildren<VehiclePhysics.VPTelemetryDisplay>(true);
+            int index=Array.FindIndex(tools.templates,item=>item && item.name=="Slip Control");
+            Assert.That(index,Is.GreaterThanOrEqualTo(0));
+            var original=tools.templates[index];string before=JsonUtility.ToJson(original);
+            var legacy=UnityEngine.Object.Instantiate(original);copy=legacy;legacy.name="Slip Control";tools.templates[index]=legacy;
+            JsonUtility.FromJsonOverwrite("{\"settings\":{\"templateName\":\"Slip Control\",\"verticalRange\":10,\"channels\":[]}}",legacy);
+            player.ApplyTelemetryTemplates(car.GetComponent<Perrinn424CarController>());
+            string updated=JsonUtility.ToJson(legacy);
+            Assert.That(updated,Does.Contain("SlipControlDriveAuthority").And.Contain("SlipControlRegenAuthority").And.Contain("Acceleration Target").And.Contain("Braking Target"));
+            Assert.That(JsonUtility.ToJson(original),Is.EqualTo(before));
+        } finally {if(copy)UnityEngine.Object.DestroyImmediate(copy);PrefabUtility.UnloadPrefabContents(car);}
     }
 
     [Test]

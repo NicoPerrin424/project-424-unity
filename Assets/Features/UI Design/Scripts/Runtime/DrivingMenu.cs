@@ -31,7 +31,7 @@ namespace Perrinn424.UI
         public DrivingMenu(DrivingMenuStyle style, Transform parent, Rect area, float rowHeight, float rowGap,
             float columnGap, UnityAction resume, UnityAction toggleAutopilot, UnityAction toggleHatch,
             UnityAction resetSimulation, UnityAction settings, UnityAction guide, UnityAction lapTimes,
-            UnityAction confirmExit, UnityAction recenter = null, UnityAction setup = null, UnityAction display = null, UnityAction session = null)
+            UnityAction confirmExit, UnityAction recenter = null, UnityAction setup = null, UnityAction display = null, UnityAction session = null, UnityAction replay = null)
         {
             float top = area.y;
             Resume = style.Button(parent, "Back to driving", area.x, top, area.width, rowHeight, resume, true);
@@ -69,6 +69,10 @@ namespace Perrinn424.UI
                     left += settingsWidth + columnGap;
                 }
                 if (session != null) style.Button(parent, "Session", left, top, settingsWidth, rowHeight, session);
+                top += rowHeight + rowGap;
+            }
+            if (replay != null) {
+                style.Button(parent, "Replay", area.x, top, area.width, rowHeight, replay);
                 top += rowHeight + rowGap;
             }
             style.Button(parent, ExitLabel, area.x, top, area.width, rowHeight, confirmExit);

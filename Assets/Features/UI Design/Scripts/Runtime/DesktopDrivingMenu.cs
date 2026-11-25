@@ -62,7 +62,11 @@ namespace Perrinn424.UI
             style.Fill(DrivingMenuStyle.Rect(menu, "Header rule", 24, 69, 512, 2), DrivingMenuStyle.Line);
             menuActions = new DrivingMenu(style, menu, new Rect(24, 92, 512, 0), 58, 12, 12,
                 Close, ToggleAutopilot, ToggleHatch, ResetSimulation, OpenSettings, OpenGuide,
-                timer ? (UnityEngine.Events.UnityAction)OpenLapTimes : null, OpenExitConfirmation, setup: OpenSetup, display: OpenDisplay, session: OpenSession);
+                timer ? (UnityEngine.Events.UnityAction)OpenLapTimes : null, OpenExitConfirmation, setup: OpenSetup, display: OpenDisplay, session: OpenSession,
+                replay: () => {
+                    if(Drive424RecordingAccess.Current?.Valid!=true){settingsStatus.text="Start a new drive from the website to enable replay.";return;}
+                    Close();var car=Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;Drive424ReplayRuntime.Open(car,overlay.transform);
+                });
             if (timer)
             {
                 lapTimes = new DrivingLapTimingView(style, launcherParent, overlay.transform, DrivingLapTiming.GetOrCreate(timer), OpenMenu);

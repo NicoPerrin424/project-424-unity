@@ -17,7 +17,9 @@ namespace Perrinn424
         private readonly MguTorqueProvider.MguTorqueDelegate mapTorque;
         private float slip;
         private float driveStrength = 1f, driveTarget = SlipLimit;
-        public void Configure(float target,float strength) {driveTarget=target;driveStrength=strength;}
+        private float brakingStrength = 1f, brakingTarget = SlipLimit;
+        public void Configure(float target,float strength,float brakingTarget = SlipLimit,float brakingStrength = 1f)
+        {driveTarget=target;driveStrength=strength;this.brakingTarget=brakingTarget;this.brakingStrength=brakingStrength;}
         private float step;
         private float driveError;
         private bool needsUpdate;
@@ -49,7 +51,7 @@ namespace Perrinn424
             slip = estimatedSlip;
             float slipTarget = driveTarget;
             step = deltaTime;
-            // A continuous target envelope: constant axle speed until 10% slip demands more.
+            // A continuous target envelope: constant axle speed until the configured slip target demands more.
             // Normalization retains the existing ratio gains above the handover speed.
             float referenceSpeed = Mathf.Max(estimatedSpeed, LaunchWheelSpeed / (1f + slipTarget));
             float targetSpeed = referenceSpeed * (1f + slipTarget);
@@ -60,7 +62,7 @@ namespace Perrinn424
             stepPowerSamples = 0;
             reductionKw = 0f;
             needsUpdate = ((IsFinite(driveError) && driveError > 0f)
-                || (IsFinite(slip) && slip < -SlipLimit)) && step > 0f;
+                || (IsFinite(slip) && slip < -brakingTarget)) && step > 0f;
             if (!needsUpdate)
                 Reset();
         }
@@ -82,8 +84,8 @@ namespace Perrinn424
             int direction = power > 0f ? 1 : power < 0f ? -1 : 0;
             float requestKw = Mathf.Abs(power) * 0.001f;
             float maximumCutKw = requestKw;
-            float error = direction > 0 ? driveError : -slip - SlipLimit;
-            bool canReduce = (direction < 0 || driveStrength > 0f) && direction != 0 && requestKw > 0f && IsFinite(requestKw)
+            float error = direction > 0 ? driveError : -slip - brakingTarget;
+            bool canReduce = (direction > 0 ? driveStrength > 0f : brakingStrength > 0f) && direction != 0 && requestKw > 0f && IsFinite(requestKw)
                 && IsFinite(error) && error > 0f;
             if (needsUpdate)
             {
@@ -126,7 +128,7 @@ namespace Perrinn424
             derivative = Mathf.Lerp(derivative, rawDerivative, step / (DerivativeTimeConstant + step));
             previousError = error;
 
-            float gain = direction > 0 ? driveStrength : 1f;
+            float gain = direction > 0 ? driveStrength : brakingStrength;
             float pd = gain * (ProportionalGain * error + DerivativeGain * derivative);
             // Bound the stored integral by the available command to prevent windup.
             integral = Mathf.Clamp(integral + gain * IntegralGain * error * step, 0f, Mathf.Max(0f, maximumCutKw - pd));
