@@ -25,14 +25,13 @@ namespace Perrinn424
         int temperatureId = -1;
         float nextRefresh;
         float nextReferenceRefresh;
-        LapTimer timer;
         BaseAutopilot reference;
         FPSCounter fpsCounter;
 
         public override void OnEnableVehicle()
         {
             throttleId = brakeId = temperatureId = -1;
-            timer = FindTimingSource();
+            OnboardHudBuild.Apply(this, OnboardHudBuild.ReadNumber(Environment.GetCommandLineArgs()));
             reference = vehicle.GetComponentInChildren<BaseAutopilot>();
             fpsCounter = new FPSCounter();
             nextRefresh = 0;
@@ -40,7 +39,6 @@ namespace Perrinn424
             Set(throttle, "--");
             Set(brake, "--");
             Set(batteryTemperature, "--");
-            Set(idealLap, "--:--.---");
             Set(framesPerSecond, "--");
             RefreshReference();
         }
@@ -58,8 +56,6 @@ namespace Perrinn424
             {
                 nextReferenceRefresh = Time.unscaledTime + .25f;
                 RefreshReference();
-                if (timer == null || !timer.isActiveAndEnabled) timer = FindTimingSource();
-                Set(idealLap, timer != null ? FormatIdealLap(timer.idealLapTime, timer.sectorCount) : "--:--.---");
             }
         }
 
@@ -98,11 +94,9 @@ namespace Perrinn424
             if (reference == null || reference is Autopilot autopilot && autopilot.recordedLap == null)
             {
                 Set(referenceLap, "--:--.---");
-                Set(recordedDate, "--");
                 return;
             }
             Set(referenceLap, FormatReferenceLap(reference.Duration));
-            Set(recordedDate, FormatRecordedDate(reference.Timestamp));
         }
 
         public override void UpdateAfterFixedUpdate()

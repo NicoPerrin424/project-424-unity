@@ -105,6 +105,7 @@ namespace Perrinn424.EditorTools
                 hud.rearView.raycastTarget = false;
                 ConfigureReferenceColumn(hud);
                 ConfigureWideLayout(hud);
+                OnboardHudBuild.Apply(hud, 0);
                 var camera = root.GetComponentInChildren<Camera>(true);
                 camera.targetTexture = target;
                 camera.stereoTargetEye = StereoTargetEyeMask.None;
@@ -122,7 +123,9 @@ namespace Perrinn424.EditorTools
         {
             var root = PrefabUtility.LoadPrefabContents(DisplayPath);
             try {
-                ConfigureWideLayout(root.GetComponentInChildren<OnboardHudDisplay>(true));
+                var hud = root.GetComponentInChildren<OnboardHudDisplay>(true);
+                ConfigureWideLayout(hud);
+                OnboardHudBuild.Apply(hud, 0);
                 PrefabUtility.SaveAsPrefabAsset(root, DisplayPath);
             } finally { PrefabUtility.UnloadPrefabContents(root); }
             var feed = AssetDatabase.LoadAssetAtPath<RenderTexture>("Assets/Features/Utilities/Runtime/Camera/Content/Onboard Camera.renderTexture");
@@ -318,12 +321,17 @@ namespace Perrinn424.EditorTools
             if (Vector3.Distance(bounds.size, new Vector3(.300f, .0375f, .005f)) > .000001f) throw new Exception("HUD dimensions differ from Onshape.");
             var hud = group.GetComponentInChildren<OnboardHudDisplay>(true);
             if (hud == null || hud.throttle == null || hud.brake == null || hud.batteryTemperature == null || hud.framesPerSecond == null || hud.referenceLap == null || hud.recordedDate == null || hud.idealLap == null || hud.rearView == null || hud.rearView.texture == null) throw new Exception("HUD data or camera binding is missing.");
-            var details = new[] { hud.framesPerSecond, hud.referenceLap, hud.recordedDate, hud.idealLap };
+            var buildValue = hud.transform.Find("Build Value");
+            var details = buildValue
+                ? new[] { buildValue.GetComponent<Text>(), hud.framesPerSecond, hud.referenceLap }
+                : new[] { hud.framesPerSecond, hud.referenceLap, hud.recordedDate, hud.idealLap };
+            string[] captions = buildValue ? new[] { "BUILD", "FPS", "Reference" } : new[] { "FPS", "Reference", "Recorded", "Current" };
+            if (buildValue && (hud.idealLap.gameObject.activeSelf || hud.transform.Find("Current Label").gameObject.activeSelf)) throw new Exception("The former Current row must be hidden.");
+            if (buildValue && (hud.recordedDate.gameObject.activeSelf || hud.transform.Find("Recorded Date Label").gameObject.activeSelf)) throw new Exception("The reference recording date must be hidden.");
             for (int i = 0; i < details.Length; ++i)
             {
                 var rect = details[i].rectTransform;
                 var label = details[i].transform.parent.Find(details[i].name.Replace(" Value", " Label")).GetComponent<Text>();
-                string[] captions = { "FPS", "Reference", "Recorded", "Current" };
                 if (label.text != captions[i] || label.alignment != TextAnchor.MiddleLeft || label.rectTransform.anchoredPosition.y != rect.anchoredPosition.y || label.rectTransform.anchoredPosition.x + label.rectTransform.sizeDelta.x >= rect.anchoredPosition.x || rect.sizeDelta.y < 48) throw new Exception("HUD details must use aligned single-line label/value rows.");
                 if (details[i].alignment != TextAnchor.MiddleRight || Mathf.Abs(rect.anchoredPosition.x + rect.sizeDelta.x - 2024) > .01f || i > 0 && details[i - 1].rectTransform.anchoredPosition.y <= rect.anchoredPosition.y) throw new Exception("HUD reference column order or numeric alignment is incorrect.");
             }

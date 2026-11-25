@@ -22,6 +22,7 @@ from browser_approval import BrowserApproval, ORIGINS as REMEMBER_ORIGINS, finge
 from native_window import foreground
 from launcher_version import launcher_id
 from content_selection import ContentSelection, MAX_SELECTION
+from release_build import build_number
 from driver_appearance import appearance_arguments, validate_appearance, MAX_APPEARANCE
 from launcher_update import LauncherUpdate
 from reference_store import ReferenceStore
@@ -313,11 +314,11 @@ class Connection(ThreadingHTTPServer):
         catalog=store.content/'v1/catalog.json'
         expected=store.config['files']['v1/catalog.json']['sha256']
         settings=store.settings()
-        settings_arguments=[]
+        settings_arguments=['-drive424BuildNumber',str(build_number(self.stores,self.launcher_id,track))]
         if settings is not None:
             settings_path=store.content/store.config['settingsFile']
             settings_hash=store.config['files'][store.config['settingsFile']]['sha256']
-            settings_arguments=['-drive424Settings',str(settings_path),'-drive424SettingsSha256',settings_hash,'-drive424ReleaseVersion',str(store.config['version'])]
+            settings_arguments+=['-drive424Settings',str(settings_path),'-drive424SettingsSha256',settings_hash,'-drive424ReleaseVersion',str(store.config['version'])]
         reference_arguments=[]
         if 'competition' in store.config:
             if not self.reference_api:raise ValueError('Update the base application for compatible references.')
