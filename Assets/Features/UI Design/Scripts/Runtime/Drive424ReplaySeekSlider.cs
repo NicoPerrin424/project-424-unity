@@ -19,6 +19,7 @@ namespace Perrinn424.UI
             PointerHeld=true;pointerId=pointer.pointerId;first=Position(pointer);dragged=false;
             if(EventSystem.current)EventSystem.current.SetSelectedGameObject(gameObject,pointer);
         }
+        public override void OnInitializePotentialDrag(PointerEventData pointer){pointer.useDragThreshold=true;}
         public override void OnDrag(PointerEventData pointer)
         {
             if(!PointerHeld || pointer.pointerId!=pointerId)return;

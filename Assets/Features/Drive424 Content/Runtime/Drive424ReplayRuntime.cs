@@ -146,8 +146,10 @@ namespace Perrinn.Drive424
             for(int offset=0;offset<24;offset++) {
                 long selectedHour=hour+offset*3600000L;
                 if(selectedHour>now || selectedHour+3600000<=now-RetentionDays*86400000L)continue;
+                while(loading!=null || prefetch!=null || pendingSeek.HasValue)yield return null;
                 if(Drive424PairClient.Now>=indexDeadline){view.IndexUnavailable();break;}
                 yield return ReadHour(selectedHour,false);
+                yield return null; // Give foreground playback/prefetch the serial HTTP lane first.
             }
             indexing=null;
         }

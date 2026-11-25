@@ -238,6 +238,9 @@ public sealed class Drive424LocalReplayTests
                     UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
                     UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
                 }
+                pointer.useDragThreshold=false;
+                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.initializePotentialDrag);
+                Assert.That(pointer.useDragThreshold,Is.True,"Small pointer motion must remain a click instead of starting a zoom gesture");
                 Click(0,1);
                 Assert.That(sought,Is.EqualTo(64800000).Within(8),"A click selects the exact progress position");
                 yield return null;yield return null;
@@ -320,8 +323,16 @@ public sealed class Drive424LocalReplayTests
                 Assert.That(typeof(Drive424ReplayRuntime).GetField("loading",runtimeFlags).GetValue(runtime),Is.Null,"Background day indexes do not keep the player in Loading");
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
                 float zoomed=slider.maxValue;
+                bool holdLane=true;
+                IEnumerator PlaybackLane(){while(holdLane)yield return null;}
+                RuntimeField("prefetch",runtime.StartCoroutine(PlaybackLane()));
                 holdBackground=false;
-                for(int frame=0;frame<60 && loadedHours.Count<24;frame++)yield return null;
+                for(int frame=0;frame<5;frame++)yield return null;
+                int waiting=order.Count;
+                for(int frame=0;frame<3;frame++)yield return null;
+                Assert.That(order.Count,Is.EqualTo(waiting),"Background indexing yields the lane to playback prefetch");
+                holdLane=false;RuntimeField("prefetch",null);
+                for(int frame=0;frame<120 && loadedHours.Count<24;frame++)yield return null;
                 Assert.That(loadedHours.Count,Is.EqualTo(24));Assert.That(order.Count,Is.EqualTo(24));
                 Assert.That(maximumRequests,Is.EqualTo(1),"Progressive indexing stays serial");
                 Assert.That(slider.maxValue,Is.EqualTo(zoomed),"Arriving metadata preserves the user's zoom");
