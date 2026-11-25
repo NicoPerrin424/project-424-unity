@@ -30,6 +30,8 @@ namespace Perrinn424.CameraSystem
         public Transform target;
         public CinemachineBrain output;
         public Shot[] shots;
+        // Replay supplies an unscaled clock so a paused seek can reacquire a shot.
+        public Func<float> EvaluationClock { get; set; }
         public int ActiveShotIndex { get; private set; } = -1;
         public float Progress { get; private set; }
         public float LastCutTime { get; private set; }
@@ -74,7 +76,7 @@ namespace Perrinn424.CameraSystem
             float wallTime = Time.realtimeSinceStartup;
             if (!entering && wallTime < nextWallEvaluation) return;
             nextWallEvaluation = wallTime + EvaluationInterval;
-            try { Evaluate(target.position, Time.time, entering); }
+            try { Evaluate(target.position, EvaluationClock?.Invoke() ?? Time.time, entering); }
             catch (InvalidOperationException error)
             {
                 Debug.LogError("Silverstone broadcast configuration: " + error.Message, this);

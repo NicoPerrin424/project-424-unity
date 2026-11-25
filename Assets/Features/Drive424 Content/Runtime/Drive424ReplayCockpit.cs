@@ -15,6 +15,8 @@ namespace Perrinn.Drive424
         readonly DashboardDisplay dash;
         readonly bool hudEnabled,dashEnabled;
         readonly Dictionary<Renderer,bool> meshes=new Dictionary<Renderer,bool>();
+        readonly Perrinn424.FPSCounter fps=new Perrinn424.FPSCounter();
+        int fpsFrame=-1;
         Perrinn424CarController followed;
         public Drive424ReplayCockpit(Perrinn424CarController source)
         {
@@ -39,13 +41,13 @@ namespace Perrinn.Drive424
         }
         public void Tick(Drive424PairProtocol.State state)
         {
+            RefreshFrameRate();
             if(!followed)return;
             if(hud) {
                 Set(hud.throttle,Mathf.RoundToInt(Mathf.Clamp01(state.throttle/10000f)*100).ToString());
                 Set(hud.brake,Mathf.RoundToInt(Mathf.Clamp01(state.brake/10000f)*100).ToString());
                 Set(hud.batteryTemperature,"--");Set(hud.referenceLap,"--:--.---");
                 Set(hud.recordedDate,"--");Set(hud.idealLap,"--:--.---");
-                Set(hud.framesPerSecond,Time.unscaledDeltaTime>0?(1/Time.unscaledDeltaTime).ToString("0",CultureInfo.InvariantCulture):"--");
             }
             if(dash) {
                 float speed=state.velocity.magnitude;
@@ -63,6 +65,11 @@ namespace Perrinn.Drive424
                 if(dash.drsImage)dash.drsImage.color=new Color32(255,255,255,followed.data.Get(Channel.Custom,Perrinn424Data.DrsPosition)>0?(byte)255:(byte)0);
                 if(dash.autopilotImage)dash.autopilotImage.color=Color.clear;
             }
+        }
+        public void RefreshFrameRate()
+        {
+            if(fpsFrame==Time.frameCount)return;fpsFrame=Time.frameCount;fps.Update();
+            if(hud)Set(hud.framesPerSecond,fps.Current>0?fps.Current.ToString("0",CultureInfo.InvariantCulture):"--");
         }
         static void Set(Text label,string value){if(label)label.text=value;}
         public void Dispose()

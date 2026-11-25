@@ -38,6 +38,7 @@ namespace Perrinn.Drive424
             hold=new Drive424ReplaySourceHold(source);
             cockpit=new Drive424ReplayCockpit(source);
         }
+        public void RefreshFrameRate()=>cockpit.RefreshFrameRate();
         public void Feed(Drive424RecordingData.Frame frame,Drive424RecordedDriver driver,long time)
         {
             at=time;

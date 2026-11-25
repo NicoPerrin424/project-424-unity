@@ -61,21 +61,24 @@ namespace Perrinn.Drive424
         void Toggle()
         {
             if(loading!=null)return;
-            if(data==null){loading=StartCoroutine(LoadAt((long)at,true));return;}
+            if(data==null){
+                var next=index?.parts.FirstOrDefault(item=>item.startedAt>at);
+                loading=StartCoroutine(LoadAt(next?.startedAt??(long)at,true));return;
+            }
             playing=!playing;
             if(playing){actors.Rebase((long)at);Time.timeScale=1;}else Time.timeScale=0;
         }
         void Seek(long target)
         {
             if(index==null)return;
-            pendingSeek=Math.Max(hour,Math.Min(hour+86399999,target));
+            pendingSeek=Math.Max(hour,Math.Min(hour+86399999,target));Time.timeScale=0;
             if(Drive424PairClient.Now-lastSeek<.5)return;
             ApplySeek();
         }
         void ApplySeek()
         {
             if(!pendingSeek.HasValue)return;
-            long target=pendingSeek.Value;pendingSeek=null;lastSeek=Drive424PairClient.Now;
+            long target=pendingSeek.Value;pendingSeek=null;at=target;lastSeek=Drive424PairClient.Now;
             CancelLoad();loading=StartCoroutine(LoadAt(target,playing));
         }
         void SelectHour(long value)
@@ -123,7 +126,6 @@ namespace Perrinn.Drive424
             while(prefetch!=null)yield return null;
             if(index==null || target<hour || target>=hour+86400000){loading=null;seeking=false;yield break;}
             part=index.parts.LastOrDefault(item=>item.startedAt<=target && item.endedAt>=target);
-            if(part==null)part=index.parts.FirstOrDefault(item=>item.startedAt>=target)??index.parts.LastOrDefault();
             if(part==null){actors.Reset();view.Status("");playing=false;loading=null;seeking=false;yield break;}
             target=Math.Max(part.startedAt,Math.Min(part.endedAt,target));at=target;
             if(!cache.TryGetValue(part.id,out data)) {
@@ -154,7 +156,7 @@ namespace Perrinn.Drive424
             foreach(var frame in latest.Values.SelectMany(value=>value).OrderBy(value=>value.at))
                 if(target-frame.at<=250)actors.Feed(frame,data.Header.drivers[frame.car],target);
             actors.Rebase(target);actors.Tick(target,true);view.Status("");
-            playing=resume;Time.timeScale=playing?1:0;loading=null;seeking=false;
+            playing=resume;Time.timeScale=playing && !pendingSeek.HasValue?1:0;loading=null;seeking=false;
         }
         IEnumerator Prefetch(Drive424RecordingPart upcoming)
         {
@@ -198,8 +200,9 @@ namespace Perrinn.Drive424
         {
             if(closed)return;
             if(!source || access==null || !access.Valid || source.GetComponent<Drive424LiveRuntime>()?.Connection?.Running==true){Close();return;}
+            actors.RefreshFrameRate();
             if(pendingSeek.HasValue && Drive424PairClient.Now-lastSeek>=.5)ApplySeek();
-            if(playing && loading==null && !seeking && data!=null) {
+            if(playing && loading==null && !seeking && !pendingSeek.HasValue && data!=null) {
                 at+=Math.Min(.1,Time.unscaledDeltaTime)*1000;
                 int work=0;
                 while(cursor<data.Frames.Length && data.Frames[cursor].at<=at && work++<200) {
@@ -215,8 +218,8 @@ namespace Perrinn.Drive424
                 var next=index.parts.FirstOrDefault(item=>item.startedAt>part.startedAt);
                 if(next!=null && !cache.ContainsKey(next.id) && prefetchTried.Add(next.id))prefetch=StartCoroutine(Prefetch(next));
             }
-            if(loading==null && !seeking)actors.Tick((long)at,!playing);
-            view.Tick((long)at,playing,actors.SelectedName,actors.Count);
+            if(loading==null && !seeking && !pendingSeek.HasValue)actors.Tick((long)at,!playing);
+            view.Tick(pendingSeek??(long)at,playing,actors.SelectedName,actors.Count);
         }
         public void Close()
         {

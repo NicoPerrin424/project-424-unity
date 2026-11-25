@@ -29,11 +29,7 @@ namespace Perrinn.Drive424
         {
             if(!Followed || !Controller)return;
             if(mirror)mirror.SetPositionAndRotation(Followed.TransformPoint(mirrorOffset),Followed.rotation*mirrorRelative);
-            if(Controller.CurrentMode!=CameraController.Mode.Tv)return;
-            var output=Controller.mainCamera;
-            float distance=Vector3.Distance(output.transform.position,Followed.position);
-            // Frame the selected car rather than inheriting a distant fixed lens.
-            output.fieldOfView=Mathf.Clamp(2*Mathf.Atan2(6,Mathf.Max(1,distance))*Mathf.Rad2Deg,3,60);
+
         }
         void OnDestroy()
         {

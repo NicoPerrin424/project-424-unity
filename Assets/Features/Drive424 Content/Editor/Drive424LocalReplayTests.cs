@@ -181,12 +181,24 @@ public sealed class Drive424LocalReplayTests
             var uiRoot=new GameObject("Recorded timeline test",typeof(RectTransform),typeof(UnityEngine.Canvas),typeof(UnityEngine.UI.GraphicRaycaster));
             var events=new GameObject("Replay UI events",typeof(UnityEngine.EventSystems.EventSystem));
             IDisposable timeline=null;
+            var runtimeObject=new GameObject("Replay pointer runtime regression");
+            var runtime=runtimeObject.AddComponent<Drive424ReplayRuntime>();
+            var runtimeFlags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
+            void RuntimeField(string name,object value)=>typeof(Drive424ReplayRuntime).GetField(name,runtimeFlags).SetValue(runtime,value);
+            RuntimeField("source",source);RuntimeField("oldTime",Time.timeScale);RuntimeField("hour",0L);
+            RuntimeField("access",new Drive424RecordingAccess {version=1,accountUid="test",trackId="silverstone",token="signed.permission",expiresAt=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+60000,
+                indexUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex",chunkUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk"});
+            RuntimeField("actors",new Drive424ReplayActors(source,"test"));Time.timeScale=0;
+            RuntimeField("index",new Drive424RecordingIndex {parts=new[]{new Drive424RecordingPart {id="cached",startedAt=0,endedAt=60000}}});
+            string fixture=(string)typeof(Drive424RecordingTests).GetField("Fixture",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static).GetRawConstantValue();
+            ((Dictionary<string,Drive424RecordingData>)typeof(Drive424ReplayRuntime).GetField("cache",runtimeFlags).GetValue(runtime))["cached"]=Drive424RecordingData.Decode(Convert.FromBase64String(fixture),"silverstone");
             try {
                 uiRoot.GetComponent<Canvas>().renderMode=RenderMode.ScreenSpaceOverlay;
-                long sought=-1;
+                long sought=-1;bool driveSeek=false;
                 var viewType=typeof(Perrinn424.UI.UserInterfaceController).Assembly.GetType("Perrinn424.UI.Drive424ReplayView",true);
                 timeline=(IDisposable)Activator.CreateInstance(viewType,new object[] {uiRoot.transform,(Action)(()=>{}),
-                    (Action<long>)(value=>sought=value),(Action<long>)(_=>{}),(Action)(()=>{})});
+                    (Action<long>)(value=>{sought=value;if(driveSeek)typeof(Drive424ReplayRuntime).GetMethod("Seek",runtimeFlags).Invoke(runtime,new object[]{value});}),(Action<long>)(_=>{}),(Action)(()=>{})});
+                RuntimeField("view",timeline);
                 viewType.GetMethod("Tick").Invoke(timeline,new object[] {0L,false,"Recorded driver",2});
                 var buttons=uiRoot.GetComponentsInChildren<UnityEngine.UI.Button>();
                 var back=Array.Find(buttons,b=>b.GetComponentInChildren<UnityEngine.UI.Text>().text=="‹ 10s");
@@ -195,6 +207,7 @@ public sealed class Drive424LocalReplayTests
                 back.onClick.Invoke();Assert.That(sought,Is.EqualTo(-10000));
                 forward.onClick.Invoke();Assert.That(sought,Is.EqualTo(10000));
                 Assert.That(uiRoot.GetComponentsInChildren<UnityEngine.UI.Dropdown>().Length,Is.EqualTo(1));
+                RuntimeField("pendingSeek",null);RuntimeField("lastSeek",-10d);driveSeek=true;
                 viewType.GetMethod("SetHour").Invoke(timeline,new object[]{0L,new Drive424RecordingIndex {parts=new[]{new Drive424RecordingPart {raceStarts=new[]{64800000L}}}}});
                 Canvas.ForceUpdateCanvases();
                 yield return null; // Populate native CanvasRenderer depths before the pointer raycast.
@@ -209,6 +222,12 @@ public sealed class Drive424LocalReplayTests
                 Assert.That(hits,Is.Not.Empty,"The timeline needs a real clickable hit area");
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
                 Assert.That(sought,Is.EqualTo(64800000),"Clicking a subtle race marker selects its exact confirmed start");
+                viewType.GetMethod("Tick").Invoke(timeline,new object[]{0L,false,"Recorded driver",2});
+                Assert.That(slider.value,Is.EqualTo(64800000).Within(8),"A rendered update must not pull the held cursor back");
+                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+                yield return null;yield return null;
+                Assert.That((double)typeof(Drive424ReplayRuntime).GetField("at",runtimeFlags).GetValue(runtime),Is.EqualTo(64800000),"Selecting a gap keeps the requested time instead of snapping to another recording");
+                Assert.That(typeof(Drive424ReplayRuntime).GetField("request",runtimeFlags).GetValue(runtime),Is.Null,"A gap seek makes no recording download");
                 long beforeZoom=sought;
                 pointer.scrollDelta=Vector2.up;
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
@@ -217,8 +236,16 @@ public sealed class Drive424LocalReplayTests
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
                 Assert.That(slider.maxValue,Is.EqualTo(21600000-1));
                 Assert.That(sought,Is.EqualTo(beforeZoom),"Inspecting and zooming must not start another download");
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.5f,-rect.rect.height*.5f)));
+                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.25f,-rect.rect.height*.5f)));
+                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.dragHandler);
+                long dragged=sought;Assert.That(dragged,Is.LessThan(64800000));
+                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+                float committed=Time.realtimeSinceStartup+.7f;while(Time.realtimeSinceStartup<committed)yield return null;
+                Assert.That((double)typeof(Drive424ReplayRuntime).GetField("at",runtimeFlags).GetValue(runtime),Is.EqualTo(dragged),"Drag release commits the inspected time through the runtime's seek throttle");
                 Assert.That(uiRoot.GetComponent<RectTransform>().rect.width,Is.GreaterThan(rect.rect.width*rect.lossyScale.x));
-            } finally {timeline?.Dispose();Object.DestroyImmediate(uiRoot);Object.DestroyImmediate(events);}
+            } finally {runtime.Close();Object.DestroyImmediate(runtimeObject);timeline?.Dispose();Object.DestroyImmediate(uiRoot);Object.DestroyImmediate(events);}
             Object.DestroyImmediate(template);
         } finally {
             player?.Dispose(); Object.DestroyImmediate(controls); Object.DestroyImmediate(rigObject);

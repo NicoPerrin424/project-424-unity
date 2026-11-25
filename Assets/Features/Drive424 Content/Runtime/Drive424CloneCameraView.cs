@@ -12,6 +12,7 @@ namespace Perrinn.Drive424
     // actors, controls or hardware handlers are cloned. Everything is session-owned.
     public sealed class Drive424CloneCameraView : IDisposable
     {
+        struct Director { public SilverstoneBroadcastDirector Value;public Transform Target;public Func<float> Clock; }
         struct Shot { public CinemachineVirtualCameraBase Camera; public Transform LookAt, Follow; }
         readonly CameraController controller;
         readonly VPCameraController rig;
@@ -22,6 +23,7 @@ namespace Perrinn.Drive424
         readonly float originalFov;
         readonly bool originalFollowVelocity;
         readonly int originalIndex;
+        readonly List<Director> directors=new List<Director>();
         readonly List<Shot> shots = new List<Shot>();
         readonly Dictionary<Transform, Transform> anchors = new Dictionary<Transform, Transform>();
         Drive424EditorCameraOwner cameraOwner;
@@ -103,6 +105,13 @@ namespace Perrinn.Drive424
                     if (shot.LookAt && shot.LookAt.IsChildOf(owner)) Anchor(shot.LookAt);
                     if (shot.Follow && shot.Follow.IsChildOf(owner)) Anchor(shot.Follow);
                 }
+                var broadcast=Object.FindObjectsOfType<SilverstoneBroadcastDirector>(true);
+                if(broadcast.Length>16)throw new InvalidOperationException("Broadcast director budget exceeded.");
+                foreach(var director in broadcast) {
+                    if(director.gameObject.scene!=owner.gameObject.scene || !director.target || !director.target.IsChildOf(owner))continue;
+                    directors.Add(new Director {Value=director,Target=director.target,Clock=director.EvaluationClock});
+                    Anchor(director.target);
+                }
                 var front = originalFront ? Anchor(originalFront.transform).gameObject : null;
                 var rear = originalRear ? Anchor(originalRear.transform).gameObject : null;
                 if (front) front.SetActive(false); if (rear) rear.SetActive(false);
@@ -119,6 +128,9 @@ namespace Perrinn.Drive424
                     if (!shot.Camera) continue;
                     if (shot.LookAt && shot.LookAt.IsChildOf(owner)) shot.Camera.LookAt = anchors[shot.LookAt];
                     if (shot.Follow && shot.Follow.IsChildOf(owner)) shot.Camera.Follow = anchors[shot.Follow];
+                }
+                foreach(var director in directors) {
+                    director.Value.target=anchors[director.Target];director.Value.ResetTracking();
                 }
                 proxy.SetActive(true);
                 controller.SetMode(originalMode); rig.ResetCamera();
@@ -142,7 +154,9 @@ namespace Perrinn.Drive424
             if (!Active || !target) return false;
             if (!replayOutput) { replayOutput=controller.mainCamera.gameObject.AddComponent<Drive424ReplayCameraOutput>();replayOutput.Bind(controller,owner); }
             replayOutput.Followed=target;
+            foreach(var director in directors)if(director.Value)director.Value.EvaluationClock=()=>Time.unscaledTime;
             if (followed != target) {
+                foreach(var director in directors)if(director.Value)director.Value.ResetTracking();
                 var mode = controller.CurrentMode;
                 controller.SetMode(CameraController.Mode.Driver);
                 if (replayPhysics) Object.DestroyImmediate(replayPhysics);
@@ -197,6 +211,9 @@ namespace Perrinn.Drive424
             if (bound) {
                 if (controller) controller.SetMode(CameraController.Mode.Driver);
                 foreach (var shot in shots) if (shot.Camera) { shot.Camera.LookAt = shot.LookAt; shot.Camera.Follow = shot.Follow; }
+                foreach(var director in directors)if(director.Value) {
+                    director.Value.target=director.Target;director.Value.EvaluationClock=director.Clock;director.Value.ResetTracking();
+                }
                 if (controller) { controller.physicsCameraFront = originalFront; controller.physicsCameraRear = originalRear; }
                 if (rig) {
                     rig.target = originalTarget;
@@ -212,7 +229,7 @@ namespace Perrinn.Drive424
             bound = false;
             if (cameraOwner) Object.DestroyImmediate(cameraOwner); cameraOwner = null;
             if (proxy) Object.DestroyImmediate(proxy); proxy = null;
-            anchors.Clear(); shots.Clear();
+            anchors.Clear(); shots.Clear();directors.Clear();
         }
     }
 }

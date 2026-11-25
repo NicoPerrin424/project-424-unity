@@ -41,7 +41,9 @@ namespace Perrinn424.UI
         }
         public void SetTime(long at)
         {
-            current=at;slider.SetValueWithoutNotify(Mathf.Clamp(at-start,0,span-1));
+            current=at;
+            if(slider is Drive424ReplaySeekSlider input && input.PointerHeld)return;
+            slider.SetValueWithoutNotify(Mathf.Clamp(at-start,0,span-1));
             var marker=slider.handleRect.Find("Playhead");if(marker)marker.gameObject.SetActive(at>=start && at<start+span);
         }
         void Redraw()
