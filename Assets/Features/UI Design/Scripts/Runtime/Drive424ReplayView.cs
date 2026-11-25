@@ -48,7 +48,7 @@ namespace Perrinn424.UI
             var playhead=DrivingMenuStyle.Rect(handle,"Playhead",9,-22,2,89);style.Fill(playhead,DrivingMenuStyle.Accent);
             slider=area.gameObject.AddComponent<Slider>();slider.handleRect=handle;slider.targetGraphic=handle.GetComponent<Image>();
             slider.minValue=0;slider.maxValue=86399999;slider.wholeNumbers=true;
-            slider.onValueChanged.AddListener(value=>{if(!setting && !timeline.Redrawing)this.seek(timeline.Start+(long)value);});
+            slider.onValueChanged.AddListener(value=>{if(!setting && !timeline.Redrawing)this.seek(timeline.SelectedTime(value));});
             for(int i=0;i<5;i++)ticks[i]=style.Label(root,"—",20+i*438,189,130,24,18,DrivingMenuStyle.Muted);
             timeline=area.gameObject.AddComponent<Drive424ReplayTimeline>();timeline.Configure(slider,bars,ticks,root);
         }

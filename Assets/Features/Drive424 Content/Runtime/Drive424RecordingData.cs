@@ -17,7 +17,7 @@ namespace Perrinn.Drive424
     [Serializable] public sealed class Drive424RecordingPart
     {
         public string id,sha256;public long startedAt,endedAt;public int bytes,samples;public bool incomplete;
-        public Drive424RecordingActivity[] activity;
+        public Drive424RecordingActivity[] activity;public long[] raceStarts;
     }
     [Serializable] public sealed class Drive424RecordingIndex
     {
@@ -29,7 +29,7 @@ namespace Perrinn.Drive424
         [Serializable] public sealed class Metadata
         {
             public int version;public string id,trackId;public long startedAt,endedAt;public bool incomplete;
-            public Drive424RecordedDriver[] drivers;public Drive424RecordingActivity[] activity;
+            public Drive424RecordedDriver[] drivers;public Drive424RecordingActivity[] activity;public long[] raceStarts;
         }
         public struct Frame {public long at;public int car;public Drive424PairProtocol.State state;}
         public Metadata Header {get;private set;}
@@ -46,6 +46,14 @@ namespace Perrinn.Drive424
                 if(header==null || header.version!=1 || header.trackId!=track || header.drivers==null || header.drivers.Length<1
                     || header.drivers.Length>32 || header.endedAt<=header.startedAt || header.endedAt>header.startedAt+60000
                     || remaining%96!=0 || remaining/96<1 || remaining/96>12000)throw new InvalidDataException("Invalid recording.");
+                if(header.raceStarts!=null) {
+                    if(header.raceStarts.Length>4)throw new InvalidDataException("Invalid race starts.");
+                    long previousStart=-1;
+                    foreach(long start in header.raceStarts) {
+                        if(start<header.startedAt || start>=header.endedAt || start<=previousStart)throw new InvalidDataException("Invalid race starts.");
+                        previousStart=start;
+                    }
+                }
                 var frames=new Frame[remaining/96];long previous=header.startedAt;
                 for(int i=0;i<frames.Length;i++) {
                     long start=reader.BaseStream.Position;

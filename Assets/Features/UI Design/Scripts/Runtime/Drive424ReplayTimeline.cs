@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -16,6 +18,8 @@ namespace Perrinn424.UI
         Drive424RecordingIndex index;
         long day,start,span=86400000,current;
         bool inspecting;
+        long[] starts=Array.Empty<long>();
+        readonly List<RectTransform> markers=new List<RectTransform>();
         public long Start=>start;
         public bool Redrawing {get;private set;}
         public void Configure(Slider slider,RectTransform[] bars,Text[] ticks,Transform root)
@@ -31,7 +35,9 @@ namespace Perrinn424.UI
         }
         public void SetDay(long selected,Drive424RecordingIndex data)
         {
-            day=start=selected;span=86400000;index=data;Redraw();
+            day=start=selected;span=86400000;index=data;
+            starts=(data?.parts??Array.Empty<Drive424RecordingPart>()).SelectMany(part=>(part.raceStarts??Array.Empty<long>()).Take(4))
+                .Where(at=>at>=day && at<day+86400000).Distinct().OrderBy(at=>at).Take(288).ToArray();Redraw();
         }
         public void SetTime(long at)
         {
@@ -52,7 +58,30 @@ namespace Perrinn424.UI
                 long at=start+span*i/(ticks.Length-1);
                 ticks[i].text=at==day+86400000?"24:00":DateTimeOffset.FromUnixTimeMilliseconds(at).ToString(span<3600000?"HH:mm:ss":"HH:mm");
             }
+            int shown=0;var style=new DrivingMenuStyle();
+            foreach(long at in starts) {
+                if(at<start || at>=start+span)continue;
+                if(shown==markers.Count) {
+                    var marker=DrivingMenuStyle.Rect(area,"Race start",0,68,2,10);
+                    style.Fill(marker,new Color32(170,183,197,170));markers.Add(marker);
+                }
+                markers[shown].gameObject.SetActive(true);
+                markers[shown++].anchoredPosition=new Vector2((float)((at-start)*(double)area.rect.width/span),-68);
+            }
+            for(int i=shown;i<markers.Count;i++)markers[i].gameObject.SetActive(false);
             SetTime(current);Redrawing=false;
+        }
+        public long SelectedTime(float value)=>InspectTime(value,out _);
+        long InspectTime(float value,out bool race)
+        {
+            long instant=start+(long)value;race=false;
+            double nearest=double.MaxValue;long found=instant;
+            foreach(long at in starts) {
+                if(at<start || at>=start+span)continue;
+                double distance=Math.Abs(at-instant)*(double)area.rect.width/span;
+                if(distance<=3 && distance<nearest){nearest=distance;found=at;race=true;}
+            }
+            return found;
         }
         bool Fraction(PointerEventData pointer,out float fraction)
         {
@@ -63,10 +92,12 @@ namespace Perrinn424.UI
         void Inspect(PointerEventData pointer)
         {
             if(!Fraction(pointer,out float fraction))return;
-            float x=fraction*area.rect.width;
+            long at=InspectTime(fraction*(span-1),out bool race);
+            float x=(float)((at-start)*(double)area.rect.width/span);
+            float width=race?250:108;hoverLabel.sizeDelta=new Vector2(width,28);hoverText.rectTransform.sizeDelta=new Vector2(width,28);
             hoverLine.anchoredPosition=new Vector2(x,0);
-            var position=hoverLabel.anchoredPosition;position.x=Mathf.Clamp(x+20-54,20,area.rect.width+20-108);hoverLabel.anchoredPosition=position;
-            hoverText.text=DateTimeOffset.FromUnixTimeMilliseconds(start+(long)(fraction*(span-1))).ToString("HH:mm:ss");
+            var position=hoverLabel.anchoredPosition;position.x=Mathf.Clamp(x+20-width*.5f,20,area.rect.width+20-width);hoverLabel.anchoredPosition=position;
+            hoverText.text=(race?"Race start · ":"")+DateTimeOffset.FromUnixTimeMilliseconds(at).ToString("HH:mm:ss");
         }
         public void OnPointerEnter(PointerEventData pointer){inspecting=true;hoverLine.gameObject.SetActive(true);hoverLabel.gameObject.SetActive(true);Inspect(pointer);}
         public void OnPointerExit(PointerEventData pointer){inspecting=false;hoverLine.gameObject.SetActive(false);hoverLabel.gameObject.SetActive(false);}

@@ -19,6 +19,22 @@ public sealed class Drive424RecordingTests
         Assert.That(data.Frames[1].state.position.x,Is.EqualTo(10));Assert.That(data.Frames[0].state.throttle,Is.EqualTo(4321));
         Assert.That(data.Frames[0].state.gear,Is.EqualTo(2));Assert.That(data.Frames[0].state.replayBot,Is.True);
     }
+    [Test] public void OptionalConfirmedRaceStartsRemainBackwardCompatibleAndBounded()
+    {
+        var bytes=Convert.FromBase64String(Fixture);int length=BitConverter.ToInt32(bytes,4);
+        var header=JsonUtility.FromJson<Drive424RecordingData.Metadata>(System.Text.Encoding.UTF8.GetString(bytes,8,length));
+        Assert.That(header.raceStarts,Is.Null);
+        byte[] WithStarts(long[] starts) {
+            header.raceStarts=starts;var json=System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(header));
+            using(var stream=new MemoryStream())using(var writer=new BinaryWriter(stream)) {
+                writer.Write(System.Text.Encoding.ASCII.GetBytes("D4R1"));writer.Write(json.Length);writer.Write(json);
+                writer.Write(bytes,8+length,bytes.Length-8-length);return stream.ToArray();
+            }
+        }
+        Assert.That(Drive424RecordingData.Decode(WithStarts(new[]{header.startedAt}),"silverstone").Header.raceStarts,Is.EqualTo(new[]{header.startedAt}));
+        Assert.Throws<InvalidDataException>(()=>Drive424RecordingData.Decode(WithStarts(new[]{header.startedAt,header.startedAt}),"silverstone"));
+        Assert.Throws<InvalidDataException>(()=>Drive424RecordingData.Decode(WithStarts(new[]{header.endedAt}),"silverstone"));
+    }
     [Test] public void DecoderRejectsCorruptOversizedAndWrongCircuitRecordings()
     {
         var bytes=Convert.FromBase64String(Fixture);

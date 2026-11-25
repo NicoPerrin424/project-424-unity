@@ -195,6 +195,7 @@ public sealed class Drive424LocalReplayTests
                 back.onClick.Invoke();Assert.That(sought,Is.EqualTo(-10000));
                 forward.onClick.Invoke();Assert.That(sought,Is.EqualTo(10000));
                 Assert.That(uiRoot.GetComponentsInChildren<UnityEngine.UI.Dropdown>().Length,Is.EqualTo(1));
+                viewType.GetMethod("SetHour").Invoke(timeline,new object[]{0L,new Drive424RecordingIndex {parts=new[]{new Drive424RecordingPart {raceStarts=new[]{64800000L}}}}});
                 Canvas.ForceUpdateCanvases();
                 yield return null; // Populate native CanvasRenderer depths before the pointer raycast.
                 var slider=uiRoot.GetComponentInChildren<UnityEngine.UI.Slider>();
@@ -207,12 +208,12 @@ public sealed class Drive424LocalReplayTests
                 uiRoot.GetComponent<UnityEngine.UI.GraphicRaycaster>().Raycast(pointer,hits);
                 Assert.That(hits,Is.Not.Empty,"The timeline needs a real clickable hit area");
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
-                Assert.That(sought,Is.GreaterThan(43200000),"Clicking the right half seeks into that part of the day");
+                Assert.That(sought,Is.EqualTo(64800000),"Clicking a subtle race marker selects its exact confirmed start");
                 long beforeZoom=sought;
                 pointer.scrollDelta=Vector2.up;
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
                 var inspected=Array.Find(uiRoot.GetComponentsInChildren<UnityEngine.UI.Text>(),t=>t.transform.parent.name=="Inspected time label");
-                Assert.That(inspected,Is.Not.Null);Assert.That(inspected.text,Does.Match(@"^\d{2}:\d{2}:\d{2}$"));
+                Assert.That(inspected,Is.Not.Null);Assert.That(inspected.text,Is.EqualTo("Race start · 18:00:00"));
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
                 Assert.That(slider.maxValue,Is.EqualTo(21600000-1));
                 Assert.That(sought,Is.EqualTo(beforeZoom),"Inspecting and zooming must not start another download");
