@@ -9,14 +9,14 @@ namespace Perrinn424.UI
     internal sealed class Drive424ReplaySeekSlider : Slider,IEndDragHandler
     {
         public bool PointerHeld {get;private set;}
-        public Action ResetZoom {get;set;}
+        public Action<PointerEventData> ResetZoom {get;set;}
         public Func<float,float> SnapValue {get;set;}
         public long StepMilliseconds {get;set;}=1000;
         int pointerId;
         public override void OnPointerDown(PointerEventData pointer)
         {
             if(pointer.button!=PointerEventData.InputButton.Left || !IsActive() || !IsInteractable())return;
-            if(pointer.clickCount>=2){PointerHeld=false;ResetZoom?.Invoke();return;}
+            if(pointer.clickCount>=2){PointerHeld=false;ResetZoom?.Invoke(pointer);return;}
             PointerHeld=true;pointerId=pointer.pointerId;
             if(EventSystem.current)EventSystem.current.SetSelectedGameObject(gameObject,pointer);
             Pick(pointer);

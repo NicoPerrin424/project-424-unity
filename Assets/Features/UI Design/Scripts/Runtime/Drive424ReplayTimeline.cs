@@ -31,7 +31,7 @@ namespace Perrinn424.UI
             this.slider=slider;this.bars=bars;this.ticks=ticks;area=(RectTransform)transform;
             if(slider is Drive424ReplaySeekSlider input) {
                 input.SnapValue=value=>(float)(SelectedTime(value)-start);
-                input.ResetZoom=()=>{SetWindow(day,86400000);Highlight(-1);hoverLine.gameObject.SetActive(false);hoverLabel.gameObject.SetActive(false);hoverBand.gameObject.SetActive(false);};
+                input.ResetZoom=pointer=>{SetWindow(day,86400000);OnPointerEnter(pointer);};
             }
             fills=bars.Select(bar=>bar.GetComponent<Image>()).ToArray();
             var style=new DrivingMenuStyle();

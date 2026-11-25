@@ -251,7 +251,9 @@ public sealed class Drive424LocalReplayTests
                 Assert.That((long)stepProperty.GetValue(slider),Is.EqualTo(1000),"Zoomed-in bars stop at the recorded one-second activity resolution");
                 pointer.clickCount=2;long beforeReset=sought;
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
-                Assert.That(slider.maxValue,Is.EqualTo(86399999));Assert.That(sought,Is.EqualTo(beforeReset),"Double-click resets zoom without issuing a seek");
+                Assert.That(slider.maxValue,Is.EqualTo(86399999));
+                Assert.That(inspected.gameObject.activeInHierarchy,Is.True,"Double-click keeps hover inspection usable in the full-day view");
+                Assert.That(sought,Is.EqualTo(beforeReset),"Double-click resets zoom without issuing a seek");
                 Assert.That((long)stepProperty.GetValue(slider),Is.EqualTo(300000),"Full-day bars represent five-minute intervals");
                 pointer.clickCount=1;
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
