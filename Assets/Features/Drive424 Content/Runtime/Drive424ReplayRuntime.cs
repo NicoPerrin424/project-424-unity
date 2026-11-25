@@ -11,6 +11,7 @@ namespace Perrinn.Drive424
 {
     public sealed class Drive424ReplayRuntime : MonoBehaviour
     {
+        public const int RetentionDays=90;
         [Serializable] sealed class HourRequest {public long hour;}
         [Serializable] sealed class PartRequest {public long startedAt;public string id;}
         static Drive424ReplayRuntime active;
@@ -102,7 +103,7 @@ namespace Perrinn.Drive424
             double deadline=Drive424PairClient.Now+45;
             for(int offset=0;offset<24;offset++) {
                 long selectedHour=selected+offset*3600000L;
-                if(selectedHour>now || selectedHour+3600000<=now-7*86400000L)continue;
+                if(selectedHour>now || selectedHour+3600000<=now-RetentionDays*86400000L)continue;
                 if(hours.TryGetValue(selectedHour,out var saved)){parts.AddRange(saved.parts);continue;}
                 if(Drive424PairClient.Now>deadline || !access.TakeIndexRead()) {
                     view.Status("Recording index unavailable.");loading=null;yield break;
@@ -222,6 +223,12 @@ namespace Perrinn.Drive424
             if(loading==null && !seeking && !pendingSeek.HasValue)actors.Tick((long)at,!playing);
             view.Tick(pendingSeek??(long)at,playing,actors.SelectedName,actors.Count);
         }
+#if UNITY_EDITOR
+        public static void CloseEditorPlayback(Drive424RecordingAccess access)
+        {
+            if (active && ReferenceEquals(active.access, access)) active.Close();
+        }
+#endif
         public void Close()
         {
             if(closed)return;closed=true;CancelLoad();view?.Dispose();actors?.Dispose();

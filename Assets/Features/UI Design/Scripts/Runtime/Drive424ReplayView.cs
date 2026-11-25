@@ -14,7 +14,7 @@ namespace Perrinn424.UI
         string feedback="";
         readonly Slider slider;
         readonly Drive424ReplayTimeline timeline;
-        readonly RectTransform[] bars=new RectTransform[120];
+        readonly RectTransform[] bars=new RectTransform[Drive424ReplayTimeline.MaximumBars];
         readonly Text[] ticks=new Text[5];
         readonly Action<long> seek,selectHour;
         long hour;
@@ -31,12 +31,12 @@ namespace Perrinn424.UI
             style.Button(root,"10s ›",286,16,100,48,()=>this.seek(CurrentTime+10000));
             time=style.Label(root,"",408,16,164,48,26,Color.white);
             date=Dropdown(root,"Recording date",594,16,230,Changed);
-            for(int i=0;i<8;i++)date.options.Add(new Dropdown.OptionData(DateTime.UtcNow.Date.AddDays(-i).ToString("dd MMM yyyy")));
+            for(int i=0;i<=Drive424ReplayRuntime.RetentionDays;i++)date.options.Add(new Dropdown.OptionData(DateTime.UtcNow.Date.AddDays(-i).ToString("dd MMM yyyy")));
             date.RefreshShownValue();
             style.Button(root,"Exit replay",1652,16,200,48,()=>close());
             var graph=DrivingMenuStyle.Rect(root,"Close racing activity",20,104,1832,60);
             for(int i=0;i<bars.Length;i++) {
-                bars[i]=DrivingMenuStyle.Rect(graph,"Activity",i*1832f/120,60,1832f/120-3,0);
+                bars[i]=DrivingMenuStyle.Rect(graph,"Activity",i*1832f/bars.Length,60,1832f/bars.Length-1.5f,0);
                 bars[i].pivot=new Vector2(0,0);style.Fill(bars[i],DrivingMenuStyle.Highlight);
             }
             var area=DrivingMenuStyle.Rect(root,"Replay time",20,104,1832,89);
@@ -51,6 +51,7 @@ namespace Perrinn424.UI
             slider.onValueChanged.AddListener(value=>{if(!setting && !timeline.Redrawing)this.seek(timeline.SelectedTime(value));});
             for(int i=0;i<5;i++)ticks[i]=style.Label(root,"—",20+i*438,189,130,24,18,DrivingMenuStyle.Muted);
             timeline=area.gameObject.AddComponent<Drive424ReplayTimeline>();timeline.Configure(slider,bars,ticks,root);
+
         }
         Dropdown Dropdown(Transform parent,string name,float x,float y,float width,UnityAction<int> changed)
         {
@@ -73,7 +74,7 @@ namespace Perrinn424.UI
         {
             hour=selected;setting=true;
             var instant=DateTimeOffset.FromUnixTimeMilliseconds(hour).UtcDateTime;
-            date.SetValueWithoutNotify(Mathf.Clamp((int)(DateTime.UtcNow.Date-instant.Date).TotalDays,0,7));date.RefreshShownValue();
+            date.SetValueWithoutNotify(Mathf.Clamp((int)(DateTime.UtcNow.Date-instant.Date).TotalDays,0,Drive424ReplayRuntime.RetentionDays));date.RefreshShownValue();
             timeline.SetDay(hour,index);
             setting=false;
         }
