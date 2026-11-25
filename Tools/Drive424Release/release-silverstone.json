@@ -3,21 +3,21 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/silverstone/406d8bb4e4d104a3cdbe/StandaloneOSX",
-  "id": "406d8bb4e4d104a3cdbe",
+  "prefix": "drive-424/releases/silverstone/2236dc3fbc496989632e/StandaloneOSX",
+  "id": "2236dc3fbc496989632e",
   "track": "silverstone",
   "platform": "macos",
-  "version": 29,
+  "version": 30,
   "files": {
     "v1/catalog.json": {
-      "size": 136212,
-      "sha256": "977b5d7ba58fc407e49ab0f8ec92f18d010619aaf8bf2ccc6d051524ef61d069",
-      "object": "drive-424/releases/session-424-silverstone/977b5d7ba58fc407e49ab0f8ec92f18d010619aaf8bf2ccc6d051524ef61d069/StandaloneOSX/v1/catalog.json"
+      "size": 136208,
+      "sha256": "34cb1acdc4077683363a16445ef327fee3d46d90a6ce7d1aae3bd861f313928c",
+      "object": "drive-424/releases/session-424-silverstone/34cb1acdc4077683363a16445ef327fee3d46d90a6ce7d1aae3bd861f313928c/StandaloneOSX/v1/catalog.json"
     },
-    "v1/car-424-geometry_assets_all_2665e17c72808d175592dab2cde85ae4.bundle": {
-      "size": 18927003,
-      "sha256": "1f8d94c7f68284143b63fbb659fe58623150ecf2d2a17b5732052f86dfb26f5d",
-      "object": "drive-424/releases/car-424-geometry/1f8d94c7f68284143b63fbb659fe58623150ecf2d2a17b5732052f86dfb26f5d/StandaloneOSX/v1/car-424-geometry_assets_all_2665e17c72808d175592dab2cde85ae4.bundle"
+    "v1/car-424-geometry_assets_all_7f530748d0d48eb44a027d090d130a25.bundle": {
+      "size": 18927107,
+      "sha256": "2c12ed02fe23b9fd3576a86f26834e9e19aad6bc4f6ee173f2260725f7d11c3b",
+      "object": "drive-424/releases/car-424-geometry/2c12ed02fe23b9fd3576a86f26834e9e19aad6bc4f6ee173f2260725f7d11c3b/StandaloneOSX/v1/car-424-geometry_assets_all_7f530748d0d48eb44a027d090d130a25.bundle"
     },
     "v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle": {
       "size": 383468551,
@@ -29,10 +29,10 @@
       "sha256": "1ebc6ba72ebb8c130493a19e7dd198c0c501d752fd1143842c896fd5189de0d5",
       "object": "drive-424/releases/session-424-silverstone/1ebc6ba72ebb8c130493a19e7dd198c0c501d752fd1143842c896fd5189de0d5/StandaloneOSX/v1/drive424-shared-shaders_unitybuiltinshaders_9ce12e6794070fa5885e5e0c12025714.bundle"
     },
-    "v1/session-424-silverstone_scenes_all_a50713de7fb7ed67a547a75547f753e8.bundle": {
-      "size": 4412654,
-      "sha256": "2175cedea75d3dcdda32f9f84f9641ac41bc517a9b2bf7490fdf21a3d4d1c364",
-      "object": "drive-424/releases/session-424-silverstone/2175cedea75d3dcdda32f9f84f9641ac41bc517a9b2bf7490fdf21a3d4d1c364/StandaloneOSX/v1/session-424-silverstone_scenes_all_a50713de7fb7ed67a547a75547f753e8.bundle"
+    "v1/session-424-silverstone_scenes_all_210e3a1163148f238c9b18b0bab7061f.bundle": {
+      "size": 4413963,
+      "sha256": "5ab1227dfa63c26375717d1a75522a8705b7ed346d5ecadbf31ae806e62d2808",
+      "object": "drive-424/releases/session-424-silverstone/5ab1227dfa63c26375717d1a75522a8705b7ed346d5ecadbf31ae806e62d2808/StandaloneOSX/v1/session-424-silverstone_scenes_all_210e3a1163148f238c9b18b0bab7061f.bundle"
     },
     "v1/silverstone-geometry_assets_all_5016180ee3e6f60e29b3157fc5994305.bundle": {
       "size": 39845103,
@@ -67,8 +67,8 @@
       "publishedAt": "2026-11-07T08:44:12.839Z"
     },
     "carModel": {
-      "id": "a2dc319df584b3262daa348a17a15be6258d3d9fef03fdd791c8402c2b5d8a42",
-      "publishedAt": "2026-11-23T16:10:41.127Z"
+      "id": "edb747bd323931a42563b1854bdb906e0ce7a6e40b535c6bfef4db77d6f44f5a",
+      "publishedAt": "2026-11-25T10:38:03.385Z"
     },
     "carSettings": {
       "id": "4aaa3ead93583e04502b17a608ba1ebfdb1cc529c0801a2f4347af14e8f0c269",
