@@ -40,10 +40,13 @@ namespace Perrinn424.CameraSystem
             var nextPivot = target.lookAtPoint ? target.lookAtPoint : target.transform;
             var nextVehicle = target.vehicle ? target.vehicle : target.GetComponentInParent<VehicleBase>(true);
             if (config == target && pivot == nextPivot && viewedVehicle == nextVehicle) return;
+            bool changedConfiguration = config != target;
             config = target;
             pivot = nextPivot;
             ResolveVehicle();
-            initialized = false;
+            // A replay keeps its authored configuration while reparenting it to another car.
+            // Reset motion smoothing for that car, retaining the user's shared orbit inputs.
+            if (changedConfiguration) initialized = false;
             poseFilter.Reset();
             ClearInput();
         }

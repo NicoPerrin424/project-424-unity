@@ -27,6 +27,18 @@ namespace Perrinn.Drive424
             && System.Text.RegularExpressions.Regex.IsMatch(token,"^[A-Za-z0-9_.-]+$")
             && indexUrl == "https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex"
             && chunkUrl == "https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk";
+#if UNITY_EDITOR
+        public static void SetEditorAccess(Drive424RecordingAccess access, string accountUid, string trackId)
+        {
+            if (access == null || !access.Valid || access.accountUid != accountUid || access.trackId != trackId)
+                throw new InvalidDataException("Invalid Editor recording access.");
+            Current = access;
+        }
+        public static void ClearEditorAccess(Drive424RecordingAccess access)
+        {
+            if (ReferenceEquals(Current, access)) Current = null;
+        }
+#endif
         public static IEnumerator Receive()
         {
             Current = null;

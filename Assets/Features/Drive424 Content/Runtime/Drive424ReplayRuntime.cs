@@ -13,6 +13,7 @@ namespace Perrinn.Drive424
     {
         public const int RetentionDays=90;
         [Serializable] sealed class HourRequest {public long hour;}
+        [Serializable] sealed class DayRequest {public long day;}
         [Serializable] sealed class PartRequest {public long startedAt;public string id;}
         static Drive424ReplayRuntime active;
         Perrinn424CarController source;
@@ -22,6 +23,7 @@ namespace Perrinn.Drive424
         Drive424RecordingIndex index;
         Drive424RecordingData data;
         Drive424RecordingPart part;
+        readonly Dictionary<long,Drive424RecordingDay> overviews=new Dictionary<long,Drive424RecordingDay>();
         readonly Dictionary<long,Drive424RecordingIndex> hours=new Dictionary<long,Drive424RecordingIndex>();
         readonly Dictionary<string,Drive424RecordingData> cache=new Dictionary<string,Drive424RecordingData>();
         readonly HashSet<string> prefetchTried=new HashSet<string>();
@@ -110,12 +112,25 @@ namespace Perrinn.Drive424
             hours.Remove(currentHour); // Explicit date selection refreshes the still-growing hour once.
             index=new Drive424RecordingIndex {parts=Array.Empty<Drive424RecordingPart>()};
             view.SetHour(hour,index);MergeHours(); // Show the full-day axis immediately, reusing cached metadata.
+            if(selected==currentHour/86400000*86400000)overviews.Remove(selected);
+            if(!overviews.ContainsKey(selected) && access.TakeIndexRead()) {
+                byte[] bytes=null;
+                yield return Download(access.indexUrl,JsonUtility.ToJson(new DayRequest {day=selected}),16*1024,value=>bytes=value,false);
+                Drive424RecordingDay overview=null;
+                if(bytes!=null)try {overview=JsonUtility.FromJson<Drive424RecordingDay>(Encoding.UTF8.GetString(bytes));}catch{}
+                if(overview!=null && overview.Valid(access.trackId,selected)) {
+                    if(overviews.Count>=8)overviews.Remove(overviews.Keys.First());
+                    overviews[selected]=overview;MergeHours();
+                }
+            }
             yield return LoadAt(target,resume);
         }
         void MergeHours()
         {
             index=new Drive424RecordingIndex {parts=hours.Where(pair=>pair.Key>=hour && pair.Key<hour+86400000)
-                .SelectMany(pair=>pair.Value.parts).OrderBy(item=>item.startedAt).ToArray()};
+                .SelectMany(pair=>pair.Value.parts).OrderBy(item=>item.startedAt).ToArray(),
+                overview=overviews.TryGetValue(hour,out var overview)?overview:null,
+                detailedHours=hours.Keys.Where(at=>at>=hour && at<hour+86400000).ToArray()};
             view.UpdateIndex(index);
         }
         IEnumerator ReadHour(long selectedHour,bool foreground)
@@ -270,10 +285,18 @@ namespace Perrinn.Drive424
         {
             if (active && ReferenceEquals(active.access, access)) active.Close();
         }
+        public static void CloseEditorPlayback()
+        {
+            if (active) active.Close();
+        }
 #endif
         public void Close()
         {
-            if(closed)return;closed=true;CancelLoad();view?.Dispose();actors?.Dispose();
+            if(closed)return;
+            closed=true;
+            CancelLoad();
+            view?.Dispose();view=null;
+            actors?.Dispose();actors=null;
             Time.timeScale=oldTime;Perrinn424.Utilities.TimeScaleController.EnforceRealTime();
             if(active==this)active=null;Destroy(gameObject);
         }

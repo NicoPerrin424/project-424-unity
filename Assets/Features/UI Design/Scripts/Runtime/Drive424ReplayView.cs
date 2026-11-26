@@ -34,18 +34,22 @@ namespace Perrinn424.UI
             for(int i=0;i<=Drive424ReplayRuntime.RetentionDays;i++)date.options.Add(new Dropdown.OptionData(DateTime.UtcNow.Date.AddDays(-i).ToString("dd MMM yyyy")));
             date.RefreshShownValue();
             style.Button(root,"Exit replay",1652,16,200,48,()=>close());
-            var area=DrivingMenuStyle.Rect(root,"Replay time",20,164,1832,29);
+            var area=DrivingMenuStyle.Rect(root,"Replay time",20,104,1832,109);
             style.Fill(area,Color.clear,true);
-            var line=DrivingMenuStyle.Rect(area,"Track",0,5,1832,4);style.Fill(line,DrivingMenuStyle.Line);
-            var progress=DrivingMenuStyle.Rect(area,"Progress",0,5,1832,4);style.Fill(progress,new Color32(255,55,55,255));
-            var handleArea=DrivingMenuStyle.Rect(area,"Handle area",0,5,1832,4);
-            var handle=DrivingMenuStyle.Rect(handleArea,"Handle",0,0,12,12);handle.gameObject.AddComponent<Drive424ReplayScrubber>();
+            var line=DrivingMenuStyle.Rect(area,"Track",0,64,1832,8);style.Fill(line,DrivingMenuStyle.Line);
+            var progress=DrivingMenuStyle.Rect(area,"Progress",0,64,1832,8);style.Fill(progress,new Color32(255,55,55,255));
+            var handleArea=DrivingMenuStyle.Rect(area,"Handle area",0,64,1832,8);
+            var handle=DrivingMenuStyle.Rect(handleArea,"Handle",0,0,12,12);handle.gameObject.AddComponent<Drive424ReplayScrubber>().color=new Color32(255,55,55,255);
             handle.anchorMin=handle.anchorMax=new Vector2(0,.5f);handle.pivot=new Vector2(.5f,.5f);
 
             slider=area.gameObject.AddComponent<Drive424ReplaySeekSlider>();slider.handleRect=handle;slider.targetGraphic=handle.GetComponent<Graphic>();slider.transition=Selectable.Transition.None;
             slider.minValue=0;slider.maxValue=86399999;slider.wholeNumbers=true;
             slider.onValueChanged.AddListener(value=>{if(!setting && !timeline.Redrawing)this.seek(timeline.SelectedTime(value));});
-            for(int i=0;i<5;i++)ticks[i]=style.Label(root,"—",20+i*438,189,130,24,18,DrivingMenuStyle.Muted);
+            for(int i=0;i<ticks.Length;i++) {
+                ticks[i]=style.Label(area,"—",i*1832f/4,85,130,24,18,DrivingMenuStyle.Muted,
+                    alignment:i==0?TextAnchor.MiddleLeft:i==4?TextAnchor.MiddleRight:TextAnchor.MiddleCenter);
+                ticks[i].rectTransform.pivot=new Vector2(i==0?0:i==4?1:.5f,1);
+            }
             timeline=area.gameObject.AddComponent<Drive424ReplayTimeline>();timeline.Configure(slider,ticks,root);
 
         }
@@ -57,6 +61,15 @@ namespace Perrinn424.UI
             var dropdown=obj.GetComponent<Dropdown>();dropdown.options.Clear();dropdown.onValueChanged.AddListener(changed);
             foreach(var text in obj.GetComponentsInChildren<Text>(true)){text.font=Resources.GetBuiltinResource<Font>("Arial.ttf");text.fontSize=22;text.color=Color.white;}
             foreach(var image in obj.GetComponentsInChildren<Image>(true))image.color=DrivingMenuStyle.ButtonColor;
+            // The default 20px option clips the 22px label completely. Keep full-height date rows.
+            var item=(RectTransform)dropdown.itemText.transform.parent;
+            item.sizeDelta=new Vector2(item.sizeDelta.x,40);
+            var content=(RectTransform)item.parent;content.sizeDelta=new Vector2(content.sizeDelta.x,48);
+            // Open above the bottom replay bar without moving the timeline.
+            dropdown.template.anchorMin=new Vector2(0,1);dropdown.template.anchorMax=Vector2.one;
+            dropdown.template.pivot=new Vector2(.5f,0);dropdown.template.anchoredPosition=new Vector2(0,2);
+            dropdown.template.sizeDelta=new Vector2(0,240);
+            item.GetComponent<Toggle>().graphic.color=DrivingMenuStyle.Accent;
             dropdown.colors=new ColorBlock {normalColor=Color.white,highlightedColor=new Color32(150,255,255,255),pressedColor=Color.white,selectedColor=Color.white,disabledColor=Color.gray,colorMultiplier=1,fadeDuration=.1f};
             return dropdown;
         }
@@ -90,6 +103,12 @@ namespace Perrinn424.UI
             feedback=string.IsNullOrEmpty(message)?"":message.StartsWith("Loading")?"Loading…":"Unavailable";
             playLabel.color=feedback=="Unavailable"?new Color32(220,140,140,255):Color.white;
         }
-        public void Dispose(){if(root)UnityEngine.Object.Destroy(root.gameObject);}
+        public void Dispose()
+        {
+            if(!root)return;
+            // Stop layout, dropdown and pointer callbacks before deferred destruction.
+            root.gameObject.SetActive(false);
+            UnityEngine.Object.Destroy(root.gameObject);
+        }
     }
 }

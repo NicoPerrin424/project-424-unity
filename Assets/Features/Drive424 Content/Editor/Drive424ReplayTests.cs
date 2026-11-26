@@ -107,6 +107,15 @@ public sealed class Drive424ReplayTests
         Drive424PairProtocol.Sign(packet, key);
         Assert.That(Drive424PairProtocol.Decode(packet, key, 0, out var decoded, true), Is.True);
         Assert.That(decoded.replayBot, Is.True);
+        Assert.That(decoded.botBlending, Is.False, "Older relay packets keep normal tyre audio");
+        packet[47] = 1; Drive424PairProtocol.Sign(packet, key);
+        Assert.That(Drive424PairProtocol.Decode(packet, key, 0, out decoded, true), Is.True);
+        Assert.That(decoded.botBlending, Is.True);
+        packet[47] = 2; Drive424PairProtocol.Sign(packet, key);
+        Assert.That(Drive424PairProtocol.Decode(packet, key, 0, out _, true), Is.False);
+        packet[47] = 1; packet[46] = 0; Drive424PairProtocol.Sign(packet, key);
+        Assert.That(Drive424PairProtocol.Decode(packet, key, 0, out _, true), Is.False, "Human packets cannot blend bot audio");
+        packet[47] = 0; packet[46] = 1; Drive424PairProtocol.Sign(packet, key);
         packet[46] = 0; // A changed marker invalidates the signature.
         Assert.That(Drive424PairProtocol.Decode(packet, key, 0, out _, true), Is.False);
         packet[46] = 2; Drive424PairProtocol.Sign(packet, key);

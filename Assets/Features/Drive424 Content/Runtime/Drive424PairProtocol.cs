@@ -37,7 +37,7 @@ namespace Perrinn.Drive424
         [Serializable]
         public struct State
         {
-            public bool replayBot;
+            public bool replayBot, botBlending;
             public uint sequence, ackSequence;
             public bool timed;
             public double ackReceivedAt, poseAge;
@@ -79,13 +79,14 @@ namespace Perrinn.Drive424
             state = default;
             if (bytes == null || bytes.Length < Header + Mac || bytes[0] != 68 || bytes[1] != 52
                 || bytes[2] != (live ? 83 : 80) || bytes[3] != 49 || bytes[4] != 1
-                || bytes[5] != 0 || bytes[6] != 0 || bytes[45] > 1 || bytes[46] > (live ? 1 : 0) || bytes[47] != 0) return false;
+                || bytes[5] != 0 || bytes[6] != 0 || bytes[45] > 1 || bytes[46] > (live ? 1 : 0) || bytes[47] > (live && bytes[46] == 1 ? 1 : 0)) return false;
             if (live ? bytes[44] >= Drive424LiveConnection.Capacity || bytes[44] == ownSlot || bytes[45] < 1
                 || bytes.Length < LiveHeader(bytes) + 24 + Mac || bytes.Length > LiveHeader(bytes) + 24 + 144 + Mac
                 : bytes[44] != 1 - ownSlot || bytes.Length != (bytes[45] == 1 ? TimedHeader : Header) + Mac) return false;
             if (!Verify(bytes, key)) return false;
             using (var reader = new BinaryReader(new MemoryStream(bytes))) {
                 state.replayBot = live && bytes[46] == 1;
+                state.botBlending = state.replayBot && bytes[47] == 1;
                 reader.BaseStream.Position = 7; state.sequence = reader.ReadUInt32(); state.sentAt = reader.ReadDouble();
                 state.steer = reader.ReadInt16(); state.throttle = reader.ReadUInt16(); state.brake = reader.ReadUInt16();
                 state.gear = reader.ReadInt16(); state.lift = reader.ReadBoolean(); state.position = Read(reader);

@@ -228,6 +228,34 @@ public sealed class Drive424CloneCameraViewTests
         Assert.That(fixture.Rig.target,Is.SameAs(original));
         Assert.That(fixture.Shot.LookAt,Is.SameAs(originalShot));
     }
+    [TestCase(CameraController.Mode.SmoothFollow)] [TestCase(CameraController.Mode.PhysicsRear)]
+    public void ReplayCarChangesRetainTheSharedOrbitZoomPanAndAngles(CameraController.Mode mode)
+    {
+        using var fixture=new Fixture();
+        var first=Object.Instantiate(fixture.Source);var second=Object.Instantiate(fixture.Source);
+        first.transform.SetPositionAndRotation(Vector3.zero,Quaternion.identity);
+        second.transform.SetPositionAndRotation(new Vector3(100,2,40),Quaternion.Euler(0,120,0));
+        try {
+            using var view=new Drive424CloneCameraView(fixture.Controller,fixture.Source.transform);
+            Assert.That(view.FollowVehicle(first.transform),Is.True);fixture.Controller.SetMode(mode);
+            var shared=(SharedOrbitCameraMode)fixture.Rig.driver;
+            shared.Update(fixture.Controller.mainCamera.transform,fixture.Rig.target,0);
+            shared.Orbit.Rotate(new Vector2(36,12),-85,85);
+            shared.Orbit.PanBy(new Vector3(.4f,.2f,-.3f),Vector3.one*5);
+            shared.Orbit.Zoom(3,.06f,.05f,50);
+            float yaw=shared.Orbit.Yaw,pitch=shared.Orbit.Pitch,distance=shared.Orbit.Distance;var pan=shared.Orbit.Pan;
+            foreach(var target in new[]{second,first,second}) {
+                Assert.That(view.FollowVehicle(target.transform),Is.True);
+                shared.Update(fixture.Controller.mainCamera.transform,fixture.Rig.target,0);
+                Assert.That(fixture.Controller.CurrentMode,Is.EqualTo(mode));
+                Assert.That(shared.Orbit.Yaw,Is.EqualTo(yaw).Within(.0001));Assert.That(shared.Orbit.Pitch,Is.EqualTo(pitch).Within(.0001));
+                Assert.That(shared.Orbit.Distance,Is.EqualTo(distance).Within(.0001));Assert.That(shared.Orbit.Pan,Is.EqualTo(pan));
+            }
+            view.ReleaseVehicle();Assert.That(view.FollowVehicle(first.transform),Is.True);
+            shared.Update(fixture.Controller.mainCamera.transform,fixture.Rig.target,0);
+            Assert.That(shared.Orbit.Distance,Is.EqualTo(distance).Within(.0001));Assert.That(shared.Orbit.Pan,Is.EqualTo(pan));
+        } finally {Object.DestroyImmediate(first);Object.DestroyImmediate(second);}
+    }
     [UnityTearDown] public IEnumerator LeavePlayMode()
     {
         if (Application.isPlaying) yield return new ExitPlayMode();

@@ -19,6 +19,7 @@ namespace Perrinn.Drive424.Editor
         public string Origin { get; }
         public string Track { get; }
         public bool Paired { get; }
+        readonly bool replay;
         volatile bool accepted;
         public bool Accepted => accepted;
         public bool Waiting => !lifetime.IsCancellationRequested && !Accepted;
@@ -29,11 +30,11 @@ namespace Perrinn.Drive424.Editor
         TaskCompletionSource<bool> decision;
         readonly HashSet<TcpClient> clients = new HashSet<TcpClient>();
         readonly SemaphoreSlim slots = new SemaphoreSlim(2, 2);
-        public Drive424GhostEditorBridge(string origin, string track, int port = Port, bool paired = false)
+        public Drive424GhostEditorBridge(string origin, string track, int port = Port, bool paired = false, bool replay = false)
         {
             if (origin != "https://perrinn.com" && origin != "http://localhost:4200") throw new ArgumentException("Unsupported website.");
             if (track != "nordschleife" && track != "silverstone" && track != "le-mans") throw new ArgumentException("Unsupported track.");
-            Origin = origin; Track = track; Paired = paired;
+            Origin = origin; Track = track; Paired = paired; this.replay = paired && replay;
             var bytes = new byte[32]; using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes);
             Nonce = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
             listener = new TcpListener(IPAddress.Loopback, port); listener.Start(2);
@@ -161,7 +162,8 @@ namespace Perrinn.Drive424.Editor
         async Task Reply(NetworkStream stream, int status, bool cors, CancellationToken cancel)
         {
             string response = "HTTP/1.1 " + status + " Result\r\nContent-Length: 0\r\nConnection: close\r\nCache-Control: no-store\r\n";
-            if (cors) response += "Access-Control-Allow-Origin: " + Origin + "\r\nVary: Origin\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nAccess-Control-Expose-Headers: X-Drive424-Appearance, X-Drive424-Live-Session, X-Drive424-Car-Setup\r\nX-Drive424-Appearance: 1\r\nX-Drive424-Car-Setup: 3\r\nAccess-Control-Allow-Private-Network: true\r\n";
+            if (cors) response += "Access-Control-Allow-Origin: " + Origin + "\r\nVary: Origin\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nAccess-Control-Expose-Headers: X-Drive424-Appearance, X-Drive424-Live-Session, X-Drive424-Car-Setup, X-Drive424-Replay\r\nX-Drive424-Appearance: 1\r\nX-Drive424-Car-Setup: 3\r\nAccess-Control-Allow-Private-Network: true\r\n";
+            if (cors && replay) response += "X-Drive424-Replay: 1\r\n";
             if (cors && Paired) response += "X-Drive424-Live-Session: 1\r\n";
             var bytes = Encoding.ASCII.GetBytes(response + "\r\n"); await stream.WriteAsync(bytes, 0, bytes.Length, cancel);
         }

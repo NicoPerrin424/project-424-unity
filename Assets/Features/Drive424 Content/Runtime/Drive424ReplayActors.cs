@@ -24,7 +24,8 @@ namespace Perrinn.Drive424
         readonly float[] physicsDistances=new float[10];
         double nextPhysicsSelection;
         int lastPresented=-1;
-        int selected=-1;long at;bool manualSelection;string preferred;
+        int selected=-1;long at;string preferred;
+        bool disposed;
         public string[] Names=>actors.OrderBy(pair=>pair.Key).Select(pair=>pair.Value.Driver.Presentation.displayName).ToArray();
         public int Count=>actors.Values.Count(actor=>actor.Clone!=null && at-actor.At<=250);
         public GameObject SelectedCar=>actors.TryGetValue(selected,out var actor)?actor.Clone?.Root:null;
@@ -64,7 +65,7 @@ namespace Perrinn.Drive424
                 actor.Clone.Input.PhysicsStateChanged+=()=>IgnoreContacts(actor);
                 IgnoreContacts(actor);
             }
-            if(selected<0 || !manualSelection && driver.accountUid==owner || manualSelection && driver.id==preferred)selected=driver.slot;
+            if(selected<0 || preferred==null && driver.accountUid==owner || driver.id==preferred)selected=driver.slot;
         }
         void IgnoreContacts(Actor actor)
         {
@@ -87,11 +88,10 @@ namespace Perrinn.Drive424
         void Select(string key)
         {
             if(!key.StartsWith("recorded-") || !int.TryParse(key.Substring(9),out int slot) || !actors.TryGetValue(slot,out var actor) || actor.Clone==null)return;
-            manualSelection=true;selected=slot;preferred=actor.Driver.id;nextPhysicsSelection=0;
+            selected=slot;preferred=actor.Driver.id;nextPhysicsSelection=0;
         }
         public void SelectNext()
         {
-            manualSelection=true;
             var slots=actors.Where(pair=>pair.Value.Clone!=null).Select(pair=>pair.Key).OrderBy(value=>value).ToArray();
             if(slots.Length==0)return;
             selected=slots[(Array.IndexOf(slots,selected)+1)%slots.Length];nextPhysicsSelection=0;preferred=actors[selected].Driver.id;
@@ -104,6 +104,9 @@ namespace Perrinn.Drive424
                 selected=actors.FirstOrDefault(pair=>pair.Value.Clone!=null).Key;
                 actors.TryGetValue(selected,out followed);
             }
+            // Keep the car identity, not its temporary roster position or seat number.
+            // An absent preferred car may use a fallback without replacing that preference.
+            if(preferred==null && followed?.Clone!=null)preferred=followed.Driver.id;
             if(followed!=null && lastPresented!=selected){followed.PresentationReady=false;lastPresented=selected;}
             var observer=followed?.Clone?.Root?followed.Clone.Root.transform:null;
             if(observer) {
@@ -148,9 +151,12 @@ namespace Perrinn.Drive424
         }
         public void Dispose()
         {
-            cockpit.Dispose();camera.Dispose();
-            foreach(var slot in actors.Keys.ToArray())Remove(slot);
-            traffic.SetReplaySelection(null);traffic.SetReplayObserver(null,null,null);hold.Dispose();
+            if(disposed)return;disposed=true;
+            // Release the followed car while the camera/cockpit bindings still exist.
+            Reset();
+            camera.Dispose();cockpit.Dispose();
+            if(traffic){traffic.SetReplaySelection(null);traffic.SetReplayObserver(null,null,null);}
+            hold.Dispose();
         }
     }
 }

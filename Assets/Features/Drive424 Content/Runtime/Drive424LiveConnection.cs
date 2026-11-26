@@ -256,6 +256,10 @@ namespace Perrinn.Drive424
                     BitConverter.GetBytes((ushort)ticket.Length).CopyTo(hello, 6);
                     ticket.CopyTo(hello, 8); Drive424PairProtocol.Sign(hello, key);
                     socket.Send(hello, hello.Length);
+                    // Separate opt-in preserves race/recovery support on older relays.
+                    // At most one extra authenticated packet per five seconds; no retry loop.
+                    hello[4] = 12; Drive424PairProtocol.Sign(hello, key);
+                    socket.Send(hello, hello.Length);
                 }
             } catch (SocketException) { BeginRecovery(); }
               catch (ObjectDisposedException) { BeginRecovery(); }

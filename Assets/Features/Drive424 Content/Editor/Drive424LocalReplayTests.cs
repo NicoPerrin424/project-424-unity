@@ -16,6 +16,34 @@ using VehiclePhysics;
 
 public sealed class Drive424LocalReplayTests
 {
+    [Test] public void MinimumTimelineZoomPreservesTheSelectedCentreWithoutRepeatedDrift()
+    {
+        var root=new GameObject("Replay zoom fixture",typeof(RectTransform),typeof(Canvas));
+        var viewType=typeof(Perrinn424.UI.UserInterfaceController).Assembly.GetType("Perrinn424.UI.Drive424ReplayView",true);
+        int seeks=0;
+        var view=(IDisposable)Activator.CreateInstance(viewType,new object[]{root.transform,(Action)(()=>{}),
+            (Action<long>)(_=>seeks++),(Action<long>)(_=>{}),(Action)(()=>{})});
+        try {
+            viewType.GetMethod("SetHour").Invoke(view,new object[]{0L,new Drive424RecordingIndex{parts=Array.Empty<Drive424RecordingPart>()}});
+            var slider=root.GetComponentInChildren<UnityEngine.UI.Slider>();
+            var timeline=Array.Find(slider.GetComponents<MonoBehaviour>(),item=>item.GetType().Name=="Drive424ReplayTimeline");
+            var type=timeline.GetType();
+            var range=(Action<float,float,bool>)slider.GetType().GetProperty("ZoomRange").GetValue(slider);
+            for(int zoom=0;zoom<12;zoom++) {
+                float extent=slider.maxValue;
+                range(extent*.375f,extent*.625f,true);
+                long start=(long)type.GetProperty("Start").GetValue(timeline);
+                Assert.That(start+(slider.maxValue+1)/2d,Is.EqualTo(43200000).Within(1000),
+                    "The selected centre stays fixed when the minimum expands a narrow drag range");
+            }
+            Assert.That(slider.maxValue,Is.EqualTo(299999));
+            Assert.That(seeks,Is.Zero,"Zooming never seeks or starts a download");
+            type.GetMethod("SetWindow").Invoke(timeline,new object[]{0L,60000L});
+            Assert.That(type.GetProperty("Start").GetValue(timeline),Is.EqualTo(0L));
+            type.GetMethod("SetWindow").Invoke(timeline,new object[]{86340000L,60000L});
+            Assert.That(type.GetProperty("Start").GetValue(timeline),Is.EqualTo(86100000L),"Day boundaries remain enforced");
+        } finally {Object.DestroyImmediate(root);}
+    }
     static Drive424PairProtocol.State Motion(uint sequence = 1) => new Drive424PairProtocol.State {
         timed = true, sequence = sequence, sourceTime = 100 + sequence * .05, simulationRate = 1,
         rotation = Quaternion.identity, position = new Vector3(sequence * .5f, 1, 0), velocity = Vector3.right * 10,
@@ -174,6 +202,26 @@ public sealed class Drive424LocalReplayTests
                     recorded.Reset();Assert.That(recorded.Count,Is.Zero);
                 }
             } finally {Time.timeScale=previousTime;}
+            using(var sticky=new Drive424ReplayActors(source,"owner-not-recorded")) {
+                void AddCar(string id,int slot,string name) {
+                    for(int sample=0;sample<2;sample++) {
+                        var state=Motion((uint)sample+1);state.position=new Vector3(slot*15,1,0);
+                        sticky.Feed(new Drive424RecordingData.Frame {at=9950+sample*50,state=state},
+                            new Drive424RecordedDriver {id=id,slot=slot,name=name,bot=true,colourId="white"},10000);
+                    }
+                }
+                AddCar("keep",0,"Kept car");AddCar("other",1,"Other car");sticky.Tick(10000,true);
+                Assert.That(sticky.SelectedName,Is.EqualTo("Kept car"));
+                sticky.Reset();AddCar("other",0,"Other car");AddCar("keep",7,"Kept car");sticky.Tick(10000,true);
+                Assert.That(sticky.SelectedName,Is.EqualTo("Kept car"),"Seeking retains the default car despite changed feed order and seat");
+                sticky.SelectNext();sticky.Tick(10000,true);Assert.That(sticky.SelectedName,Is.EqualTo("Other car"));
+                sticky.Reset();AddCar("keep",2,"Kept car");AddCar("other",8,"Other car");sticky.Tick(10000,true);
+                Assert.That(sticky.SelectedName,Is.EqualTo("Other car"),"An explicit selection also survives changed seat numbers");
+                sticky.Reset();AddCar("keep",3,"Kept car");sticky.Tick(10000,true);
+                Assert.That(sticky.SelectedName,Is.EqualTo("Kept car"),"A missing selected car allows a recorded fallback");
+                sticky.Reset();AddCar("keep",3,"Kept car");AddCar("other",0,"Other car");sticky.Tick(10000,true);
+                Assert.That(sticky.SelectedName,Is.EqualTo("Other car"),"Returning to a time containing the selected car restores it");
+            }
             Assert.That(body.isKinematic,Is.False);Assert.That(source.paused,Is.False);
             Assert.That(Array.ConvertAll(originalRenderers,item=>item.enabled),Is.EqualTo(originalVisible));
             Assert.That(rig.target,Is.EqualTo(originalTarget));
@@ -223,7 +271,7 @@ public sealed class Drive424LocalReplayTests
                 var rect=(RectTransform)slider.transform;
                 var pointer=new UnityEngine.EventSystems.PointerEventData(events.GetComponent<UnityEngine.EventSystems.EventSystem>()) {
                     button=UnityEngine.EventSystems.PointerEventData.InputButton.Left,
-                    position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.75f,-rect.rect.height*.5f)))
+                    position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.75f,-74.5f)))
                 };
                 var hits=new List<UnityEngine.EventSystems.RaycastResult>();
                 uiRoot.GetComponent<UnityEngine.UI.GraphicRaycaster>().Raycast(pointer,hits);
@@ -238,6 +286,53 @@ public sealed class Drive424LocalReplayTests
                     UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
                     UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
                 }
+                // Bars, progress and labels share the same hover, seek and drag gestures.
+                driveSeek=false;
+                foreach(float y in new[]{10f,50f,70f,102f}) {
+                    pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.75f,-y)));
+                    hits.Clear();uiRoot.GetComponent<UnityEngine.UI.GraphicRaycaster>().Raycast(pointer,hits);
+                    Assert.That(hits,Is.Not.Empty);
+                    Assert.That(UnityEngine.EventSystems.ExecuteEvents.GetEventHandler<UnityEngine.EventSystems.IPointerDownHandler>(hits[0].gameObject),Is.EqualTo(slider.gameObject),"The activity, progress and tick regions must all receive gestures");
+                    UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
+                    var tooltip=Array.Find(uiRoot.GetComponentsInChildren<UnityEngine.UI.Text>(),t=>t.transform.parent.name=="Inspected time label");
+                    Assert.That(tooltip.gameObject.activeInHierarchy,Is.True);Assert.That(tooltip.text,Is.EqualTo("Race start · 18:00:00"));
+                    var preview=rect.Find("Seek preview");
+                    Assert.That(preview.gameObject.activeSelf,Is.True,"The yellow seek preview covers bars, progress and labels");
+                    Assert.That(((RectTransform)preview).anchoredPosition.x,Is.EqualTo(rect.rect.width*.75f).Within(.01));
+                    Assert.That(preview.GetComponent<UnityEngine.UI.Graphic>().raycastTarget,Is.False,"The preview dot must not intercept gestures");
+                    Assert.That(preview.GetComponent<UnityEngine.UI.Graphic>().color,Is.EqualTo((Color)new Color32(243,207,90,255)));
+                    Assert.That(tooltip.fontStyle,Is.EqualTo(FontStyle.Bold));
+                    Assert.That(tooltip.transform.parent.GetComponent<UnityEngine.UI.Graphic>().raycastTarget,Is.False);
+                    int beforeClick=seekCount;Click(0,1);
+                    Assert.That(seekCount,Is.EqualTo(beforeClick+1),"Every timeline height seeks on a single click");
+                    pointer.scrollDelta=Vector2.up;
+                    UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
+                    Assert.That(slider.maxValue,Is.EqualTo(86399999),"Scrolling never zooms at any timeline height");
+                    Click(1,2);Assert.That(slider.maxValue,Is.EqualTo(86399999),"Double-click resets at every height");
+                    pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.5f,-y)));Send(UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+                    pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.25f,-y)));
+                    int beforeRange=seekCount;
+                    UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.dragHandler);
+                    UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+                    Assert.That(slider.maxValue,Is.InRange(21598999,21600999),"Drag zoom works at every height");
+                    Assert.That(seekCount,Is.EqualTo(beforeRange));
+                    Click(1,2);Assert.That(slider.maxValue,Is.EqualTo(86399999));
+                }
+                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerExitHandler);
+                Assert.That(rect.Find("Seek preview").gameObject.activeSelf,Is.False,"Leaving the timeline hides the seek preview");
+                foreach(float fraction in new[]{0f,1f}) {
+                    pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*fraction,-30)));
+                    UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(slider.gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
+                    var label=(RectTransform)uiRoot.transform.Find("Replay timeline/Inspected time label");
+                    Assert.That(label.anchoredPosition.x,Is.InRange(20,rect.rect.width+20-label.rect.width));
+                }
+                UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(slider.gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.cancelHandler);
+                Assert.That(rect.Find("Seek preview").gameObject.activeSelf,Is.False,"Escape dismisses the preview without changing the selected time");
+                Assert.That(uiRoot.transform.Find("Replay timeline/Inspected time label").gameObject.activeSelf,Is.False);
+                Assert.That(((RectTransform)rect.Find("Track")).anchoredPosition,Is.EqualTo(((RectTransform)rect.Find("Progress")).anchoredPosition),"Elapsed and remaining time share one track");
+                Assert.That(((RectTransform)rect.Find("Progress")).rect.height,Is.GreaterThanOrEqualTo(7),"The progress track remains visibly thicker");
+                driveSeek=true;
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.75f,-74.5f)));
                 pointer.useDragThreshold=false;
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.initializePotentialDrag);
                 Assert.That(pointer.useDragThreshold,Is.True,"Small pointer motion must remain a click instead of starting a zoom gesture");
@@ -260,7 +355,7 @@ public sealed class Drive424LocalReplayTests
                 Assert.That(((RectTransform)rect.Find("Progress")).rect.width,Is.EqualTo(rect.rect.width*.75f).Within(.01));
                 Assert.That(rect.Find("Progress").GetComponent<UnityEngine.UI.Image>().color.r,Is.EqualTo(1));
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
-                Assert.That(slider.maxValue,Is.EqualTo(21600000-1));
+                Assert.That(slider.maxValue,Is.EqualTo(86399999),"Wheel zoom is disabled");
                 Assert.That(sought,Is.EqualTo(beforeZoom),"Zooming makes no seek");
                 for(int zoom=0;zoom<4;zoom++)UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
                 long beforeReset=sought;
@@ -269,22 +364,22 @@ public sealed class Drive424LocalReplayTests
                 Assert.That(inspected.gameObject.activeInHierarchy,Is.True);
                 Assert.That(sought,Is.EqualTo(beforeReset),"The second click resets without seeking");
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
-                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.5f,-rect.rect.height*.5f)));
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.5f,-74.5f)));
                 Send(UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
-                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.25f,-rect.rect.height*.5f)));
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.25f,-74.5f)));
                 int beforeDrag=seekCount;
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.dragHandler);
                 Assert.That(rect.Find("Zoom range").gameObject.activeSelf,Is.True);
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
-                Assert.That(slider.maxValue,Is.InRange(5398999,5400999),"Ordinary drag zooms to a quarter of the six-hour view");
+                Assert.That(slider.maxValue,Is.InRange(21598999,21600999),"Ordinary drag zooms to a quarter of the full-day view");
                 Assert.That(seekCount,Is.EqualTo(beforeDrag),"A zoom range never seeks or downloads a chunk");
                 Assert.That(rect.Find("Zoom range").gameObject.activeSelf,Is.False);
                 viewType.GetMethod("Tick").Invoke(timeline,new object[]{86400000L,false,"Recorded driver",2});
-                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width,-rect.rect.height*.5f)));
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width,-74.5f)));
                 driveSeek=false;int beforeEdge=seekCount;Click(0,1);
                 Assert.That(seekCount,Is.EqualTo(beforeEdge+1),"Clicking the edge still seeks when playback is outside the zoom window");
                 // Seek between activity samples, proving there is no remaining bin snapping.
-                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.3333f,-rect.rect.height*.5f)));
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.3333f,-74.5f)));
                 driveSeek=false;Click(0,1);
                 Assert.That(sought%1000,Is.Not.EqualTo(0),"Clicking the progress track does not snap to seconds or activity bins");
                 driveSeek=true;

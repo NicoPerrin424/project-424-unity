@@ -63,6 +63,9 @@ namespace Perrinn424.UI
             menuActions = new DrivingMenu(style, menu, new Rect(24, 92, 512, 0), 58, 12, 12,
                 Close, ToggleAutopilot, ToggleHatch, ResetSimulation, OpenSettings, OpenGuide,
                 timer ? (UnityEngine.Events.UnityAction)OpenLapTimes : null, OpenExitConfirmation, setup: OpenSetup, display: OpenDisplay, session: OpenSession,
+#if UNITY_EDITOR
+                connect: () => Drive424EditorConnection.Toggle?.Invoke(),
+#endif
                 replay: () => {
                     if(Drive424RecordingAccess.Current?.Valid!=true){settingsStatus.text="Start a new drive from the website to enable replay.";return;}
                     Close();var car=Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;Drive424ReplayRuntime.Open(car,overlay.transform);
@@ -115,6 +118,13 @@ namespace Perrinn424.UI
 
         public void Update()
         {
+#if UNITY_EDITOR
+            if (menuActions.Connection) {
+                var label = menuActions.Connection.GetComponentInChildren<Text>();
+                label.text = Drive424EditorConnection.Label;
+                label.color = Drive424EditorConnection.Failed ? new Color(.85f, .48f, .48f) : DrivingMenuStyle.Muted;
+            }
+#endif
             bool desktop = !VRCamera.IsVRActive();
             string notice = desktop ? Drive424SpecialTest.Notice : null;
             if (notice != null && !steeringNotice.gameObject.activeSelf) steeringNotice.SetAsLastSibling();

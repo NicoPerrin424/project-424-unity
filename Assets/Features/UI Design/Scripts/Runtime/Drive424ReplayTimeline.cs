@@ -7,15 +7,15 @@ using UnityEngine.UI;
 using Perrinn.Drive424;
 namespace Perrinn424.UI
 {
-    internal sealed class Drive424ReplayTimeline : MonoBehaviour,IPointerEnterHandler,IPointerExitHandler,IPointerMoveHandler,IScrollHandler
+    internal sealed class Drive424ReplayTimeline : MonoBehaviour,IPointerEnterHandler,IPointerExitHandler,IPointerMoveHandler,ICancelHandler
     {
-        const int Samples=360;
-        static readonly long[] Intervals={1000,2000,5000,10000,15000,30000,60000,120000,300000};
+        const int Samples=180;
+        static readonly long[] Intervals={1000,2000,5000,10000,15000,30000,60000,120000,300000,600000};
         Slider slider;
-        RectTransform area,hoverLabel,selection,progress;
+        RectTransform area,hoverLabel,selection,progress,hoverDot;
         Text hoverText;
         Text[] ticks;
-        Drive424ReplayActivityCurve curve;
+        Drive424ReplayActivityBars activity;
         Drive424RecordingIndex index;
         long day,start,span=86400000,current;
         bool inspecting;
@@ -27,14 +27,20 @@ namespace Perrinn424.UI
         {
             this.slider=slider;this.ticks=ticks;area=(RectTransform)transform;
             var style=new DrivingMenuStyle();
-            var graph=DrivingMenuStyle.Rect(area,"Recorded activity",0,-60,area.rect.width,60);
-            curve=graph.gameObject.AddComponent<Drive424ReplayActivityCurve>();curve.raycastTarget=false;
+            var graph=DrivingMenuStyle.Rect(area,"Recorded activity",0,0,area.rect.width,60);
+            activity=graph.gameObject.AddComponent<Drive424ReplayActivityBars>();activity.raycastTarget=false;
             graph.SetAsFirstSibling();
             progress=(RectTransform)area.Find("Progress");
-            selection=DrivingMenuStyle.Rect(area,"Zoom range",0,-60,0,60);style.Fill(selection,new Color32(203,212,222,35));
-            hoverLabel=DrivingMenuStyle.Rect(root,"Inspected time label",0,76,108,28);
-            style.Fill(hoverLabel,DrivingMenuStyle.Background);
-            hoverText=style.Label(hoverLabel,"",0,0,108,28,20,Color.white,alignment:TextAnchor.MiddleCenter);
+            hoverDot=DrivingMenuStyle.Rect(area,"Seek preview",0,68,12,12);
+            hoverDot.pivot=new Vector2(.5f,.5f);
+            var preview=hoverDot.gameObject.AddComponent<Drive424ReplayScrubber>();
+            preview.color=new Color32(243,207,90,255);preview.raycastTarget=false;
+            hoverDot.gameObject.SetActive(false);
+            selection=DrivingMenuStyle.Rect(area,"Zoom range",0,0,0,109);style.Fill(selection,new Color32(203,212,222,35));
+            hoverLabel=DrivingMenuStyle.Rect(root,"Inspected time label",0,68,124,32);
+            var tooltip=hoverLabel.gameObject.AddComponent<Drive424ReplayTooltipSurface>();
+            tooltip.color=new Color32(39,49,57,255);tooltip.raycastTarget=false;
+            hoverText=style.Label(hoverLabel,"",10,0,104,32,20,Color.white,FontStyle.Bold,TextAnchor.MiddleCenter);
             hoverLabel.gameObject.SetActive(false);selection.gameObject.SetActive(false);
             if(slider is Drive424ReplaySeekSlider input) {
                 input.ResetZoom=pointer=>{SetWindow(day,86400000);OnPointerEnter(pointer);};
@@ -49,27 +55,37 @@ namespace Perrinn424.UI
         {
             index=data;
             starts=(data?.parts??Array.Empty<Drive424RecordingPart>()).SelectMany(part=>(part.raceStarts??Array.Empty<long>()).Take(4))
+                .Concat(data?.overview?.raceStarts??Array.Empty<long>())
                 .Where(at=>at>=day && at<day+86400000).Distinct().OrderBy(at=>at).Take(288).ToArray();Redraw();
         }
         public void SetTime(long at)
         {
             current=at;
             slider.SetValueWithoutNotify(Mathf.Clamp(at-start,0,span-1));
-            progress.sizeDelta=new Vector2((float)(Math.Max(0,Math.Min(span,at-start))*(double)area.rect.width/span),4);
+            progress.sizeDelta=new Vector2((float)(Math.Max(0,Math.Min(span,at-start))*(double)area.rect.width/span),progress.sizeDelta.y);
             slider.handleRect.gameObject.SetActive(at>=start && at<start+span);
         }
         void Redraw()
         {
             Redrawing=true;slider.maxValue=span-1;
-            long step=Interval(span);int count=(int)((span+step-1)/step);
+            long nominalStep=Interval(span);int count=(int)((span+nominalStep-1)/nominalStep);
+            // Partition the whole visible window, including its last cell, into equal time intervals.
+            double step=span/(double)count;
             if(slider is Drive424ReplaySeekSlider input)input.StepMilliseconds=1000;
             var values=new float[count];
+            if(index?.overview?.activity!=null)foreach(var point in index.overview.activity) {
+                long instant=day+point.second*1000L;
+                if(Array.IndexOf(index.detailedHours??Array.Empty<long>(),instant/3600000*3600000)>=0)continue;
+                int first=Math.Max(0,(int)Math.Floor((instant-start)/(double)step));
+                int last=Math.Min(count-1,(int)Math.Ceiling((instant+600000-start)/(double)step)-1);
+                for(int bin=first;bin<=last;bin++)values[bin]=Mathf.Max(values[bin],point.close);
+            }
             if(index?.parts!=null)foreach(var part in index.parts)foreach(var point in part.activity??Array.Empty<Drive424RecordingActivity>()) {
                 long instant=part.startedAt+point.second*1000L;
                 int bin=(int)Math.Floor((instant-start)/(double)step);
                 if(bin>=0 && bin<count)values[bin]=Mathf.Max(values[bin],point.close);
             }
-            curve.Set(values);
+            activity.Set(values,1f/count);
             for(int i=0;i<ticks.Length;i++) {
                 long at=start+span*i/(ticks.Length-1);
                 ticks[i].text=at==day+86400000?"24:00":DateTimeOffset.FromUnixTimeMilliseconds(at).ToString(span<3600000?"HH:mm:ss":"HH:mm");
@@ -78,11 +94,11 @@ namespace Perrinn424.UI
             foreach(long at in starts) {
                 if(at<start || at>=start+span)continue;
                 if(shown==markers.Count) {
-                    var marker=DrivingMenuStyle.Rect(area,"Race start",0,14,2,8);
+                    var marker=DrivingMenuStyle.Rect(area,"Race start",0,74,2,8);
                     style.Fill(marker,new Color32(170,183,197,170));markers.Add(marker);
                 }
                 markers[shown].gameObject.SetActive(true);
-                markers[shown++].anchoredPosition=new Vector2((float)((at-start)*(double)area.rect.width/span),-14);
+                markers[shown++].anchoredPosition=new Vector2((float)((at-start)*(double)area.rect.width/span),-74);
             }
             for(int i=shown;i<markers.Count;i++)markers[i].gameObject.SetActive(false);
             SetTime(current);Redrawing=false;
@@ -98,35 +114,34 @@ namespace Perrinn424.UI
         void Inspect(PointerEventData pointer)
         {
             if(!Fraction(pointer,out float fraction))return;
+            hoverDot.gameObject.SetActive(true);
+            hoverDot.anchoredPosition=new Vector2(fraction*area.rect.width,-68);
             long at=SelectedTime(fraction*(span-1));
             // Markers keep their recorded times; inspection never snaps the playback position.
             long? raceTime=starts.Where(value=>Math.Abs(value-at)<=span*5d/area.rect.width).Select(value=>(long?)value).FirstOrDefault();
             bool race=raceTime.HasValue;
-            float width=race?240:108;hoverLabel.sizeDelta=new Vector2(width,28);hoverText.rectTransform.sizeDelta=new Vector2(width,28);
+            float width=race?268:124;
+            hoverLabel.sizeDelta=new Vector2(width,32);hoverText.rectTransform.sizeDelta=new Vector2(width-20,32);
             var position=hoverLabel.anchoredPosition;position.x=Mathf.Clamp(fraction*area.rect.width+20-width*.5f,20,area.rect.width+20-width);hoverLabel.anchoredPosition=position;
             hoverText.text=(race?"Race start · ":"")+DateTimeOffset.FromUnixTimeMilliseconds(raceTime??at).ToString("HH:mm:ss");
         }
         void Range(float first,float last,bool commit)
         {
             selection.gameObject.SetActive(!commit && first!=last);
-            selection.anchoredPosition=new Vector2(Mathf.Min(first,last)/span*area.rect.width,60);
-            selection.sizeDelta=new Vector2(Mathf.Abs(last-first)/span*area.rect.width,60);
+            selection.anchoredPosition=new Vector2(Mathf.Min(first,last)/span*area.rect.width,0);
+            selection.sizeDelta=new Vector2(Mathf.Abs(last-first)/span*area.rect.width,area.rect.height);
             if(commit && Math.Abs(first-last)>0)SetWindow(SelectedTime(Mathf.Min(first,last)),(long)Math.Abs(last-first));
         }
         public void OnPointerEnter(PointerEventData pointer){inspecting=true;hoverLabel.gameObject.SetActive(true);Inspect(pointer);}
-        public void OnPointerExit(PointerEventData pointer){inspecting=false;hoverLabel.gameObject.SetActive(false);}
+        public void OnPointerExit(PointerEventData pointer){inspecting=false;hoverLabel.gameObject.SetActive(false);hoverDot.gameObject.SetActive(false);}
         public void OnPointerMove(PointerEventData pointer){if(inspecting)Inspect(pointer);}
-        public void OnScroll(PointerEventData pointer)
-        {
-            if(pointer.scrollDelta.y==0 || !Fraction(pointer,out float fraction))return;
-            long anchor=start+(long)(fraction*span);
-            long next=(long)Math.Max(300000,Math.Min(86400000,span*(pointer.scrollDelta.y>0?.25:4)));
-            SetWindow(anchor-(long)(fraction*next),next);Inspect(pointer);
-        }
+        public void OnCancel(BaseEventData data){OnPointerExit(null);}
         public void SetWindow(long first,long duration)
         {
             long next=Math.Max(300000,Math.Min(86400000,duration/1000*1000));
-            long selected=Math.Max(day,Math.Min(day+86400000-next,first/1000*1000));
+            // Expand a range below the minimum around its centre, rather than its left edge.
+            long centred=(long)Math.Round((first+(duration-next)/2d)/1000)*1000;
+            long selected=Math.Max(day,Math.Min(day+86400000-next,centred));
             if(selected==start && next==span)return;
             start=selected;span=next;Redraw();
         }
@@ -136,35 +151,58 @@ namespace Perrinn424.UI
     {
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
-            mesh.Clear();var centre=rectTransform.rect.center;var red=new Color32(255,55,55,255);
-            mesh.AddVert(centre,red,Vector2.zero);
+            mesh.Clear();var centre=rectTransform.rect.center;
+            mesh.AddVert(centre,color,Vector2.zero);
             for(int i=0;i<=24;i++) {
                 float angle=i*Mathf.PI/12;
-                mesh.AddVert(centre+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*6,red,Vector2.zero);
+                mesh.AddVert(centre+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*6,color,Vector2.zero);
                 if(i>0)mesh.AddTriangle(0,i,i+1);
             }
         }
     }
+    [RequireComponent(typeof(CanvasRenderer))]
+    internal sealed class Drive424ReplayTooltipSurface : Graphic
+    {
+        protected override void OnPopulateMesh(VertexHelper mesh)
+        {
+            mesh.Clear();var rect=rectTransform.rect;
+            float radius=Mathf.Min(6,Mathf.Min(rect.width,rect.height)*.5f);
+            mesh.AddVert(rect.center,color,Vector2.zero);
+            for(int corner=0;corner<4;corner++) {
+                var centre=new Vector2(corner==0 || corner==3?rect.xMax-radius:rect.xMin+radius,
+                    corner<2?rect.yMax-radius:rect.yMin+radius);
+                for(int step=0;step<=6;step++) {
+                    float angle=(corner*90+step*15)*Mathf.Deg2Rad;
+                    mesh.AddVert(centre+new Vector2(Mathf.Cos(angle),Mathf.Sin(angle))*radius,color,Vector2.zero);
+                }
+            }
+            for(int i=1;i<mesh.currentVertCount;i++)mesh.AddTriangle(0,i,i==mesh.currentVertCount-1?1:i+1);
+        }
+    }
     // A bounded, decorative mesh: no raycasts, requests, or per-frame rebuilding.
     [RequireComponent(typeof(CanvasRenderer))]
-    internal sealed class Drive424ReplayActivityCurve : Graphic
+    internal sealed class Drive424ReplayActivityBars : Graphic
     {
         float[] values=Array.Empty<float>();
-        public void Set(float[] samples){values=samples;SetVerticesDirty();}
+        float fraction;
+        public void Set(float[] samples,float cellFraction){values=samples;fraction=cellFraction;SetVerticesDirty();}
         protected override void OnPopulateMesh(VertexHelper mesh)
         {
             mesh.Clear();if(values.Length==0)return;
             float width=rectTransform.rect.width,height=rectTransform.rect.height;
-            int segments=values.Length*4;
-            for(int i=0;i<=segments;i++) {
-                float position=i*(values.Length-1f)/segments;int bin=(int)position;
-                float mix=position-bin;mix=mix*mix*(3-2*mix);
-                float value=Mathf.Lerp(values[bin],values[Math.Min(bin+1,values.Length-1)],mix);
-                float x=width*i/segments,y=-height+Mathf.Clamp01(value/10)*58;
-                mesh.AddVert(new Vector3(x,-height),new Color32(87,124,135,30),Vector2.zero);
-                mesh.AddVert(new Vector3(x,y),new Color32(114,157,166,160),Vector2.zero);
-                if(i==0)continue;int a=(i-1)*2;
-                mesh.AddTriangle(a,a+1,a+3);mesh.AddTriangle(a,a+3,a+2);
+            float cell=width*fraction,gap=Mathf.Clamp(cell*.22f,1.5f,3);
+            var fill=new Color32(0,132,148,210);
+            for(int i=0;i<values.Length;i++) {
+                float barHeight=Mathf.Clamp01(values[i]/10)*58;
+                if(barHeight<=0)continue;
+                float left=i*cell+gap*.5f,right=Mathf.Min(width,(i+1)*cell)-gap*.5f;
+                if(right<=left)continue;
+                int vertex=mesh.currentVertCount;
+                mesh.AddVert(new Vector3(left,-height),fill,Vector2.zero);
+                mesh.AddVert(new Vector3(left,-height+barHeight),fill,Vector2.zero);
+                mesh.AddVert(new Vector3(right,-height+barHeight),fill,Vector2.zero);
+                mesh.AddVert(new Vector3(right,-height),fill,Vector2.zero);
+                mesh.AddTriangle(vertex,vertex+1,vertex+2);mesh.AddTriangle(vertex,vertex+2,vertex+3);
             }
         }
     }

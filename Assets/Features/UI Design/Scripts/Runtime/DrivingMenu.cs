@@ -27,11 +27,12 @@ namespace Perrinn424.UI
         readonly Text autopilotLabel, hatchLabel;
         public Button Resume { get; }
         public float Bottom { get; }
+        public Button Connection { get; }
 
         public DrivingMenu(DrivingMenuStyle style, Transform parent, Rect area, float rowHeight, float rowGap,
             float columnGap, UnityAction resume, UnityAction toggleAutopilot, UnityAction toggleHatch,
             UnityAction resetSimulation, UnityAction settings, UnityAction guide, UnityAction lapTimes,
-            UnityAction confirmExit, UnityAction recenter = null, UnityAction setup = null, UnityAction display = null, UnityAction session = null, UnityAction replay = null)
+            UnityAction confirmExit, UnityAction recenter = null, UnityAction setup = null, UnityAction display = null, UnityAction session = null, UnityAction replay = null, UnityAction connect = null)
         {
             float top = area.y;
             Resume = style.Button(parent, "Back to driving", area.x, top, area.width, rowHeight, resume, true);
@@ -76,7 +77,21 @@ namespace Perrinn424.UI
                 top += rowHeight + rowGap;
             }
             style.Button(parent, ExitLabel, area.x, top, area.width, rowHeight, confirmExit);
-            Bottom = top + rowHeight;
+            top += rowHeight;
+#if UNITY_EDITOR
+            if (connect != null) {
+                style.Fill(DrivingMenuStyle.Rect(parent, "Editor connection rule", area.x, top + rowGap, area.width, 1), DrivingMenuStyle.Line);
+                top += 2 * rowGap;
+                Connection = style.Button(parent, "Connect to PERRINN", area.x, top, area.width, rowHeight, connect);
+                Connection.targetGraphic.color = new Color32(25, 35, 42, 255);
+                var connectionLabel = Connection.GetComponentInChildren<Text>();
+                connectionLabel.fontStyle = FontStyle.Normal;
+                connectionLabel.fontSize = Mathf.RoundToInt(connectionLabel.fontSize * 20f / 23f);
+                connectionLabel.color = DrivingMenuStyle.Muted;
+                top += rowHeight;
+            }
+#endif
+            Bottom = top;
 
             autopilotLabel = autopilot.GetComponentInChildren<Text>();
             hatchLabel = hatch.GetComponentInChildren<Text>();

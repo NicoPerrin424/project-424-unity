@@ -19,9 +19,30 @@ namespace Perrinn.Drive424
         public string id,sha256;public long startedAt,endedAt;public int bytes,samples;public bool incomplete;
         public Drive424RecordingActivity[] activity;public long[] raceStarts;
     }
+    [Serializable] public sealed class Drive424RecordingDay
+    {
+        public int version,stepSeconds;public long day;public string trackId;public bool complete;
+        public Drive424RecordingActivity[] activity;public long[] raceStarts;
+        public bool Valid(string track,long selected)
+        {
+            if(version!=1 || trackId!=track || day!=selected || stepSeconds!=600 || activity==null || activity.Length>144
+                || raceStarts==null || raceStarts.Length>288)return false;
+            int previous=-1;
+            foreach(var point in activity) {
+                if(point==null || point.second<=previous || point.second<0 || point.second>=86400 || point.second%600!=0
+                    || float.IsNaN(point.close) || float.IsInfinity(point.close) || point.close<0 || point.close>10)return false;
+                previous=point.second;
+            }
+            long last=day-1;
+            foreach(long at in raceStarts){if(at<=last || at<day || at>=day+86400000)return false;last=at;}
+            return true;
+        }
+    }
     [Serializable] public sealed class Drive424RecordingIndex
     {
         public int version;public long hour;public string trackId;public Drive424RecordingPart[] parts;
+        // Launch-local overview metadata is never treated as a downloadable recording part.
+        public Drive424RecordingDay overview;public long[] detailedHours;
         public bool Valid(string track,long at)=>version==1 && trackId==track && hour==at && parts!=null && parts.Length<=120;
     }
     public sealed class Drive424RecordingData

@@ -543,7 +543,10 @@ public class Perrinn424VrDrivingMenuTests
             var anchor = GameObject.Find("VR Menu Anchor").transform;
             Click(vr, headsetCamera, Find(anchor, "Menu"));
             var vrMenu = Find(anchor, "Back to driving").transform.parent;
-            var displayActions = menu.GetComponentsInChildren<Button>().Select(item => item.name);
+            var desktopActions = menu.GetComponentsInChildren<Button>().Select(item => item.name).ToArray();
+            Assert.That(desktopActions, Does.Contain("Connect to PERRINN"));
+            Assert.That(desktopActions, Does.Contain("Replay"));
+            var displayActions = desktopActions.Where(name => name != "Connect to PERRINN" && name != "Replay");
             var vrActions = vrMenu.GetComponentsInChildren<Button>().Select(item => item.name).ToArray();
             Assert.That(vrActions, Does.Contain("Re-center VR headset position"));
             Assert.That(vrActions.Where(name => name != "Re-center VR headset position"), Is.EqualTo(displayActions));

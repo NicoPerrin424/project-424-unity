@@ -60,6 +60,17 @@ public class Drive424GhostEditorBridgeTests
         } finally { UnityEngine.Object.DestroyImmediate(window); Application.runInBackground = original; }
     }
     [UnityTest]
+    public IEnumerator ReplayCapabilityIsExplicitAndOnlyAvailableForPairedConnections()
+    {
+        foreach (bool paired in new[] { false, true }) {
+            using (var bridge = new Drive424GhostEditorBridge("http://localhost:4200", "le-mans", 0, paired: paired, replay: true)) {
+                var request = Post(bridge, "/status", paired ? "{\"trackId\":\"le-mans\",\"mode\":\"pair\"}" : "{\"trackId\":\"le-mans\"}");
+                yield return Responsive(request);
+                Assert.That(request.Result.Contains("X-Drive424-Replay: 1"), Is.EqualTo(paired));
+            }
+        }
+    }
+    [UnityTest]
     public IEnumerator PairedStatusCannotBeMistakenForAnEchoConnection()
     {
         using (var bridge = new Drive424GhostEditorBridge("http://localhost:4200", "le-mans", 0, paired: true)) {

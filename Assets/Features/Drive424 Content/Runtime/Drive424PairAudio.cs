@@ -11,6 +11,11 @@ namespace Perrinn.Drive424
         MGUAudioUpdater[] motors;
         VPTireAudio[] tires;
         Drive424PairInput input;
+        float[] tireVolumes;
+        float tireGain = 1;
+        bool audioFresh;
+        bool BotBlending => input != null && input.Client != null
+            && input.Client.Latest.replayBot && input.Client.Latest.botBlending;
 #if UNITY_EDITOR
         bool editorMotorMuted;
         public void SetEditorMotorMuted(bool muted)
@@ -25,6 +30,7 @@ namespace Perrinn.Drive424
             motors = remoteMotors;
             // VPTireAudio creates its own 3D wheel emitters with the authored distance rolloff.
             tires = Array.FindAll(remoteTires, tire => tire.enabled && tire.tireSkidAudioClip != null);
+            tireVolumes = Array.ConvertAll(tires, tire => tire.skidMaxVolume);
             foreach (var tire in remoteTires) tire.enabled = false;
             input = remoteInput;
             foreach (var motor in motors)
@@ -47,12 +53,35 @@ namespace Perrinn.Drive424
             if (cockpitFilter != null) cockpitFilter.enabled = false;
         }
 
-        void Update() => SetFreshness(input != null && input.Fresh);
+        void Update()
+        {
+            SetFreshness(input != null && input.Fresh);
+            AdvanceTireFade(Time.unscaledDeltaTime);
+        }
+
+        public void AdvanceTireFade(float elapsed)
+        {
+            if (!audioFresh) return;
+            bool blending = BotBlending;
+            tireGain = Mathf.MoveTowards(tireGain, blending ? 0 : 1,
+                Mathf.Max(0, elapsed) / (blending ? .3f : 1f));
+            ApplyTireGain();
+        }
+
+        void ApplyTireGain()
+        {
+            for (int i = 0; i < tires.Length; i++)
+                if (tires[i] != null) tires[i].skidMaxVolume = tireVolumes[i] * tireGain;
+        }
 
         public void SetFreshness(bool fresh)
         {
             fresh &= input != null && input.PhysicsActive;
             if (motors == null) return;
+            // A new/recreated blending bot starts silent, avoiding a one-frame squeal.
+            if (fresh && !audioFresh) tireGain = BotBlending ? 0 : 1;
+            audioFresh = fresh;
+            ApplyTireGain();
             bool motorFresh = fresh;
 #if UNITY_EDITOR
             motorFresh &= !editorMotorMuted;
