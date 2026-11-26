@@ -177,7 +177,7 @@ namespace Perrinn.Drive424
             var request = (HttpWebRequest)WebRequest.Create(Endpoint);
             request.Method = "POST"; request.ContentType = "application/json";
             request.AllowAutoRedirect = false; request.UseDefaultCredentials = false;
-            request.Timeout = action == "close" ? 1000 : action == "status" || action == "leave" ? 10000 : 125000; request.ReadWriteTimeout = request.Timeout;
+            request.Timeout = action == "close" ? 1000 : action == "status" || action == "leave" ? 10000 : 35000; request.ReadWriteTimeout = request.Timeout;
             request.Headers["Authorization"] = "Drive424-Recovery " + token;
             lock (gate) { if ((closed || epoch != transportEpoch) && action != "close") throw new OperationCanceledException(); active = request; }
             using var deadline = new Timer(_ => request.Abort(), null, request.Timeout, Timeout.Infinite);
