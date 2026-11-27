@@ -18,6 +18,7 @@ namespace Perrinn.Drive424
             public string Format(float value) => Boolean ? (value != 0 ? "On" : "Off") : value.ToString("F"+Precision, CultureInfo.InvariantCulture);
         }
         public static readonly Entry[] All = {
+            new Entry("simulationVolume", "Simulation volume", 100f, "%", 0, true, false, c => UnityEngine.AudioListener.volume * 100f),
             new Entry("tcSlipTarget", "Acceleration slip target", 10f, "%", 0, true, false, c => c.Car.tractionSlipTarget),
             new Entry("brakingSlipTarget", "Braking slip target", 10f, "%", 0, true, false, c => c.Car.brakingSlipTarget),
             new Entry("brakingStrength", "Braking slip authority", 100f, "%", 0, true, false, c => c.Car.brakingStrength),

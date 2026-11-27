@@ -49,6 +49,10 @@ def validate_car_setup(value):
               'overrunBalance': (0, 100), 'hydraulicGain': (0, 200)}
     tc_bounds = {'tcSlipTarget': (5, 20), 'tcStrength': (0, 100)}
     braking_bounds = {'brakingSlipTarget': (5, 20), 'brakingStrength': (0, 100)}
+    if isinstance(value, dict) and 'simulationVolume' in value:
+        bounds.update(simulationVolume=(0, 100))
+        bounds.update(braking_bounds)
+        bounds.update(tc_bounds)
     if isinstance(value, dict) and set(value) & set(braking_bounds):
         bounds.update(braking_bounds)
         bounds.update(tc_bounds)

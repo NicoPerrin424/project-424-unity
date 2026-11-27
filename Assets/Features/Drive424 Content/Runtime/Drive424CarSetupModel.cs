@@ -50,10 +50,16 @@ namespace Perrinn.Drive424
         public bool CanApply=>Car && Car.isActiveAndEnabled;
         public Drive424UserSetupData Data() => new Drive424UserSetupData {schemaVersion=1,modelRevision=1,
             flap=Values["flap"],brake=Values["brake"],drive=Values["drive"],regen=Values["regen"],throttle=Values["throttle"],pedal=Values["pedal"],
-            overrunTorque=Values["overrunTorque"],overrunBalance=Values["overrunBalance"],hydraulicGain=Values["hydraulicGain"],tcSlipTarget=Values["tcSlipTarget"],tcStrength=Values["tcStrength"],brakingSlipTarget=Values["brakingSlipTarget"],brakingStrength=Values["brakingStrength"]};
+            overrunTorque=Values["overrunTorque"],overrunBalance=Values["overrunBalance"],hydraulicGain=Values["hydraulicGain"],tcSlipTarget=Values["tcSlipTarget"],tcStrength=Values["tcStrength"],brakingSlipTarget=Values["brakingSlipTarget"],brakingStrength=Values["brakingStrength"],simulationVolume=Values["simulationVolume"]};
         public bool Apply() {
             if(!CanApply){Error="Car setup unavailable.";return false;}
-            try {Applying?.Invoke(Car);Drive424UserSetup.UpdateLive(Car.gameObject,Data());
+            try {
+                var reader=new Drive424SetupReader(Car);
+                if(!reader.Capture())throw new InvalidOperationException("Car setup unavailable.");
+                bool carChanged=reader.ColourId!=Colour || Drive424SetupCatalogue.All.Where(p=>p.Id!="simulationVolume")
+                    .Any(p=>Values.ContainsKey(p.Id) && Math.Abs(Values[p.Id]-reader.Values[Array.IndexOf(Drive424SetupCatalogue.All,p)])>.0001f);
+                if(carChanged)Applying?.Invoke(Car);
+                Drive424UserSetup.UpdateLive(Car.gameObject,Data());
                 if(Drive424CarPaint.Apply(Car.gameObject,Colour)==0)throw new InvalidOperationException("Car colour unavailable.");
                 Error=null;return true;
             } catch(Exception e) {Error=e.Message;return false;}

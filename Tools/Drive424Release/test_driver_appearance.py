@@ -109,3 +109,29 @@ class TractionSetupTests(unittest.TestCase):
         for key in ('tcSlipTarget','tcStrength','brakingSlipTarget','brakingStrength'):
             partial=dict(current);del partial[key]
             with self.assertRaises(ValueError):validate_car_setup(partial)
+
+
+class SimulationVolumeTests(unittest.TestCase):
+    def value(self):
+        return dict(CarSetupTests().value(), tcSlipTarget=10, tcStrength=100,
+                    brakingSlipTarget=10, brakingStrength=100, simulationVolume=50)
+
+    def test_volume_keeps_legacy_defaults_and_requires_a_complete_bounded_current_envelope(self):
+        from driver_appearance import validate_car_setup
+        for level in (0, 35, 100):
+            value=dict(self.value(), simulationVolume=level)
+            self.assertEqual(validate_car_setup(value),value)
+        for level in (-1, 101, True, '50', float('nan'), float('inf')):
+            with self.assertRaises(ValueError):validate_car_setup(dict(self.value(),simulationVolume=level))
+        for key in ('tcStrength','brakingStrength','brakingSlipTarget'):
+            value=self.value();del value[key]
+            with self.assertRaises(ValueError):validate_car_setup(value)
+        legacy=CarSetupTests().value()
+        self.assertEqual(validate_car_setup(legacy),legacy)
+
+    def test_old_base_rejects_a_changed_volume_before_launch_or_storage_work(self):
+        connection=object.__new__(Connection)
+        connection.selected=lambda _:None;connection.appearance_api=True;connection.car_setup_api=3
+        value=dict(version=1,accountUid='driver',displayName='Driver',colourId='white',carSetup=self.value())
+        with self.assertRaisesRegex(ValueError,'simulation volume'):
+            connection.launch(None,owner='driver',appearance=value)

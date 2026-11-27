@@ -13,6 +13,7 @@ namespace Perrinn.Drive424
         public float flap, brake, drive, regen, throttle, pedal, overrunTorque, overrunBalance, hydraulicGain;
         public float tcSlipTarget = 10f, tcStrength = 100f;
         public float brakingSlipTarget = 10f, brakingStrength = 100f;
+        public float simulationVolume = 100f;
         public void Validate()
         {
             if (schemaVersion != 1 || modelRevision != 1) throw new InvalidDataException("Unsupported car setup.");
@@ -20,6 +21,7 @@ namespace Perrinn.Drive424
             Range(throttle, 1, 2); Range(pedal, 1, 2); Range(overrunTorque, -1000, 0);
             Slip(tcSlipTarget,tcStrength); Slip(brakingSlipTarget,brakingStrength);
             Range(overrunBalance, 0, 100); Range(hydraulicGain, 0, 200);
+            Range(simulationVolume, 0, 100);
         }
         static void Slip(float target,float authority) {
             Range(target,5,20);Range(authority,0,100);
@@ -30,6 +32,7 @@ namespace Perrinn.Drive424
             if (float.IsNaN(value) || float.IsInfinity(value) || value < min || value > max)
                 throw new InvalidDataException("Car setup is outside its permitted range.");
         }
+        // Physical setup matching excludes audio, so volume never changes lap evidence.
         public bool Matches(Perrinn424RuntimeSetup.Setup value, Perrinn424CarController car = null)
         {
             return (!car || (car.tractionSlipTarget==tcSlipTarget && car.tractionStrength==tcStrength && car.brakingSlipTarget==brakingSlipTarget && car.brakingStrength==brakingStrength)) && value != null && Near(value.frontFlapAngleStatic, flap) && Near(value.hydraulicBrakeBalance, brake / 100f)
@@ -49,6 +52,8 @@ namespace Perrinn.Drive424
         DualMguTorqueMapAsset original, owned;
         Perrinn424RuntimeSetup fileSetup;
         bool fileEnabled;
+        float originalVolume;
+        bool volumeOwned;
         float originalFlap, originalTcSlip, originalTcStrength, originalBrakingSlip, originalBrakingStrength;
         public static Drive424UserSetup Apply(GameObject target, Drive424UserSetupData data)
         {
@@ -63,6 +68,7 @@ namespace Perrinn.Drive424
             result.car = car; result.aero = aero; result.original = original; result.originalFlap = aero.frontFlapStaticAngle;
             result.originalTcSlip = car.tractionSlipTarget; result.originalTcStrength = car.tractionStrength;
             result.originalBrakingSlip=car.brakingSlipTarget;result.originalBrakingStrength=car.brakingStrength;
+            result.originalVolume=AudioListener.volume;result.volumeOwned=true;
             result.fileSetup = target.GetComponent<Perrinn424RuntimeSetup>();
             result.fileEnabled = result.fileSetup && result.fileSetup.enabled;
             try {
@@ -76,6 +82,7 @@ namespace Perrinn.Drive424
                 car.SetTorqueMap(result.owned); aero.frontFlapStaticAngle = data.flap;
                 car.tractionSlipTarget = data.tcSlipTarget; car.tractionStrength = data.tcStrength;
                 car.brakingSlipTarget=data.brakingSlipTarget;car.brakingStrength=data.brakingStrength;
+                AudioListener.volume=data.simulationVolume/100f;
                 var observed = new Perrinn424RuntimeSetup.Setup();
                 if (!Perrinn424RuntimeSetup.CaptureSetup(car, aero, observed) || !data.Matches(observed,car))
                     throw new InvalidOperationException("The car did not apply the selected setup.");
@@ -90,10 +97,14 @@ namespace Perrinn.Drive424
             if(!current.car || !current.owned || current.car.torqueMap!=current.owned)
                 throw new InvalidOperationException("The applied car setup is unavailable.");
             var car=current.car;var aero=current.aero;var map=current.owned.settings;
+            var captured=new Perrinn424RuntimeSetup.Setup();
+            if(Perrinn424RuntimeSetup.CaptureSetup(car,aero,captured) && data.Matches(captured,car)) {
+                AudioListener.volume=data.simulationVolume/100f;return current;
+            }
             var previous=new Drive424UserSetupData {schemaVersion=1,modelRevision=1,flap=aero.frontFlapStaticAngle,
                 brake=map.hydraulicBrakeBalance*100,drive=map.powerBalanceDrive*100,regen=map.powerBalanceRegen*100,
                 throttle=map.throttleShape,pedal=map.brakeShape,overrunTorque=map.packTorqueOverrun,
-                overrunBalance=map.powerBalanceOverrun*100,hydraulicGain=map.hydraulicBrakeGain,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,brakingSlipTarget=car.brakingSlipTarget,brakingStrength=car.brakingStrength};
+                overrunBalance=map.powerBalanceOverrun*100,hydraulicGain=map.hydraulicBrakeGain,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,brakingSlipTarget=car.brakingSlipTarget,brakingStrength=car.brakingStrength,simulationVolume=AudioListener.volume*100f};
             try {
                 current.Write(data);car.SetTorqueMap(current.owned);
                 var observed=new Perrinn424RuntimeSetup.Setup();
@@ -112,11 +123,13 @@ namespace Perrinn.Drive424
             map.packTorqueOverrun=data.overrunTorque;map.hydraulicBrakeGain=data.hydraulicGain;aero.frontFlapStaticAngle=data.flap;
             car.tractionSlipTarget=data.tcSlipTarget;car.tractionStrength=data.tcStrength;
             car.brakingSlipTarget=data.brakingSlipTarget;car.brakingStrength=data.brakingStrength;
+            AudioListener.volume=data.simulationVolume/100f;
         }
         public void Dispose() { Restore(); DestroyImmediate(this); }
         void OnDestroy() => Restore();
         void Restore()
         {
+            if(volumeOwned){AudioListener.volume=originalVolume;volumeOwned=false;}
             if (car && original) {
                 car.SetTorqueMap(original);
                 car.tractionSlipTarget=originalTcSlip;car.tractionStrength=originalTcStrength;

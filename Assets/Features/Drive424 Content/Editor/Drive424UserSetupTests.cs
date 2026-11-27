@@ -13,7 +13,46 @@ namespace Perrinn.Drive424.EditorTools
     {
         [Test] public void LegacyJsonKeepsTractionDefaults() {
             var data=JsonUtility.FromJson<Drive424UserSetupData>("{\"schemaVersion\":1,\"modelRevision\":1,\"throttle\":1.6,\"pedal\":1}");
+            Assert.That(data.simulationVolume,Is.EqualTo(100));
             Assert.That(data.tcSlipTarget,Is.EqualTo(10));Assert.That(data.tcStrength,Is.EqualTo(100));
+        }
+        [UnityTest] public IEnumerator AudioChangesPreserveLapSetupAndPhysicsAndRestoreOnDisconnect()
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+            yield return new EnterPlayMode();
+            yield return ExerciseAudioChanges();
+            yield return new ExitPlayMode();
+        }
+        static IEnumerator ExerciseAudioChanges()
+        {
+            yield return null;
+            var car=UnityEngine.Object.FindObjectOfType<Perrinn424CarController>();
+            Assert.That(car,Is.Not.Null);
+            float previousVolume=AudioListener.volume;AudioListener.volume=1;
+            int applying=0;Action<Perrinn424CarController> observe=c=>applying++;
+            Drive424CarSetupModel.Applying+=observe;
+            try {
+                var model=new Drive424CarSetupModel();Assert.That(model.Load(car),Is.True,model.Error);
+                var reader=new Drive424SetupReader(car);Assert.That(reader.Capture(),Is.True,reader.Error);
+                string fingerprint=Drive424LapSetup.Capture(car,reader).Fingerprint();
+                model.Values["simulationVolume"]=50;Assert.That(model.Apply(),Is.True,model.Error);
+                var applied=car.GetComponent<Drive424UserSetup>();Assert.That(applied,Is.Not.Null);
+                Assert.That(AudioListener.volume,Is.EqualTo(.5f));Assert.That(applying,Is.Zero);
+                var map=car.torqueMap;
+                foreach(float volume in new[]{0f,100f,35f}) {
+                    Assert.That(model.Load(car),Is.True);Assert.That(model.Values["simulationVolume"],Is.EqualTo(AudioListener.volume*100).Within(.0001));
+                    model.Values["simulationVolume"]=volume;Assert.That(model.Apply(),Is.True,model.Error);
+                    Assert.That(AudioListener.volume,Is.EqualTo(volume/100));Assert.That(car.torqueMap,Is.SameAs(map));
+                    Assert.That(reader.Capture(),Is.True);Assert.That(reader.FrozenMatches,Is.True);
+                    Assert.That(Drive424LapSetup.Capture(car,reader).Fingerprint(),Is.EqualTo(fingerprint));
+                    Assert.That(applying,Is.Zero,"Audio changes must not signal timed-lap invalidation");
+                }
+                model.Values["brake"]-=1;Assert.That(model.Apply(),Is.True,model.Error);Assert.That(applying,Is.EqualTo(1));
+                var invalid=model.Data();invalid.simulationVolume=float.NaN;
+                Assert.Throws<System.IO.InvalidDataException>(()=>Drive424UserSetup.UpdateLive(car.gameObject,invalid));
+                Assert.That(AudioListener.volume,Is.EqualTo(.35f));
+                applied.Dispose();Assert.That(AudioListener.volume,Is.EqualTo(1));
+            } finally {Drive424CarSetupModel.Applying-=observe;AudioListener.volume=previousVolume;}
         }
         static Drive424UserSetupData Data() => new Drive424UserSetupData { schemaVersion = 1, modelRevision = 1,
             flap = 3, brake = 63, drive = 45, regen = 61, throttle = 1.9f, pedal = 1.2f,

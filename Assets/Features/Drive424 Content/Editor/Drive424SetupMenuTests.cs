@@ -155,7 +155,7 @@ namespace Perrinn.Drive424.EditorTools
         {
             var model=new Drive424CarSetupModel();
             foreach(var p in SetupMenuDefinition.Shared.parameters)model.Values[p.id]=p.value;
-            Assert.That(SetupMenuDefinition.Shared.areas.Length,Is.EqualTo(8));
+            Assert.That(SetupMenuDefinition.Shared.areas.Length,Is.EqualTo(9));
             foreach(var graph in SetupMenuDefinition.Shared.graphs)
                 for(int series=0;series<graph.series.Length;series++)foreach(var point in graph.series[series].points) {
                     float actual=model.Sample(graph,series,point.x);
@@ -176,7 +176,50 @@ namespace Perrinn.Drive424.EditorTools
                 Assert.That(model.Values[p.id],p.live?Is.LessThanOrEqualTo(p.max):Is.EqualTo(p.value));
                 if(p.live)editable++;
             }
-            Assert.That(editable,Is.EqualTo(13));
+            Assert.That(editable,Is.EqualTo(14));
+        }
+        [Test] public void SharedSetupLayoutAndOptionalRenders()
+        {
+            foreach(bool vr in new[]{false,true}) {
+                var canvas=new GameObject("Setup layout",typeof(RectTransform),typeof(Canvas));
+                var cameraObject=new GameObject("Setup capture",typeof(Camera));
+                Material material=vr?new Material(Resources.Load<Shader>("VRRecenterGuide")):null;
+                try {
+                    var assembly=typeof(Drive424CarSetupModel).Assembly;
+                    var style=Activator.CreateInstance(assembly.GetType("Perrinn424.UI.DrivingMenuStyle"),new object[]{material,1f});
+                    var view=Activator.CreateInstance(assembly.GetType("Perrinn424.UI.CarSetupView"),new object[]{style,canvas.transform,(UnityAction)(()=>{}),material});
+                    var panel=(RectTransform)Field(view,"Root");panel.gameObject.SetActive(true);
+                    var model=(Drive424CarSetupModel)Field(view,"model");
+                    foreach(var p in SetupMenuDefinition.Shared.parameters)model.Values[p.id]=p.value;
+                    if(model.Values.ContainsKey("simulationVolume"))model.Values["simulationVolume"]=50;
+                    var apply=(RectTransform)((Button)Field(view,"apply")).transform;
+                    foreach(var area in SetupMenuDefinition.Shared.areas) {
+                        var tab=panel.GetComponentsInChildren<Button>().Single(b=>b.GetComponentInChildren<Text>().text==area.name);
+                        var rect=(RectTransform)tab.transform;
+                        Assert.That(rect.anchoredPosition.y-rect.sizeDelta.y,Is.GreaterThanOrEqualTo(apply.anchoredPosition.y+8),"Tabs must clear action hit areas");
+                    }
+                    string output=Environment.GetEnvironmentVariable("DRIVE424_SETUP_PROOF");
+                    if(string.IsNullOrEmpty(output))continue;
+                    Directory.CreateDirectory(output);
+                    var camera=cameraObject.GetComponent<Camera>();camera.clearFlags=CameraClearFlags.SolidColor;
+                    camera.backgroundColor=new Color32(14,20,25,255);camera.cullingMask=1<<31;camera.nearClipPlane=.01f;
+                    var surface=canvas.GetComponent<Canvas>();surface.renderMode=RenderMode.ScreenSpaceCamera;surface.worldCamera=camera;surface.planeDistance=1;
+                    panel.anchorMin=panel.anchorMax=panel.pivot=new Vector2(.5f,.5f);panel.anchoredPosition=Vector2.zero;
+                    var texture=new RenderTexture(1000,1000,24);var pixels=new Texture2D(1000,1000,TextureFormat.RGB24,false);
+                    var previous=RenderTexture.active;
+                    try {
+                        camera.targetTexture=texture;
+                        foreach(string area in new[]{"overview","audio"}) {
+                            if(!SetupMenuDefinition.Shared.areas.Any(a=>a.id==area))continue;
+                            Call(view,"Build",area);Call(view,"RefreshPresentation",new object[]{null});
+                            foreach(var t in canvas.GetComponentsInChildren<Transform>(true))t.gameObject.layer=31;
+                            Canvas.ForceUpdateCanvases();camera.Render();RenderTexture.active=texture;
+                            pixels.ReadPixels(new Rect(0,0,1000,1000),0,0);pixels.Apply();
+                            File.WriteAllBytes(Path.Combine(output,"setup-"+(vr?"vr":"desktop")+"-"+area+".png"),pixels.EncodeToPNG());
+                        }
+                    } finally {camera.targetTexture=null;RenderTexture.active=previous;Object.DestroyImmediate(pixels);texture.Release();Object.DestroyImmediate(texture);}
+                } finally {Object.DestroyImmediate(canvas);Object.DestroyImmediate(cameraObject);if(material)Object.DestroyImmediate(material);}
+            }
         }
     }
 }

@@ -7,6 +7,9 @@ namespace Perrinn.Drive424.EditorTools
 {
     public class Drive424SetupReaderTests
     {
+        float previousVolume;
+        [SetUp] public void SetReferenceAudioVolume(){previousVolume=AudioListener.volume;AudioListener.volume=1;}
+        [TearDown] public void RestoreAudioVolume(){AudioListener.volume=previousVolume;}
         const string Prefab="Assets/424 Setups/PERRINN 424 base.prefab";
         [Serializable] class Release {public Drive424Competition competition;}
         static Drive424OfficialSetup ReadOfficial() => JsonUtility.FromJson<Drive424OfficialSetup>(

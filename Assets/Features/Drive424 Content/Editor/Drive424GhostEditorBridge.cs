@@ -162,7 +162,7 @@ namespace Perrinn.Drive424.Editor
         async Task Reply(NetworkStream stream, int status, bool cors, CancellationToken cancel)
         {
             string response = "HTTP/1.1 " + status + " Result\r\nContent-Length: 0\r\nConnection: close\r\nCache-Control: no-store\r\n";
-            if (cors) response += "Access-Control-Allow-Origin: " + Origin + "\r\nVary: Origin\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nAccess-Control-Expose-Headers: X-Drive424-Appearance, X-Drive424-Live-Session, X-Drive424-Car-Setup, X-Drive424-Replay\r\nX-Drive424-Appearance: 1\r\nX-Drive424-Car-Setup: 3\r\nAccess-Control-Allow-Private-Network: true\r\n";
+            if (cors) response += "Access-Control-Allow-Origin: " + Origin + "\r\nVary: Origin\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nAccess-Control-Expose-Headers: X-Drive424-Appearance, X-Drive424-Live-Session, X-Drive424-Car-Setup, X-Drive424-Replay\r\nX-Drive424-Appearance: 1\r\nX-Drive424-Car-Setup: 4\r\nAccess-Control-Allow-Private-Network: true\r\n";
             if (cors && replay) response += "X-Drive424-Replay: 1\r\n";
             if (cors && Paired) response += "X-Drive424-Live-Session: 1\r\n";
             var bytes = Encoding.ASCII.GetBytes(response + "\r\n"); await stream.WriteAsync(bytes, 0, bytes.Length, cancel);
