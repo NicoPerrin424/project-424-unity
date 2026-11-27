@@ -141,9 +141,13 @@ namespace VehiclePhysics.UI
             testStatus.color = DrivingMenuStyle.Muted;
             var content = Rect(section, "Lap plan", 0, 0, 820, height);
             SpecialTestReplayView replayView = null;
+            SpecialTestRaceView raceView = null;
             SpecialTestGraphicsView graphicsView = null;
-            var replayButton = Button(section, "Replay bots  ›", 538, 20, 250, 44, () => replayView?.Open());
-            var graphicsButton = Button(section, "Graphics tests  ›", 278, 20, 250, 44, () => graphicsView?.Open());
+            var replayButton = Button(section, "Replay bots  ›", 422, 20, 174, 44, () => replayView?.Open());
+            var graphicsButton = Button(section, "Graphics tests  ›", 230, 20, 174, 44, () => graphicsView?.Open());
+            var raceButton = Button(section, "Race starts  ›", 614, 20, 174, 44, () => raceView?.Open());
+            foreach (var button in new[] { replayButton, graphicsButton, raceButton })
+                button.GetComponentInChildren<Text>().fontSize = 20;
             Perrinn424Input input = null;
             bool recordSteering = false;
             string activationError = null;
@@ -201,6 +205,7 @@ namespace VehiclePhysics.UI
             void Show(bool show)
             {
                 replayView?.Hide();
+                raceView?.Hide();
                 graphicsView?.Hide();
                 parent.sizeDelta = new Vector2(820, show ? height : InputsHeight);
                 foreach (var child in controls) child.SetActive(!show);
@@ -249,6 +254,7 @@ namespace VehiclePhysics.UI
                 content.gameObject.SetActive(!visible);
                 replayButton.gameObject.SetActive(!visible);
                 graphicsButton.gameObject.SetActive(!visible);
+                raceButton.gameObject.SetActive(!visible);
                 if (!visible && section.gameObject.activeInHierarchy && UnityEngine.EventSystems.EventSystem.current)
                     UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(replayButton.gameObject);
             };
@@ -258,14 +264,28 @@ namespace VehiclePhysics.UI
                 content.gameObject.SetActive(!visible);
                 replayButton.gameObject.SetActive(!visible);
                 graphicsButton.gameObject.SetActive(!visible);
+                raceButton.gameObject.SetActive(!visible);
                 testStatus.gameObject.SetActive(!visible);
                 parent.sizeDelta = new Vector2(820, visible ? SpecialTestGraphicsView.Height : height);
                 if (!visible && section.gameObject.activeInHierarchy && UnityEngine.EventSystems.EventSystem.current)
                     UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(graphicsButton.gameObject);
             };
+            raceView = new SpecialTestRaceView(section, style);
+            raceView.VisibilityChanged = visible => {
+                if (visible) lapPlan.ClosePicker();
+                content.gameObject.SetActive(!visible);
+                replayButton.gameObject.SetActive(!visible);
+                graphicsButton.gameObject.SetActive(!visible);
+                raceButton.gameObject.SetActive(!visible);
+                testStatus.gameObject.SetActive(!visible);
+                parent.sizeDelta = new Vector2(820, visible ? SpecialTestRaceView.Height : height);
+                if (!visible && section.gameObject.activeInHierarchy && UnityEngine.EventSystems.EventSystem.current)
+                    UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(raceButton.gameObject);
+            };
             backFromSpecialTest = () => {
                 if (!section.gameObject.activeSelf) return false;
-                if (replayView.Visible) replayView.Hide();
+                if (raceView.Visible) raceView.Hide();
+                else if (replayView.Visible) replayView.Hide();
                 else if (graphicsView.Visible) graphicsView.Hide();
                 else if (lapPlan.PickerOpen) lapPlan.ClosePicker();
                 else {
@@ -295,7 +315,7 @@ namespace VehiclePhysics.UI
 
             refreshSpecialTest = () =>
             {
-                if (section.gameObject.activeInHierarchy) { RefreshTest(); replayView.Refresh(); graphicsView.Refresh(); }
+                if (section.gameObject.activeInHierarchy) { RefreshTest(); replayView.Refresh(); graphicsView.Refresh(); raceView.Refresh(); }
             };
         }
 

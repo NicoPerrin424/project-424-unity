@@ -40,6 +40,7 @@ namespace Perrinn.Drive424
         Drive424LiveTimingSource timing;
         public Drive424RaceClock Race { get; private set; } = new Drive424RaceClock();
         public Drive424ReplayControl Replay { get; private set; }
+        public Drive424RaceMenuControl RaceMenu { get; private set; }
         internal void AttachAfterReset(Perrinn424CarController car)
         {
 #if UNITY_EDITOR
@@ -114,6 +115,10 @@ namespace Perrinn.Drive424
             socket.Client.ReceiveBufferSize = 32768;
             socket.Connect(IPAddress.Parse(value.host), value.port);
             Replay = new Drive424ReplayControl(value, ticket, key, packet => {
+                if (!Running) return;
+                try { socket.Send(packet, packet.Length); } catch (SocketException) { BeginRecovery(); }
+            }, () => Authorized);
+            RaceMenu = new Drive424RaceMenuControl(value, ticket, key, packet => {
                 if (!Running) return;
                 try { socket.Send(packet, packet.Length); } catch (SocketException) { BeginRecovery(); }
             }, () => Authorized);
@@ -195,6 +200,7 @@ namespace Perrinn.Drive424
                         }
                         continue;
                     }
+                    if (bytes.Length > 4 && bytes[4] == 16) { RaceMenu?.Observe(bytes); continue; }
                     if (bytes.Length > 4 && bytes[4] == 9) { Replay?.Observe(bytes); continue; }
                     if ((bytes.Length == 78 && bytes[4] == 6) || (bytes.Length == 86 && bytes[4] == 14)) {
                         uint ack = BitConverter.ToUInt32(bytes, 5);

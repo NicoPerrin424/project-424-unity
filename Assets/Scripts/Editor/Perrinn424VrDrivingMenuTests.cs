@@ -59,7 +59,7 @@ public class Perrinn424VrDrivingMenuTests
         var dialog = handler.activeDialog;
         Find(dialog.transform, "Special tests  ›").onClick.Invoke();
         var section = dialog.transform.Find("Special tests section");
-        foreach (string page in new[] { "Replay bots  ›", "Graphics tests  ›", "Test type" })
+        foreach (string page in new[] { "Replay bots  ›", "Graphics tests  ›", "Race starts  ›", "Test type" })
         {
             Find(section, page).onClick.Invoke();
             yield return Escape(keyboard);
@@ -213,6 +213,12 @@ public class Perrinn424VrDrivingMenuTests
         Find(section, "Back to special tests").onClick.Invoke();
         Assert.That(section.Find("Lap plan").gameObject.activeSelf, Is.True);
         Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject.name, Is.EqualTo("Graphics tests  ›"));
+        Find(section, "Race starts  ›").onClick.Invoke();
+        Assert.That(section.Find("Lap plan").gameObject.activeSelf, Is.False);
+        Assert.That(Find(section, "Add start").interactable, Is.False);
+        CaptureSpecialMenu(cameraView, dialog, "race-starts-unavailable");
+        Find(section, "Back to special tests").onClick.Invoke();
+        Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject.name, Is.EqualTo("Race starts  ›"));
         handler.CloseInputSetup();
         if (File.Exists(settings)) File.Delete(settings);
         yield return new ExitPlayMode();
@@ -226,6 +232,12 @@ public class Perrinn424VrDrivingMenuTests
     }
 
     static void CaptureSpecialMenu(Camera camera, Transform dialog, string name)
+    {
+        CaptureSpecialMenuAtSize(camera, dialog, name, 1440, 1000);
+        CaptureSpecialMenuAtSize(camera, dialog, name, 390, 844);
+    }
+
+    static void CaptureSpecialMenuAtSize(Camera camera, Transform dialog, string name, int width, int height)
     {
         string output = System.Environment.GetEnvironmentVariable("DRIVE424_MENU_PROOF");
         if (string.IsNullOrEmpty(output)) return;
@@ -246,18 +258,18 @@ public class Perrinn424VrDrivingMenuTests
         capture.clearFlags = CameraClearFlags.SolidColor; capture.backgroundColor = new Color32(14, 20, 25, 255);
         capture.cullingMask = 1 << 31; capture.nearClipPlane = .01f;
         var active = RenderTexture.active;
-        var texture = new RenderTexture(1100, 1100, 24) { antiAliasing = 4 };
-        var pixels = new Texture2D(1100, 1100, TextureFormat.RGB24, false);
+        var texture = new RenderTexture(width, height, 24) { antiAliasing = 4 };
+        var pixels = new Texture2D(width, height, TextureFormat.RGB24, false);
         try
         {
             root.SetParent(null, false); root.localScale = Vector3.one;
             for (int i = 0; i < transforms.Length; i++) transforms[i].gameObject.layer = 31;
             foreach (var canvas in canvases)
             { canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = capture; canvas.planeDistance = 1; }
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize; scaler.scaleFactor = 1.25f;
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize; scaler.scaleFactor = Mathf.Min((width - 32) / 820f, (height - 32) / ((RectTransform)dialog).sizeDelta.y);
             capture.targetTexture = texture; Canvas.ForceUpdateCanvases(); capture.Render(); RenderTexture.active = texture;
-            pixels.ReadPixels(new Rect(0, 0, 1100, 1100), 0, 0); pixels.Apply();
-            File.WriteAllBytes(Path.Combine(output, name + ".png"), pixels.EncodeToPNG());
+            pixels.ReadPixels(new Rect(0, 0, width, height), 0, 0); pixels.Apply();
+            File.WriteAllBytes(Path.Combine(output, name + "-" + width + ".png"), pixels.EncodeToPNG());
         }
         finally
         {
