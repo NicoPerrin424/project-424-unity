@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using VehiclePhysics;
 
-/// <summary>Records body contact and applies the MGU penalty after a track exit.</summary>
+/// <summary>Records body contact and shares the MGU limiter between track exits and false starts.</summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Perrinn424CarController))]
 public class Perrinn424CollisionPenalty : VehicleBehaviour
@@ -31,13 +31,18 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     public event System.Action BodyContact;
     public bool IsDetectingBodyContact => isActiveAndEnabled && m_car != null && bodyCollider != null && bodyCollider.enabled;
 
-    public float RemainingSeconds => isActiveAndEnabled ? TrackRemainingSeconds(Time.time) : 0;
+    public float RemainingSeconds => isActiveAndEnabled
+        ? Mathf.Max(TrackRemainingSeconds(Time.time), FalseStartRemainingSeconds(Time.time)) : 0;
+    public string PenaltyLabel => FalseStartRemainingSeconds(Time.time) > 0
+        && FalseStartRemainingSeconds(Time.time) >= TrackRemainingSeconds(Time.time) ? "FALSE START" : "TRACK LIMITS";
     public float Limiter => RemainingSeconds > 0 ? Mathf.Clamp01(limiter) : 1f;
 
     float m_trackExpiresAt;
     float m_trackExitAt;
     float m_heldTrackSeconds;
     bool m_trackExcursionActive;
+    bool m_falseStartActive;
+    float m_falseStartAt, m_falseStartExpiresAt;
     Perrinn424CarController m_car;
     HashSet<Collider> m_trackColliders;
     RaycastHit[] m_trackHits;
@@ -52,6 +57,7 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
         m_trackExcursionActive = false;
         m_heldTrackSeconds = 0;
         m_wasOnTrack = false;
+        ClearFalseStart();
         m_car = vehicle as Perrinn424CarController;
         if (m_car == null) return;
         m_car.collisionPenalty = this;
@@ -73,6 +79,7 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
         m_trackExcursionActive = false;
         m_heldTrackSeconds = 0;
         m_wasOnTrack = false;
+        ClearFalseStart();
     }
 
     public override void FixedUpdateVehicle()
@@ -107,10 +114,37 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     {
         if (!m_trackExcursionActive) return Mathf.Max(0, m_trackExpiresAt - now);
         // Hold any unserved penalty and build the new assessment until legal road returns.
-        float assessment = Mathf.Clamp((now - m_trackExitAt) * TrackPenaltySecondsPerSecond,
-            MinimumTrackPenaltySeconds, MaximumTrackPenaltySeconds);
+        float assessment = AssessDuration(now - m_trackExitAt);
         return Mathf.Max(m_heldTrackSeconds, assessment);
     }
+
+    static float AssessDuration(float seconds) => Mathf.Clamp(seconds * TrackPenaltySecondsPerSecond,
+        MinimumTrackPenaltySeconds, MaximumTrackPenaltySeconds);
+
+    // Latch the first movement: stopping or returning to the grid cannot erase the infringement.
+    public void UpdateFalseStart(bool moved, bool green, float now)
+    {
+        if (!m_falseStartActive)
+        {
+            if (!moved || green) return;
+            m_falseStartActive = true;
+            m_falseStartAt = now;
+        }
+        if (!green) return;
+        m_falseStartExpiresAt = now + AssessDuration(now - m_falseStartAt);
+        m_falseStartActive = false;
+    }
+
+    float FalseStartRemainingSeconds(float now) => m_falseStartActive
+        ? AssessDuration(now - m_falseStartAt) : Mathf.Max(0, m_falseStartExpiresAt - now);
+
+    public void ClearFalseStart()
+    {
+        m_falseStartActive = false;
+        m_falseStartExpiresAt = 0;
+    }
+
+    public void CancelFalseStart() => m_falseStartActive = false;
 
     // Shared entry point for non-blocking props and ordinary body collisions.
     public void RegisterBodyContact(Collider contact, Collider otherCollider = null)

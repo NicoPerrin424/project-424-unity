@@ -13,6 +13,10 @@ namespace Perrinn.Drive424
         readonly Autopilot autopilot;
         readonly LapTimer timer;
         readonly Drive424GridTransition transition;
+        readonly Perrinn424CollisionPenalty penalty;
+        readonly Rigidbody body;
+        Vector3 gridPosition;
+        bool pedalsReleased;
         double pending;
         int pendingRank;
         double gridded, missed, noticeUntil;
@@ -24,6 +28,8 @@ namespace Perrinn.Drive424
         {
             car = owner; connection = live; display = hud;
             transition = new Drive424GridTransition(owner.transform);
+            penalty = owner.GetComponent<Perrinn424CollisionPenalty>();
+            body = owner.GetComponent<Rigidbody>();
             autopilot = owner.GetComponentInChildren<Autopilot>(true);
             timer = UnityEngine.Object.FindObjectOfType<LapTimer>();
             car.RaceGridHold = EvaluateHold;
@@ -36,12 +42,12 @@ namespace Perrinn.Drive424
             bool readyToPlace = transition.Step(now, Time.frameCount);
             if (!connection.Running || ((Held || pending != 0) && !clock.Fresh(now))) { Abort(true); return false; }
             if (!clock.Fresh(now)) { display.ShowRace(null, 0, false); return false; }
-            double utc = clock.Utc(now), start = clock.StartAt;
+            double utc = clock.Utc(now), start = clock.StartAt, scheduled = clock.ScheduledAt;
             EvaluateHold();
             if (CancellationVisible) return false;
-            if (start > 0 && utc >= start - 30000 && utc < start && gridded != start && missed != start) {
+            if (start > 0 && utc >= scheduled - 30000 && utc < start && gridded != start && missed != start) {
                 // Keep the clock/authority checks while allowing free places until five seconds before green.
-                if (utc > start - 5000) missed = start;
+                if (utc > scheduled - 5000) missed = start;
                 else if (clock.Rank == 0) { /* Await a place until the same late-join cutoff. */ }
                 else {
                     pending = start; pendingRank = clock.Rank;
@@ -54,6 +60,8 @@ namespace Perrinn.Drive424
                     if (autopilot && autopilot.IsOn) autopilot.ToggleStatus();
                     timer?.InvalidateLap();
                     transition.Place(car, position, rotation, now);
+                    pedalsReleased = false;
+                    penalty?.ClearFalseStart();
                     pending = 0; Held = true;
                 } else {
                     Abort(false); notice = "Start cancelled · Grid unavailable";
@@ -61,9 +69,9 @@ namespace Perrinn.Drive424
                 }
             }
             if (Held && autopilot && autopilot.IsOn) autopilot.ToggleStatus();
-            var phase = Drive424RacePhase.At(start, utc);
+            var phase = Drive424RacePhase.At(start, utc, clock.FinalRedAt);
             string label = phase.Label;
-            if (missed == start && utc < start && utc >= start - 30000) label += " · Next grid";
+            if (missed == start && utc < start && utc >= scheduled - 30000) label += " · Next grid";
             display.ShowRace(label, phase.Reds, phase.Green, phase.Cue);
             return Held;
         }
@@ -76,15 +84,32 @@ namespace Perrinn.Drive424
             else if (clock.StartAt != gridded) Abort(false);
             else if (clock.Utc(now) >= gridded) {
                 if (pending != 0) Abort(false); // Never finish a delayed placement after green.
-                else { Held = false; transition.ReleaseAtGreen(); }
+                else {
+                    // Use the actual green instant even if the first frame after it arrives late.
+                    penalty?.UpdateFalseStart(false, true, Time.time - (float)((clock.Utc(now) - gridded) / 1000));
+                    Held = false; transition.ReleaseAtGreen();
+                }
             }
-            return Held;
+            if (Held && !transition.Active) {
+                if (!pedalsReleased) {
+                    transition.ReleaseHold();
+                    car.ArmRaceStartPedals();
+                    gridPosition = body.position;
+                    pedalsReleased = true;
+                }
+                var movement = body.position - gridPosition;
+                movement.y = 0;
+                // Ignore suspension settling and centimetre-scale solver noise; count either direction.
+                penalty?.UpdateFalseStart(movement.sqrMagnitude > .05f * .05f, false, Time.time);
+            }
+            return Held && !pedalsReleased;
         }
         public void Abort(bool disconnected)
         {
             bool wasHeld = Held || pending != 0;
             pending = 0; transition.Cancel();
             Held = false;
+            penalty?.CancelFalseStart();
             if (gridded != 0) missed = gridded;
             // Grid cancellation must not terminate the recoverable driving connection.
             if (wasHeld) {
@@ -97,6 +122,7 @@ namespace Perrinn.Drive424
         {
             pending = 0; transition.Dispose();
             Held = false; if (car) car.RaceGridHold = null;
+            penalty?.CancelFalseStart();
         }
     }
 }

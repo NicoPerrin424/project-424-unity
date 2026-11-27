@@ -13,13 +13,15 @@ namespace Perrinn.Drive424.EditorTools
     public sealed class Drive424RaceTests
     {
         static readonly byte[] Key = new byte[32];
-        static byte[] Control(uint sequence, uint revision, double sent, double server, double start, int rank = 1)
+        static byte[] Control(uint sequence, uint revision, double sent, double server, double start, int rank = 1, double finalRed = 0)
         {
-            var bytes = new byte[78]; bytes[0]=68; bytes[1]=52; bytes[2]=83; bytes[3]=49; bytes[4]=6;
+            var bytes = new byte[finalRed > 0 ? 86 : 78]; bytes[0]=68; bytes[1]=52; bytes[2]=83; bytes[3]=49; bytes[4]=(byte)(finalRed > 0 ? 14 : 6);
             BitConverter.GetBytes(sequence).CopyTo(bytes,5); BitConverter.GetBytes(revision).CopyTo(bytes,9);
             BitConverter.GetBytes(server).CopyTo(bytes,13); BitConverter.GetBytes(sent).CopyTo(bytes,21);
             BitConverter.GetBytes(start).CopyTo(bytes,29); bytes[37]=(byte)rank;
-            BitConverter.GetBytes(server+10000).CopyTo(bytes,38); Drive424PairProtocol.Sign(bytes,Key);
+            BitConverter.GetBytes(server+10000).CopyTo(bytes,38);
+            if (finalRed > 0) BitConverter.GetBytes(finalRed).CopyTo(bytes,46);
+            Drive424PairProtocol.Sign(bytes,Key);
             return bytes;
         }
         [Test] public void ServerClockNeedsFreshAuthenticatedSamplesAndRejectsReplayAndStaleAuthority()
@@ -35,6 +37,32 @@ namespace Perrinn.Drive424.EditorTools
             Assert.That(clock.Observe(tampered,Key,4,4.05),Is.False);
             Assert.That(clock.Observe(Control(4,2,4,epoch+4025,0,0),Key,4,4.05),Is.True);
             Assert.That(clock.StartAt,Is.Zero); Assert.That(clock.Rank,Is.Zero);
+        }
+        [TestCase(200)] [TestCase(3000)]
+        public void RandomStartClockAuthenticatesTheFifthRedAndBoundsItsSharedGreen(int delay)
+        {
+            const double scheduled = 1800000300000, epoch = 1800000000000;
+            var clock = new Drive424RaceClock();
+            for (uint i = 1; i <= 3; i++)
+                Assert.That(clock.Observe(Control(i, 1, i, epoch + i * 1000 + 25, scheduled + delay, finalRed: scheduled), Key, i, i + .05), Is.True);
+            Assert.That(clock.ScheduledAt, Is.EqualTo(scheduled));
+            Assert.That(clock.FinalRedAt, Is.EqualTo(scheduled));
+            Assert.That(clock.StartAt, Is.EqualTo(scheduled + delay));
+            foreach (double invalid in new[] { 0, 199, 3001, 200.5 })
+                Assert.That(clock.Observe(Control(4, 1, 4, epoch + 4025, scheduled + invalid, finalRed: scheduled), Key, 4, 4.05), Is.False);
+            var tampered = Control(4, 1, 4, epoch + 4025, scheduled + delay, finalRed: scheduled);
+            tampered[46] ^= 1;
+            Assert.That(clock.Observe(tampered, Key, 4, 4.05), Is.False);
+            var finalRed = Drive424RacePhase.At(scheduled + delay, scheduled, scheduled);
+            Assert.That(finalRed.Reds, Is.EqualTo(5)); Assert.That(finalRed.Green, Is.False);
+            Assert.That(Drive424RacePhase.At(scheduled + delay, scheduled + delay - .001, scheduled).Cue, Is.EqualTo(finalRed.Cue));
+            Assert.That(Drive424RacePhase.At(scheduled + delay, scheduled + delay, scheduled).Green, Is.True);
+            Assert.That(Drive424RacePhase.At(scheduled + delay, scheduled + delay + 5000, scheduled).Label, Is.Null);
+            Assert.That(Drive424RacePhase.At(scheduled + delay, scheduled - 10000, scheduled).Label, Is.EqualTo("Lights in 10 s"));
+            for (int light = 1; light <= 5; light++) {
+                var phase = Drive424RacePhase.At(scheduled + delay, scheduled - 5000 + light * 1000, scheduled);
+                Assert.That(phase.Reds, Is.EqualTo(light)); Assert.That(phase.Label, Is.EqualTo("Start"));
+            }
         }
         [Test] public void TenthRacePlaceIsAcceptedButAnEleventhIsRejected()
         {
@@ -155,6 +183,81 @@ namespace Perrinn.Drive424.EditorTools
             live.Dispose();Assert.That(race.Step(),Is.False);Assert.That(race.CancellationVisible,Is.True);
             race.Release();Assert.That(car.RaceGridHold,Is.Null);Object.DestroyImmediate(hud);
         }
+        [UnityTest, Timeout(120000)]
+        public IEnumerator GridStartupBrakeAllowsEarlyThrottleAndSharesFalseStartLimiter()
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+            foreach (var output in Object.FindObjectsOfType<Perrinn424.MotionSystemsPlatform>(true)) output.enabled = false;
+            foreach (var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>(true)) writer.enabled = false;
+            yield return new EnterPlayMode();
+            yield return CheckEarlyLaunch();
+            yield return new ExitPlayMode();
+        }
+        static IEnumerator CheckEarlyLaunch()
+        {
+            var car = Object.FindObjectOfType<Perrinn424CarController>();
+            var autopilot = car.GetComponentInChildren<Autopilot>(true);
+            if (autopilot && autopilot.IsOn) autopilot.ToggleStatus();
+            var hud = car.gameObject.AddComponent<Drive424TrafficDisplay>(); hud.Initialize(car.transform);
+            var live = Drive424LiveConnection.CreateEditorEcho();
+            var race = new Drive424RaceStart(car, live, hud);
+            const double start = 1800000300000;
+            double began = Drive424PairClient.Now;
+            uint sequence = 0;
+            float throttle = 0;
+            System.Action inputs = () => {
+                var data = car.data.Get(Channel.Input);
+                data[InputData.Throttle] = Mathf.RoundToInt(throttle * 10000);
+                data[InputData.Brake] = 0;
+                data[InputData.AutomaticGear] = (int)Gearbox.AutomaticGear.D;
+            };
+            void Refresh() {
+                double now = Drive424PairClient.Now;
+                double server = start - 20000 + (now - began) * 1000 - 5;
+                Assert.That(live.Race.Observe(Control(++sequence, 1, now - .01, server, start), Key, now - .01, now), Is.True);
+            }
+            car.onBeforeUpdateBlocks += inputs;
+            try {
+                for (int i = 0; i < 3; i++) Refresh();
+                race.Step();
+                float deadline = Time.realtimeSinceStartup + 6;
+                while ((!race.Held || car.RaceGridHold()) && Time.realtimeSinceStartup < deadline) {
+                    yield return null; Refresh(); race.Step();
+                }
+                Assert.That(race.Held, Is.True, "The race is still awaiting green.");
+                Assert.That(car.RaceGridHold(), Is.False, "Placement and settling release the physical pin before green.");
+                float previousStep = Time.fixedTime;
+                while (Time.fixedTime <= previousStep) yield return null;
+                var penalty = car.GetComponent<Perrinn424CollisionPenalty>();
+                Assert.That(car.brakePosition, Is.EqualTo(.5f));
+                Assert.That(penalty.RemainingSeconds, Is.Zero, "Settling cannot count as a false start.");
+                var body = car.GetComponent<Rigidbody>();
+                var position = body.position;
+                throttle = 1;
+                deadline = Time.realtimeSinceStartup + 2;
+                while ((Vector3.Distance(body.position, position) < .2f || penalty.RemainingSeconds <= 0)
+                    && Time.realtimeSinceStartup < deadline) {
+                    yield return null; Refresh(); race.Step();
+                }
+                Assert.That(race.Held, Is.True);
+                Assert.That(car.throttlePosition, Is.GreaterThan(.9f));
+                Assert.That(car.brakePosition, Is.Zero);
+                Assert.That(Vector3.Distance(body.position, position), Is.GreaterThan(.2f));
+                Assert.That(penalty.PenaltyLabel, Is.EqualTo("FALSE START"));
+                Assert.That(penalty.Limiter, Is.EqualTo(.4f));
+                double greenNow = Drive424PairClient.Now;
+                Assert.That(live.Race.Observe(Control(++sequence, 1, greenNow, start + 1, start), Key, greenNow, greenNow), Is.True);
+                race.Step();
+                Assert.That(race.Held, Is.False);
+                float serving = penalty.RemainingSeconds;
+                Assert.That(serving, Is.InRange(1.4f, 8f));
+                race.Release();
+                Assert.That(penalty.RemainingSeconds, Is.EqualTo(serving).Within(.01f), "Leaving after green cannot erase the penalty.");
+            } finally {
+                car.onBeforeUpdateBlocks -= inputs;
+                race.Release(); live.Dispose(); Object.DestroyImmediate(hud);
+            }
+        }
         [Test] public void GridTransitionCoversBeforePlacementThenRevealsAndClearsOnCancellation()
         {
             var owner = new GameObject("Grid fade fixture");
@@ -260,16 +363,16 @@ namespace Perrinn.Drive424.EditorTools
         }
         static readonly double[] LateWindows = { 5.2, 4.8 };
         [UnityTest, Timeout(120000)]
-        public IEnumerator LateGridArrivalUsesFiveSecondCutoff([ValueSource(nameof(LateWindows))] double seconds)
+        public IEnumerator LateGridArrivalUsesFiveSecondCutoff([ValueSource(nameof(LateWindows))] double seconds, [Values(0, 3000)] int delay)
         {
             EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
             foreach (var output in Object.FindObjectsOfType<Perrinn424.MotionSystemsPlatform>(true)) output.enabled = false;
             foreach (var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>(true)) writer.enabled = false;
             yield return new EnterPlayMode();
-            yield return VerifyLateGrid(seconds);
+            yield return VerifyLateGrid(seconds, delay);
             yield return new ExitPlayMode();
         }
-        static IEnumerator VerifyLateGrid(double seconds)
+        static IEnumerator VerifyLateGrid(double seconds, int delay)
         {
             var car = Object.FindObjectOfType<Perrinn424CarController>();
             var hud = car.gameObject.AddComponent<Drive424TrafficDisplay>(); hud.Initialize(car.transform);
@@ -278,7 +381,7 @@ namespace Perrinn.Drive424.EditorTools
             double now = Drive424PairClient.Now;
             for (uint i = 1; i <= 3; i++) {
                 double sent = now - .1 * (4 - i);
-                Assert.That(live.Race.Observe(Control(i, 1, sent, start - seconds * 1000 + (sent - now) * 1000, start), Key, sent, sent + .05), Is.True);
+                Assert.That(live.Race.Observe(Control(i, 1, sent, start - seconds * 1000 + (sent - now) * 1000, start + delay, finalRed: delay > 0 ? start : 0), Key, sent, sent + .05), Is.True);
             }
             var race = new Drive424RaceStart(car, live, hud);
             try {

@@ -30,6 +30,56 @@ public class Perrinn424CollisionPenaltyTests
     }.Where(File.Exists).ToArray();
 
     [TestCase(.02f, 1.5f)]
+    [TestCase(.75f, 1.5f)]
+    [TestCase(1f, 2f)]
+    [TestCase(2f, 4f)]
+    [TestCase(4f, 8f)]
+    [TestCase(20f, 8f)]
+    public void FalseStartLatchesMovementBuildsUntilGreenAndThenCountsDown(float early, float expected)
+    {
+        var root = new GameObject("False start penalty test");
+        try {
+            var penalty = root.AddComponent<Perrinn424CollisionPenalty>();
+            float Remaining(float now) => (float)typeof(Perrinn424CollisionPenalty)
+                .GetMethod("FalseStartRemainingSeconds", Private).Invoke(penalty, new object[] { now });
+            penalty.UpdateFalseStart(false, false, 9);
+            Assert.That(Remaining(10), Is.Zero, "Stationary cars are never penalized.");
+            penalty.UpdateFalseStart(true, false, 10);
+            Assert.That(Remaining(10), Is.EqualTo(1.5f));
+            penalty.UpdateFalseStart(false, false, 10 + early);
+            Assert.That(Remaining(10 + early), Is.EqualTo(expected).Within(.0001f), "Stopping cannot erase or shorten the assessment.");
+            penalty.UpdateFalseStart(false, true, 10 + early);
+            Assert.That(Remaining(10 + early + .5f), Is.EqualTo(expected - .5f).Within(.0001f));
+            Assert.That(Remaining(10 + early + expected), Is.Zero);
+            penalty.UpdateFalseStart(true, true, 30 + early);
+            Assert.That(Remaining(30 + early), Is.Zero, "Movement at green is legal.");
+        } finally { Object.DestroyImmediate(root); }
+    }
+
+    [Test] public void FalseStartSharesLimiterWithoutShorteningTrackTimeAndCancellationPreservesServedPenalties()
+    {
+        var root = new GameObject("Combined race and track penalty test");
+        try {
+            var penalty = root.AddComponent<Perrinn424CollisionPenalty>();
+            float now = Time.time;
+            typeof(Perrinn424CollisionPenalty).GetField("m_trackExpiresAt", Private).SetValue(penalty, now + 6);
+            penalty.UpdateFalseStart(true, false, now - 2);
+            Assert.That(penalty.RemainingSeconds, Is.EqualTo(6).Within(.001));
+            penalty.CancelFalseStart();
+            Assert.That(penalty.RemainingSeconds, Is.EqualTo(6).Within(.001));
+            penalty.UpdateFalseStart(true, false, now - 4);
+            penalty.UpdateFalseStart(false, true, now);
+            Assert.That(penalty.RemainingSeconds, Is.EqualTo(8).Within(.001));
+            Assert.That(penalty.PenaltyLabel, Is.EqualTo("FALSE START"));
+            Assert.That(penalty.Limiter, Is.EqualTo(.4f));
+            penalty.CancelFalseStart();
+            Assert.That(penalty.RemainingSeconds, Is.EqualTo(8).Within(.001), "Leaving after green preserves an assessed penalty.");
+            penalty.OnDisableVehicle();
+            Assert.That(penalty.RemainingSeconds, Is.Zero);
+        } finally { Object.DestroyImmediate(root); }
+    }
+
+    [TestCase(.02f, 1.5f)]
     [TestCase(.2f, 1.5f)]
     [TestCase(.5f, 1.5f)]
     [TestCase(.74f, 1.5f)]
@@ -517,6 +567,14 @@ public class Perrinn424CollisionPenaltyTests
             // Game View continuously. Countdown, pause and expiry are asserted below.
             if (scene == Scenes[0] && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
                 Capture(dash, "track-limits-4-seconds");
+
+            penalty.UpdateFalseStart(true, false, Time.time - 4);
+            yield return null;
+            Assert.That(dash.collisionDisplay.GetComponentsInChildren<UnityEngine.UI.Text>().Select(label => label.text),
+                Does.Contain("FALSE START"));
+            if (scene == Scenes[0] && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Capture(dash, "false-start-8-seconds");
+            penalty.ClearFalseStart();
 
             // Repeated segment updates must preserve track, segment and reverse restrictions.
             segmentLimiter = .2f;

@@ -202,6 +202,15 @@ public class Perrinn424CarController : VehicleBase
 		m_pedalGearToggle.Reset();
 		}
 
+	public void ArmRaceStartPedals ()
+		{
+		m_standingStartTransition = false;
+		m_waitForStandingStartPedals = false;
+		m_drivingStarted = false;
+		m_setStandingStartDrive = true;
+		m_pedalGearToggle.Reset();
+		}
+
 	readonly Perrinn424PedalGearToggle m_pedalGearToggle = new Perrinn424PedalGearToggle();
 
 	GroundTracker m_groundTracker = new GroundTracker();

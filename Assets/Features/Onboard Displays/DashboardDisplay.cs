@@ -63,6 +63,7 @@ namespace Perrinn424
         BaseAutopilot m_autopilot;
         Battery m_battery;
         Perrinn424CollisionPenalty m_collisionPenalty;
+        Text m_penaltyLabel;
         bool m_showingCollision;
         Perrinn424CarController m_car;
         float m_frontCutPhase;
@@ -76,6 +77,7 @@ namespace Perrinn424
             m_autopilot = vehicle.GetComponentInChildren<BaseAutopilot>();
             m_battery = vehicle.GetComponentInChildren<Battery>();
             m_collisionPenalty = vehicle.GetComponent<Perrinn424CollisionPenalty>();
+            m_penaltyLabel = collisionDisplay ? collisionDisplay.transform.Find("Collision")?.GetComponent<Text>() : null;
 
             if (m_lapTimer != null)
             {
@@ -105,6 +107,7 @@ namespace Perrinn424
             if (m_showingCollision)
             {
                 UpdatePenaltyBar(remaining);
+                if (m_penaltyLabel) m_penaltyLabel.text = m_collisionPenalty.PenaltyLabel;
             }
             m_elapsed += Time.deltaTime;
             if (m_elapsed > 1 / screenFPS)
