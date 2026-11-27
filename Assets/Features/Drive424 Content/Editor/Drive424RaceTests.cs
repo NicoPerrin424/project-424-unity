@@ -184,16 +184,16 @@ namespace Perrinn.Drive424.EditorTools
             race.Release();Assert.That(car.RaceGridHold,Is.Null);Object.DestroyImmediate(hud);
         }
         [UnityTest, Timeout(120000)]
-        public IEnumerator GridStartupBrakeAllowsEarlyThrottleAndSharesFalseStartLimiter()
+        public IEnumerator GridStaysPinnedUntilFifthRedThenAllowsFalseStart([Values(0, 200, 3000)] int delay)
         {
             EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
             foreach (var output in Object.FindObjectsOfType<Perrinn424.MotionSystemsPlatform>(true)) output.enabled = false;
             foreach (var writer in Object.FindObjectsOfType<Perrinn424.TelemetryLapSystem.TelemetryLapWriter>(true)) writer.enabled = false;
             yield return new EnterPlayMode();
-            yield return CheckEarlyLaunch();
+            yield return CheckEarlyLaunch(delay);
             yield return new ExitPlayMode();
         }
-        static IEnumerator CheckEarlyLaunch()
+        static IEnumerator CheckEarlyLaunch(int delay)
         {
             var car = Object.FindObjectOfType<Perrinn424CarController>();
             var autopilot = car.GetComponentInChildren<Autopilot>(true);
@@ -201,8 +201,9 @@ namespace Perrinn.Drive424.EditorTools
             var hud = car.gameObject.AddComponent<Drive424TrafficDisplay>(); hud.Initialize(car.transform);
             var live = Drive424LiveConnection.CreateEditorEcho();
             var race = new Drive424RaceStart(car, live, hud);
-            const double start = 1800000300000;
-            double began = Drive424PairClient.Now;
+            const double scheduled = 1800000300000;
+            double green = scheduled + delay, finalRed = delay > 0 ? scheduled : scheduled - 1000;
+            double anchor = Drive424PairClient.Now, utcAnchor = scheduled - 20000;
             uint sequence = 0;
             float throttle = 0;
             System.Action inputs = () => {
@@ -213,44 +214,57 @@ namespace Perrinn.Drive424.EditorTools
             };
             void Refresh() {
                 double now = Drive424PairClient.Now;
-                double server = start - 20000 + (now - began) * 1000 - 5;
-                Assert.That(live.Race.Observe(Control(++sequence, 1, now - .01, server, start), Key, now - .01, now), Is.True);
+                double server = utcAnchor + (now - anchor) * 1000 - 5;
+                Assert.That(live.Race.Observe(Control(++sequence, 1, now - .01, server, green,
+                    finalRed: delay > 0 ? scheduled : 0), Key, now - .01, now), Is.True);
+            }
+            void SetUtc(double utc) {
+                anchor = Drive424PairClient.Now; utcAnchor = utc;
+                // Replace the eight-sample clock window when jumping the synthetic timeline.
+                for (int i = 0; i < 8; i++)
+                    Assert.That(live.Race.Observe(Control(++sequence, 1, anchor, utc, green,
+                        finalRed: delay > 0 ? scheduled : 0), Key, anchor, anchor), Is.True);
             }
             car.onBeforeUpdateBlocks += inputs;
             try {
                 for (int i = 0; i < 3; i++) Refresh();
                 race.Step();
-                float deadline = Time.realtimeSinceStartup + 6;
-                while ((!race.Held || car.RaceGridHold()) && Time.realtimeSinceStartup < deadline) {
+                float deadline = Time.realtimeSinceStartup + 2;
+                while (!race.Held && Time.realtimeSinceStartup < deadline) {
                     yield return null; Refresh(); race.Step();
                 }
-                Assert.That(race.Held, Is.True, "The race is still awaiting green.");
-                Assert.That(car.RaceGridHold(), Is.False, "Placement and settling release the physical pin before green.");
-                float previousStep = Time.fixedTime;
-                while (Time.fixedTime <= previousStep) yield return null;
-                var penalty = car.GetComponent<Perrinn424CollisionPenalty>();
-                Assert.That(car.brakePosition, Is.EqualTo(.5f));
-                Assert.That(penalty.RemainingSeconds, Is.Zero, "Settling cannot count as a false start.");
+                Assert.That(race.Held, Is.True);
                 var body = car.GetComponent<Rigidbody>();
                 var position = body.position;
                 throttle = 1;
+                // Let settling and the entire reveal finish while the fifth red is still distant.
+                deadline = Time.realtimeSinceStartup + 3.5f;
+                while (Time.realtimeSinceStartup < deadline) { yield return null; Refresh(); race.Step(); }
+                var penalty = car.GetComponent<Perrinn424CollisionPenalty>();
+                Assert.That(car.RaceGridHold(), Is.True, "Finishing the reveal must not permit an early launch.");
+                Assert.That(car.throttlePosition, Is.Zero);
+                Assert.That(car.brakePosition, Is.EqualTo(.5f));
+                Assert.That(Vector3.ProjectOnPlane(body.position - position, Vector3.up).magnitude, Is.LessThan(.05f));
+                Assert.That(penalty.RemainingSeconds, Is.Zero);
+                SetUtc(finalRed - 500); race.Step();
+                Assert.That(car.RaceGridHold(), Is.True, "The physical pin remains before the fifth red.");
+                SetUtc(finalRed + 1); race.Step();
+                Assert.That(car.RaceGridHold(), Is.False, "The fifth red permits pedal input during the hold to green.");
+                position = body.position;
                 deadline = Time.realtimeSinceStartup + 2;
                 while ((Vector3.Distance(body.position, position) < .2f || penalty.RemainingSeconds <= 0)
                     && Time.realtimeSinceStartup < deadline) {
                     yield return null; Refresh(); race.Step();
                 }
-                Assert.That(race.Held, Is.True);
                 Assert.That(car.throttlePosition, Is.GreaterThan(.9f));
                 Assert.That(car.brakePosition, Is.Zero);
                 Assert.That(Vector3.Distance(body.position, position), Is.GreaterThan(.2f));
                 Assert.That(penalty.PenaltyLabel, Is.EqualTo("FALSE START"));
-                Assert.That(penalty.Limiter, Is.EqualTo(.4f));
-                double greenNow = Drive424PairClient.Now;
-                Assert.That(live.Race.Observe(Control(++sequence, 1, greenNow, start + 1, start), Key, greenNow, greenNow), Is.True);
-                race.Step();
+                Assert.That(penalty.Limiter, Is.EqualTo(.1f));
+                SetUtc(green + 1); race.Step();
                 Assert.That(race.Held, Is.False);
                 float serving = penalty.RemainingSeconds;
-                Assert.That(serving, Is.InRange(1.4f, 8f));
+                Assert.That(serving, Is.InRange(1f, 8f));
                 race.Release();
                 Assert.That(penalty.RemainingSeconds, Is.EqualTo(serving).Within(.01f), "Leaving after green cannot erase the penalty.");
             } finally {

@@ -71,7 +71,7 @@ public class Perrinn424CollisionPenaltyTests
             penalty.UpdateFalseStart(false, true, now);
             Assert.That(penalty.RemainingSeconds, Is.EqualTo(8).Within(.001));
             Assert.That(penalty.PenaltyLabel, Is.EqualTo("FALSE START"));
-            Assert.That(penalty.Limiter, Is.EqualTo(.4f));
+            Assert.That(penalty.Limiter, Is.EqualTo(.1f));
             penalty.CancelFalseStart();
             Assert.That(penalty.RemainingSeconds, Is.EqualTo(8).Within(.001), "Leaving after green preserves an assessed penalty.");
             penalty.OnDisableVehicle();
@@ -136,7 +136,7 @@ public class Perrinn424CollisionPenaltyTests
             Sample(false, now);
             Assert.That(Remaining(now + .2f), Is.EqualTo(7).Within(.0001));
             Assert.That(penalty.RemainingSeconds, Is.EqualTo(7).Within(.001));
-            Assert.That(penalty.Limiter, Is.EqualTo(.4f));
+            Assert.That(penalty.Limiter, Is.EqualTo(.1f));
             Sample(true, now + .2f);
             Assert.That(Remaining(now + 1.2f), Is.EqualTo(6).Within(.0001));
             penalty.OnDisableVehicle();
@@ -254,7 +254,10 @@ public class Perrinn424CollisionPenaltyTests
             {
                 var penalty = root.GetComponent<Perrinn424CollisionPenalty>();
                 Assert.That(penalty, Is.Not.Null);
-                Assert.That(penalty.limiter, Is.EqualTo(.4f));
+                penalty.limiter = .4f; // Simulate an existing downloaded car bundle.
+                penalty.OnEnableVehicle();
+                Assert.That(penalty.limiter, Is.EqualTo(.1f));
+                penalty.OnDisableVehicle();
                 var hull = root.transform.Find("Collider").GetComponent<MeshCollider>();
                 Assert.That(hull, Is.Not.Null);
                 Assert.That(penalty.bodyCollider, Is.EqualTo(hull));
@@ -523,7 +526,7 @@ public class Perrinn424CollisionPenaltyTests
             SampleTrack(true, Time.time);
             yield return NextPhysicsStep();
             yield return null;
-            CheckPowertrains(car, .4f);
+            CheckPowertrains(car, .1f);
             Assert.That(car.throttlePosition, Is.EqualTo(.8f).Within(.001f));
             Assert.That(dash.collisionDisplay.activeSelf, Is.True);
             Assert.That(dash.normalDisplay.activeSelf, Is.False);
@@ -569,17 +572,27 @@ public class Perrinn424CollisionPenaltyTests
                 Capture(dash, "track-limits-4-seconds");
 
             penalty.UpdateFalseStart(true, false, Time.time - 4);
+            yield return NextPhysicsStep();
             yield return null;
+            CheckPowertrains(car, .1f);
+            segmentLimiter = .05f;
+            yield return NextPhysicsStep();
+            CheckPowertrains(car, .05f);
+            segmentLimiter = .8f;
+            yield return NextPhysicsStep();
+            CheckPowertrains(car, .1f);
             Assert.That(dash.collisionDisplay.GetComponentsInChildren<UnityEngine.UI.Text>().Select(label => label.text),
                 Does.Contain("FALSE START"));
             if (scene == Scenes[0] && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
                 Capture(dash, "false-start-8-seconds");
             penalty.ClearFalseStart();
+            yield return NextPhysicsStep();
+            CheckPowertrains(car, .1f);
 
             // Repeated segment updates must preserve track, segment and reverse restrictions.
             segmentLimiter = .2f;
             yield return NextPhysicsStep();
-            CheckPowertrains(car, .2f);
+            CheckPowertrains(car, .1f);
             segmentLimiter = .8f;
             requestedGear = -1;
             yield return NextPhysicsStep();
@@ -598,7 +611,7 @@ public class Perrinn424CollisionPenaltyTests
             yield return SimulatedSeconds(.3f);
             Assert.That(penalty.RemainingSeconds, Is.InRange(beforeContact - .6f, beforeContact - .2f));
             Assert.That(dash.collisionDisplay.activeSelf, Is.True);
-            CheckPowertrains(car, .4f);
+            CheckPowertrains(car, .1f);
             Object.Destroy(wall);
             wall = null;
             yield return SimulatedSeconds(1.1f);

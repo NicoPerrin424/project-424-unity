@@ -90,7 +90,9 @@ namespace Perrinn.Drive424
                     Held = false; transition.ReleaseAtGreen();
                 }
             }
-            if (Held && !transition.Active) {
+            double finalRed = clock.FinalRedAt > 0 ? clock.FinalRedAt : gridded - 1000;
+            // Keep the original pin/pedal hold until the fifth red, then permit a false start.
+            if (Held && !transition.Active && clock.Utc(now) >= finalRed) {
                 if (!pedalsReleased) {
                     transition.ReleaseHold();
                     car.ArmRaceStartPedals();

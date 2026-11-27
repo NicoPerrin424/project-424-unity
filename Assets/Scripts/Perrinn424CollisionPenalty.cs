@@ -20,7 +20,7 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     static readonly ProfilerMarker TrackProbeMarker = new ProfilerMarker("424.TrackLimits");
 
     public Collider bodyCollider;
-    [Range(0, 1)] public float limiter = .4f;
+    [Range(0, 1)] public float limiter = .1f;
 
     [SerializeField] Transform leftTrackProbe;
     [SerializeField] Transform rightTrackProbe;
@@ -53,6 +53,8 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
 
     public override void OnEnableVehicle()
     {
+        // Existing downloaded car bundles still serialize the former 0.4 setting.
+        limiter = .1f;
         m_trackExpiresAt = 0;
         m_trackExcursionActive = false;
         m_heldTrackSeconds = 0;
