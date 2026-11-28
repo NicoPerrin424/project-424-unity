@@ -17,6 +17,8 @@ namespace Perrinn.Drive424
         readonly Dictionary<string,string> uiControllers=new Dictionary<string,string>(), uiDirections=new Dictionary<string,string>();
         readonly Dictionary<UnityKey,string> reserved=new Dictionary<UnityKey,string>();
         string inventoryError;
+        public string InventoryError => inventoryError;
+        public IReadOnlyDictionary<UnityKey,string> KeyboardReservations => reserved;
         static readonly HashSet<object> editors=new HashSet<object>(), captures=new HashSet<object>();
         static EventSystem capturedSystem;static bool navigationWasEnabled;
         public static bool Editing=>editors.Count>0;
@@ -37,12 +39,12 @@ namespace Perrinn.Drive424
             UnityInput.keyDownSuppressed=Capturing;
         }
         public Drive424InputBindings() {
-            foreach(var entry in new[]{"M:Open menu","T:Cycle telemetry","Q:Autopilot","K:Open hatch","P:Pit limiter","F7:Contact display",
-                "I:Input settings","H:Recenter VR","C:Cycle camera","V:Onboard camera","R:Apply setup file",
-                "F1:Cockpit camera","F2:Follow camera","F3:Orbit camera","F4:TV camera","F5:Physics camera","F6:Physics camera",
-                "W:Camera / UI navigation","A:Camera / UI navigation","S:Camera / UI navigation","D:Camera / UI navigation","Space:UI action","Enter:UI confirm","NumpadEnter:UI confirm","Escape:UI cancel","Tab:UI navigation",
-                "LeftArrow:Steering / UI navigation","RightArrow:Steering / UI navigation","UpArrow:Throttle / UI navigation","DownArrow:Brake / UI navigation",
-                "LeftShift:Shortcut modifier","RightShift:Shortcut modifier","LeftCtrl:Shortcut modifier","RightCtrl:Shortcut modifier",
+            foreach(var entry in new[]{"E:Steering wheel","Backspace:Reset simulation","M:Open menu","T:Cycle telemetry","Q:Autopilot","K:Hatch & headrest","P:PERRINN Radio",
+                "H:Recenter VR","C:Cycle camera","V:Onboard camera",
+
+                "Space:Confirm selection","Enter:UI confirm","NumpadEnter:UI confirm","Escape:UI cancel",
+                "LeftArrow:Steer left / menu left","RightArrow:Steer right / menu right","UpArrow:Accelerate / menu up","DownArrow:Brake / menu down",
+                "LeftShift:Time scale ↑ / ↓","RightShift:Time scale ↑ / ↓","LeftCtrl:Shortcut modifier","RightCtrl:Shortcut modifier",
                 "LeftAlt:Shortcut modifier","RightAlt:Shortcut modifier","Mouse0:UI pointer","Mouse1:Camera pointer","Mouse2:Camera pointer"}) {
                 var parts=entry.Split(':');if(Enum.TryParse(parts[0],out UnityKey key))reserved[key]=parts[1];
             }
@@ -59,7 +61,7 @@ namespace Perrinn.Drive424
                     var action=reference.action;
                     foreach(var control in action.controls) {
                     if(++uiControls>4096){inventoryError="UI control inventory exceeds its limit.";return;}
-                    if(control is UnityEngine.InputSystem.Controls.KeyControl keyControl && Enum.TryParse(keyControl.keyCode.ToString(),true,out UnityKey key))reserved[key]="UI · "+action.name;
+                    if(control is UnityEngine.InputSystem.Controls.KeyControl keyControl && Enum.TryParse(keyControl.keyCode.ToString(),true,out UnityKey key)){ if(!reserved.ContainsKey(key))reserved[key]="UI · "+action.name; }
                     else if(!(control.device is UnityEngine.InputSystem.Keyboard) && !(control.device is UnityEngine.InputSystem.Mouse)) {
                         bool button=control is UnityEngine.InputSystem.Controls.ButtonControl || action.type==UnityEngine.InputSystem.InputActionType.Button || action.expectedControlType=="Button";
                         bool direction=control is UnityEngine.InputSystem.Controls.Vector2Control;
@@ -82,9 +84,20 @@ namespace Perrinn.Drive424
                     if(++fields>MaxFields){inventoryError="Control inventory exceeds its limit.";return;}
                     if(field.FieldType!=typeof(UnityKey))continue;
                     var key=(UnityKey)field.GetValue(component);
-                    if(key!=UnityKey.None && !reserved.ContainsKey(key))reserved[key]=Human(component.GetType().Name)+" · "+Human(field.Name);
+                    if(key!=UnityKey.None && !reserved.ContainsKey(key))reserved[key]=KeyboardLabel(component,field);
                 }
             }
+        }
+        static string KeyboardLabel(MonoBehaviour component,FieldInfo field) {
+            if(component is Perrinn424.Utilities.DriverCameraSettingsController) {
+                switch(field.Name) {
+                    case "increaseHeight":return "View height +";case "decreaseHeight":return "View height −";
+                    case "increaseRotation":return "View angle +";case "decreaseRotation":return "View angle −";
+                    case "increaseFOV":return "Field of view +";case "decreaseFOV":return "Field of view −";
+                    case "increaseMiniDashboardPosition":return "Minidash height +";case "decreaseMiniDashboardPosition":return "Minidash height −";
+                }
+            }
+            return Human(component.GetType().Name)+" · "+Human(field.Name);
         }
         static string Identity(string value)=>Regex.Replace(value??"","[^a-zA-Z0-9]","").ToLowerInvariant();
         static string Human(string value)=>Regex.Replace(value??"","([a-z])([A-Z])","$1 $2");

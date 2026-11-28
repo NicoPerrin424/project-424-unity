@@ -11,8 +11,8 @@ InputManager:
     descriptiveNegativeName: Turn Left
     negativeButton: left
     positiveButton: right
-    altNegativeButton: a
-    altPositiveButton: d
+    altNegativeButton: ''
+    altPositiveButton: ''
     gravity: 3.5
     dead: 0.001
     sensitivity: 2
@@ -27,8 +27,8 @@ InputManager:
     descriptiveNegativeName: Brake
     negativeButton: down
     positiveButton: up
-    altNegativeButton: s
-    altPositiveButton: w
+    altNegativeButton: ''
+    altPositiveButton: ''
     gravity: 1000
     dead: 0.001
     sensitivity: 3

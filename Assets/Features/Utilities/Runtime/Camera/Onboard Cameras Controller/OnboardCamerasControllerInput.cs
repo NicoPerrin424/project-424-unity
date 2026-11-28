@@ -9,8 +9,7 @@ namespace Perrinn424.CameraSystem
         [SerializeField]
         private OnboardCamerasController onboardCamerasController;
 
-        [SerializeField]
-        private UnityKey nextCameraKey = UnityKey.V;
+        private const UnityKey nextCameraKey = UnityKey.V;
 
         private void Update()
         {

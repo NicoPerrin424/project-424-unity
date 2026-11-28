@@ -118,8 +118,6 @@ namespace Perrinn424
 
             m_wasInPitLane = m_inPitLane;
 
-            // Keep the official input provider unchanged; P controls this track adapter.
-            if (AllowLocalInput && UnityInput.GetKeyDown(UnityKey.P)) ToggleLimiter();
 
             ApplyLimiter();
         }
@@ -211,7 +209,7 @@ namespace Perrinn424
                     fontStyle = FontStyle.Normal
                 };
                 subStyle.normal.textColor = new Color(1f, 1f, 1f, 0.85f);
-                GUI.Label(new Rect(x, y + 26, width, 20), "Press [P] to Toggle", subStyle);
+                GUI.Label(new Rect(x, y + 26, width, 20), "Use assigned pit limiter control", subStyle);
             }
             else if (m_inPitLane)
             {
@@ -233,7 +231,7 @@ namespace Perrinn424
                     fontSize = 11
                 };
                 subStyle.normal.textColor = Color.yellow;
-                GUI.Label(new Rect(x, y + 26, width, 20), "Speed limit: 80 km/h - Press [P] to engage", subStyle);
+                GUI.Label(new Rect(x, y + 26, width, 20), "Speed limit: 80 km/h · Use assigned control", subStyle);
             }
 
             GUI.backgroundColor = oldBg;

@@ -346,6 +346,7 @@ namespace VehiclePhysics.UI
 
         void ShowGuide(bool show)
         {
+            if (show) guide.Refresh();
             guide.Root.gameObject.SetActive(show);
             home.SetActive(!show);
         }

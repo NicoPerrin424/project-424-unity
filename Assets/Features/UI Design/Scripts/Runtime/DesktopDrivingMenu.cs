@@ -236,7 +236,7 @@ namespace Perrinn424.UI
         void OpenSession() { Show(session.Root, session.Back); session.Open(); }
         void OpenDisplay() { display.Open(); Show(display.Root, display.Back); }
         void OpenSetup(){carSetup.Open();Show(carSetup.Root,carSetup.Back);}
-        void OpenGuide() => Show(guide.Root, guide.Back);
+        void OpenGuide() { guide.Refresh(); Show(guide.Root, guide.Back); }
         void OpenLapTimes()
         {
             lapTimes.Open();

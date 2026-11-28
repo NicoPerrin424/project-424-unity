@@ -47,6 +47,47 @@ class CircuitTests(unittest.TestCase):
             (self.root/'release.json').write_text(json.dumps(dict(self.config,**patch_value)))
             with self.assertRaises(ValueError):ReleaseStore(self.root/'release.json',self.root/'Other')
 
+    def test_game_radio_requires_origin_account_approval_and_the_owned_running_player(self):
+        import socket,time
+        from game_radio import GameRadio
+        server=Connection(self.root,data=self.root/'RadioData',confirm=lambda *_:True,port=0)
+        server.game_radio_api=True
+        class Player:
+            ended=False
+            def poll(self):return 0 if self.ended else None
+        player=Player();server.app=player;server.game_radio=GameRadio('alice')
+        sender=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+        sender.sendto(GameRadio.PACKET.pack(b'D4R1',server.game_radio.key,1,0,time.time()*1000),('127.0.0.1',server.game_radio.port))
+        deadline=time.monotonic()+1
+        while server.game_radio.sequence<1 and time.monotonic()<deadline:time.sleep(.002)
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        def call(path,body,token=None,origin='http://localhost:4200'):
+            connection=http.client.HTTPConnection('127.0.0.1',server.server_address[1],timeout=3)
+            try:
+                headers={'Origin':origin,'Content-Type':'application/json'}
+                if token:headers['Authorization']='Bearer '+token
+                connection.request('POST','/api/'+path,json.dumps(body),headers)
+                response=connection.getresponse();return response.status,json.loads(response.read())
+            finally:connection.close()
+        try:
+            self.assertEqual(call('radio',{'op':'enable','accountUid':'alice'})[0],401)
+            self.assertEqual(call('radio',{'op':'enable','accountUid':'alice'},origin='https://attacker.example')[0],403)
+            status,pair=call('approve',{});self.assertEqual(status,200);token=pair['token']
+            self.assertEqual(pair['gameRadioProtocol'],1)
+            self.assertEqual(call('radio',{'op':'enable','accountUid':'bob'},token)[0],400)
+            self.assertEqual(call('radio',{'op':'enable','accountUid':'alice','extra':True},token)[0],400)
+            status,enabled=call('radio',{'op':'enable','accountUid':'alice'},token);self.assertEqual(status,200)
+            session=enabled['session']
+            self.assertEqual(call('radio-wait',{'op':'wait','accountUid':'alice','session':session},'wrong-token')[0],401)
+            self.assertEqual(call('radio',{'op':'disable','accountUid':'bob','session':session},token)[0],400)
+            self.assertTrue(server.game_radio.armed)
+            self.assertEqual(call('radio',{'op':'disable','accountUid':'alice','session':session},token)[0],200)
+            self.assertFalse(server.game_radio.armed)
+            player.ended=True
+            self.assertEqual(call('radio',{'op':'enable','accountUid':'alice'},token)[0],400)
+        finally:
+            sender.close();server.shutdown();server.server_close();thread.join(timeout=3)
+
     def test_paired_api_denies_untrusted_origins_credentials_and_unknown_actions(self):
         server=Connection(self.root,data=self.root/'ApiData',confirm=lambda *_:True,port=0)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()

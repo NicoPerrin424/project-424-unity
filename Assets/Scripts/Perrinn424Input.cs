@@ -24,6 +24,7 @@ class Perrinn424InputUser : InputUser
 	public InputButton liftAndCoast	= new InputButton("LiftAndCoast");
     public InputButton lookLeft = new InputButton("LookLeft");
     public InputButton lookRight = new InputButton("LookRight");
+    public InputButton pitLimiter = new InputButton("PitLimiter");
 
 	float m_keyboardSteer;
 	float m_keyboardThrottle;
@@ -270,6 +271,12 @@ public class Perrinn424Input : VehicleBehaviour
 		if (learning) m_waitForLearningPedalRelease = true;
 		else if (throttleInput <= .1f && brakeInput <= .1f) m_waitForLearningPedalRelease = false;
 		bool hold = learning || m_waitForLearningPedalRelease;
+        if (!hold && !Perrinn.Drive424.Drive424InputBindings.Editing
+            && !VehiclePhysics.UI.InputSetupDialog.IsConfiguringControls(inputUserName)
+            && m_input.pitLimiter.PressedThisFrame()) {
+            var limiter = vehicle.GetComponent<LeMansPitLimiter>();
+            if (limiter && limiter.enabled && limiter.AllowLocalInput) limiter.ToggleLimiter();
+        }
         m_input.setup.Tick(vehicle as Perrinn424CarController,
             hold || Perrinn.Drive424.Drive424InputBindings.Editing || VehiclePhysics.UI.InputSetupDialog.IsConfiguringControls(inputUserName));
 		if (vehicle is Perrinn424CarController learningCar) learningCar.InputLearningHeld = hold;

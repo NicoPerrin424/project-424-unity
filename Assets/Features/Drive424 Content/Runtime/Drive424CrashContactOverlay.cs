@@ -1,6 +1,5 @@
 #if UNITY_EDITOR
 using UnityEngine;
-using VersionCompatibility;
 
 namespace Perrinn.Drive424
 {
@@ -28,11 +27,6 @@ namespace Perrinn.Drive424
         float originalPeak, sharedPeak;
 
         public void Attach(Drive424CrashContactTest target) => probe = target;
-
-        void Update()
-        {
-            if (probe && UnityInput.GetKeyDown(UnityKey.F7)) Select(1 - model);
-        }
 
         void Select(int next)
         {
@@ -78,7 +72,6 @@ namespace Perrinn.Drive424
             GUI.Label(new Rect(12, 7, 184, 20), "Normal impact force (kN)", label);
             timeRange = GUI.Toolbar(new Rect(198, 7, 134, 22), timeRange, TimeRanges);
             Select(GUI.Toolbar(new Rect(12, 32, 244, 24), model, Models));
-            GUI.Label(new Rect(260, 34, 72, 20), "F7 to switch", shortcut);
             if (Event.current.type == EventType.Repaint) {
                 RefreshGraph();
                 GUI.DrawTexture(new Rect(48, 67, PlotWidth, PlotHeight), graph);

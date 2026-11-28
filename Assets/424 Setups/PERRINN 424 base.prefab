@@ -8983,7 +8983,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   onboardCamerasController: {fileID: 1881872268457001761}
-  nextCameraKey: 112
 --- !u!1 &4485326587429149002
 GameObject:
   m_ObjectHideFlags: 0

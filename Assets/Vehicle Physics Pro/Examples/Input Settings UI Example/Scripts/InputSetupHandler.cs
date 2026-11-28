@@ -11,7 +11,6 @@ using UnityEngine;
 using System;
 using System.IO;
 using VehiclePhysics.InputManagement;
-using VersionCompatibility;
 
 
 namespace VehiclePhysics.UI
@@ -31,12 +30,6 @@ public class InputSetupHandler : MonoBehaviour
 	// Saved in the folder given by Application.persistentDataPath.
 
 	public string fileName = "InputSetup.json";
-
-	// Optional hot key to show the input dialog
-
-	[Space(5)]
-	public bool enableHotKey = false;
-	public UnityKey hotKey = UnityKey.I;
 
 	// Both desktop and VR use this lifecycle, including saving on every close path.
 	public InputSetupDialog presentationOverride { get; set; }
@@ -117,15 +110,6 @@ public class InputSetupHandler : MonoBehaviour
 		// Runtime installation also covers scenes delivered through Drive 424 content.
 		if (GetComponent<VRInputSettings>() == null)
 			gameObject.AddComponent<VRInputSettings>();
-		}
-
-
-	void Update ()
-		{
-		// Monitor hotkey
-
-		if (enableHotKey && UnityInput.GetKeyDown(hotKey))
-			OpenInputSetup();
 		}
 
 

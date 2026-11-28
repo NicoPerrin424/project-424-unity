@@ -7,7 +7,6 @@ using System.IO;
 using System.Reflection;
 using System.Globalization;
 using System.Collections.Generic;
-using VersionCompatibility;
 
 
 namespace Perrinn424
@@ -21,8 +20,6 @@ public class Perrinn424RuntimeSetup : VehicleBehaviour
 	[Tooltip("Read the setup file and apply the changes when the component is enabled")]
 	public bool applyOnEnable = true;
 
-	public UnityKey hotKeyApply = UnityKey.R;
-	public bool ctrlModifier = true;
 
 	[Header("Debug"), Tooltip("When reading the setup from file, the combined values applied to the vehicle will show here")]
 	public Setup setup = new Setup();
@@ -173,15 +170,6 @@ public class Perrinn424RuntimeSetup : VehicleBehaviour
 	public override void OnDisableComponent ()
 		{
 		WriteSetupToVehicle(m_backup);
-		}
-
-
-	public override void UpdateVehicle ()
-		{
-		if (UnityInput.GetKeyDown(hotKeyApply) && ctrlModifier == UnityInput.ctrlKeyPressed)
-			{
-			ReadAndApplySetupFile();
-			}
 		}
 
 

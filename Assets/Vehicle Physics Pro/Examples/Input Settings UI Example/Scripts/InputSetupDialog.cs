@@ -40,7 +40,7 @@ public class InputSetupDialog : MonoBehaviour
 	public ButtonLabelGroup gearUpSetup;
 	public ButtonLabelGroup gearDownSetup;
 	public ButtonLabelGroup liftAndCoastSetup;
-    public ButtonLabelGroup lookLeftSetup, lookRightSetup;
+    public ButtonLabelGroup lookLeftSetup, lookRightSetup, pitLimiterSetup;
 	[Space(5)]
 	public Color defaultControlColor = GColor.ParseColorHex("#CCCCCC");
 	public Color activeControlColor = GColor.lightGreenA700;
@@ -71,6 +71,7 @@ public class InputSetupDialog : MonoBehaviour
 		public InputButton liftAndCoast	= new InputButton("LiftAndCoast");
         public InputButton lookLeft = new InputButton("LookLeft");
         public InputButton lookRight = new InputButton("LookRight");
+        public InputButton pitLimiter = new InputButton("PitLimiter");
 		}
 
 
@@ -126,7 +127,7 @@ public class InputSetupDialog : MonoBehaviour
 		UITools.AddListener(gearUpSetup, OnDetectGearUp);
 		UITools.AddListener(gearDownSetup, OnDetectGearDown);
 		UITools.AddListener(liftAndCoastSetup, OnDetectLiftAndCoast);
-        UITools.AddListener(lookLeftSetup, OnDetectLookLeft);UITools.AddListener(lookRightSetup, OnDetectLookRight);
+        UITools.AddListener(lookLeftSetup, OnDetectLookLeft);UITools.AddListener(lookRightSetup, OnDetectLookRight);UITools.AddListener(pitLimiterSetup, OnDetectPitLimiter);
 
 		// Ensure this dialog can be interacted with
 
@@ -157,7 +158,7 @@ public class InputSetupDialog : MonoBehaviour
 		UITools.RemoveListener(gearUpSetup, OnDetectGearUp);
 		UITools.RemoveListener(gearDownSetup, OnDetectGearDown);
 		UITools.RemoveListener(liftAndCoastSetup, OnDetectLiftAndCoast);
-        UITools.RemoveListener(lookLeftSetup, OnDetectLookLeft);UITools.RemoveListener(lookRightSetup, OnDetectLookRight);
+        UITools.RemoveListener(lookLeftSetup, OnDetectLookLeft);UITools.RemoveListener(lookRightSetup, OnDetectLookRight);UITools.RemoveListener(pitLimiterSetup, OnDetectPitLimiter);
 		}
 
 
@@ -228,7 +229,7 @@ public class InputSetupDialog : MonoBehaviour
 		UpdateActionLabel(gearUpSetup, m_inputUser.gearUp);
 		UpdateActionLabel(gearDownSetup, m_inputUser.gearDown);
 		UpdateActionLabel(liftAndCoastSetup, m_inputUser.liftAndCoast);
-        UpdateActionLabel(lookLeftSetup,m_inputUser.lookLeft);UpdateActionLabel(lookRightSetup,m_inputUser.lookRight);
+        UpdateActionLabel(lookLeftSetup,m_inputUser.lookLeft);UpdateActionLabel(lookRightSetup,m_inputUser.lookRight);UpdateActionLabel(pitLimiterSetup,m_inputUser.pitLimiter);
 
 		// Update colors
 
@@ -238,7 +239,7 @@ public class InputSetupDialog : MonoBehaviour
 		HightlightLabel(gearUpSetup, m_inputUser.gearUp);
 		HightlightLabel(gearDownSetup, m_inputUser.gearDown);
 		HightlightLabel(liftAndCoastSetup, m_inputUser.liftAndCoast);
-        HightlightLabel(lookLeftSetup,m_inputUser.lookLeft);HightlightLabel(lookRightSetup,m_inputUser.lookRight);
+        HightlightLabel(lookLeftSetup,m_inputUser.lookLeft);HightlightLabel(lookRightSetup,m_inputUser.lookRight);HightlightLabel(pitLimiterSetup,m_inputUser.pitLimiter);
 		}
 
 
@@ -351,6 +352,7 @@ public class InputSetupDialog : MonoBehaviour
 
 	void OnDetectLookLeft()=>StartCoroutine(DetectControl(buttonDetectDialog,m_inputUser.lookLeft));
     void OnDetectLookRight()=>StartCoroutine(DetectControl(buttonDetectDialog,m_inputUser.lookRight));
+    void OnDetectPitLimiter()=>StartCoroutine(DetectControl(buttonDetectDialog,m_inputUser.pitLimiter));
 
     // Launcher
 

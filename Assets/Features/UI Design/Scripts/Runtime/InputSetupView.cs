@@ -9,7 +9,7 @@ namespace VehiclePhysics.UI
 {
     internal sealed class InputSetupView : IDisposable
     {
-        internal const float InputsHeight=966;
+        internal const float InputsHeight=1024;
         public readonly InputSetupDialog dialog;
         public readonly RectTransform root;
         readonly Canvas inputCanvas;
@@ -97,26 +97,27 @@ namespace VehiclePhysics.UI
             dialog.gearDownSetup = Binding("Gear down", 358);
             dialog.liftAndCoastSetup = Binding("Lift & coast", 416);
             dialog.lookLeftSetup = Binding("Look left", 474);dialog.lookRightSetup = Binding("Look right", 532);
+            dialog.pitLimiterSetup = Binding("Pit limiter", 590);
             dialog.throttleBar = Meter(dialog.transform, 360, 232, 420, 5);
             dialog.brakeBar = Meter(dialog.transform, 360, 290, 420, 5);
             if (Drive424WheelFeedback.Enabled)
             {
                 dialog.calibratedSteeringRange = Drive424WheelFeedback.SteeringRange;
                 dialog.steeringRangeSetup = null;
-                dialog.ffbForceGainSetup = Adjustment("Force feedback", 592, dialog.ffbForceGainSetup, 1f);
-                dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 642, dialog.ffbDamperGainSetup, 1f);
-                Label(dialog.transform, "360° steering", 32, 700, 756, 32, 19).color = DrivingMenuStyle.Muted;
+                dialog.ffbForceGainSetup = Adjustment("Force feedback", 650, dialog.ffbForceGainSetup, 1f);
+                dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 700, dialog.ffbDamperGainSetup, 1f);
+                Label(dialog.transform, "360° steering", 32, 758, 756, 32, 19).color = DrivingMenuStyle.Muted;
             }
             else
             {
-                dialog.steeringRangeSetup = Adjustment("Wheel range", 646, dialog.steeringRangeSetup);
-                dialog.ffbForceGainSetup = Adjustment("Force feedback", 706, dialog.ffbForceGainSetup);
-                dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 766, dialog.ffbDamperGainSetup);
+                dialog.steeringRangeSetup = Adjustment("Wheel range", 704, dialog.steeringRangeSetup);
+                dialog.ffbForceGainSetup = Adjustment("Force feedback", 764, dialog.ffbForceGainSetup);
+                dialog.ffbDamperGainSetup = Adjustment("Wheel damping", 824, dialog.ffbDamperGainSetup);
                 Label(dialog.transform, isVr
                     ? "Select Assign, then move your wheel, pedal or button.\nController: point & trigger  |  Mouse: click"
-                    : "Select Assign, then move your wheel, pedal or button.", 32, 840, 756, 46, 19);
+                    : "Select Assign, then move your wheel, pedal or button.", 32, 898, 756, 46, 19);
             }
-            dialog.closeButton = Button(dialog.transform, "Save & back to menu", 180, 904, 460, 46, null);
+            dialog.closeButton = Button(dialog.transform, "Save & back to menu", 180, 962, 460, 46, null);
             BuildSpecialTests();
         }
 
