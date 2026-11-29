@@ -498,6 +498,7 @@ namespace Perrinn424.EditorTools
             AddPitLimiterBoards(envRoot.transform);
 
             LeMansGraphicsOptimisation.Apply(envRoot);
+            LeMansBuildingGraphics.ApplyToEnvironment(envRoot);
             return envRoot;
         }
 

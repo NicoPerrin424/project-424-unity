@@ -36,3 +36,11 @@ Run focused EditMode tests with `-forgetProjectPath -batchmode -noaudio`, muted 
 For exported figures, install `requirements.txt` in an isolated virtual environment. `plot.py --output <png> <summary.json> [...]` creates PNG/SVG comparison charts; `report.py` assembles the recorded five-stage investigation and matched player screenshots into `PerformanceResults/report.html`. The original investigation is dated 29 November 2026 and uses the evidence directory structure in those scripts.
 
 Production changes belong in `Assets/Locations/Spa/Editor/SpaGraphicsOptimization.cs`, its tests, the Spa scene rebuild call and the generated `Spatial Graphics/` assets. Integrate the tool into the latest main scene rather than replacing newer authoring with a frozen scene file. Do not transfer the diagnostic sources/scenes, muted audio/player settings, cached Library, evidence apps or virtual environment into a production release. Use the repository's scoped validation and release authorization separately.
+
+The comparison also includes Nordschleife using its authored autopilot reference.
+Run selected tracks serially with `run.py --app <benchmark.app> --output <new-folder>
+--tracks silverstone spa le-mans nordschleife`; optional `--measure` accepts the website
+measurement script. Each track has a 330-second process deadline and owns its child
+process group. Existing raw reports are never overwritten. Summaries retain elapsed
+time for isolated missing-counter frames and disclose their count; more than three
+or 0.01% missing frames reject the run.

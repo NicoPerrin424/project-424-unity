@@ -26,12 +26,12 @@ public static class TrackPerformanceBuild
     static void Build(string variant) {
         Directory.CreateDirectory("Assets/TrackPerformance/Scenes");
         var scenes=new List<string>();
-        foreach(string track in new[]{"silverstone","spa","le-mans"}) {
-            string source=track=="spa" ? SetupSpaScene.ScenePath : track=="le-mans" ? "Assets/Scenes/424 Le Mans Scene.unity" : SilverstoneCircuitTools.ScenePath;
+        foreach(string track in new[]{"silverstone","spa","le-mans","nordschleife"}) {
+            string source=track=="spa" ? SetupSpaScene.ScenePath : track=="le-mans" ? "Assets/Scenes/424 Le Mans Scene.unity" : track=="nordschleife" ? "Assets/Scenes/424 Nordschleife Scene.unity" : SilverstoneCircuitTools.ScenePath;
             var scene=EditorSceneManager.OpenScene(source);
             var car=Object.FindObjectOfType<Perrinn424CarController>();
             if(!car)throw new Exception("Missing shared car");
-            var graphics=GameObject.Find(track=="spa" ? "Spa Graphics" : track=="le-mans" ? "Le Mans Environment" : "Silverstone Graphics");
+            var graphics=GameObject.Find(track=="spa" ? "Spa Graphics" : track=="le-mans" ? "Le Mans Environment" : track=="nordschleife" ? "Nordschleife Graphics" : "Silverstone Graphics");
             if(track=="spa"&&variant=="baseline")SpaGraphicsOptimization.Restore(graphics);
             InventoryScene(track,graphics,variant,track=="le-mans" ? GameObject.Find("Le Mans Track") : null);
             foreach(var brand in car.GetComponentsInChildren<Perrinn424CadBranding>(true))brand.Initialize();
@@ -45,6 +45,11 @@ public static class TrackPerformanceBuild
             }
             Vector3[] route;
             if(track=="spa")route=JsonUtility.FromJson<Route>(File.ReadAllText("Assets/TrackPerformance/spa-route.json")).points;
+            else if(track=="nordschleife") {
+                var reference=car.GetComponentInChildren<Autopilot>(true).recordedLap;
+                if(!reference||reference.Count<100)throw new InvalidOperationException("Nordschleife needs its configured reference positions.");
+                route=reference.samples.Select(sample=>sample.position).ToArray();
+            }
             else route=AssetDatabase.LoadAssetAtPath<RecordedLap>(track=="le-mans" ? "Assets/Locations/Le Mans/Data/Le Mans_reference.asset" : SilverstoneCircuitTools.LapPath).samples.Select(s=>s.position).ToArray();
             var locations=EvenlySpaced(route,12);
             var rotations=new Quaternion[locations.Length];
@@ -58,7 +63,7 @@ public static class TrackPerformanceBuild
             var cameraRig=cameraObject.GetComponent<Camera>();cameraRig.nearClipPlane=.05f;cameraRig.farClipPlane=1500;
             cameraRig.fieldOfView=70;cameraRig.allowHDR=true;cameraRig.allowMSAA=true;cameraRig.clearFlags=CameraClearFlags.Skybox;
             var run=new GameObject("Bounded track rendering run").AddComponent<TrackPerformanceRun>();
-            run.track=track;run.variant=track=="spa"?variant:"reference";run.car=car.transform;run.cameraRig=cameraRig;
+            run.track=track;run.variant=variant;run.car=car.transform;run.cameraRig=cameraRig;
             run.positions=locations;run.rotations=rotations;run.eye=Perrinn424CadDriverPose.NewEye;
             string path="Assets/TrackPerformance/Scenes/Track benchmark "+track+".unity";
             EditorSceneManager.SaveScene(scene,path);scenes.Add(path);

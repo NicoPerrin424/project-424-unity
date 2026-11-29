@@ -89,6 +89,14 @@ Timing gate placement is documented in [le-mans-timing.md](le-mans-timing.md).
 
 ## Rendering
 
+The fixed buildings model uses lossless 400 m graphics sections. Opaque/cutout
+sections participate in the existing static-batching policy; transparent passes retain
+the original bounds and sorting. All triangle attributes and materials are preserved.
+The original renderer stays disabled for regeneration; colliders, timing and driving
+objects are unchanged. Both scene rebuilds reapply this optimization with independent
+generated mesh assets. `LeMansBuildingGraphicsTests` verifies geometry, rendering state
+and rebuilding both scenes.
+
 Fixed opaque and cutout environment meshes opt into static batching. Movable track-limit
 markers, rigid bodies and transparent glass are excluded. A conservative material and
 planarity check removes shadow casting only from upward-facing planar road surfaces;

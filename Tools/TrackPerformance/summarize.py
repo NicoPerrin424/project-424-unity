@@ -17,17 +17,25 @@ def summarize(path):
     assert len(report['captures']) == 36, f'Expected 12 views x 3 repeats: {path}'
     assert report['vSync'] == 0 and report['msaa'] == 8 and report['quality'] == 0
     assert report['api'] == 'Metal'
+    # Permit only isolated zero-counter transients. Keep their elapsed time in FPS.
+    raw_frames=[f for c in report['captures'] for f in c['frames']]
+    assert all(f['ms']>0 and f['width']==1280 and f['height']==720 for f in raw_frames)
+    assert all(f[k]>=0 for f in raw_frames for k in ['draws','triangles','batches'])
+    missing=[f for f in raw_frames if min(f['draws'],f['triangles'],f['batches'])==0]
+    assert len(missing)<=3 and len(missing)<=len(raw_frames)*.0001, 'Too many frames lack drawing counters; repeat under stable window conditions.'
     rows = []
     for capture in report['captures']:
         frames = capture['frames']
         assert frames and all(f['width'] == 1280 and f['height'] == 720 for f in frames)
-        assert all(f['ms'] > 0 and f['draws'] > 0 and f['triangles'] > 0 and f['batches'] > 0 for f in frames)
-        row = dict(repeat=capture['repeat'], view=capture['view'], frames=len(frames),
-                   fps=len(frames) * 1000 / sum(f['ms'] for f in frames),
+        rendered=[f for f in frames if min(f['draws'],f['triangles'],f['batches'])>0]
+        assert len(frames)-len(rendered)<=1
+        assert len(rendered)>=len(frames)*.995
+        row = dict(repeat=capture['repeat'], view=capture['view'], frames=len(rendered), source_frames=len(frames), missing_counter_frames=len(frames)-len(rendered),
+                   fps=len(rendered) * 1000 / sum(f['ms'] for f in frames),
                    p95_ms=percentile([f['ms'] for f in frames], 95),
                    p99_ms=percentile([f['ms'] for f in frames], 99))
         for key in ['draws', 'batches', 'setPass', 'triangles', 'vertices', 'mainMs', 'renderMs', 'cpuMs', 'gpuMs', 'gcBytes']:
-            valid = [f[key] for f in frames if f[key] >= 0]
+            valid = [f[key] for f in rendered if f[key] >= 0]
             row[key] = statistics.mean(valid) if valid else None
         rows.append(row)
     views = []
@@ -44,9 +52,9 @@ def summarize(path):
         views.append(result)
     all_frames = [f for c in report['captures'] for f in c['frames']]
     result = {'path': str(path), 'track': report['track'], 'variant': report['variant'],
-              'frames': len(all_frames), 'views': views,
+              'frames': len(all_frames)-len(missing), 'source_frames':len(all_frames), 'missing_counter_frames':len(missing), 'views': views,
               'equal_view_fps': statistics.mean(v['fps'] for v in views),
-              'pooled_fps': len(all_frames) * 1000 / sum(f['ms'] for f in all_frames),
+              'pooled_fps': (len(all_frames)-len(missing)) * 1000 / sum(f['ms'] for f in all_frames),
               'pooled_p95_ms': percentile([f['ms'] for f in all_frames], 95),
               'pooled_p99_ms': percentile([f['ms'] for f in all_frames], 99),
               'slowest_view_fps': min(v['fps'] for v in views),
