@@ -6,6 +6,12 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 using VehiclePhysics.InputManagement;
 using VehiclePhysics.UI;
+using VersionCompatibility;
+#if ENABLE_INPUT_SYSTEM
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using InputAction = VehiclePhysics.InputManagement.InputAction;
+#endif
 namespace Perrinn424.UI
 {
     // Assignment owns the existing local input mapping, independently of car-setup drafts and account saves.
@@ -25,6 +31,22 @@ namespace Perrinn424.UI
         InputAction target;
         Drive424InputBindings conflicts;
         Action changed;
+        UnityKey pendingKey;
+#if ENABLE_INPUT_SYSTEM
+        void ReadKeyboard(InputEventPtr inputEvent, UnityEngine.InputSystem.InputDevice device) {
+            if (!Listening || !dialog.gameObject.activeInHierarchy || pendingKey != UnityKey.None
+                || !(device is UnityEngine.InputSystem.Keyboard keyboard) || !keyboard.enabled
+                || (inputEvent.type != StateEvent.Type && inputEvent.type != DeltaStateEvent.Type)) return;
+            // Retain only the first new key while this explicit assignment owns input.
+            // A press/release between rendered frames must still be assignable.
+            foreach (var key in keyboard.allKeys) {
+                if (key.isPressed || !key.ReadValueFromEvent(inputEvent, out float value) || value <= .5f) continue;
+                if (Enum.TryParse(key.keyCode.ToString(), out UnityKey candidate) && candidate != UnityKey.Escape) {
+                    pendingKey = candidate; return;
+                }
+            }
+        }
+#endif
         public void Initialize(DrivingMenuStyle style,Action refresh) {
             changed=refresh;
             shade=DrivingMenuStyle.Rect(transform,"Setup assignment overlay",0,0,820,800);
@@ -63,15 +85,25 @@ namespace Perrinn424.UI
             dialog.assigned=false;target=Action(id,direction);
             if(target==null){Error="This control is unavailable.";changed?.Invoke();return;}
             conflicts=new Drive424InputBindings();
+            dialog.detectionFilter=(device,control)=>!conflicts.IsUiController(device,control);
             dialog.validation=(device,control)=>conflicts.Conflict(input.inputUserName+"."+target.name,device,control);
             title.text=name+(direction>0?"  +":"  −");
             current.text="Current · "+(target.bindings.Count>0?target.bindings[0].control.name:"Unassigned");
             clear.interactable=target.bindings.Count>0;
             Drive424InputBindings.Capture(this,true);
             shade.gameObject.SetActive(true);dialog.gameObject.SetActive(true);shade.SetAsLastSibling();
+#if ENABLE_INPUT_SYSTEM
+            UnityEngine.InputSystem.InputSystem.onEvent += ReadKeyboard;
+#endif
             if(EventSystem.current)EventSystem.current.SetSelectedGameObject(dialog.cancelButton.gameObject);
         }
         public void Tick() {
+            if (target != null && dialog.gameObject.activeSelf && pendingKey != UnityKey.None) {
+                var key = pendingKey; pendingKey = UnityKey.None;
+                dialog.DetectButton(StandardDeviceProvider.defaultDeviceDefinition,
+                    new ControlDefinition { type = ControlType.Binary, id0 = StandardInputDevice.GetButtonFromUnityKey(key), name = key.ToString() });
+                InputManager.instance.TakeControlSnapshot();
+            }
             if(target==null||dialog.gameObject.activeSelf)return;
             if(dialog.assigned) {
                 // Revalidate immediately before mutation; another mapping change cannot steal this input.
@@ -95,9 +127,13 @@ namespace Perrinn424.UI
             Persist();CloseDialog();changed?.Invoke();
         }
         void CloseDialog() {
+#if ENABLE_INPUT_SYSTEM
+            UnityEngine.InputSystem.InputSystem.onEvent -= ReadKeyboard;
+#endif
+            pendingKey = UnityKey.None;
             target=null;
             if(shade)shade.gameObject.SetActive(false);
-            if(dialog)dialog.validation=null;
+            if(dialog) { dialog.validation=null; dialog.detectionFilter=null; }
             Drive424InputBindings.Capture(this,false);
         }
         public void RefreshPresentation(Button hovered, bool vr) {
@@ -107,6 +143,7 @@ namespace Perrinn424.UI
                 hovered==dialog.okButton?dialog.okButton.colors.highlightedColor:dialog.okButton.colors.normalColor;
         }
         public void CancelMode() {CloseDialog();Mode=false;Drive424InputBindings.Edit(this,false);}
+        void OnApplicationFocus(bool focused) { if (!focused) pendingKey = UnityKey.None; }
         void OnDisable()=>CancelMode();
     }
 }

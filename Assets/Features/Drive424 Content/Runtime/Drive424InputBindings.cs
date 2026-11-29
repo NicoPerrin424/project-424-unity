@@ -132,6 +132,12 @@ namespace Perrinn.Drive424
                 || (a.dualBinary&&a.negativeAngle==b.positiveAngle) || (b.dualBinary&&(a.positiveAngle==b.negativeAngle || (a.dualBinary&&a.negativeAngle==b.negativeAngle))));
             return a.id0==b.id0;
         }
+        public bool IsUiController(DeviceDefinition device, ControlDefinition control) => UiControllerAction(device, control) != null;
+        string UiControllerAction(DeviceDefinition device, ControlDefinition control) {
+            foreach(var identity in new[]{device.name,device.product,device.instance})
+                if(uiControllers.TryGetValue(Identity(identity),out var uiAction) || (control.type==ControlType.Dpad && uiDirections.TryGetValue(Identity(identity),out uiAction)))return uiAction;
+            return null;
+        }
         public string Conflict(string target,DeviceDefinition device,ControlDefinition control) {
             if(inventoryError!=null)return inventoryError;
             if(device.Match(StandardDeviceProvider.defaultDeviceDefinition) && control.type==ControlType.Binary) {
@@ -140,8 +146,8 @@ namespace Perrinn.Drive424
             }
             // Raw VPP button indices cannot safely identify individual controls on an Input System UI controller.
             // Reserve that matched physical device rather than guess and steal a UI action.
-            foreach(var identity in new[]{device.name,device.product,device.instance})
-                if(uiControllers.TryGetValue(Identity(identity),out var uiAction) || (control.type==ControlType.Dpad && uiDirections.TryGetValue(Identity(identity),out uiAction)))return "This controller is used by "+uiAction+". Use a wheel or keyboard input.";
+            var uiAction = UiControllerAction(device, control);
+            if(uiAction != null)return "This controller is used by "+uiAction+". Use a wheel or keyboard input.";
             var manager=InputManager.instance;int count=0;
             foreach(var user in manager.users)foreach(var action in user.actions)foreach(var binding in action.bindings) {
                 if(++count>MaxBindings)return "Control inventory exceeds its limit.";

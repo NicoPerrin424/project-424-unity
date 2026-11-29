@@ -104,6 +104,101 @@ public class Perrinn424VrSettingsTests
         finally { Object.DestroyImmediate(owner); }
     }
 
+#if ENABLE_INPUT_SYSTEM
+    [UnityTest]
+    public IEnumerator VrCarSetupKeepsKeyboardAssignmentOpenAcrossPresentationFrames() => VrCarSetupKeyboard(false);
+
+    [UnityTest]
+    public IEnumerator VrCarSetupAcceptsAKeyReleasedBeforeTheNextRenderedFrame() => VrCarSetupKeyboard(true);
+
+    [UnityTest]
+    public IEnumerator VrCarSetupRejectsAReservedKeyReleasedBeforeTheNextRenderedFrame() => VrCarSetupKeyboard(true, Key.P);
+
+    IEnumerator VrCarSetupKeyboard(bool buffered, Key key = Key.L)
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        EnsureCompatibilityInputLoop();
+        var manager = InputManager.instance;
+        var oldMapping = manager.customizableMapping;
+        var carRoot = PrefabUtility.LoadPrefabContents("Assets/424 Setups/PERRINN 424 base.prefab");
+        var car = carRoot.GetComponent<Perrinn424CarController>();
+        var input = car.GetComponentInChildren<Perrinn424.Perrinn424Input>(true);
+        var userType = input.GetType().Assembly.GetType("Perrinn424.Perrinn424InputUser");
+        var user = (InputUser)Activator.CreateInstance(userType, input.inputUserName);
+        manager.customizableMapping = new InputMapping(); manager.RegisterUser(user);
+        var driverObject = new GameObject("Assignment input driver"); driverObject.SetActive(false);
+        var driver = driverObject.AddComponent<VehiclePhysics.VPInputManager>();
+        driver.directInput = false; driver.unityStandardInput = true;
+        driver.updateDevicesAt = VehiclePhysics.VPInputManager.UpdateMethod.FixedUpdate;
+        driverObject.SetActive(true);
+        var source = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Prefab));
+        var owner = new GameObject("Car assignment handler"); owner.SetActive(false);
+        var handler = owner.AddComponent<InputSetupHandler>();
+        handler.fileName = Path.Combine(Path.GetTempPath(), "vr-car-assignment-" + Guid.NewGuid().ToString("N") + ".json");
+        handler.inputSetupDialog = source.GetComponentInChildren<InputSetupDialog>(true); owner.SetActive(true);
+        var vr = owner.AddComponent<VRInputSettings>(); vr.enabled = false;
+        var cameraObject = new GameObject("Assignment VR camera", typeof(Camera));
+        var camera = cameraObject.GetComponent<Camera>();
+        var keyboard = InputSystem.AddDevice<Keyboard>();
+        var background = InputSystem.settings.backgroundBehavior;
+        var routing = InputSystem.settings.editorInputBehaviorInPlayMode;
+        InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+        InputSystem.settings.editorInputBehaviorInPlayMode = UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        try {
+            Invoke(vr, "Activate", camera); Invoke(vr, "OpenSettings");
+            Assert.That(driver.updateDevicesAt, Is.EqualTo(VehiclePhysics.VPInputManager.UpdateMethod.Update));
+            var view = typeof(VRInputSettings).GetField("view", Private).GetValue(vr);
+            var setup = view.GetType().GetField("carSetup", Private).GetValue(view);
+            var model = setup.GetType().GetField("model", Private).GetValue(setup);
+            Assert.That(model.GetType().GetMethod("Load").Invoke(model, new object[] { car }), Is.True);
+            var assignment = setup.GetType().GetField("assignments", Private).GetValue(setup);
+            assignment.GetType().GetMethod("Bind").Invoke(assignment, new object[] { car });
+            var panel = (RectTransform)setup.GetType().GetField("Root").GetValue(setup);
+            panel.gameObject.SetActive(true);
+            setup.GetType().GetMethod("Build", Private).Invoke(setup, new object[] { "driving" });
+            ((Button)setup.GetType().GetField("assign", Private).GetValue(setup)).onClick.Invoke();
+            panel.GetComponentsInChildren<Button>().Single(b => b.name == "Increase Acceleration slip target").onClick.Invoke();
+            var dialog = (ButtonDetectDialog)assignment.GetType().GetField("dialog", Private).GetValue(assignment);
+
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+            if (buffered) InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            for (int frame = 0; frame < 4; frame++) {
+                yield return null;
+                Invoke(vr, "UpdatePresentation");
+                Assert.That(dialog.gameObject.activeInHierarchy, Is.True, "The assignment must remain open on frame " + frame);
+                Assert.That(dialog.deviceText.text, Is.EqualTo("Keyboard"));
+                Assert.That(dialog.controlText.text, Is.EqualTo(key.ToString()));
+                Assert.That(dialog.okButton.IsInteractable(), Is.EqualTo(key != Key.P), dialog.conflictText.text);
+            }
+            if (key == Key.P) {
+                Assert.That(dialog.conflictText.text, Does.Contain("PERRINN Radio"));
+                Invoke(dialog, "OnAccept");
+                Assert.That(dialog.gameObject.activeInHierarchy, Is.True);
+                Assert.That(user.actions.Single(a => a.name == "Setup_tcSlipTarget_Increase").bindings, Is.Empty);
+                Assert.That(File.Exists(handler.fileName), Is.False);
+            } else {
+                Click(vr, camera, dialog.okButton);
+                Invoke(vr, "UpdatePresentation");
+                var binding = user.actions.Single(a => a.name == "Setup_tcSlipTarget_Increase").bindings.Single();
+                Assert.That(binding.control.name, Is.EqualTo("L"));
+                Assert.That(File.ReadAllText(handler.fileName), Does.Contain("Setup_tcSlipTarget_Increase"));
+            }
+            Assert.That(car.tractionSlipTarget, Is.EqualTo(10), "Assignment must preserve the setup draft and running car.");
+            Invoke(vr, "Deactivate");
+            Assert.That(driver.updateDevicesAt, Is.EqualTo(VehiclePhysics.VPInputManager.UpdateMethod.FixedUpdate));
+        } finally {
+            Invoke(vr, "Deactivate");
+            InputSystem.RemoveDevice(keyboard); InputSystem.settings.backgroundBehavior = background;
+            InputSystem.settings.editorInputBehaviorInPlayMode = routing;
+            Object.DestroyImmediate(owner); Object.DestroyImmediate(source); Object.DestroyImmediate(cameraObject); Object.DestroyImmediate(driverObject);
+            manager.UnregisterUser(user); manager.customizableMapping = oldMapping; manager.ResetAllMappings();
+            PrefabUtility.UnloadPrefabContents(carRoot); File.Delete(handler.fileName);
+        }
+        yield return new ExitPlayMode();
+    }
+#endif
+
     [UnityTest]
     public IEnumerator RunningSettingsPollFreshHardwareAndKeyboardSamplesAndRestorePolling()
     {

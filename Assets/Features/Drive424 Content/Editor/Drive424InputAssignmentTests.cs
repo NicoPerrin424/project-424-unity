@@ -150,9 +150,55 @@ namespace Perrinn.Drive424.EditorTools
                 Assert.That(conflicts.Conflict("Perrinn424.Setup_brake_Increase",device,control),Does.Contain("UI · Submit"));
                 Assert.That(conflicts.Conflict("Perrinn424.Setup_brake_Increase",new DeviceDefinition{name=pad.displayName},Button(1)),Does.Contain("UI · Submit"));
                 Assert.That(conflicts.Conflict("Perrinn424.Setup_brake_Increase",Wheel("unrelated"),Button(1)),Is.Null);
+                var uiDevice = new DeviceDefinition { name = pad.displayName };
+                Assert.That(conflicts.IsUiController(uiDevice, Button(1)), Is.True);
+                var detector = Detector(out var detectionHost); detectionHost.transform.SetParent(host.transform, false);
+                detector.validation = (candidateDevice, candidateControl) => conflicts.Conflict("Perrinn424.Setup_brake_Increase", candidateDevice, candidateControl);
+                detector.detectionFilter = (candidateDevice, candidateControl) => !conflicts.IsUiController(candidateDevice, candidateControl);
+                detector.DetectButton(uiDevice, Button(1));
+                Assert.That(detector.okButton.interactable, Is.False, "A menu controller is not an assignment candidate.");
+                Assert.That(mapping.ParseControl("L", ref device, ref control), Is.True);
+                detector.DetectButton(device, control);
+                for (int sample = 0; sample < 8; sample++) detector.DetectButton(uiDevice, Button(sample % 2));
+                Assert.That(detector.control.name, Is.EqualTo("L"), "Menu triggers cannot replace the keyboard selection before Confirm.");
+                Assert.That(detector.okButton.interactable, Is.True);
+                Call(detector, "OnAccept"); Assert.That(detector.assigned, Is.True);
             } finally {asset.Disable();UnityEngine.InputSystem.InputSystem.RemoveDevice(pad);UnityEngine.InputSystem.InputSystem.RemoveLayout("AssignmentUiController");UnityEngine.InputSystem.InputSystem.RemoveDevice(keyboard);Object.DestroyImmediate(host);Object.DestroyImmediate(reference);Object.DestroyImmediate(asset);}
         }
         #endif
+        static ButtonDetectDialog Detector(out GameObject host) {
+            host = new GameObject("Stable assignment", typeof(RectTransform)); host.SetActive(false);
+            var dialog = host.AddComponent<ButtonDetectDialog>();
+            dialog.deviceText = host.AddComponent<Text>();
+            var label = new GameObject("Detected control", typeof(RectTransform), typeof(Text)); label.transform.SetParent(host.transform, false);
+            dialog.controlText = label.GetComponent<Text>();
+            var button = new GameObject("Confirm", typeof(RectTransform), typeof(Button)); button.transform.SetParent(host.transform, false);
+            dialog.okButton = button.GetComponent<Button>();
+            dialog.okButton.interactable = false;
+            return dialog;
+        }
+
+        [Test] public void IgnoredAnalogSamplesCannotReplaceDetectedKeyboardSelection() {
+            var manager = InputManager.instance;
+            manager.RegisterDeviceProvider<Perrinn424VrSettingsTests.VrTestProvider>();
+            var hardware = manager.GetDeviceProvider<Perrinn424VrSettingsTests.VrTestProvider>().device;
+            var dialog = Detector(out var host);
+            try {
+                var device = new DeviceDefinition(); var control = new ControlDefinition();
+                Assert.That(new InputMapping().ParseControl("L", ref device, ref control), Is.True);
+                dialog.DetectButton(device, control);
+                manager.TakeControlSnapshot();
+                hardware.state.analog[0] = 32767;
+                Call(dialog, "Update");
+                Assert.That(dialog.control.type, Is.EqualTo(ControlType.Binary), "An ignored analog sample must not mutate the selected key.");
+                Assert.That(dialog.control.name, Is.EqualTo("L"));
+                Assert.That(dialog.device.Match(StandardDeviceProvider.defaultDeviceDefinition), Is.True);
+                Call(dialog, "OnAccept");
+                Assert.That(dialog.assigned, Is.True);
+                Assert.That(dialog.control.name, Is.EqualTo("L"));
+            } finally { Object.DestroyImmediate(host); manager.UnregisterDeviceProvider<Perrinn424VrSettingsTests.VrTestProvider>(); }
+        }
+
         [Test] public void ReservedKeyboardInputCannotBeAccepted() {
             var mapping=new InputMapping();DeviceDefinition device=new DeviceDefinition();ControlDefinition control=new ControlDefinition();
             Assert.That(mapping.ParseControl("M",ref device,ref control),Is.True);

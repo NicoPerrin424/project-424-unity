@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using UnityEngine;
@@ -18,9 +19,16 @@ namespace Perrinn.Drive424
         UdpClient socket;
         byte[] packet;
         uint sequence;
-        int previous = -1, sent, pressFrame = -1;
+        int previous = -1, sent;
+        readonly Queue<(int state, double at)> edges = new Queue<(int, double)>();
         float next, expires;
-        bool focused, sawPress, rawP;
+        double pressTime, pressAt;
+        bool focused, rawP, overflow, keyboardSeen, waitingForNeutral;
+#if ENABLE_INPUT_SYSTEM
+        Keyboard keyboardSource;
+#else
+        int legacyPressFrame = -1;
+#endif
         public static bool Connected { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -46,6 +54,7 @@ namespace Perrinn.Drive424
                 Connected = true;
                 #if ENABLE_INPUT_SYSTEM
                 UnityEngine.InputSystem.InputSystem.onEvent += bridge.ReadEvent;
+                UnityEngine.InputSystem.InputSystem.onDeviceChange += bridge.ReadDeviceChange;
                 #endif
             }
             catch (SocketException) { Destroy(host); }
@@ -58,6 +67,7 @@ namespace Perrinn.Drive424
         {
             #if ENABLE_INPUT_SYSTEM
             var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            if (keyboard != null && !keyboard.enabled) return false;
             if (keyboard != null && Enum.TryParse(key.ToString(), out UnityEngine.InputSystem.Key inputKey))
                 return keyboard[inputKey].isPressed;
             #endif
@@ -67,21 +77,33 @@ namespace Perrinn.Drive424
         #if ENABLE_INPUT_SYSTEM
         void ReadEvent(InputEventPtr inputEvent, InputDevice device)
         {
-            if (!(device is Keyboard keyboard) || (inputEvent.type != StateEvent.Type && inputEvent.type != DeltaStateEvent.Type)) return;
+            if (!(device is Keyboard keyboard) || !keyboard.enabled || (inputEvent.type != StateEvent.Type && inputEvent.type != DeltaStateEvent.Type)) return;
             if (!keyboard.pKey.ReadValueFromEvent(inputEvent, out float value)) return;
+            keyboardSource = keyboard; keyboardSeen = true;
             bool held = value > .5f;
-            if (held && !rawP && focused) sawPress = true;
+            if (!held) waitingForNeutral = false;
+            if (held == rawP) return;
             rawP = held;
+            if (held)
+            {
+                pressTime = inputEvent.time;
+                pressAt = UtcMilliseconds() + (pressTime - InputState.currentTime) * 1000;
+            }
+            if (!focused || overflow || waitingForNeutral) return;
+            // Preserve physical edges and their interval when rendering stalls.
+            // The existing receiver accepts no more than sixteen queued edges.
+            if (edges.Count >= 16) { edges.Clear(); overflow = true; return; }
+            double at = pressAt + (inputEvent.time - pressTime) * 1000;
+            edges.Enqueue((held ? 1 : 0, at));
+        }
+        void ReadDeviceChange(InputDevice device, InputDeviceChange change)
+        {
+            if (device != keyboardSource || (change != InputDeviceChange.Removed && change != InputDeviceChange.Disconnected
+                && change != InputDeviceChange.Disabled && change != InputDeviceChange.SoftReset && change != InputDeviceChange.HardReset)) return;
+            keyboardSource = null; keyboardSeen = false; rawP = false;
+            CancelInput();
         }
         #endif
-
-        static bool PressedP()
-        {
-            #if ENABLE_INPUT_SYSTEM
-            if (UnityEngine.InputSystem.Keyboard.current != null) return UnityEngine.InputSystem.Keyboard.current.pKey.wasPressedThisFrame;
-            #endif
-            return UnityInput.GetKeyDown(UnityKey.P);
-        }
 
         void Update()
         {
@@ -94,24 +116,41 @@ namespace Perrinn.Drive424
                 || Key(UnityKey.LeftCtrl) || Key(UnityKey.RightCtrl)
                 || Key(UnityKey.LeftAlt) || Key(UnityKey.RightAlt)
                 || Key(UnityKey.LeftMeta) || Key(UnityKey.RightMeta);
-            int state = !focused || suppressed || modifier ? 2 : Key(UnityKey.P) ? 1 : 0;
-            bool pressed = sawPress || PressedP(); sawPress = false;
-            if (pressed && pressFrame != Time.frameCount) {
-                pressFrame = Time.frameCount;
-                // Preserve a tap whose down/up both arrive between rendered frames.
-                if (state == 0 && previous == 0) { Send(1); Send(0); return; }
+            // Keep the received P state across Input System update contexts. A
+            // second state-buffer read must not invent a release after an edge.
+            int state = !focused || suppressed || modifier || waitingForNeutral ? 2 : (keyboardSeen ? rawP : Key(UnityKey.P)) ? 1 : 0;
+            if (state == 2 || overflow)
+            {
+                edges.Clear(); overflow = false;
+                if (previous != 2 || Time.realtimeSinceStartup >= next) Send(2);
+                return;
+            }
+#if !ENABLE_INPUT_SYSTEM
+            if (state == 0 && previous == 0 && UnityInput.GetKeyDown(UnityKey.P) && legacyPressFrame != Time.frameCount)
+            {
+                legacyPressFrame = Time.frameCount;
+                Send(1); Send(0); return;
+            }
+#endif
+            while (edges.Count > 0)
+            {
+                var edge = edges.Dequeue();
+                Send(edge.state, edge.at);
             }
             if (state != previous || Time.realtimeSinceStartup >= next) Send(state);
         }
 
-        void Send(int state)
+        static double UtcMilliseconds() => (DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
+
+        void Send(int state, double? eventAt = null)
         {
             if (socket == null) return;
+            if (sent >= 144000) { Destroy(gameObject); return; }
             try
             {
                 Buffer.BlockCopy(BitConverter.GetBytes(++sequence), 0, packet, 36, 4);
                 packet[40] = (byte)state;
-                double at = (DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
+                double at = eventAt ?? UtcMilliseconds();
                 Buffer.BlockCopy(BitConverter.GetBytes(at), 0, packet, 41, 8);
                 socket.Send(packet, packet.Length);
                 sent++; previous = state; next = Time.realtimeSinceStartup + .25f;
@@ -120,12 +159,21 @@ namespace Perrinn.Drive424
             catch (ObjectDisposedException) { Destroy(gameObject); }
         }
 
-        void OnApplicationFocus(bool value) { focused = value; if (!value) Send(2); }
-        void OnApplicationPause(bool value) { if (value) Send(2); }
+        void CancelInput()
+        {
+            edges.Clear(); overflow = false;
+#if ENABLE_INPUT_SYSTEM
+            waitingForNeutral = true;
+#endif
+            Send(2);
+        }
+        void OnApplicationFocus(bool value) { focused = value; if (!value) CancelInput(); }
+        void OnApplicationPause(bool value) { if (value) CancelInput(); }
         void OnDestroy()
         {
             #if ENABLE_INPUT_SYSTEM
             UnityEngine.InputSystem.InputSystem.onEvent -= ReadEvent;
+            UnityEngine.InputSystem.InputSystem.onDeviceChange -= ReadDeviceChange;
             #endif
             Send(2); socket?.Close(); socket = null; Connected = false;
         }

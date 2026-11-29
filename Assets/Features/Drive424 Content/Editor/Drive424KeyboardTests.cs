@@ -149,6 +149,78 @@ public class Drive424KeyboardTests
     }
 
 #if ENABLE_INPUT_SYSTEM
+    [TestCase(80)] [TestCase(600)] [TestCase(800)]
+    public void BufferedPressRetainsPhysicalDurationWhenBothEdgesArriveBeforeRendering(int duration)
+    {
+        var host = new GameObject("Buffered radio hold");
+        var bridge = host.AddComponent<Drive424GameRadio>();
+        var listener = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+        listener.Client.ReceiveTimeout = 1000;
+        var sender = new System.Net.Sockets.UdpClient();
+        sender.Connect((System.Net.IPEndPoint)listener.Client.LocalEndPoint);
+        var flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(Drive424GameRadio);
+        var keyboard = InputSystem.AddDevice<Keyboard>();
+        var previousMode = InputSystem.settings.updateMode;
+        InputSystem.settings.updateMode = UnityEngine.InputSystem.InputSettings.UpdateMode.ProcessEventsManually;
+        var read = (Action<InputEventPtr, UnityEngine.InputSystem.InputDevice>)Delegate.CreateDelegate(
+            typeof(Action<InputEventPtr, UnityEngine.InputSystem.InputDevice>), bridge, type.GetMethod("ReadEvent", flags));
+        try {
+            type.GetField("socket", flags).SetValue(bridge, sender);
+            type.GetField("packet", flags).SetValue(bridge, new byte[49]);
+            type.GetField("focused", flags).SetValue(bridge, true);
+            type.GetField("previous", flags).SetValue(bridge, 0);
+            type.GetField("expires", flags).SetValue(bridge, Time.realtimeSinceStartup + 20);
+            InputSystem.onEvent += read;
+            double at = InputState.currentTime;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.P), at);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(), at + duration / 1000d);
+            // Age the buffered events past device creation without future timestamps.
+            System.Threading.Thread.Sleep(duration + 10);
+            InputSystem.Update(); keyboard.MakeCurrent();
+            type.GetMethod("Update", flags).Invoke(bridge, null);
+            System.Net.IPEndPoint remote = null;
+            var down = listener.Receive(ref remote); var up = listener.Receive(ref remote);
+            Assert.That(down[40], Is.EqualTo(1)); Assert.That(up[40], Is.EqualTo(0));
+            Assert.That(BitConverter.ToDouble(up, 41) - BitConverter.ToDouble(down, 41), Is.EqualTo(duration).Within(2),
+                "Physical tap/hold timing must survive a rendered-frame stall.");
+            type.GetMethod("Update", flags).Invoke(bridge, null);
+            Assert.That(listener.Available, Is.Zero, "Polling the same input update cannot invent another tap.");
+
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.P)); InputSystem.Update();
+            InputState.Change(keyboard, new KeyboardState(), InputState.currentUpdateType);
+            type.GetMethod("Update", flags).Invoke(bridge, null);
+            Assert.That(listener.Receive(ref remote)[40], Is.EqualTo(1));
+            Assert.That(listener.Available, Is.Zero, "A different input state buffer must not invent a release.");
+            type.GetMethod("OnApplicationFocus", flags).Invoke(bridge, new object[] { false });
+            type.GetMethod("Update", flags).Invoke(bridge, null);
+            Assert.That(listener.Receive(ref remote)[40], Is.EqualTo(2));
+            Assert.That(listener.Available, Is.Zero, "Focus loss must discard the buffered opening.");
+            type.GetMethod("OnApplicationFocus", flags).Invoke(bridge, new object[] { true });
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState()); InputSystem.Update();
+            type.GetMethod("Update", flags).Invoke(bridge, null);
+            Assert.That(listener.Receive(ref remote)[40], Is.EqualTo(0));
+
+            for (int i = 0; i < 18; i++)
+                InputSystem.QueueStateEvent(keyboard, i % 2 == 0 ? new KeyboardState(Key.P) : new KeyboardState());
+            InputSystem.Update(); type.GetMethod("Update", flags).Invoke(bridge, null);
+            Assert.That(listener.Receive(ref remote)[40], Is.EqualTo(2));
+            Assert.That(listener.Available, Is.Zero, "More than sixteen queued edges must cancel without replay.");
+            type.GetMethod("ReadDeviceChange", flags).Invoke(bridge, new object[] { keyboard, InputDeviceChange.Disconnected });
+            Assert.That(listener.Receive(ref remote)[40], Is.EqualTo(2));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.P)); InputSystem.Update();
+            type.GetMethod("Update", flags).Invoke(bridge, null);
+            Assert.That(listener.Available, Is.Zero, "A held key on recovery cannot reopen the microphone.");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState()); InputSystem.Update();
+            type.GetMethod("Update", flags).Invoke(bridge, null);
+            Assert.That(listener.Receive(ref remote)[40], Is.EqualTo(0));
+        } finally {
+            InputSystem.onEvent -= read; InputSystem.RemoveDevice(keyboard);
+            InputSystem.settings.updateMode = previousMode;
+            Object.DestroyImmediate(host); listener.Close();
+        }
+    }
+
     static void VerifyArrowMenuNavigation(Keyboard keyboard)
     {
         var editorInput = InputSystem.settings.editorInputBehaviorInPlayMode;
@@ -182,6 +254,22 @@ public class Drive424KeyboardTests
         }
     }
 
+    [UnityTest] public IEnumerator MenuArrowsNavigateWithoutTakingAvailableWasdKeys()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        var keyboard = InputSystem.AddDevice<Keyboard>();
+        var background = InputSystem.settings.backgroundBehavior;
+        var routing = InputSystem.settings.editorInputBehaviorInPlayMode;
+        InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+        try { VerifyArrowMenuNavigation(keyboard); }
+        finally {
+            InputSystem.RemoveDevice(keyboard); InputSystem.settings.backgroundBehavior = background;
+            InputSystem.settings.editorInputBehaviorInPlayMode = routing;
+        }
+        yield return new ExitPlayMode();
+    }
+
     [UnityTest] public IEnumerator RealGamePKeySendsPressReleaseAndFocusCancelOverLoopback()
     {
         if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DRIVE424_RADIO_PORT"))) Assert.Ignore("Requires the bounded native radio review runner.");
@@ -198,7 +286,6 @@ public class Drive424KeyboardTests
         var update = typeof(Drive424GameRadio).GetMethod("Update",BindingFlags.Instance|BindingFlags.NonPublic);
         focus.Invoke(bridge,new object[] { true });
         InputSystem.QueueStateEvent(keyboard,new KeyboardState()); InputSystem.Update();
-        VerifyArrowMenuNavigation(keyboard);
         yield return new WaitForSecondsRealtime(.3f);
         InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.P)); InputSystem.Update(); keyboard.MakeCurrent(); update.Invoke(bridge,null); yield return new WaitForSecondsRealtime(.1f);
         InputSystem.QueueStateEvent(keyboard,new KeyboardState()); InputSystem.Update(); keyboard.MakeCurrent(); update.Invoke(bridge,null); yield return new WaitForSecondsRealtime(.1f);

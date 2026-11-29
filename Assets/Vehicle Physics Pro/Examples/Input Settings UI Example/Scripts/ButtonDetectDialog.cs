@@ -34,6 +34,7 @@ public class ButtonDetectDialog : InputDetectionDialogBase
 
 
 	[NonSerialized] public Func<DeviceDefinition,ControlDefinition,string> validation;
+    [NonSerialized] public Func<DeviceDefinition, ControlDefinition, bool> detectionFilter;
     public Text conflictText;
     public string Conflict {get;private set;}
     public void ValidateDetected() {
@@ -43,6 +44,8 @@ public class ButtonDetectDialog : InputDetectionDialogBase
     }
     InputButton m_testButton = new InputButton("Test Button");
 	bool m_detected = false;
+    DeviceDefinition polledDevice = new DeviceDefinition();
+    ControlDefinition polledControl = new ControlDefinition();
 
 
 	void OnEnable ()
@@ -74,27 +77,13 @@ public class ButtonDetectDialog : InputDetectionDialogBase
 
 	void Update ()
 		{
-		if (InputManager.instance.DetectPressedControl(ref control, ref device))
+		if (InputManager.instance.DetectPressedControl(ref polledControl, ref polledDevice))
 			{
-			// TODO Allow analog controls? Require detecting min/max as with pedals.
-
-			if (control.type != ControlType.Analog && m_testButton.FindBinding(device, control) == null)
-				{
-				// Create a binding for the detected control
-
-				m_testButton.bindings.Clear();
-				InputManager.instance.CreateBinding(m_testButton, device, control);
-				InputManager.instance.RefreshActionBindings(m_testButton);
-
-				// Report control and name
-
-				control.ReplaceDeviceId("");
-				string deviceName = device.Match(StandardDeviceProvider.defaultDeviceDefinition)? "Keyboard" : device.name;
-				UITools.SetText(deviceText, deviceName);
-				UITools.SetText(controlText, control.name);
-
-				m_detected = true;ValidateDetected();
-				}
+            DetectButton(polledDevice, polledControl);
+            // Detection mutates its ref arguments. Keep later samples independent
+            // of the selected control, including samples the dialog ignores.
+            if (ReferenceEquals(device, polledDevice)) polledDevice = new DeviceDefinition();
+            if (ReferenceEquals(control, polledControl)) polledControl = new ControlDefinition();
 
 			// Control detection procedure
 
@@ -111,6 +100,25 @@ public class ButtonDetectDialog : InputDetectionDialogBase
 		if (UnityInput.GetKeyDownUnfiltered(cancelKey))
 			OnCancel();
 		}
+
+
+    // Polling and buffered presses share binding creation, conflict checks and confirmation.
+    public void DetectButton(DeviceDefinition detectedDevice, ControlDefinition detectedControl)
+    {
+        if (detectedControl.type == ControlType.Analog
+            || detectionFilter != null && !detectionFilter(detectedDevice, detectedControl)
+            || m_testButton.FindBinding(detectedDevice, detectedControl) != null) return;
+        device = detectedDevice; control = detectedControl;
+        m_testButton.bindings.Clear();
+        InputManager.instance.CreateBinding(m_testButton, device, control);
+        InputManager.instance.RefreshActionBindings(m_testButton);
+        control.ReplaceDeviceId("");
+        string deviceName = device.Match(StandardDeviceProvider.defaultDeviceDefinition) ? "Keyboard" : device.name;
+        UITools.SetText(deviceText, deviceName);
+        UITools.SetText(controlText, control.name);
+        m_detected = true;
+        ValidateDetected();
+    }
 
 
 	// Listeners
