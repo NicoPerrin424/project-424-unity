@@ -20,6 +20,7 @@ namespace Perrinn.Drive424
         readonly Drive424CloneCameraView camera;
         readonly Drive424ReplaySourceHold hold;
         readonly Drive424ReplayCockpit cockpit;
+        readonly Drive424ReplayTelemetry telemetry;
         readonly Drive424ClonePhysicsBudget physicsBudget=new Drive424ClonePhysicsBudget(10);
         readonly float[] physicsDistances=new float[10];
         double nextPhysicsSelection;
@@ -38,6 +39,7 @@ namespace Perrinn.Drive424
             traffic.SetReplaySelection(Select);
             hold=new Drive424ReplaySourceHold(source);
             cockpit=new Drive424ReplayCockpit(source);
+            telemetry=new Drive424ReplayTelemetry(source);
         }
         public void RefreshFrameRate()=>cockpit.RefreshFrameRate();
         public void Feed(Drive424RecordingData.Frame frame,Drive424RecordedDriver driver,long time)
@@ -55,7 +57,7 @@ namespace Perrinn.Drive424
             if(!actor.Peer.AcceptRecording(frame.state,Drive424PairClient.Now,age))return;
             actor.At=frame.at;actor.Latest=frame.state;
             if(actor.Clone!=null && actor.Peer.ReferenceEpoch!=epoch){
-                if(selected==driver.slot){camera.ReleaseVehicle();cockpit.Follow(null);}
+                if(selected==driver.slot){camera.ReleaseVehicle();cockpit.Follow(null);telemetry.Follow(null);}
                 actor.Clone.Dispose();actor.Clone=null;
             }
             if(actor.Clone==null) {
@@ -111,7 +113,7 @@ namespace Perrinn.Drive424
             var observer=followed?.Clone?.Root?followed.Clone.Root.transform:null;
             if(observer) {
                 camera.FollowVehicle(observer);
-                cockpit.Follow(followed.Clone.Car);cockpit.Tick(followed.Latest);
+                cockpit.Follow(followed.Clone.Car);cockpit.Tick(followed.Latest);telemetry.Follow(followed.Clone.Car);
                 traffic.SetReplayObserver(observer,followed.Driver.Presentation.displayName,()=>at/1000d,avatarBudget);
             }
             double now=Drive424PairClient.Now;
@@ -140,12 +142,12 @@ namespace Perrinn.Drive424
         void Remove(int slot)
         {
             if(!actors.TryGetValue(slot,out var actor))return;
-            if(slot==selected){camera.ReleaseVehicle();cockpit.Follow(null);}
+            if(slot==selected){camera.ReleaseVehicle();cockpit.Follow(null);telemetry.Follow(null);}
             traffic.Remove("recorded-"+slot);registered.Remove("recorded-"+slot);actor.Dispose();actors.Remove(slot);
         }
         public void Reset()
         {
-            camera.ReleaseVehicle();cockpit.Follow(null);
+            camera.ReleaseVehicle();cockpit.Follow(null);telemetry.Follow(null);
             foreach(var slot in actors.Keys.ToArray())Remove(slot);
             selected=lastPresented=-1;nextPhysicsSelection=0;
         }
@@ -154,7 +156,7 @@ namespace Perrinn.Drive424
             if(disposed)return;disposed=true;
             // Release the followed car while the camera/cockpit bindings still exist.
             Reset();
-            camera.Dispose();cockpit.Dispose();
+            camera.Dispose();cockpit.Dispose();telemetry.Dispose();
             if(traffic){traffic.SetReplaySelection(null);traffic.SetReplayObserver(null,null,null);}
             hold.Dispose();
         }
