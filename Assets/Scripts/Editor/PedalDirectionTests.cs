@@ -118,6 +118,10 @@ public class PedalDirectionTests
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         yield return new EnterPlayMode();
         var source = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Prefab));
+        var host = new GameObject("Pedal menu host", typeof(RectTransform));
+        var type = typeof(InputSetupDialog).Assembly.GetType("VehiclePhysics.UI.InputSetupView");
+        var view = (IDisposable)Activator.CreateInstance(type, new object[] {
+            source.GetComponentInChildren<InputSetupDialog>(true), host.transform, null, null, 1f, 1.25f });
         var staging = new GameObject("Inactive vehicle fixture");
         staging.SetActive(false);
         var carObject = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 base.prefab"), staging.transform);
@@ -132,7 +136,7 @@ public class PedalDirectionTests
             var input = carObject.GetComponent<Perrinn424.Perrinn424Input>() ?? carObject.AddComponent<Perrinn424.Perrinn424Input>();
             car.GetComponent<Rigidbody>().isKinematic = true;
             yield return null;
-            var dialog = source.GetComponentInChildren<InputSetupDialog>(true);
+            var dialog = (InputSetupDialog)type.GetField("dialog").GetValue(view);
             dialog.carInputUser = input.inputUserName;
             dialog.gameObject.SetActive(true);
             var bus = car.data.Get(VehiclePhysics.Channel.Input);
@@ -180,6 +184,8 @@ public class PedalDirectionTests
         }
         finally
         {
+            view.Dispose();
+            Object.DestroyImmediate(host);
             Object.DestroyImmediate(source);
             Object.DestroyImmediate(staging);
             manager.customizableMapping = previousMapping;

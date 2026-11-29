@@ -27,6 +27,24 @@ public class Perrinn424VrSettingsTests
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Test]
+    public void ConfigurationTemplateContainsDefaultsWithoutTheLegacyWindow()
+    {
+        var template = AssetDatabase.LoadAssetAtPath<GameObject>(Prefab).GetComponentInChildren<InputSetupDialog>(true);
+        Assert.That(template.gameObject.activeSelf, Is.False);
+        Assert.That(template.GetComponentsInChildren<Graphic>(true), Is.Empty, "The removed window must have no renderable layout, even while editing a scene.");
+        Assert.That(template.closeButton, Is.Null);
+        Assert.That(template.steeringWheelIcon, Is.Null);
+        foreach (var defaults in new[] { template.steeringRangeSetup, template.ffbForceGainSetup, template.ffbDamperGainSetup })
+        {
+            Assert.That(defaults.slider, Is.Not.Null, "Generated menus retain the existing adjustment constraints.");
+            Assert.That(defaults.slider.maxValue, Is.GreaterThan(defaults.slider.minValue));
+        }
+        Assert.That(template.wheelDetectDialog, Is.Not.Null);
+        Assert.That(template.pedalDetectDialog, Is.Not.Null);
+        Assert.That(template.buttonDetectDialog, Is.Not.Null);
+    }
+
+    [Test]
     public void ControllerTriggerRequiresReleaseAfterTrackingRecoveryAndSupportsEitherHand()
     {
         var type = typeof(VRInputSettings).Assembly.GetType("VehiclePhysics.UI.VRSettingsControllers");
@@ -665,11 +683,25 @@ public class Perrinn424VrSettingsTests
             Assert.That(handler.isSetupOpen, Is.False);
             Assert.That(manager.users.Count, Is.Zero);
             Assert.That(Time.timeScale, Is.EqualTo(.5f), "Leaving VR during detection preserves simulation speed.");
-            Assert.That(handler.OpenInputSetup(), Is.True);
-            Assert.That(handler.activeDialog, Is.SameAs(original), "Desktop opening must still work after leaving VR.");
-            handler.enabled = false;
-            Assert.That(handler.isSetupOpen, Is.False, "Disabling the handler also closes and saves.");
-            Assert.That(manager.users.Count, Is.Zero);
+            Assert.That(handler.OpenInputSetup(), Is.False, "Without a menu presentation, the removed window must never be a fallback.");
+            Assert.That(handler.activeDialog, Is.Null);
+            Assert.That(original.gameObject.activeSelf, Is.False);
+            var desktopHost = new GameObject("Desktop menu host", typeof(RectTransform));
+            try
+            {
+                var type = typeof(InputSetupDialog).Assembly.GetType("VehiclePhysics.UI.InputSetupView");
+                using (var desktop = (IDisposable)Activator.CreateInstance(type, new object[] { original, desktopHost.transform, null, null, 1f, 1.25f }))
+                {
+                    var modern = (InputSetupDialog)type.GetField("dialog").GetValue(desktop);
+                    typeof(InputSetupHandler).GetProperty("desktopPresentation", Private).SetValue(handler, modern);
+                    Assert.That(handler.OpenInputSetup(), Is.True);
+                    Assert.That(handler.activeDialog, Is.SameAs(modern), "Leaving VR restores the generated desktop menu.");
+                    handler.enabled = false;
+                    Assert.That(handler.isSetupOpen, Is.False, "Disabling the handler also closes and saves.");
+                    Assert.That(manager.users.Count, Is.Zero);
+                }
+            }
+            finally { Object.DestroyImmediate(desktopHost); }
         }
         finally
         {

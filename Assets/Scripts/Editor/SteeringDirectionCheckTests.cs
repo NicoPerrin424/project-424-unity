@@ -99,14 +99,19 @@ public class SteeringDirectionCheckTests
         yield return new EnterPlayMode();
         var manager = InputManager.instance;
         var previousMapping = manager.customizableMapping;
-        GameObject source = null;
+        GameObject source = null, host = null;
+        IDisposable view = null;
         try
         {
             manager.RegisterDeviceProvider<Perrinn424VrSettingsTests.VrTestProvider>();
             var hardware = manager.GetDeviceProvider<Perrinn424VrSettingsTests.VrTestProvider>().device;
             source = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(
                 "Assets/Vehicle Physics Pro/Examples/Input Settings UI Example/Prefabs/Input Settings Dialog UI.prefab"));
-            var wheel = source.GetComponentInChildren<WheelDetectDialog>(true);
+            host = new GameObject("Steering menu host", typeof(RectTransform));
+            var type = typeof(InputSetupDialog).Assembly.GetType("VehiclePhysics.UI.InputSetupView");
+            view = (IDisposable)Activator.CreateInstance(type, new object[] {
+                source.GetComponentInChildren<InputSetupDialog>(true), host.transform, null, null, 1f, 1.25f });
+            var wheel = ((InputSetupDialog)type.GetField("dialog").GetValue(view)).wheelDetectDialog;
             foreach (int polarity in new[] { 1, -1 })
             {
                 hardware.state.analog[0] = 0;
@@ -169,6 +174,8 @@ public class SteeringDirectionCheckTests
         }
         finally
         {
+            view?.Dispose();
+            if (host) Object.DestroyImmediate(host);
             if (source) Object.DestroyImmediate(source);
             manager.customizableMapping = previousMapping;
             manager.UnregisterDeviceProvider<Perrinn424VrSettingsTests.VrTestProvider>();

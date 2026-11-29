@@ -18,7 +18,7 @@ namespace VehiclePhysics.UI
 
 public class InputSetupHandler : MonoBehaviour
 	{
-	// Reference to the input dialog to be handled
+	// Configuration template for the generated desktop and VR menus; never opened directly.
 
 	public InputSetupDialog inputSetupDialog;
 
@@ -123,7 +123,7 @@ public class InputSetupHandler : MonoBehaviour
 	public bool OpenInputSetup ()
 		{
 		if (!isActiveAndEnabled || isSetupOpen) return false;
-		var dialog = presentationOverride ? presentationOverride : desktopPresentation ? desktopPresentation : inputSetupDialog;
+		var dialog = presentationOverride ? presentationOverride : desktopPresentation;
 		if (dialog == null || (dialog.transform.parent != null && !dialog.transform.parent.gameObject.activeInHierarchy)) return false;
 		saveError = null;
 		activeDialog = dialog;

@@ -32,7 +32,7 @@ namespace VehiclePhysics.UI
             white = Sprite.Create(Texture2D.whiteTexture,
                 new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), Vector2.one * .5f);
 
-            // Clone the entire source hierarchy so its sibling detection dialogs keep their local references.
+            // Clone the configuration template so sibling detection dialogs keep their local references.
             var parents = source.GetComponentsInParent<Canvas>(true);
             var sourceCanvas = parents[parents.Length - 1];
             var staging = new GameObject("Input configuration staging");
