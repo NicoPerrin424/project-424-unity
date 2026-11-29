@@ -12,11 +12,11 @@ namespace Perrinn.Drive424.EditorTools
         public static string TrackId {
             get {
                 string track = Environment.GetEnvironmentVariable("DRIVE424_TRACK") ?? "nordschleife";
-                if (track != "nordschleife" && track != "silverstone" && track != "le-mans" && track != "goodwood") throw new InvalidOperationException("Unsupported circuit.");
+                if (track != "nordschleife" && track != "silverstone" && track != "le-mans" && track != "spa-francorchamps" && track != "goodwood") throw new InvalidOperationException("Unsupported circuit.");
                 return track;
             }
         }
-        public static string TrackName => TrackId == "goodwood" ? "Goodwood" : TrackId == "le-mans" ? "Le Mans" : TrackId == "silverstone" ? "Silverstone" : "Nordschleife";
+        public static string TrackName => TrackId == "spa-francorchamps" ? "Spa" : TrackId == "goodwood" ? "Goodwood" : TrackId == "le-mans" ? "Le Mans" : TrackId == "silverstone" ? "Silverstone" : "Nordschleife";
         public static string AssetPath => "Assets/Features/Drive424 Content/" + TrackName + " Content Layout.asset";
         public static string ScenePath => "Assets/Scenes/424 " + TrackName + " Scene.unity";
         public static string SessionOwner => "session-424-" + TrackId;

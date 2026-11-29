@@ -74,3 +74,6 @@ onshape-credentials*.json
 __pycache__/
 *.pyc
 *.pyo
+
+# Spa FBX bytes are restored from the lossless Tools/SpaGeometry archives.
+/Assets/Locations/Spa/Geometry/*.fbx

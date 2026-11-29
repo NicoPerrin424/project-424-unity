@@ -25,7 +25,7 @@ namespace Perrinn.Drive424.Editor
         bool ownsBackground, previousBackground;
         double nextDetect, nextPaint;
         Vector2 scroll;
-        static readonly string[] Tracks = { "nordschleife", "silverstone", "le-mans" };
+        static readonly string[] Tracks = { "nordschleife", "silverstone", "le-mans", "spa-francorchamps" };
         static string OutputDirectory => Path.GetFullPath(Path.Combine(Application.dataPath, "../Logs/Drive424PairDiagnostics"));
         [MenuItem("PERRINN 424/Simulation/Multiplayer diagnostics", priority = 11)]
         public static void Open() => GetWindow<Drive424PairDiagnosticsWindow>("Multiplayer diagnostics");
@@ -87,7 +87,7 @@ namespace Perrinn.Drive424.Editor
                     status = "Stop the driving car before connecting."; return;
                 }
                 int track = Drive424InputCloneWindow.DetectTrack(car.gameObject.scene.path);
-                if (track < 0) { status = "Open the session's Nordschleife, Silverstone or Le Mans scene."; return; }
+                if (track < 0) { status = "Open the session's Nordschleife, Silverstone, Le Mans or Spa scene."; return; }
                 scene = car.gameObject.scene.path;
                 if (!ownsBackground) { previousBackground = Application.runInBackground; ownsBackground = true; }
                 Application.runInBackground = true;

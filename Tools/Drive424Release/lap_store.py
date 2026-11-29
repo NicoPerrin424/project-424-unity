@@ -192,7 +192,7 @@ class LapStore:
         if not isinstance(data, dict) or data.get('fileFormatVersion') != 2 or data.get('accountUid') != owner:
             return None
         track, lap_id, seconds = data.get('trackId'), data.get('lapId'), data.get('lapTime')
-        if track not in ('nordschleife', 'silverstone', 'le-mans', 'goodwood') or data.get('completed') is not True or data.get('ideal') is not False:
+        if track not in ('nordschleife', 'silverstone', 'le-mans', 'spa-francorchamps', 'goodwood') or data.get('completed') is not True or data.get('ideal') is not False:
             return None
         if not HEX(lap_id, 32) or name != lap_id + '.csv.metadata' or data.get('recordedLocalDate') != date:
             return None

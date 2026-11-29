@@ -30,7 +30,7 @@ def prepare(*, delete_content=False):
             elif path.exists():
                 # Python on Windows removes directory junctions without following their targets.
                 shutil.rmtree(path)
-        for track in ('nordschleife', 'silverstone', 'le-mans', 'goodwood'):
+        for track in ('nordschleife', 'silverstone', 'le-mans', 'spa-francorchamps', 'goodwood'):
             stem = 'installed' if track == 'nordschleife' else 'installed-' + track
             for suffix in ('.json', '-v1.backup.json'):
                 (root / (stem + suffix)).unlink(missing_ok=True)

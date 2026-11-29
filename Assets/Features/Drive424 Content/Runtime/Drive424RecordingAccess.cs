@@ -20,7 +20,7 @@ namespace Perrinn.Drive424
         public bool TakeChunkRead()=>++chunkReads<=512;
         public bool TakeAvatarRead()=>++avatarReads<=320;
         public bool Valid => version == 1 && !string.IsNullOrEmpty(accountUid) && accountUid.Length <= 128
-            && (trackId == "nordschleife" || trackId == "silverstone" || trackId == "le-mans")
+            && (trackId == "nordschleife" || trackId == "silverstone" || trackId == "le-mans" || trackId == "spa-francorchamps")
             && expiresAt > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             && expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 28805000
             && !string.IsNullOrEmpty(token) && token.Length <= 1024

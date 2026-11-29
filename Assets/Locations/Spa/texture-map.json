@@ -1,0 +1,1044 @@
+{
+  "entries": [
+    {
+      "material": "GRASSOUT_5",
+      "texture": "87_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MSH_LED_OFF",
+      "texture": "2_spa_led_off.png",
+      "mode": 0
+    },
+    {
+      "material": "GRASS_1",
+      "texture": "91_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GRASSOUT_1",
+      "texture": "67_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "LINE_1",
+      "texture": "65_spa.png",
+      "mode": 1
+    },
+    {
+      "material": "ASTRO_1",
+      "texture": "52_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "ASTRO_2",
+      "texture": "53_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "BRD_1",
+      "texture": "12_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "DRAIN_1",
+      "texture": "90_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GLASS_1",
+      "texture": "75_spa.png",
+      "mode": 2
+    },
+    {
+      "material": "GRASSOUT_3",
+      "texture": "88_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GRASSOUT_4",
+      "texture": "128_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GRASSOUT_6",
+      "texture": "87_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GRASSOUT_2",
+      "texture": "129_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "KERB_2",
+      "texture": "62_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "KERB_1",
+      "texture": "61_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "SAND_2",
+      "texture": "92_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "LINE_2",
+      "texture": "60_spa.png",
+      "mode": 1
+    },
+    {
+      "material": "ROAD_DARK1",
+      "texture": "117_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MSH_START_OFF",
+      "texture": "59_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MSH_START_RED",
+      "texture": "7_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MSH_START_ORANGE",
+      "texture": "9_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MSH_START_GREEN",
+      "texture": "8_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MSH_LED_GREEN",
+      "texture": "2_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MSH_LED_RED",
+      "texture": "3_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MSH_LED_YELLOW",
+      "texture": "6_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MSH_LED_SC",
+      "texture": "4_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MSH_LED_FCY",
+      "texture": "1_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MSH_LED_VSC",
+      "texture": "5_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_2",
+      "texture": "13_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_3",
+      "texture": "13_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_4",
+      "texture": "14_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_5",
+      "texture": "15_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_6",
+      "texture": "16_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_7",
+      "texture": "17_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_8",
+      "texture": "28_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_9",
+      "texture": "29_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_10",
+      "texture": "30_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_11",
+      "texture": "31_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_12",
+      "texture": "32_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_13",
+      "texture": "33_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_14",
+      "texture": "18_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_15",
+      "texture": "19_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_16",
+      "texture": "20_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_17",
+      "texture": "21_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_18",
+      "texture": "22_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_19",
+      "texture": "23_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_20",
+      "texture": "24_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_21",
+      "texture": "25_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_22",
+      "texture": "26_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_23",
+      "texture": "27_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_25",
+      "texture": "36_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_26",
+      "texture": "36_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_27",
+      "texture": "36_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_28",
+      "texture": "36_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_29",
+      "texture": "34_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_30",
+      "texture": "35_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_31",
+      "texture": "37_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_33",
+      "texture": "39_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_34",
+      "texture": "40_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_35",
+      "texture": "41_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_36",
+      "texture": "42_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_37",
+      "texture": "43_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_38",
+      "texture": "44_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_39",
+      "texture": "45_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_41",
+      "texture": "47_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_43",
+      "texture": "49_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_45",
+      "texture": "51_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "TREE_19",
+      "texture": "196_spa.png",
+      "mode": 1
+    },
+    {
+      "material": "MAT_47",
+      "texture": "52_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_48",
+      "texture": "54_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_49",
+      "texture": "57_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_50",
+      "texture": "55_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_51",
+      "texture": "56_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_52",
+      "texture": "58_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_53",
+      "texture": "2_spa_led_off.png",
+      "mode": 0
+    },
+    {
+      "material": "GROUND_GR_1",
+      "texture": "64_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_55",
+      "texture": "66_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_56",
+      "texture": "68_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_57",
+      "texture": "69_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_58",
+      "texture": "71_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_59",
+      "texture": "72_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_60",
+      "texture": "73_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_61",
+      "texture": "74_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_62",
+      "texture": "77_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_63",
+      "texture": "78_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_64",
+      "texture": "79_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_65",
+      "texture": "80_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_66",
+      "texture": "81_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_67",
+      "texture": "82_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_68",
+      "texture": "83_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_69",
+      "texture": "84_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_70",
+      "texture": "85_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_71",
+      "texture": "86_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_72",
+      "texture": "89_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GROUND_GR_2",
+      "texture": "103_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GROUND_GR_3",
+      "texture": "104_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GROUND_GR_4",
+      "texture": "105_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GROUND_GR_5",
+      "texture": "106_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GROUND_GR_6",
+      "texture": "93_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GROUND_GR_8",
+      "texture": "95_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_81",
+      "texture": "97_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_82",
+      "texture": "98_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GROUND_GR_12",
+      "texture": "102_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_87",
+      "texture": "107_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_88",
+      "texture": "200_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_89",
+      "texture": "108_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_90",
+      "texture": "108_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_91",
+      "texture": "108_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_92",
+      "texture": "108_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_93",
+      "texture": "108_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_94",
+      "texture": "108_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_95",
+      "texture": "108_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_96",
+      "texture": "108_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_97",
+      "texture": "108_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_98",
+      "texture": "108_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_99",
+      "texture": "108_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_100",
+      "texture": "109_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_101",
+      "texture": "110_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_102",
+      "texture": "111_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_103",
+      "texture": "108_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_104",
+      "texture": "189_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_105",
+      "texture": "36_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_106",
+      "texture": "112_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_107",
+      "texture": "113_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_108",
+      "texture": "114_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_109",
+      "texture": "115_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_110",
+      "texture": "116_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_112",
+      "texture": "36_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_113",
+      "texture": "36_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_114",
+      "texture": "36_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_115",
+      "texture": "36_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GRASSOUT_7",
+      "texture": "119_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_117",
+      "texture": "120_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_118",
+      "texture": "121_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_119",
+      "texture": "122_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_120",
+      "texture": "122_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "GRASSOUT_8",
+      "texture": "123_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_122",
+      "texture": "124_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_123",
+      "texture": "125_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_124",
+      "texture": "126_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_125",
+      "texture": "127_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_126",
+      "texture": "130_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_127",
+      "texture": "131_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_128",
+      "texture": "132_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_129",
+      "texture": "133_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_131",
+      "texture": "134_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_132",
+      "texture": "135_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_137",
+      "texture": "140_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_141",
+      "texture": "144_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_142",
+      "texture": "145_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_143",
+      "texture": "146_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_144",
+      "texture": "147_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_146",
+      "texture": "148_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_147",
+      "texture": "149_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_149",
+      "texture": "151_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_150",
+      "texture": "152_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_152",
+      "texture": "154_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_154",
+      "texture": "156_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_155",
+      "texture": "157_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_156",
+      "texture": "158_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_157",
+      "texture": "159_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_160",
+      "texture": "162_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_161",
+      "texture": "163_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_162",
+      "texture": "164_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_163",
+      "texture": "165_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_164",
+      "texture": "166_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_165",
+      "texture": "167_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_168",
+      "texture": "170_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_170",
+      "texture": "172_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_171",
+      "texture": "173_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_172",
+      "texture": "174_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_174",
+      "texture": "176_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_175",
+      "texture": "177_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_176",
+      "texture": "178_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_177",
+      "texture": "179_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_178",
+      "texture": "180_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_179",
+      "texture": "181_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_180",
+      "texture": "182_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_181",
+      "texture": "183_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_182",
+      "texture": "184_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_183",
+      "texture": "185_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_184",
+      "texture": "186_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_185",
+      "texture": "187_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_187",
+      "texture": "191_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_188",
+      "texture": "190_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_189",
+      "texture": "192_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_190",
+      "texture": "192_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_191",
+      "texture": "193_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_192",
+      "texture": "193_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_193",
+      "texture": "11_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_194",
+      "texture": "194_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_195",
+      "texture": "199_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "MAT_196",
+      "texture": "75_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "FENCE_1",
+      "texture": "70_spa.png",
+      "mode": 1
+    },
+    {
+      "material": "FENCE_2",
+      "texture": "75_spa.png",
+      "mode": 2
+    },
+    {
+      "material": "ARMCO_1",
+      "texture": "76_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "TREE_1",
+      "texture": "196_spa.png",
+      "mode": 1
+    },
+    {
+      "material": "TREE_2",
+      "texture": "195_spa.png",
+      "mode": 1
+    },
+    {
+      "material": "TREE_3",
+      "texture": "197_spa.png",
+      "mode": 1
+    },
+    {
+      "material": "TREE_4",
+      "texture": "198_spa.png",
+      "mode": 1
+    },
+    {
+      "material": "lights_start_main_a_02",
+      "texture": "59_spa.png",
+      "mode": 0
+    },
+    {
+      "material": "spa_bld_new_1",
+      "texture": "spa_building_residential_c_01_d.png",
+      "mode": 0
+    },
+    {
+      "material": "spa_bld_new_2",
+      "texture": "spa_building_residential_e_01_d.png",
+      "mode": 0
+    },
+    {
+      "material": "spa_bld_new_3",
+      "texture": "spa_building_residential_e_02_d.png",
+      "mode": 0
+    },
+    {
+      "material": "pitout_off",
+      "texture": "misc.png",
+      "mode": 0
+    },
+    {
+      "material": "pitout_green",
+      "texture": "pitout_green.png",
+      "mode": 0
+    },
+    {
+      "material": "pitout_red",
+      "texture": "pitout_red.png",
+      "mode": 0
+    }
+  ]
+}

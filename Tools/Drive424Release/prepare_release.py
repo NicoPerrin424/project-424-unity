@@ -10,7 +10,7 @@ import sys
 from frozen_source import MANIFEST, freeze, verify_snapshot
 from build import verify_prepared_addressables, verify_runtime_data
 
-TRACKS = ('nordschleife', 'silverstone', 'le-mans')
+TRACKS = ('nordschleife', 'silverstone', 'le-mans', 'spa-francorchamps')
 PREVIEW_TRACKS = (*TRACKS, 'goodwood')
 PLATFORMS = ('macos', 'windows')
 

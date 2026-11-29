@@ -55,7 +55,7 @@ namespace Perrinn.Drive424
         {
             source=car;access=Drive424RecordingAccess.Current;
             if(access==null || !access.Valid)throw new InvalidOperationException("Start a new drive to enable replay.");
-            string scene=access.trackId=="silverstone"?"424 Silverstone Scene":access.trackId=="le-mans"?"424 Le Mans Scene":"424 Nordschleife Scene";
+            string scene=access.trackId=="spa-francorchamps"?"424 Spa Scene":access.trackId=="silverstone"?"424 Silverstone Scene":access.trackId=="le-mans"?"424 Le Mans Scene":"424 Nordschleife Scene";
             if(source.gameObject.scene.name!=scene)throw new InvalidOperationException("Choose a recording on the current circuit.");
             var live=source.GetComponent<Drive424LiveRuntime>();
             if(live?.Connection?.Running==true && !live.LeaveSession())throw new InvalidOperationException("Leave the live session before replaying.");

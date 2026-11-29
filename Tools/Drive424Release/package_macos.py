@@ -73,6 +73,8 @@ def main():
         shutil.copy2(tool / name, connection / name)
     if (tool/'release-le-mans.json').is_file():
         shutil.copy2(tool/'release-le-mans.json', connection/'release-le-mans.json')
+    if (tool/'release-spa-francorchamps.json').is_file():
+        shutil.copy2(tool/'release-spa-francorchamps.json', connection/'release-spa-francorchamps.json')
     key_path = args.update_public_key or tool/'update-public-key.json'
     if key_path.stat().st_size > 2048:raise ValueError('Oversized public key.')
     key = public_key(json.loads(key_path.read_text()))

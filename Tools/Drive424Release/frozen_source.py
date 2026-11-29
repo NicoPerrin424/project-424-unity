@@ -9,7 +9,7 @@ import time
 PROJECT_ROOTS = ('Assets', 'Packages', 'ProjectSettings')
 SHARED = 'Assets/Features/Drive424 Content'
 TOOLS = 'Tools/Drive424Release'
-GEOMETRY = 'Tools/LeMansGeometry'
+GEOMETRY = ('Tools/LeMansGeometry', 'Tools/SpaGeometry')
 MANIFEST = '.drive424-source.json'
 
 
@@ -56,8 +56,9 @@ def roots(source, tool=None):
         result += [(SHARED, tool.parent.parent / SHARED, None), (TOOLS, tool, None)]
     else:
         result += [(TOOLS, source / TOOLS, None)]
-    if (source / GEOMETRY).is_dir():
-        result.append((GEOMETRY, source / GEOMETRY, None))
+    for geometry in GEOMETRY:
+        if (source / geometry).is_dir():
+            result.append((geometry, source / geometry, None))
     return result
 
 
@@ -73,8 +74,9 @@ def freeze(source, tool, destination, copy=clone):
     for name in (*PROJECT_ROOTS, 'Library'):
         copy(source / name, destination / name)
     copy(tool, destination / TOOLS)
-    if (source / GEOMETRY).is_dir():
-        copy(source / GEOMETRY, destination / GEOMETRY)
+    for geometry in GEOMETRY:
+        if (source / geometry).is_dir():
+            copy(source / geometry, destination / geometry)
     shared = destination / SHARED
     if shared.exists():
         shutil.rmtree(shared)

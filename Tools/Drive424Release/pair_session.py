@@ -24,7 +24,7 @@ def validate_pair(value, owner, track, now=None):
         raise ValueError('Invalid driving session.')
     if type(value['version']) is not int or value['version'] != 1 or value['protocol'] not in ('D4P1', 'D4S1') or value['accountUid'] != owner or not owner:
         raise ValueError('Driving session account mismatch.')
-    if value['trackId'] != track or track not in ('nordschleife', 'silverstone', 'le-mans') or not isinstance(value['sessionId'],str) or not re.fullmatch('[a-f0-9]{32}', value['sessionId']):
+    if value['trackId'] != track or track not in ('nordschleife', 'silverstone', 'le-mans', 'spa-francorchamps') or not isinstance(value['sessionId'],str) or not re.fullmatch('[a-f0-9]{32}', value['sessionId']):
         raise ValueError('Driving session circuit mismatch.')
     if type(value['slot']) is not int or value['slot'] not in range(10 if live else 2) or value['host'] != '34.153.161.55' or type(value['port']) is not int or value['port'] != 42486:
         raise ValueError('Invalid driving session endpoint.')
@@ -153,7 +153,7 @@ def validate_replay(value, owner, track):
     now = int(time.time() * 1000)
     if (not isinstance(value,dict) or set(value) != fields or value['version'] != 1
             or value['accountUid'] != owner or value['trackId'] != track
-            or track not in ('nordschleife','silverstone','le-mans')
+            or track not in ('nordschleife','silverstone','le-mans','spa-francorchamps')
             or type(value['expiresAt']) is not int or not now < value['expiresAt'] <= now + 28805000
             or not isinstance(value['token'],str) or not re.fullmatch('[A-Za-z0-9_.-]{1,1024}',value['token'])
             or value['indexUrl'] != origin + 'getDrive424RecordingIndex'

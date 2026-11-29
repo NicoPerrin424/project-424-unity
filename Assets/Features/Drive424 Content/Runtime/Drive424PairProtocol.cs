@@ -23,7 +23,7 @@ namespace Perrinn.Drive424
                 : protocol == "D4P1" && (slot == 0 || slot == 1))
             && host == "34.153.161.55" && port == 42486 && !string.IsNullOrEmpty(accountUid)
             && sessionId != null && System.Text.RegularExpressions.Regex.IsMatch(sessionId, "^[a-f0-9]{32}$")
-            && (trackId == "nordschleife" || trackId == "silverstone" || trackId == "le-mans")
+            && (trackId == "nordschleife" || trackId == "silverstone" || trackId == "le-mans" || trackId == "spa-francorchamps")
             && expiresAt > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
             && expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + Lifetime
             && (LiveSession ? issuedAt > 0 && issuedAt < expiresAt && issuedAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5000

@@ -8,9 +8,9 @@ namespace Perrinn.Drive424.Editor
 {
     public sealed class Drive424InputCloneWindow : EditorWindow
     {
-        static readonly string[] Tracks = { "nordschleife", "silverstone", "le-mans" };
-        static readonly string[] Names = { "Nordschleife", "Silverstone", "Le Mans" };
-        static readonly string[] ManualNames = { "Choose track…", "Nordschleife", "Silverstone", "Le Mans" };
+        static readonly string[] Tracks = { "nordschleife", "silverstone", "le-mans", "spa-francorchamps" };
+        static readonly string[] Names = { "Nordschleife", "Silverstone", "Le Mans", "Spa-Francorchamps" };
+        static readonly string[] ManualNames = { "Choose track…", "Nordschleife", "Silverstone", "Le Mans", "Spa-Francorchamps" };
         [SerializeField] Perrinn424CarController car;
         [SerializeField] int manualTrack = -1;
         [SerializeField] string manualScenePath;
@@ -35,6 +35,7 @@ namespace Perrinn.Drive424.Editor
                 case "Assets/Scenes/424 Nordschleife Scene.unity": return 0;
                 case "Assets/Scenes/424 Silverstone Scene.unity": return 1;
                 case "Assets/Scenes/424 Le Mans Scene.unity": return 2;
+                case "Assets/Scenes/424 Spa Scene.unity": return 3;
                 default: return -1;
             }
         }

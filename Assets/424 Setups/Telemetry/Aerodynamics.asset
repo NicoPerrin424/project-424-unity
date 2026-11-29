@@ -18,7 +18,7 @@ MonoBehaviour:
     channels:
     - name: Speed
       displayName:
-      labelOffset: 0
+      labelOffset: -1
       displayOrigin: 0
       displayRange: 14
       adjustToRange: 0
@@ -168,3 +168,11 @@ MonoBehaviour:
       adjustToRange: 1
       mirror: 0
       displayColor: {r: 1, g: 1, b: 1, a: 0.7490196}
+    - name: Altitude
+      displayName: Altitude
+      labelOffset: 0
+      displayOrigin: 0
+      displayRange: 1
+      adjustToRange: 1
+      mirror: 0
+      displayColor: {r: 0.6, g: 0.8, b: 1, a: 0.8}

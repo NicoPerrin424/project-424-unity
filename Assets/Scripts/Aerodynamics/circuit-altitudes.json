@@ -1,0 +1,86 @@
+{
+  "checkedOn": "2026-11-29",
+  "measurement": "Road surface at the timing/control line. Telemetry and aerodynamics sample centre of mass, typically a few decimetres higher. Goodwood calibration uses its start line. These are terrain/model calibrations, not surveyed race timing-system data.",
+  "tracks": [
+    {
+      "id": "nordschleife",
+      "scene": "424 Nordschleife Scene",
+      "altitudeReference": 605.750732421875,
+      "unityReference": 139.2066650390625,
+      "line": {
+        "x": 512.3179931640625,
+        "y": 139.2066650390625,
+        "z": 2355.153564453125
+      },
+      "beforeOffset": 466.5440673828125,
+      "source": "https://www.nuerburgring-langstrecken-serie.de/language/de/der-nuerburgring/",
+      "note": "Retained existing offset. Published 320 m low point agrees; the model maximum is about 7 m below the published 620 m. The control-line altitude is inferred from the retained offset, not surveyed.",
+      "latitude": 0,
+      "longitude": 0
+    },
+    {
+      "id": "silverstone",
+      "scene": "424 Silverstone Scene",
+      "altitudeReference": 146.0500030517578,
+      "unityReference": -0.9248656034469604,
+      "line": {
+        "x": 78.58167266845703,
+        "y": -0.9248656034469604,
+        "z": 107.0135269165039
+      },
+      "beforeOffset": 150.0,
+      "source": "https://www.data.gov.uk/dataset/01b3ee39-da3f-47b6-83da-dc98e73a461f/lidar-composite-digital-terrain-model-dtm-1m",
+      "note": "Environment Agency 2022 1 m DTM; ODN/Newlyn heights. Mapped Hamilton Straight control line; model-to-map alignment is approximate.",
+      "latitude": 52.0693366,
+      "longitude": -1.0221521
+    },
+    {
+      "id": "le-mans",
+      "scene": "424 Le Mans Scene",
+      "altitudeReference": 52.89,
+      "unityReference": 6.3187255859375,
+      "line": {
+        "x": -186.69378662109375,
+        "y": 6.3187255859375,
+        "z": 1048.6395263671875
+      },
+      "beforeOffset": 466.5440673828125,
+      "source": "https://data.geopf.fr/altimetrie/1.0/calcul/alti/rest/elevation.json?lon=0.2075404&lat=47.9498718&resource=ign_rge_alti_wld&zonly=false",
+      "note": "IGN RGE ALTI at mapped finish line; model-to-map alignment is approximate.",
+      "latitude": 47.9498718,
+      "longitude": 0.2075404
+    },
+    {
+      "id": "goodwood",
+      "scene": "424 Goodwood Scene",
+      "altitudeReference": 44.749000549316406,
+      "unityReference": -0.4222644865512848,
+      "line": {
+        "x": 160.31321716308594,
+        "y": -0.4222644865512848,
+        "z": 209.31793212890625
+      },
+      "beforeOffset": 466.5440673828125,
+      "source": "https://www.data.gov.uk/dataset/01b3ee39-da3f-47b6-83da-dc98e73a461f/lidar-composite-digital-terrain-model-dtm-1m",
+      "note": "Environment Agency 2022 1 m DTM; ODN/Newlyn heights. Existing horizontal LiDAR registration: median 1.52 m, 95th percentile 5.63 m. Source road climbs about 0.9 m more than the registered LiDAR profile.",
+      "latitude": 50.8687945266,
+      "longitude": -0.7364474945
+    },
+    {
+      "id": "spa-francorchamps",
+      "scene": "424 Spa Scene",
+      "altitudeReference": 414.143738,
+      "unityReference": -1.4800718431060886,
+      "line": {
+        "x": -43.97166723163902,
+        "y": -1.4800718431060886,
+        "z": 66.39948930983634
+      },
+      "beforeOffset": 150.0,
+      "source": "https://geoportail.wallonie.be/catalogue/e257f5df-6c96-4118-b4d2-1e63e955df53.html",
+      "note": "SPW Wallonia 2021\u20132022 0.5 m DTM, DNG/TAW national vertical datum; control-line coordinate from TSL circuit map. Model-to-map alignment is approximate. National height datum differences of a few metres are below this model-registration accuracy.",
+      "latitude": 50.44309,
+      "longitude": 5.96603
+    }
+  ]
+}

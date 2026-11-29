@@ -21,6 +21,9 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/Scenes/424 Le Mans Scene.unity
     guid: dea0962a9d16e4ad8ac47302590662a0
+  - enabled: 0
+    path: Assets/Scenes/424 Spa Scene.unity
+    guid: b5676e05a1c03448f875635f58551f9d
   m_configObjects:
     Unity.XR.Oculus.Settings: {fileID: 11400000, guid: 6f3a465b2bfb52147937171407c463c4,
       type: 2}

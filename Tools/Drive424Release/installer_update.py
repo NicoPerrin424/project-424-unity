@@ -263,8 +263,8 @@ def prepare_update(root, *, mac_installer=False):
             raise RuntimeError('Unrecognised running connection.')
         request.token = token
         releases = pair.get('releases', {'nordschleife': pair.get('releaseId')})
-        if (not isinstance(releases, dict) or not 1 <= len(releases) <= 4
-                or any(track not in ('nordschleife', 'silverstone', 'le-mans', 'goodwood') for track in releases)):
+        if (not isinstance(releases, dict) or not 1 <= len(releases) <= 5
+                or any(track not in ('nordschleife', 'silverstone', 'le-mans', 'spa-francorchamps', 'goodwood') for track in releases)):
             raise RuntimeError('Invalid running connection.')
         protocol_two = pair.get('launcherProtocol') == 2
         # The current Mac connection checks idleness and commits shutdown under the same lock.

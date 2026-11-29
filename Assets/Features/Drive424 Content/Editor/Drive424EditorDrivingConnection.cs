@@ -63,7 +63,7 @@ namespace Perrinn.Drive424.Editor
                 Label("Connecting to PERRINN… (cancel)");
             } catch { Fail(); }
         }
-        static readonly string[] Tracks = { "nordschleife", "silverstone", "le-mans" };
+        static readonly string[] Tracks = { "nordschleife", "silverstone", "le-mans", "spa-francorchamps" };
         static void Tick()
         {
             if (!car) { if (bridge != null || live != null || access != null) Disconnect(); return; }

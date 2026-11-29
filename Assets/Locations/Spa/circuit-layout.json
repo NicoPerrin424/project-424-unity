@@ -1,0 +1,77 @@
+{
+  "source": "https://www.fia.com/system/files/decision-document/2026_belgian_grand_prix_-_competition_notes_-_circuit_map_pit_lane_drawing_emergency_exits_map_and_red_zone.pdf",
+  "officialLength": 7004,
+  "modelLength": 7013.040210598619,
+  "note": "Control line aligned to model checker paint; official sector chainages mapped over the measured mesh centreline. Positional estimates, not a surveyed FIA timing-system export.",
+  "gates": [
+    {
+      "name": "Control Line",
+      "sector": 0,
+      "chainage": 0,
+      "position": {
+        "x": -43.97166723163902,
+        "y": -1.4818229625938943,
+        "z": 66.39948930983634
+      },
+      "forward": {
+        "x": 0.5353299912740823,
+        "y": 0.0,
+        "z": -0.8446430017720451
+      }
+    },
+    {
+      "name": "Sector 1",
+      "sector": 1,
+      "chainage": 2254,
+      "position": {
+        "x": -861.296134103651,
+        "y": 40.85010179363202,
+        "z": 1159.0660202803263
+      },
+      "forward": {
+        "x": -0.3102764129955146,
+        "y": 0.0,
+        "z": 0.9506463840664607
+      }
+    },
+    {
+      "name": "Sector 2",
+      "sector": 2,
+      "chainage": 5074,
+      "position": {
+        "x": 272.93308354469013,
+        "y": -48.036111616109075,
+        "z": 1627.4894169294544
+      },
+      "forward": {
+        "x": 0.837388886820315,
+        "y": 0.0,
+        "z": -0.5466075852289591
+      }
+    }
+  ],
+  "raceStart": {
+    "position": {
+      "x": 22.210536008165114,
+      "y": 0.857648870064742,
+      "z": -38.61717826435948
+    },
+    "forward": {
+      "x": 0.5312221828836922,
+      "y": 0.0,
+      "z": -0.8472325491931275
+    }
+  },
+  "spawn": {
+    "position": {
+      "x": -129.34400696174743,
+      "y": -18.411275964005767,
+      "z": 535.8880352166766
+    },
+    "forward": {
+      "x": 0.35620099479689754,
+      "y": 0.0,
+      "z": -0.9344093595987257
+    }
+  }
+}

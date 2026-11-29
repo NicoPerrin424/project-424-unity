@@ -19,6 +19,7 @@ namespace Perrinn.Drive424
                 case "424 Nordschleife Scene": track = "nordschleife"; break;
                 case "424 Silverstone Scene": track = "silverstone"; break;
                 case "424 Le Mans Scene": track = "le-mans"; break;
+                case "424 Spa Scene": track = "spa-francorchamps"; break;
                 default: return null;
             }
             try {

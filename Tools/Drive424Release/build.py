@@ -87,7 +87,7 @@ def main():
     parser.add_argument('--workspace', type=Path)
     parser.add_argument('--source', type=Path, help='Unity source checkout; release tools stay in this repository')
     parser.add_argument('--snapshot-manifest', type=Path, help='Full-preparation frozen source manifest')
-    parser.add_argument('--track', choices=['nordschleife','silverstone','le-mans','goodwood'], default='nordschleife')
+    parser.add_argument('--track', choices=['nordschleife','silverstone','le-mans','spa-francorchamps','goodwood'], default='nordschleife')
     parser.add_argument('--refresh-layout', action='store_true', help='Explicitly author the selected layout in the disposable copy')
     parser.add_argument('--platform', choices=['macos','windows'], default='macos')
     mode = parser.add_mutually_exclusive_group()
@@ -108,7 +108,7 @@ def main():
         if args.snapshot_manifest.resolve().parent != source or tool != source/'Tools/Drive424Release':
             parser.error('Frozen builds must use the captured source and captured release tools together.')
         snapshot = read_manifest(args.snapshot_manifest.resolve())
-    name = {'nordschleife':'Nordschleife','silverstone':'Silverstone','le-mans':'Le Mans','goodwood':'Goodwood'}[args.track]
+    name = {'nordschleife':'Nordschleife','silverstone':'Silverstone','le-mans':'Le Mans','spa-francorchamps':'Spa','goodwood':'Goodwood'}[args.track]
     output = tool.parent.parent/'Builds/Drive424'/(name.replace(' ', '') + ('Windows' if args.platform == 'windows' else ''))
     if args.base_only: output = output/'BaseCandidate'
     if args.output:
@@ -145,6 +145,11 @@ def main():
     if (source/'Tools/LeMansGeometry').is_dir():
         shutil.copytree(source/'Tools/LeMansGeometry', workspace/'Tools/LeMansGeometry', dirs_exist_ok=True)
     (workspace/'.drive424-build-copy').write_text(str(source))
+    if (source/'Tools/SpaGeometry').is_dir():
+        shutil.copytree(source/'Tools/SpaGeometry', workspace/'Tools/SpaGeometry', dirs_exist_ok=True)
+    if args.track == 'spa-francorchamps':
+        from spa_geometry import restore
+        restore(workspace)
     manifest = workspace/'Packages/manifest.json'
     packages = json.loads(manifest.read_text())
     packages['dependencies']['com.unity.addressables'] = '1.21.21'

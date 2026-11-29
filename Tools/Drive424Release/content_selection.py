@@ -6,11 +6,11 @@ import re
 from release_store import ReleaseStore
 from update_signature import verify
 
-MAX_SELECTION = 196 * 1024
+MAX_SELECTION = 244 * 1024
 
 
 def content_message(platform, track, sequence, digest):
-    if platform not in ('windows', 'macos') or track not in ('nordschleife', 'silverstone', 'le-mans', 'goodwood'):
+    if platform not in ('windows', 'macos') or track not in ('nordschleife', 'silverstone', 'le-mans', 'spa-francorchamps', 'goodwood'):
         raise ValueError('Invalid content target.')
     if type(sequence) is not int or not 0 < sequence <= 9007199254740991 or not re.fullmatch('[a-f0-9]{64}', digest):
         raise ValueError('Invalid content sequence or digest.')
@@ -26,7 +26,7 @@ class ContentSelection:
         self.current = {}
 
     def validate(self, manifests):
-        if not self.key or not isinstance(manifests, list) or not 1 <= len(manifests) <= 4:
+        if not self.key or not isinstance(manifests, list) or not 1 <= len(manifests) <= 5:
             raise ValueError('Signed content selection is unavailable.')
         stores = {}; selected = {}
         for signed in manifests:

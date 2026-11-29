@@ -73,6 +73,7 @@ def main():
     assembly=build_root/'Player/Drive424_Data/Managed/Assembly-CSharp.dll'
     required_tracks={'nordschleife','silverstone'}
     if (tool/'release-le-mans-windows.json').is_file():required_tracks.add('le-mans')
+    if (tool/'release-spa-francorchamps-windows.json').is_file():required_tracks.add('spa-francorchamps')
     if (base.get('contentApi')!=2 or base.get('settingsSchema')!=1 or not required_tracks.issubset(base.get('tracks',[]))
             or sha(assembly)!=base.get('assemblySha256') or not (build_root/'Player/Drive424.exe').is_file()):
         raise ValueError('Select the compatible shared Windows base.')
@@ -93,6 +94,8 @@ def main():
     if silver.is_file():shutil.copy2(silver, connection / silver.name)
     le_mans = tool / 'release-le-mans-windows.json'
     if le_mans.is_file():shutil.copy2(le_mans, connection / le_mans.name)
+    spa = tool / 'release-spa-francorchamps-windows.json'
+    if spa.is_file():shutil.copy2(spa, connection / spa.name)
     key_path = args.update_public_key or tool/'update-public-key.json'
     if key_path.stat().st_size > 2048:raise ValueError('Oversized public key.')
     key = public_key(json.loads(key_path.read_text()))
@@ -128,7 +131,7 @@ def main():
     if package.stat().st_size > 256 * 1024 ** 2:raise ValueError('Installer exceeds the approved 256 MiB ceiling.')
     identity=launcher_id(connection,'windows',stage/'Base/content-api.json')
     releases={track:json.loads((connection/name).read_text())['id'] for track,name in
-              [('nordschleife','release-windows.json'),('silverstone','release-silverstone-windows.json'),('le-mans','release-le-mans-windows.json')] if (connection/name).is_file()}
+              [('nordschleife','release-windows.json'),('silverstone','release-silverstone-windows.json'),('le-mans','release-le-mans-windows.json'),('spa-francorchamps','release-spa-francorchamps-windows.json')] if (connection/name).is_file()}
     (output/'launcher.json').write_text(json.dumps({'platform':'windows','launcherId':identity,'releases':releases,'contentProtocol':1},indent=2)+'\n')
     print(json.dumps({'launcherId':identity,'files': len(files), 'bytes': package.stat().st_size, 'sha256': sha(package), 'compiler': version}))
 

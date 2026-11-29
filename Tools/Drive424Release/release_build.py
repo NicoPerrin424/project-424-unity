@@ -2,7 +2,7 @@
 import hashlib
 import re
 
-TRACKS = ('nordschleife', 'silverstone', 'le-mans')
+TRACKS = ('nordschleife', 'silverstone', 'le-mans', 'spa-francorchamps')
 
 
 def release_fingerprint(config):

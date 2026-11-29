@@ -11,6 +11,7 @@ namespace Perrinn.Drive424.EditorTools
         [TestCase("nordschleife")]
         [TestCase("silverstone")]
         [TestCase("le-mans")]
+        [TestCase("spa-francorchamps")]
         public void OfficialCircuitExportIsDeterministicAndSessionRoundTrips(string track)
         {
             string previousTrack = Environment.GetEnvironmentVariable("DRIVE424_TRACK");

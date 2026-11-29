@@ -38,6 +38,15 @@ namespace Perrinn.Drive424
             bool silverstone = false;
             switch (car.gameObject.scene.name) {
                 case "424 Silverstone Scene": origin += rotation * Vector3.right * .65f; silverstone = true; break;
+                case "424 Spa Scene":
+                    // Spa's F1 race start is distinct from its timing/control line.
+                    var anchor = start.transform.parent.Find("Race Start");
+                    if (!anchor) return false;
+                    origin = anchor.position;
+                    forward = Vector3.ProjectOnPlane(anchor.forward, Vector3.up).normalized;
+                    if (forward.sqrMagnitude < .9f) return false;
+                    rotation = Quaternion.LookRotation(forward);
+                    break;
                 case "424 Le Mans Scene": origin += rotation * Vector3.right * 5.5f; break;
                 case "424 Nordschleife Scene":
                     // The final long straight before the closing corners. This grid anchor

@@ -19,6 +19,7 @@ namespace Perrinn424
         {
             var scene = EditorSceneManager.OpenScene("Assets/Scenes/424 Le Mans Scene.unity");
             var car = Object.FindObjectOfType<Perrinn424CarController>();
+            Perrinn424.EditorTools.CircuitAltitudeTools.Apply(car.GetComponentInChildren<Perrinn424Aerodynamics>(true), "goodwood");
             var timer = Object.FindObjectOfType<LapTimer>();
             var transponder = car.GetComponent<Transponder>();
             var oldTrack = GameObject.Find("Le Mans Track");

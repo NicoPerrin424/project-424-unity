@@ -51,6 +51,12 @@ In the game, **Menu → Display** offers **Auto / Monitor / VR**. Auto retains h
 
 In desktop Editor Play Mode, **Menu → Connect to PERRINN** opens the existing browser account handoff for Nordschleife, Silverstone and Le Mans. Stop the car before connecting, approve **Connect Unity Editor** in the browser, then return to Play Mode. This attaches the live session, driver appearance/saved setup and scoped recording access for **Replay** without an installer. The same menu button cancels a pending invitation or disconnects. Leaving Play Mode, changing the car/circuit or reloading scripts clears the owned connection and restores the previous background-execution setting. This does not attach official lap posting or the native launcher's setup-save mailbox; experimental Editor laps remain outside official publication. The matching website source must be deployed to deliver replay access; older diagnostic connections retain their existing handoff.
 
+## Circuit altitude calibration
+
+Driving scenes save a circuit-specific conversion from Unity Y to metres above sea level. Geometry and replay/map coordinates stay fixed. The current anchors, sources and model uncertainties are in [circuit-altitudes.json](Assets/Scripts/Aerodynamics/circuit-altitudes.json). The in-game **Aerodynamics** page, `Altitude` telemetry and `AirDensity` use the same centre-of-mass altitude and atmosphere calculation. `PositionY` remains local world height. Standard-atmosphere temperature settings are unchanged.
+
+Le Mans, Goodwood, Silverstone and Spa use physics revision 15 for the changed density calibration; Nordschleife retains revision 14. The Nordschleife model's minimum agrees with the published 320 m, while its maximum remains about 7 m below the published 620 m. Goodwood's model climb differs from the registered LiDAR by about 0.9 m. These model-profile differences are retained, not hidden by moving geometry. Run `CircuitAltitudeTests` muted in a disposable project; `Perrinn424.EditorTools.CircuitAltitudeReport.Run` generates the road-surface before/after comparison.
+
 ## Aerodynamic tow
 
 Active physics cars automatically contribute a straight, tapered wake through `Perrinn424Aerodynamics`. Its centreline strength decays exponentially with a 0.75 s time constant. Wake age is approximated by dividing bumper gap by the lead car’s planar speed, with a smooth taper to zero between 4 and 4.5 s. The wake also fades sideways, vertically and below 25 m/s; no wake is generated at or below 10 m/s. Overlapping wakes combine with diminishing returns, bounded at 20% drag reduction, 7.5% front downforce loss and 5% rear loss. These are initial tuning values in `AeroWake.cs`, not measured 424 wake data. Existing force telemetry includes the effect; `WakeStrength` exposes its runtime strength. Single-car aerodynamics remain unchanged.
@@ -64,6 +70,10 @@ Open `Assets/Scenes/424 Goodwood Scene.unity` in Unity 2021.3.45f2. The 424 wait
 The local `Assets/Locations/Goodwood/Geometry/` folder holds Gunnar333's 2017 preview geometry and textures plus Environment Agency LiDAR terrain infill. Retain it with its Unity metadata when moving the scene to another authorized build workspace. The track assets are excluded from Git. Sources are [Gunnar333 v1.13](https://www.patreon.com/gunnar_333/posts/goodwood-of-2017-173277676) and the [Environment Agency 1 m DTM](https://www.data.gov.uk/dataset/01b3ee39-da3f-47b6-83da-dc98e73a461f/lidar-composite-digital-terrain-model-dtm-1m), Open Government Licence. © Environment Agency copyright and/or database right 2022. All rights reserved.
 
 The native Goodwood preview is for solo drives. Its signed selection belongs to the approved local connection and is reacquired when reconnecting. PERRINN admins can post eligible runs to the Goodwood standings. The fastest accepted compatible run becomes the driving reference. Goodwood uses manual driving with the reference delta. Build explicitly with `build.py --track goodwood --refresh-layout` when the local geometry is present. The regular release catalog and default preparation continue to select the established circuits.
+
+## Spa-Francorchamps
+
+Open `Assets/Scenes/424 Spa Scene.unity` for manual driving with the shared 424, three-sector timing, separate race grid and normal pre-chicane staging position. Geometry restores from committed archives. See [Spa authoring and validation](docs/spa-unity-2021.md). The fixed TV camera rig is included; performance optimization is separate follow-up work.
 
 ## Le Mans
 

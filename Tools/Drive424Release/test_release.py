@@ -580,6 +580,34 @@ class MultiCircuitTests(unittest.TestCase):
         self.assertFalse(valid_cloud_object('v1/catalog.json',catalog['object'],'macos','silverstone'))
         self.assertFalse(valid_cloud_object('v1/catalog.json',catalog['object'],'windows','le-mans'))
 
+    def test_spa_has_its_own_receipt_and_reuses_only_verified_shared_car_files(self):
+        self.store.receive(0,0,b'{}')
+        self.store.receive(1,0,self.bytes[:CHUNK]);self.store.receive(1,CHUNK,self.bytes[CHUNK:])
+        self.store.receive(2,0,self.settings_bytes);self.store.install()
+        original_receipt=self.store.receipt.read_bytes()
+        silver_config=self.silverstone()
+        config=copy.deepcopy(silver_config)
+        config.update(track='spa-francorchamps',id='e'*20)
+        catalog=config['files']['v1/catalog.json']
+        catalog.update(size=4,sha256=hashlib.sha256(b'{  }').hexdigest(),
+            object='drive-424/releases/session-424-spa-francorchamps/'+'e'*64+'/StandaloneOSX/v1/catalog.json')
+        (self.root/'release-spa-francorchamps.json').write_text(json.dumps(config))
+        store=ReleaseStore(config,self.store.root)
+        self.assertEqual(store.receipt.name,'installed-spa-francorchamps.json')
+        self.assertEqual(store.status()['missingFiles'],[0])
+        store.receive(0,0,b'{  }');store.install()
+        self.assertEqual(store.status()['state'],'ready')
+        self.assertEqual(self.store.receipt.read_bytes(),original_receipt)
+        self.assertEqual(store.path(1),self.store.path(1))
+        self.assertFalse((self.store.root/'installed-silverstone.json').exists())
+        server=Connection(self.root,data=self.store.root,confirm=lambda *_:False,port=0)
+        try:self.assertEqual(set(server.stores),{'nordschleife','silverstone','spa-francorchamps'})
+        finally:server.server_close()
+        from release_store import valid_cloud_object
+        self.assertTrue(valid_cloud_object('v1/catalog.json',catalog['object'],'macos','spa-francorchamps'))
+        self.assertFalse(valid_cloud_object('v1/catalog.json',catalog['object'],'macos','silverstone'))
+        self.assertFalse(valid_cloud_object('v1/catalog.json',catalog['object'],'windows','spa-francorchamps'))
+
     def test_goodwood_preview_requires_signed_admin_marker_and_approved_local_account(self):
         from content_selection import ContentSelection
         config = copy.deepcopy(self.silverstone())

@@ -128,6 +128,7 @@ public static class SilverstoneCircuitTools
         var cameraController = GameObject.Find("PERRINN Camera Controller Nordschleife");
         if (cameraController != null) cameraController.name = "PERRINN Camera Controller Silverstone";
         var tvCameras = GameObject.Find("Nordschleife TV Cameras");
+        Perrinn424.EditorTools.CircuitAltitudeTools.Apply(car.GetComponentInChildren<Perrinn424Aerodynamics>(true), "silverstone");
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene);
         AssetDatabase.SaveAssets();

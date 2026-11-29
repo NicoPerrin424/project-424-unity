@@ -337,6 +337,7 @@ namespace Perrinn424.EditorTools
             }
 
             SpawnCarBeforeFordChicanes();
+            CircuitAltitudeTools.Apply(car.GetComponentInChildren<Perrinn424Aerodynamics>(true), "le-mans");
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);

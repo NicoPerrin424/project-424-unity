@@ -17,8 +17,8 @@ def launcher_id(root, platform, marker):
         value = installed.read_text().strip()
         if not re.fullmatch('[a-f0-9]{64}', value):raise ValueError('Invalid launcher package identity.')
         return value
-    names = SOURCES + (('release-windows.json', 'release-silverstone-windows.json', 'release-le-mans-windows.json')
-                       if platform == 'windows' else ('release.json', 'release-silverstone.json', 'release-le-mans.json'))
+    names = SOURCES + (('release-windows.json', 'release-silverstone-windows.json', 'release-le-mans-windows.json', 'release-spa-francorchamps-windows.json')
+                       if platform == 'windows' else ('release.json', 'release-silverstone.json', 'release-le-mans.json', 'release-spa-francorchamps.json'))
     files = {}
     for name in names:
         path = root / name

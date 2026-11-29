@@ -43,7 +43,7 @@ class Connection(ThreadingHTTPServer):
         default_data=Path(os.environ['LOCALAPPDATA'])/'PERRINN/Drive424' if self.platform=='windows' else Path.home()/'Library/Application Support/PERRINN/Drive424'
         self.store=ReleaseStore(self.root/('release-windows.json' if self.platform=='windows' else 'release.json'),data or default_data)
         self.stores={'nordschleife':self.store}
-        for track in ('silverstone','le-mans'):
+        for track in ('silverstone','le-mans','spa-francorchamps'):
             fallback=self.root/('release-'+track+('-windows' if self.platform=='windows' else '')+'.json')
             if fallback.is_file():self.stores[track]=ReleaseStore(fallback,data or default_data)
         for track,store in self.stores.items():
@@ -384,7 +384,7 @@ class Connection(ThreadingHTTPServer):
             if presentation_arguments and opened.get('driverAppearanceHash')!=presentation_arguments[-1]:raise ValueError('The player did not apply the selected driver appearance.')
             if not opened.get('success'):raise ValueError('The circuit could not be opened. Try again.')
             if handoff and (not handoff.delivered or opened.get('pairSessionId')!=pair['sessionId']):raise ValueError('The player did not accept the driving session.')
-            if track!='nordschleife' and (opened.get('scene')!={'silverstone':'424 Silverstone Scene','le-mans':'424 Le Mans Scene','goodwood':'424 Goodwood Scene'}[track] or opened.get('track')!=track):raise ValueError('The selected circuit did not initialize.')
+            if track!='nordschleife' and (opened.get('scene')!={'silverstone':'424 Silverstone Scene','le-mans':'424 Le Mans Scene','spa-francorchamps':'424 Spa Scene','goodwood':'424 Goodwood Scene'}[track] or opened.get('track')!=track):raise ValueError('The selected circuit did not initialize.')
             if settings is not None and (opened.get('contentApi')!=2 or opened.get('settingsVersion')!=settings['settingsVersion'] or opened.get('version')!=store.config['version'] or abs(opened.get('reverseGearLimiter',-1)-settings['reverseGearLimiter'])>0.000001):
                 raise ValueError('The base did not apply the required car settings.')
             if self.reference_fallback_api:

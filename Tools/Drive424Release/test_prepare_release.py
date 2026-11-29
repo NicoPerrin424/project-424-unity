@@ -1,3 +1,4 @@
+import hashlib
 """Local release selection and sequencing; no Unity, packaging or cloud access."""
 import contextlib
 import io
@@ -63,14 +64,14 @@ class PreparationTests(unittest.TestCase):
 
     def test_full_builds_one_base_per_platform_and_keeps_each_circuit_output(self):
         steps = prepare_release.plan(self.args('full'), self.tool)
-        self.assertEqual(len(steps), 6)
+        self.assertEqual(len(steps), 8)
         for platform in prepare_release.PLATFORMS:
             selected = [step for step in steps if step['platform'] == platform]
-            self.assertEqual([step['mode'] for step in selected], ['full', 'content', 'content'])
+            self.assertEqual([step['mode'] for step in selected], ['full', 'content', 'content', 'content'])
             self.assertEqual([step['track'] for step in selected], list(prepare_release.TRACKS))
             workspaces = {step['command'][step['command'].index('--workspace') + 1] for step in selected}
             self.assertEqual(workspaces, {str(self.output/'workspaces'/platform)})
-        self.assertEqual(len({step['output'] for step in steps}), 6)
+        self.assertEqual(len({step['output'] for step in steps}), 8)
         for step in steps:
             command = step['command']
             self.assertEqual(command[2], str(self.output/'source/Tools/Drive424Release/build.py'))
@@ -86,10 +87,10 @@ class PreparationTests(unittest.TestCase):
 
     def test_content_never_builds_a_player_and_settings_export_once_per_track(self):
         steps = prepare_release.plan(self.args('content'), self.tool)
-        self.assertEqual(len(steps), 6)
+        self.assertEqual(len(steps), 8)
         self.assertTrue(all('--content-only' in step['command'] for step in steps))
         steps = prepare_release.plan(self.args('settings'), self.tool)
-        self.assertEqual(len(steps), 3)
+        self.assertEqual(len(steps), 4)
         self.assertTrue(all('--settings-only' in step['command'] for step in steps))
         self.assertEqual({s['output'] for s in steps},
                          {str(self.output/'settings'/track) for track in prepare_release.TRACKS})
@@ -325,8 +326,8 @@ class FrozenSourceTests(unittest.TestCase):
         with patch('prepare_release.freeze', side_effect=lambda source, tool, dest: freeze(source, tool, dest, copy=self.copy)):
             prepare_release.execute(steps, output, run=run, freeze_from=(self.source, self.tool))
         evidence = json.loads((output/'preparation.json').read_text())
-        self.assertEqual(len(calls), 6)
-        self.assertEqual(evidence['completed'], 6)
+        self.assertEqual(len(calls), 8)
+        self.assertEqual(evidence['completed'], 8)
         self.assertTrue(evidence['snapshotVerifiedAfterBuilds'])
         self.assertEqual(evidence['snapshotId'], read_manifest(output/'source'/MANIFEST)['id'])
 
@@ -371,3 +372,41 @@ class SettingsBuildTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SpaGeometryTests(unittest.TestCase):
+    def test_restore_checks_chunk_hashes_guids_and_preserves_local_edits(self):
+        import gzip
+        from spa_geometry import restore, PATHS
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder); directory=root/'Tools/SpaGeometry'; directory.mkdir(parents=True)
+            entries=[]
+            for i, path in enumerate(sorted(PATHS)):
+                payload=(b'original geometry '+bytes([i]))*20
+                name=Path(path).name+'.part01.gz'
+                (directory/name).write_bytes(gzip.compress(payload))
+                entries.append(dict(path=path, archives=[name], size=len(payload),
+                    sha256=hashlib.sha256(payload).hexdigest(), metadata='fileFormatVersion: 2\nguid: '+str(i+1)*32+'\n'))
+            (directory/'manifest.json').write_text(json.dumps(dict(files=entries)))
+            restore(root); restore(root)
+            for entry in entries:
+                self.assertEqual(hashlib.sha256((root/entry['path']).read_bytes()).hexdigest(),entry['sha256'])
+                self.assertEqual((root/(entry['path']+'.meta')).read_text(),entry['metadata'])
+            altered=root/entries[0]['path'];altered.write_bytes(b'local edits')
+            with self.assertRaisesRegex(ValueError,'preserved'):restore(root)
+            self.assertEqual(altered.read_bytes(),b'local edits')
+
+    def test_oversized_expansion_fails_before_an_asset_or_metadata_becomes_visible(self):
+        import gzip
+        from spa_geometry import restore, PATHS
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);directory=root/'Tools/SpaGeometry';directory.mkdir(parents=True)
+            entries=[]
+            for i,path in enumerate(sorted(PATHS)):
+                name=Path(path).name+'.part01.gz';(directory/name).write_bytes(gzip.compress(b'too long'))
+                entries.append(dict(path=path,archives=[name],size=2,sha256='a'*64,
+                    metadata='guid: '+str(i+1)*32+'\n'))
+            (directory/'manifest.json').write_text(json.dumps(dict(files=entries)))
+            with self.assertRaisesRegex(ValueError,'declared size'):restore(root)
+            for path in PATHS:
+                self.assertFalse((root/path).exists());self.assertFalse((root/(path+'.meta')).exists())

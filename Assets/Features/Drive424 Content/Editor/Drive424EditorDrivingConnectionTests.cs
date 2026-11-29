@@ -12,21 +12,23 @@ public class Drive424EditorDrivingConnectionTests
         indexUrl = "https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex",
         chunkUrl = "https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk"
     };
-    [Test]
-    public void EditorReplayAccessRejectsWrongOwnerCircuitAndExpiry()
+    [TestCase("le-mans")]
+    [TestCase("spa-francorchamps")]
+    public void EditorReplayAccessRejectsWrongOwnerCircuitAndExpiry(string track)
     {
-        var access = Access();
-        Assert.Throws<System.IO.InvalidDataException>(() => Drive424RecordingAccess.SetEditorAccess(access, "other", "le-mans"));
+        var access = Access(); access.trackId = track;
+        Assert.Throws<System.IO.InvalidDataException>(() => Drive424RecordingAccess.SetEditorAccess(access, "other", track));
         Assert.Throws<System.IO.InvalidDataException>(() => Drive424RecordingAccess.SetEditorAccess(access, "editor-test", "silverstone"));
         access.expiresAt = 0;
-        Assert.Throws<System.IO.InvalidDataException>(() => Drive424RecordingAccess.SetEditorAccess(access, "editor-test", "le-mans"));
+        Assert.Throws<System.IO.InvalidDataException>(() => Drive424RecordingAccess.SetEditorAccess(access, "editor-test", track));
     }
-    [Test]
-    public void EditorReplayAccessRetainsBoundsAndOnlyItsOwnerCanClearIt()
+    [TestCase("le-mans")]
+    [TestCase("spa-francorchamps")]
+    public void EditorReplayAccessRetainsBoundsAndOnlyItsOwnerCanClearIt(string track)
     {
-        var access = Access();
+        var access = Access(); access.trackId = track;
         try {
-            Drive424RecordingAccess.SetEditorAccess(access, "editor-test", "le-mans");
+            Drive424RecordingAccess.SetEditorAccess(access, "editor-test", track);
             Assert.That(Drive424RecordingAccess.Current, Is.SameAs(access));
             Drive424RecordingAccess.ClearEditorAccess(Access());
             Assert.That(Drive424RecordingAccess.Current, Is.SameAs(access));

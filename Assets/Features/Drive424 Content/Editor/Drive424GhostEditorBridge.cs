@@ -33,7 +33,7 @@ namespace Perrinn.Drive424.Editor
         public Drive424GhostEditorBridge(string origin, string track, int port = Port, bool paired = false, bool replay = false)
         {
             if (origin != "https://perrinn.com" && origin != "http://localhost:4200") throw new ArgumentException("Unsupported website.");
-            if (track != "nordschleife" && track != "silverstone" && track != "le-mans") throw new ArgumentException("Unsupported track.");
+            if (track != "nordschleife" && track != "silverstone" && track != "le-mans" && track != "spa-francorchamps") throw new ArgumentException("Unsupported track.");
             Origin = origin; Track = track; Paired = paired; this.replay = paired && replay;
             var bytes = new byte[32]; using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes);
             Nonce = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();

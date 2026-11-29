@@ -16,7 +16,7 @@ CONTENT_OWNERS = frozenset(('nordschleife', 'car-424-geometry', 'car-424-texture
 
 
 def valid_cloud_object(path, name, platform="macos", track="nordschleife"):
-    if track not in ('nordschleife', 'silverstone', 'le-mans', 'goodwood'):return False
+    if track not in ('nordschleife', 'silverstone', 'le-mans', 'spa-francorchamps', 'goodwood'):return False
     owners = ('car-424-geometry', 'car-424-textures', track, track+'-geometry', track+'-textures', 'session-424-'+track)
     if path == 'car/car-settings.json':
         return bool(re.fullmatch(r'drive-424/releases/car-424-settings/[a-f0-9]{20,64}/data/car-settings\.json', name))
@@ -30,7 +30,7 @@ class ReleaseStore:
         self.config = config if isinstance(config, dict) else json.loads(Path(config).read_text())
         item = self.config
         self.schema = item.get('schemaVersion', 1)
-        if self.schema not in (1, 2) or item['track'] not in ('nordschleife', 'silverstone', 'le-mans', 'goodwood') or item['platform'] not in ('macos','windows') or not re.fullmatch('[a-f0-9]{20}', item['id']):
+        if self.schema not in (1, 2) or item['track'] not in ('nordschleife', 'silverstone', 'le-mans', 'spa-francorchamps', 'goodwood') or item['platform'] not in ('macos','windows') or not re.fullmatch('[a-f0-9]{20}', item['id']):
             raise ValueError('Unsupported circuit release.')
         if type(item['version']) is not int or not 1 <= item['version'] <= 1000000:
             raise ValueError('Invalid release version.')

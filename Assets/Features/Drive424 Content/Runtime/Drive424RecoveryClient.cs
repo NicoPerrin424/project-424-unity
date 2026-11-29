@@ -33,10 +33,11 @@ namespace Perrinn.Drive424
         {
             public int nordschleife, silverstone, goodwood;
             // JsonUtility cannot bind the hyphenated le-mans key; normalized before parsing.
-            public int leMans;
+            public int leMans, spaFrancorchamps;
             public bool Valid => nordschleife >= 0 && nordschleife <= 10 && silverstone >= 0 && silverstone <= 10
                 && leMans >= 0 && leMans <= 10 && goodwood >= 0 && goodwood <= 10
-                && nordschleife + silverstone + leMans + goodwood <= 10;
+                && spaFrancorchamps >= 0 && spaFrancorchamps <= 10
+                && nordschleife + silverstone + leMans + spaFrancorchamps + goodwood <= 10;
         }
         [Serializable] public sealed class SessionInfo
         {
@@ -199,7 +200,7 @@ namespace Perrinn.Drive424
                             if (output.Length > 4096) throw new IOException("Recovery response exceeded its limit.");
                             if (read == 4) throw new IOException("Recovery response exceeded its read limit.");
                         }
-                        return JsonUtility.FromJson<Reply>(Encoding.UTF8.GetString(output.ToArray()).Replace("\"le-mans\":", "\"leMans\":"));
+                        return JsonUtility.FromJson<Reply>(Encoding.UTF8.GetString(output.ToArray()).Replace("\"le-mans\":", "\"leMans\":").Replace("\"spa-francorchamps\":", "\"spaFrancorchamps\":"));
                     }
                 }
             } finally { lock (gate) { if (ReferenceEquals(active, request)) active = null; } }

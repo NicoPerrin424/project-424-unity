@@ -97,6 +97,8 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 	[HideInInspector] public float heave  = 0.0f;
 	[HideInInspector] public float pitch  = 0.0f;
 	[HideInInspector] public float rho = 0.0f;
+	// Metres above sea level at the centre of mass, sampled with aerodynamic density.
+	public float Altitude { get; private set; }
 	[HideInInspector] public float noDRSseg = 0.0f;
 
 	// Private members
@@ -368,8 +370,8 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 		Rigidbody rb = vehicle.cachedRigidbody;
 		float vSquared = rb.velocity.sqrMagnitude;
 		float y = rb.worldCenterOfMass.y;
-		float altitude = altitudeConverter.ToAltitude(y);
-		atmosphere.UpdateAtmosphere(altitude, deltaISA);
+		Altitude = altitudeConverter.ToAltitude(y);
+		atmosphere.UpdateAtmosphere(Altitude, deltaISA);
 		float dynamicPressure = (float)(atmosphere.Density * vSquared / 2.0);
 		return dynamicPressure;
 	}
@@ -400,7 +402,7 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 	{
 		public override int GetChannelCount ()
 		{
-			return 16;
+			return 17;
 		}
 
 
@@ -424,7 +426,7 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 			aeroAngleSemantic.SetRangeAndFormat(-5.0f, 5.0f, "0.00", "°", quantization:1);
 
 			Telemetry.SemanticInfo airDensitySemantic = new Telemetry.SemanticInfo();
-			airDensitySemantic.SetRangeAndFormat(1.15f, 1.19f, "0.0000", " kg/m³", quantization:0.05f, alternateFormat:"0.00");
+			airDensitySemantic.SetRangeAndFormat(1.10f, 1.23f, "0.0000", " kg/m³", quantization:0.05f, alternateFormat:"0.00");
 
 			Telemetry.SemanticInfo heavePitchSemantic = new Telemetry.SemanticInfo();
 			heavePitchSemantic.SetRangeAndFormat(0.0f, 150.0f, "0", " mm", quantization:1);
@@ -438,6 +440,9 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 
 			Telemetry.SemanticInfo steerAngleSemantic = new Telemetry.SemanticInfo();
 			steerAngleSemantic.SetRangeAndFormat(-steering.maxSteerAngle, steering.maxSteerAngle, "0.0", "°", quantization:5);
+
+			Telemetry.SemanticInfo altitudeSemantic = new Telemetry.SemanticInfo();
+			altitudeSemantic.SetRangeAndFormat(-100f, 1000f, "0.0", " m", quantization:10f);
 
 			// Fill-in channel information
 
@@ -461,6 +466,7 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 
 			channelInfo[14].SetNameAndSemantic("AeroHeave", Telemetry.Semantic.Custom, heavePitchSemantic);
 			channelInfo[15].SetNameAndSemantic("AeroPitch", Telemetry.Semantic.Custom, heavePitchSemantic);
+			channelInfo[16].SetNameAndSemantic("Altitude", Telemetry.Semantic.Custom, altitudeSemantic);
 		}
 
 
@@ -488,6 +494,7 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 
 			values[index+14] = aero.heave;
 			values[index+15] = aero.pitch;
+			values[index+16] = aero.Altitude;
 		}
 	}
 

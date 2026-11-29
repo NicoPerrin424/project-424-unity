@@ -12,6 +12,15 @@ class PairSessionTests(unittest.TestCase):
             trackId='le-mans', host='34.153.161.55', port=42486, expiresAt=int(time.time()*1000)+60000,
             ticket=base64.b64encode(b't'*128).decode(), key=base64.b64encode(b'k'*32).decode())
 
+    def test_spa_admission_keeps_owner_circuit_and_endpoint_checks(self):
+        value = dict(self.value(), trackId='spa-francorchamps')
+        self.assertEqual(validate_pair(value, 'driver', 'spa-francorchamps'), value)
+        for owner, track in [('other', 'spa-francorchamps'), ('driver', 'le-mans')]:
+            with self.subTest(owner=owner, track=track), self.assertRaises(ValueError):
+                validate_pair(value, owner, track)
+        with self.assertRaises(ValueError):
+            validate_pair(dict(value, host='127.0.0.1'), 'driver', 'spa-francorchamps')
+
     def test_autopilot_grant_handoff_is_optional_and_bounded(self):
         now = time.time() * 1000
         admission = dict(version=1, protocol='D4P1', accountUid='driver', sessionId='a'*32,
