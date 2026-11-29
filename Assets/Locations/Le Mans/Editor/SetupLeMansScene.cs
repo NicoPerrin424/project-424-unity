@@ -265,14 +265,6 @@ namespace Perrinn424.EditorTools
                     so.ApplyModifiedProperties();
                 }
 
-                Perrinn424.SpeedEstimatorSystem.MLSpeedEstimatorContainer ml = car.GetComponentInChildren<Perrinn424.SpeedEstimatorSystem.MLSpeedEstimatorContainer>();
-                if (ml != null)
-                {
-                    SerializedObject so = new SerializedObject(ml);
-                    so.FindProperty("lapTimer").objectReferenceValue = lapTimer;
-                    so.ApplyModifiedProperties();
-                }
-
                 Perrinn424.SpeedEstimatorSystem.KFSpeedEstimator kf = car.GetComponentInChildren<Perrinn424.SpeedEstimatorSystem.KFSpeedEstimator>();
                 if (kf != null)
                 {

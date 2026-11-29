@@ -12995,17 +12995,6 @@ PrefabInstance:
   m_Modification:
     m_TransformParent: {fileID: 773184386}
     m_Modifications:
-    - target: {fileID: 2353373484725641780, guid: deca9c939019064418f2f9d2c77dd6de,
-        type: 3}
-      propertyPath: lapTimer
-      value: 
-      objectReference: {fileID: 114863622256485037}
-    - target: {fileID: 2353373484725641780, guid: deca9c939019064418f2f9d2c77dd6de,
-        type: 3}
-      propertyPath: modelAsset
-      value: 
-      objectReference: {fileID: 5022602860645237092, guid: 3fbec756ec546d64a963be8b00a98398,
-        type: 3}
     - target: {fileID: 2353373484725641782, guid: deca9c939019064418f2f9d2c77dd6de,
         type: 3}
       propertyPath: m_Name

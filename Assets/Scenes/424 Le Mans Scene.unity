@@ -2447,11 +2447,6 @@ PrefabInstance:
   m_Modification:
     m_TransformParent: {fileID: 773184386}
     m_Modifications:
-    - target: {fileID: 2353373484725641780, guid: deca9c939019064418f2f9d2c77dd6de,
-        type: 3}
-      propertyPath: lapTimer
-      value: 
-      objectReference: {fileID: 2068048180}
     - target: {fileID: 2353373484725641782, guid: deca9c939019064418f2f9d2c77dd6de,
         type: 3}
       propertyPath: m_Name
