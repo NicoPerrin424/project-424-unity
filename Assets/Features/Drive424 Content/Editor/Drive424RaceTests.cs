@@ -264,7 +264,7 @@ namespace Perrinn.Drive424.EditorTools
                 SetUtc(green + 1); race.Step();
                 Assert.That(race.Held, Is.False);
                 float serving = penalty.RemainingSeconds;
-                Assert.That(serving, Is.InRange(1f, 8f));
+                Assert.That(serving, Is.InRange(.95f, 8f)); // Allow the first few milliseconds served after green.
                 race.Release();
                 Assert.That(penalty.RemainingSeconds, Is.EqualTo(serving).Within(.01f), "Leaving after green cannot erase the penalty.");
             } finally {

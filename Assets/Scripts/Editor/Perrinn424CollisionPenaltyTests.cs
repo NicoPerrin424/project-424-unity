@@ -29,7 +29,9 @@ public class Perrinn424CollisionPenaltyTests
         "Assets/Scenes/424 Le Mans Scene.unity"
     }.Where(File.Exists).ToArray();
 
-    [TestCase(.02f, 1.5f)]
+    [TestCase(.02f, 1f)]
+    [TestCase(.5f, 1f)]
+    [TestCase(.51f, 1.02f)]
     [TestCase(.75f, 1.5f)]
     [TestCase(1f, 2f)]
     [TestCase(2f, 4f)]
@@ -45,7 +47,7 @@ public class Perrinn424CollisionPenaltyTests
             penalty.UpdateFalseStart(false, false, 9);
             Assert.That(Remaining(10), Is.Zero, "Stationary cars are never penalized.");
             penalty.UpdateFalseStart(true, false, 10);
-            Assert.That(Remaining(10), Is.EqualTo(1.5f));
+            Assert.That(Remaining(10), Is.EqualTo(1f));
             penalty.UpdateFalseStart(false, false, 10 + early);
             Assert.That(Remaining(10 + early), Is.EqualTo(expected).Within(.0001f), "Stopping cannot erase or shorten the assessment.");
             penalty.UpdateFalseStart(false, true, 10 + early);
@@ -79,10 +81,12 @@ public class Perrinn424CollisionPenaltyTests
         } finally { Object.DestroyImmediate(root); }
     }
 
-    [TestCase(.02f, 1.5f)]
-    [TestCase(.2f, 1.5f)]
-    [TestCase(.5f, 1.5f)]
-    [TestCase(.74f, 1.5f)]
+    [TestCase(.02f, 1f)]
+    [TestCase(.2f, 1f)]
+    [TestCase(.49f, 1f)]
+    [TestCase(.5f, 1f)]
+    [TestCase(.51f, 1.02f)]
+    [TestCase(.74f, 1.48f)]
     [TestCase(.75f, 1.5f)]
     [TestCase(.76f, 1.52f)]
     [TestCase(.99f, 1.98f)]
@@ -107,7 +111,7 @@ public class Perrinn424CollisionPenaltyTests
             Assert.That(Remaining(10), Is.Zero, "An off-track spawn is not an excursion.");
             Sample(true, 10);
             Sample(false, 10);
-            Assert.That(Remaining(10), Is.EqualTo(1.5f));
+            Assert.That(Remaining(10), Is.EqualTo(1f));
             Sample(false, 10 + offTrackSeconds);
             Assert.That(Remaining(10 + offTrackSeconds), Is.EqualTo(expected).Within(.0001));
             Sample(true, 10 + offTrackSeconds);
@@ -255,9 +259,27 @@ public class Perrinn424CollisionPenaltyTests
                 var penalty = root.GetComponent<Perrinn424CollisionPenalty>();
                 Assert.That(penalty, Is.Not.Null);
                 penalty.limiter = .4f; // Simulate an existing downloaded car bundle.
+                var serialized = new SerializedObject(penalty);
+                var probes = new[] {
+                    (Transform)serialized.FindProperty("leftTrackProbe").objectReferenceValue,
+                    (Transform)serialized.FindProperty("rightTrackProbe").objectReferenceValue
+                };
+                var parents = probes.Select(probe => probe.parent).ToArray();
+                var positions = probes.Select(probe => root.transform.InverseTransformPoint(probe.position)).ToArray();
                 penalty.OnEnableVehicle();
                 Assert.That(penalty.limiter, Is.EqualTo(.1f));
                 penalty.OnDisableVehicle();
+                // Re-enabling must not keep moving the wheel-mounted probes outward.
+                penalty.OnEnableVehicle();
+                penalty.OnDisableVehicle();
+                for (int i = 0; i < probes.Length; i++)
+                {
+                    var position = root.transform.InverseTransformPoint(probes[i].position);
+                    Assert.That(position.x, Is.EqualTo(i == 0 ? -1.5f : 1.5f).Within(.0001f));
+                    Assert.That(position.y, Is.EqualTo(positions[i].y).Within(.0001f));
+                    Assert.That(position.z, Is.EqualTo(positions[i].z).Within(.0001f));
+                    Assert.That(probes[i].parent, Is.EqualTo(parents[i]));
+                }
                 var hull = root.transform.Find("Collider").GetComponent<MeshCollider>();
                 Assert.That(hull, Is.Not.Null);
                 Assert.That(penalty.bodyCollider, Is.EqualTo(hull));

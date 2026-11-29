@@ -9,11 +9,12 @@ using VehiclePhysics;
 [RequireComponent(typeof(Perrinn424CarController))]
 public class Perrinn424CollisionPenalty : VehicleBehaviour
 {
-    public const float MinimumTrackPenaltySeconds = 1.5f;
+    public const float MinimumTrackPenaltySeconds = 1f;
     public const float MaximumTrackPenaltySeconds = 8f;
     const float TrackPenaltySecondsPerSecond = 2f;
 
     const float TrackSampleInterval = .02f;
+    const float TrackProbeWidth = 3f;
     const float TrackRayStart = 1.5f;
     const float TrackRayLength = 4f;
     const int TrackHitCapacity = 16;
@@ -60,6 +61,8 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
         m_heldTrackSeconds = 0;
         m_wasOnTrack = false;
         ClearFalseStart();
+        ConfigureTrackProbe(leftTrackProbe, -TrackProbeWidth * .5f);
+        ConfigureTrackProbe(rightTrackProbe, TrackProbeWidth * .5f);
         m_car = vehicle as Perrinn424CarController;
         if (m_car == null) return;
         m_car.collisionPenalty = this;
@@ -153,6 +156,16 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     {
         if (!IsDetectingBodyContact || contact != bodyCollider) return;
         BodyContact?.Invoke();
+    }
+
+    void ConfigureTrackProbe(Transform probe, float lateralPosition)
+    {
+        if (probe == null) return;
+        // Existing downloaded bundles retain their authored 2.75 m spacing.
+        // Preserve the wheel parent, height and axle position while updating the allowance.
+        Vector3 position = transform.InverseTransformPoint(probe.position);
+        position.x = lateralPosition;
+        probe.position = transform.TransformPoint(position);
     }
 
     void BindTrackLimits()

@@ -261,6 +261,8 @@ public class SilverstoneCircuitTests
             (Transform)serialized.FindProperty("leftTrackProbe").objectReferenceValue,
             (Transform)serialized.FindProperty("rightTrackProbe").objectReferenceValue
         };
+        Assert.That(car.transform.InverseTransformPoint(probes[0].position).x, Is.EqualTo(-1.5f).Within(.001f));
+        Assert.That(car.transform.InverseTransformPoint(probes[1].position).x, Is.EqualTo(1.5f).Within(.001f));
         Assert.That(penalty.Limiter, Is.EqualTo(1), "Spawning must not count as leaving the circuit.");
 
         var reference = car.GetComponentInChildren<Autopilot>(true).recordedLap;
@@ -314,9 +316,9 @@ public class SilverstoneCircuitTests
         Assert.That(penalty.Limiter, Is.EqualTo(1), "One probe on track is enough.");
         Place(outside.Value + across * .4f);
         yield return WaitForPhysics(.06f);
-        Assert.That(penalty.Limiter, Is.EqualTo(.4f));
+        Assert.That(penalty.Limiter, Is.EqualTo(.1f));
         yield return WaitForPhysics(4f);
-        Assert.That(penalty.Limiter, Is.EqualTo(.4f), "Time off track cannot serve the penalty.");
+        Assert.That(penalty.Limiter, Is.EqualTo(.1f), "Time off track cannot serve the penalty.");
         Assert.That(penalty.RemainingSeconds, Is.EqualTo(8));
         var dash = car.GetComponentInChildren<DashboardDisplay>(true);
         dash.UpdateVehicle();
@@ -335,7 +337,7 @@ public class SilverstoneCircuitTests
         Assert.That(dash.collisionDisplay.activeSelf, Is.False);
         Place(outside.Value + across * .4f);
         yield return WaitForPhysics(.06f);
-        Assert.That(penalty.Limiter, Is.EqualTo(.4f), "One probe returning re-arms the detector.");
+        Assert.That(penalty.Limiter, Is.EqualTo(.1f), "One probe returning re-arms the detector.");
     }
 
     [UnityTest]
