@@ -403,6 +403,74 @@ public class Perrinn424VrSettingsTests
     }
 #endif
 
+#if ENABLE_INPUT_SYSTEM
+    [UnityTest]
+    public IEnumerator SharedKeyboardRetainsEventsAcrossVrPollingAndCurrentDeviceChanges()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        EnsureCompatibilityInputLoop();
+        var background = InputSystem.settings.backgroundBehavior;
+        var routing = InputSystem.settings.editorInputBehaviorInPlayMode;
+        InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+        InputSystem.settings.editorInputBehaviorInPlayMode = UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        var keyboard = InputSystem.AddDevice<Keyboard>();
+        var secondary = InputSystem.AddDevice<Keyboard>();
+        var update = typeof(VersionCompatibility.UnityInput).GetMethod("DoUpdate", BindingFlags.Static | BindingFlags.NonPublic);
+        try {
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.UpArrow, Key.M));
+            InputSystem.Update();
+            // A later polling snapshot/current-device change must not invent a physical release.
+            InputState.Change(keyboard, new KeyboardState(), InputState.currentUpdateType);
+            secondary.MakeCurrent();
+            update.Invoke(null, null);
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.UpArrow), Is.True);
+            Assert.That(VersionCompatibility.UnityInput.GetKeyDownUnfiltered(VersionCompatibility.UnityKey.M), Is.True);
+            Assert.That(VersionCompatibility.UnityInput.anyKey, Is.True);
+            yield return null;
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.UpArrow), Is.True);
+            Assert.That(VersionCompatibility.UnityInput.GetKeyDownUnfiltered(VersionCompatibility.UnityKey.M), Is.False);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState()); InputSystem.Update();
+            update.Invoke(null, null);
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.UpArrow), Is.False);
+            Assert.That(VersionCompatibility.UnityInput.GetKeyUp(VersionCompatibility.UnityKey.UpArrow), Is.True);
+            Assert.That(VersionCompatibility.UnityInput.anyKey, Is.False);
+
+            var keyboardType = typeof(VersionCompatibility.UnityInput).Assembly.GetType("VersionCompatibility.UnityKeyboardInput");
+            var focus = keyboardType.GetMethod("FocusChanged", BindingFlags.Static | BindingFlags.NonPublic);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W)); InputSystem.Update();
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.W), Is.True);
+            focus.Invoke(null, new object[] { false });
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.W), Is.False);
+            focus.Invoke(null, new object[] { true });
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W)); InputSystem.Update();
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.W), Is.False, "Focus recovery requires release before re-press.");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState()); InputSystem.Update();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W)); InputSystem.Update();
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.W), Is.True);
+            InputSystem.ResetDevice(keyboard);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W)); InputSystem.Update();
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.W), Is.False);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState()); InputSystem.Update();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.Escape)); InputSystem.Update();
+            VersionCompatibility.UnityInput.UpdateFocusedControl("text field"); update.Invoke(null, null);
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.W), Is.False, "Typing must not drive the car.");
+            Assert.That(VersionCompatibility.UnityInput.anyKey, Is.False);
+            Assert.That(VersionCompatibility.UnityInput.escapeKeyPressed, Is.True);
+            update.Invoke(null, null);
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.W), Is.True);
+            InputSystem.DisableDevice(keyboard);
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.W), Is.False);
+        } finally {
+            InputSystem.RemoveDevice(keyboard); InputSystem.RemoveDevice(secondary);
+            InputSystem.settings.backgroundBehavior = background;
+            InputSystem.settings.editorInputBehaviorInPlayMode = routing;
+        }
+        yield return new ExitPlayMode();
+    }
+#endif
+
     [Test]
     public void MouseRequiresPressAndReleaseOnTheSameButton()
     {

@@ -1000,7 +1000,7 @@ public static class UnityInput
 			{
 			// Key.None throws an Out Of Range exception in Keyboard.current[]
 			Key keyCode = m_keys[(int)key];
-			return keyCode != Key.None && !m_inputFocused && Keyboard.current != null? Keyboard.current[keyCode].isPressed : false;
+			return !m_inputFocused && UnityKeyboardInput.Read(keyCode);
 			}
 		}
 
@@ -1023,7 +1023,7 @@ public static class UnityInput
 			{
 			// Key.None throws an Out Of Range exception in Keyboard.current[]
 			Key keyCode = m_keys[(int)key];
-			return keyCode != Key.None && !m_inputFocused && Keyboard.current != null? Keyboard.current[keyCode].wasPressedThisFrame : false;
+			return !m_inputFocused && UnityKeyboardInput.Read(keyCode, 1);
 			}
 		}
 
@@ -1046,7 +1046,7 @@ public static class UnityInput
 			{
 			// Key.None throws an Out Of Range exception in Keyboard.current[]
 			Key keyCode = m_keys[(int)key];
-			return keyCode != Key.None && Keyboard.current != null? Keyboard.current[keyCode].wasReleasedThisFrame : false;
+			return UnityKeyboardInput.Read(keyCode, -1);
 			}
 		}
 
@@ -1070,12 +1070,10 @@ public static class UnityInput
 
 		// "AnyKey" includes any mouse button, as they're included in the UnityKey list
 
-		Keyboard keyboard = Keyboard.current;
-		if (!m_inputFocused && keyboard != null)
+		if (!m_inputFocused)
 			{
-			ButtonControl anyKey = Keyboard.current.anyKey;
-			m_anyKey = m_anyMouseButton || anyKey.isPressed;
-			m_anyKeyDown = m_anyMouseButtonDown || anyKey.wasPressedThisFrame;
+			m_anyKey = m_anyMouseButton || UnityKeyboardInput.Any();
+			m_anyKeyDown = m_anyMouseButtonDown || UnityKeyboardInput.Any(1);
 			}
 		else
 			{
@@ -1085,7 +1083,7 @@ public static class UnityInput
 
 		// Escape key presses bypassing input focus
 
-		m_escapeKeyPressed = keyboard != null && keyboard.escapeKey.wasPressedThisFrame;
+		m_escapeKeyPressed = UnityKeyboardInput.Read(Key.Escape, 1);
 		}
 
 
@@ -1195,7 +1193,10 @@ public static class UnityInput
 	static UnityInput ()
 		{
 		// NOTE: The constructor is not called if there's no code referring the UnityInput class.
-		InjectPlayerLoopSystems();
+		#if !ENABLE_LEGACY_INPUT_MANAGER
+        UnityKeyboardInput.Initialize();
+        #endif
+        InjectPlayerLoopSystems();
 		}
 
 
