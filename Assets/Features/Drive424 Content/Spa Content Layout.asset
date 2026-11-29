@@ -579,6 +579,16 @@ MonoBehaviour:
     - {fileID: 2100000, guid: 7ec7062eaba784b93a50e32579f8a5af, type: 2}
     - {fileID: 2100000, guid: 7ff1a55426bd7434db6e7120f3affbb9, type: 2}
     - {fileID: 2100000, guid: c427dd770012148b79af0ab4aea908b0, type: 2}
+    - {fileID: 4300000, guid: 2df76073d054d49578ee97fe4045aa78, type: 2}
+    - {fileID: 4300000, guid: 503918b8199514b3ea47173a712f0504, type: 2}
+    - {fileID: 4300000, guid: 793d13fd36627451f95107f7707ed399, type: 2}
+    - {fileID: 4300000, guid: b94bf333799cb42a8a938b100fa8c276, type: 2}
+    - {fileID: 4300000, guid: b13e714cfe0e9436e8ced5d9286a1a26, type: 2}
+    - {fileID: 4300000, guid: 07701b319c88d460896a127992d6d670, type: 2}
+    - {fileID: 4300000, guid: bef06e161873b4fc4aad217825bdbda9, type: 2}
+    - {fileID: 4300000, guid: 77e9230915e7c4b49a403b3504195b72, type: 2}
+    - {fileID: 4300000, guid: dc9a82bf1b1094e5c9a825fd0dbc0e07, type: 2}
+    - {fileID: 4300000, guid: 5ddcb63e1542d46e6bf7b8d02a42b12b, type: 2}
   - owner: spa-francorchamps-textures
     assets:
     - {fileID: 2800000, guid: 1cf42b001b52f4eebbe9d6f4420831a0, type: 3}

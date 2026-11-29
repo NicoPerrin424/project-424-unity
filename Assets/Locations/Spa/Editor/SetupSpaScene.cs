@@ -18,6 +18,7 @@ public static class SetupSpaScene
 {
     public const string ScenePath = "Assets/Scenes/424 Spa Scene.unity";
     public const string Root = "Assets/Locations/Spa/";
+    public const string ReferencePath = Root + "Spa reference.asset";
     [Serializable] public class TextureEntry { public string material, texture; public int mode; }
     [Serializable] public class TextureMap { public TextureEntry[] entries; }
 
@@ -26,6 +27,8 @@ public static class SetupSpaScene
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) throw new InvalidOperationException("Exit Play Mode first.");
         if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        var reference = AssetDatabase.LoadAssetAtPath<RecordedLap>(ReferencePath);
+        if (!reference || reference.Count < 2) throw new InvalidOperationException("Missing Spa reference lap.");
         var scene = EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
         foreach (string name in new[] { "Silverstone Graphics", "Silverstone Physics", "Silverstone TV Cameras" }) Remove(name);
         var car = Object.FindObjectOfType<Perrinn424CarController>();
@@ -37,8 +40,7 @@ public static class SetupSpaScene
         for (int i = timer.transform.childCount - 1; i >= 0; i--) Object.DestroyImmediate(timer.transform.GetChild(i).gameObject);
         timer.name = "Spa Timing";
         timer.startCounting = false;
-        // No Spa driving recording was supplied. Keep other circuits' autopilot
-        // and reference deltas out of this scene; timing is authored separately.
+        // Replace inherited driving references with Spa; keep other circuit benchmarks cleared.
         var autopilot = car.GetComponentInChildren<Autopilot>(true);
         foreach (var behaviour in car.GetComponentsInChildren<MonoBehaviour>(true))
         {
@@ -53,6 +55,11 @@ public static class SetupSpaScene
             if (behaviour.GetType().Name == "PerformanceBenchmarkController" || behaviour is PerformanceBenchmarkTelemetryProvider) behaviour.enabled = false;
             PrefabUtility.RecordPrefabInstancePropertyModifications(behaviour);
         }
+        autopilot.recordedLap = reference;
+        var pathDrawer = car.GetComponentInChildren<PathDrawer>(true);
+        pathDrawer.recordedLap = reference;
+        PrefabUtility.RecordPrefabInstancePropertyModifications(autopilot);
+        PrefabUtility.RecordPrefabInstancePropertyModifications(pathDrawer);
         var aero = car.GetComponentInChildren<Perrinn424Aerodynamics>(true);
         var aeroData = new SerializedObject(aero); aeroData.FindProperty("noDRSSegment").ClearArray(); aeroData.ApplyModifiedPropertiesWithoutUndo();
         var regen = car.GetComponentInChildren<Perrinn424RegenPower>(true);
@@ -106,6 +113,7 @@ public static class SetupSpaScene
         SpaSurfacePatch.Apply(graphics, physics);
         EditorSceneManager.SaveScene(scene, ScenePath);
         AssetDatabase.SaveAssets();
+        SpaGraphicsOptimization.Apply400();
         Debug.Log("SPA_SCENE_CREATED " + ScenePath);
     }
 

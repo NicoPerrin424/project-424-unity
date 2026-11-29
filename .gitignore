@@ -77,3 +77,7 @@ __pycache__/
 
 # Spa FBX bytes are restored from the lossless Tools/SpaGeometry archives.
 /Assets/Locations/Spa/Geometry/*.fbx
+/PerformanceResults/
+/Assets/TrackPerformance/
+/Assets/TrackPerformance.meta
+/Tools/TrackPerformance/.venv/

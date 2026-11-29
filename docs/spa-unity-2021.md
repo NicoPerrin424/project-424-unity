@@ -1,6 +1,8 @@
 # Spa-Francorchamps
 
-Open `Assets/Scenes/424 Spa Scene.unity`. The scene uses the shared current 424 car for manual driving. Its normal staging position is approximately 550 m before the control line, on the approach before the final chicane's braking zone. Race starts use a separate grid anchor. There is no supplied compatible Spa driving recording, so autopilot and reference deltas remain unavailable until a reference is recorded and accepted through the existing workflow.
+Open `Assets/Scenes/424 Spa Scene.unity`. The scene uses the shared current 424 car for manual driving. Its normal staging position is approximately 550 m before the control line, on the approach before the final chicane's braking zone. Race starts use a separate grid anchor. The scene's saved reference is Nico's 1:45.703 lap from 29 November 2026 in `Assets/Locations/Spa/Spa reference.asset` (5,286 samples at 50 Hz). Manual driving remains the default; press **Q** for autopilot. Scene rebuilds retain this Spa reference. Packaged Drive 424 continues to select its driving reference from the leaderboard through the existing workflow.
+
+The reference was converted from the accepted server package with SHA-256 `372b91c04e43a664594957b4050e52c4425a8bc596d2d42b7f1dfbcdf2993c98`, using the existing `RecordedLap` position, rotation and control units. The recorded elapsed times differ from the asset's 50 Hz sample clock by less than 0.05 ms; all samples and the measured lap duration are retained.
 
 ## Timing and grid
 
@@ -30,4 +32,10 @@ TV mode uses 18 fixed 18° shots, with separate Eau Rouge/Raidillon views, two K
 
 Focused EditMode filters are `SpaSceneTests`, `SpaDrivingTests`, `SpaSurfaceTests`, `SpaGeometryTests` and `SpaTvCameraTests`. They cover road contacts, manual acceleration, timing order, grid footprints, track-limit restriction/recovery, opaque surfaces, the visual repair, lossless model restoration and preservation of local source edits. Run disposable Editors with `-forgetProjectPath -noaudio` and muted test output.
 
-Performance optimization remains separate work; the scene retains unsplit source graphics. No performance acceptance claim follows from these functional tests.
+## Rendering optimization
+
+Scene rebuilds and **PERRINN 424 → Circuits → Spa → Optimize graphics** partition large graphics meshes into 400 m world-space cells. Complete triangles retain their source positions, normals, tangents, colours, UVs, materials and renderer settings. The source FBX files, 89 collision meshes, surface repair, timing and TV rig remain intact. Original renderers stay disabled in the authored scene so the partition can be regenerated from source.
+
+`Spatial Graphics/` contains generated meshes packed into assets below 90 MiB. Regeneration replaces that folder. Keep intentional source edits in the source model and its restoration workflow, rather than editing generated meshes. `SpaGraphicsOptimizationTests` checks exact triangle attributes, materials, renderer state, collision preservation, regeneration and file-size limits.
+
+[Track performance tools](../Tools/TrackPerformance/README.md) define the repeatable Silverstone, Le Mans and Spa rendering comparison. The 400 m setting balances visibility culling with chunk and draw-call overhead. The harness records frame times, drawing counters, memory and matched-pose renders, with repeated passes and a final reference control. Fixed-view rendering results exclude driving physics, HUD, mirrors and post effects; full driving, multiplayer and VR acceptance remain separate checks on the target hardware.

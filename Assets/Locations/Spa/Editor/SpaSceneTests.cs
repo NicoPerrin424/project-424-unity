@@ -17,13 +17,28 @@ public sealed class SpaSceneTests
         if (EditorApplication.isPlaying) yield return new ExitPlayMode();
     }
 
-    [Test] public void SavedPreviewHasSharedCarAndNoInheritedCircuitReferences()
+    [Test] public void SavedSceneHasSharedCarAndOnlySpaDrivingReferences()
     {
         var scene = EditorSceneManager.OpenScene(SetupSpaScene.ScenePath);
         var car = Object.FindObjectOfType<Perrinn424CarController>();
         Assert.That(PrefabUtility.GetPrefabAssetPathOfNearestInstanceRoot(car), Is.EqualTo("Assets/424 Setups/PERRINN 424 Nordschleife.prefab"));
         Assert.That(car.GetComponent<Rigidbody>().mass, Is.EqualTo(740));
-        Assert.That(car.GetComponentInChildren<Autopilot>(true).HasReference, Is.False);
+        var reference = AssetDatabase.LoadAssetAtPath<RecordedLap>(SetupSpaScene.ReferencePath);
+        Assert.That(reference, Is.Not.Null);
+        Assert.That(reference.lapTime, Is.EqualTo(105.70310974121094f).Within(.00001f));
+        Assert.That(reference.frequency, Is.EqualTo(50));
+        Assert.That(reference.Count, Is.EqualTo(5286));
+        var autopilot = car.GetComponentInChildren<Autopilot>(true);
+        Assert.That(autopilot.HasReference, Is.True);
+        Assert.That(autopilot.recordedLap, Is.SameAs(reference));
+        Assert.That(new SerializedObject(autopilot).FindProperty("autoStart").boolValue, Is.False);
+        Assert.That(car.GetComponentInChildren<PathDrawer>(true).recordedLap, Is.SameAs(reference));
+        Assert.That(reference.timestamp, Is.EqualTo(1795958409));
+        Assert.That(reference.samples.All(sample => sample.speed >= 0 && sample.speed <= 200
+            && sample.throttle >= 0 && sample.throttle <= 100 && sample.brake >= 0 && sample.brake <= 100
+            && sample.drsPosition >= 0 && sample.drsPosition <= 100), Is.True);
+        Assert.That(Vector3.Distance(reference[0].position, reference[reference.Count - 1].position), Is.LessThan(2));
+        Assert.That((reference.Count - 1) / reference.frequency, Is.EqualTo(reference.lapTime).Within(1 / reference.frequency));
         Assert.That(Object.FindObjectOfType<LapTimer>().startCounting, Is.False);
         Assert.That(Object.FindObjectOfType<LapTimer>().GetComponentsInChildren<LapSectorMark>().Select(m => m.sector).OrderBy(n => n), Is.EqualTo(new[] { 0, 1, 2 }));
         foreach (var root in scene.GetRootGameObjects()) foreach (var transform in root.GetComponentsInChildren<Transform>(true)) {
@@ -33,7 +48,8 @@ public sealed class SpaSceneTests
         foreach (var behaviour in car.GetComponentsInChildren<MonoBehaviour>(true)) {
             var p = new SerializedObject(behaviour).GetIterator();
             while (p.Next(true)) if (p.propertyType == SerializedPropertyType.ObjectReference)
-                Assert.That(p.objectReferenceValue is RecordedLap, Is.False, behaviour.name + "." + p.propertyPath);
+                if (p.objectReferenceValue is RecordedLap lap)
+                    Assert.That(lap, Is.SameAs(reference), behaviour.name + "." + p.propertyPath);
         }
         var penalty = new SerializedObject(car.GetComponent<Perrinn424CollisionPenalty>());
         Assert.That(penalty.FindProperty("trackLimitsColliderPrefix").stringValue, Is.EqualTo("1ROAD_"));
