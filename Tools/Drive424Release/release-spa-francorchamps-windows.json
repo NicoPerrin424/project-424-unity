@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 2,
+  "contentApi": 2,
+  "settingsFile": "car/car-settings.json",
+  "bucket": "perrinn-d5fc1.appspot.com",
+  "prefix": "drive-424/releases/spa-francorchamps/63c152308b55fcf61bf6/StandaloneWindows64",
+  "id": "63c152308b55fcf61bf6",
+  "track": "spa-francorchamps",
+  "platform": "windows",
+  "version": 1,
+  "files": {
+    "v1/catalog.json": {
+      "size": 134510,
+      "sha256": "1fa7b95f2bb15a3e7303ede8fc64865feff2528a30c2858649f37a5cac852667",
+      "object": "drive-424/releases/session-424-spa-francorchamps/1fa7b95f2bb15a3e7303ede8fc64865feff2528a30c2858649f37a5cac852667/StandaloneWindows64/v1/catalog.json"
+    },
+    "v1/car-424-geometry_assets_all_953b148bb2e7de601552d791e11cd873.bundle": {
+      "size": 18933254,
+      "sha256": "0578ae00fada7af45bf0d448b4ab4391b197b3d2e8b5e7c7395291657b82e6e3",
+      "object": "drive-424/releases/car-424-geometry/0578ae00fada7af45bf0d448b4ab4391b197b3d2e8b5e7c7395291657b82e6e3/StandaloneWindows64/v1/car-424-geometry_assets_all_953b148bb2e7de601552d791e11cd873.bundle"
+    },
+    "v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle": {
+      "size": 383468553,
+      "sha256": "06f75ea378ff7923fe7c4a993cfe6705b8adfcd3148ae55c07c358140a2483f0",
+      "object": "drive-424/releases/car-424-textures/06f75ea378ff7923fe7c4a993cfe6705b8adfcd3148ae55c07c358140a2483f0/StandaloneWindows64/v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle"
+    },
+    "v1/drive424-shared-shaders_unitybuiltinshaders_b593aa877501aacf61ff9580554dbcde.bundle": {
+      "size": 210267,
+      "sha256": "e6204d047198b52952fc691a0e12a401a75e7d481ff3bbe5e2e96f055beddd8a",
+      "object": "drive-424/releases/session-424-spa-francorchamps/e6204d047198b52952fc691a0e12a401a75e7d481ff3bbe5e2e96f055beddd8a/StandaloneWindows64/v1/drive424-shared-shaders_unitybuiltinshaders_b593aa877501aacf61ff9580554dbcde.bundle"
+    },
+    "v1/session-424-spa-francorchamps_scenes_all_ead297d264895bd2ad1ed8a198f62056.bundle": {
+      "size": 26359241,
+      "sha256": "0266a27e35d63c846d94423bce97f0a08864e9a9cc80fb7194607527a6798420",
+      "object": "drive-424/releases/session-424-spa-francorchamps/0266a27e35d63c846d94423bce97f0a08864e9a9cc80fb7194607527a6798420/StandaloneWindows64/v1/session-424-spa-francorchamps_scenes_all_ead297d264895bd2ad1ed8a198f62056.bundle"
+    },
+    "v1/spa-francorchamps-geometry_assets_all_24752e834eccf09c8baeeb6bae049b94.bundle": {
+      "size": 37776060,
+      "sha256": "f6b2bfede83c242340c868ebd69989f3258b7981b1e51a786526f9a71d2bb5ff",
+      "object": "drive-424/releases/spa-francorchamps-geometry/f6b2bfede83c242340c868ebd69989f3258b7981b1e51a786526f9a71d2bb5ff/StandaloneWindows64/v1/spa-francorchamps-geometry_assets_all_24752e834eccf09c8baeeb6bae049b94.bundle"
+    },
+    "v1/spa-francorchamps-textures_assets_all_5712ee3c62fac4dadecc49cd6580eac6.bundle": {
+      "size": 68551685,
+      "sha256": "5a74d7ec9403b60263b2d64747f763b838c270a1f7bb7d20d8b0cf23e506fcbf",
+      "object": "drive-424/releases/spa-francorchamps-textures/5a74d7ec9403b60263b2d64747f763b838c270a1f7bb7d20d8b0cf23e506fcbf/StandaloneWindows64/v1/spa-francorchamps-textures_assets_all_5712ee3c62fac4dadecc49cd6580eac6.bundle"
+    },
+    "car/car-settings.json": {
+      "size": 120,
+      "sha256": "0fa55e53f5c0ab39709bb3bedbde6161374ec28c284b4afff879f5ae97972cbc",
+      "object": "drive-424/releases/car-424-settings/0fa55e53f5c0ab39709bb3bedbde6161374ec28c284b4afff879f5ae97972cbc/data/car-settings.json"
+    }
+  },
+  "competition": {
+    "schemaVersion": 1,
+    "trackId": "spa-francorchamps",
+    "physicsRevision": "15",
+    "setupRevision": "1",
+    "geometryRevision": "1",
+    "timingRevision": "1",
+    "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":2.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
+    "setupFingerprint": "b59f01f236fb250b2412177da25c3a3ec6de29c19b0594a7858dbcaa3d802cf5",
+    "id": "16a46910b66459b23cbe8cc373058e2fbf5ee1a0d6ff4ffbd62cacfc726615b7"
+  },
+  "contentVersions": {
+    "circuit": {
+      "id": "44a0690fa596b46628ce221fe514c6a4d4969624e4669e977a0390b5d44d9025",
+      "publishedAt": "2026-11-29T12:43:43.474Z"
+    },
+    "carModel": {
+      "id": "8b92bedc41adb87db4a60c8f66bbdbf64173eadbaa649bd5a6eac8d93742e96e",
+      "publishedAt": "2026-11-25T10:40:36.140Z"
+    },
+    "carSettings": {
+      "id": "4aaa3ead93583e04502b17a608ba1ebfdb1cc529c0801a2f4347af14e8f0c269",
+      "publishedAt": "2026-11-06T16:22:24.697Z"
+    }
+  }
+}
