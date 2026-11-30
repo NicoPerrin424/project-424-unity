@@ -131,6 +131,7 @@ namespace Perrinn.Drive424
             Drive424SimulationRestart.CanRestart = CanRestart;
             yield return LoadCircuit();
             loaded = true;
+            VehiclePhysics.UI.Drive424DiagnosticCapture.Install(gameObject);
             WriteResult(true, appliedVehicles, sceneName);
             Debug.Log("DRIVE424_" + track.ToUpperInvariant() + "_OPENED vehicles=" + appliedVehicles);
             if (Argument("-drive424VerifyVisuals") == "yes") {

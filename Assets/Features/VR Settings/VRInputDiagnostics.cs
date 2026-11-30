@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using UnityEngine;
 using UnityEngine.XR;
 using UnityEngine.XR.Management;
@@ -78,6 +80,44 @@ namespace VehiclePhysics.UI
             }
         }
 
+        [Serializable] sealed class TransferReady
+        {
+            public string id, sha256;
+            public int revision, size;
+            public bool complete;
+        }
+        public static void WriteTransfer(string text, int revision, bool complete)
+        {
+            if (Application.isEditor) return;
+            var args = Environment.GetCommandLineArgs();
+            if (args.Length > 128) return;
+            string path = null, run = null, data = null;
+            for (int i = 0; i + 1 < args.Length; i++) {
+                if (args[i] == "-drive424DiagnosticsPath") path = args[i + 1];
+                if (args[i] == "-drive424DiagnosticsRun") run = args[i + 1];
+                if (args[i] == "-drive424DataPath") data = args[i + 1];
+            }
+            TryWriteTransfer(path, data, run, text, revision, complete);
+        }
+        public static bool TryWriteTransfer(string path, string data, string run, string text, int revision, bool complete)
+        {
+            if (revision != 1 && revision != 2) return false;
+            if (string.IsNullOrEmpty(path) || path.Length > 2048 || string.IsNullOrEmpty(data) || string.IsNullOrEmpty(run)
+                || !Regex.IsMatch(run, "^[a-f0-9]{32}$")) return false;
+            var comparison = Application.platform == RuntimePlatform.WindowsPlayer ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            string expected = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(data)), "diagnostics-transfer.jsonl");
+            if (!string.Equals(Path.GetFullPath(path), expected, comparison)) return false;
+            byte[] bytes = Encoding.UTF8.GetBytes(text);
+            if (bytes.Length > 2 * VRInputDiagnosticReport.MaxBytes) return false;
+            File.WriteAllBytes(path, bytes);
+            using (var sha = SHA256.Create()) {
+                var marker = new TransferReady { id = run, revision = revision, complete = complete, size = bytes.Length,
+                    sha256 = BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant() };
+                File.WriteAllText(Path.ChangeExtension(path, ".ready"), JsonUtility.ToJson(marker), new UTF8Encoding(false));
+            }
+            return true;
+        }
+
         public static void SavePlayerLog()
         {
             if (Application.isEditor) return;
@@ -95,7 +135,7 @@ namespace VehiclePhysics.UI
             public string capture, utc, buildGuid, graphicsDevice, graphicsVersion, stereoMode;
             public bool startupFallback, startupReady;
             public int durationSeconds = 60, sampleHz = 4, maxRecords = VRInputDiagnosticReport.MaxRecords, maxInputSystemDevices = 32;
-            public string notes = "Local only. No poses/coordinates, typed text, identities or window titles. Periodic samples can miss brief presses; mouse/focus events also request a sample. -1 means unavailable. Diagnostics do not establish end-to-end input latency.";
+            public string notes = "Technical diagnostics only. No poses/coordinates, typed text, identities or window titles. Raw engine logs stay local. Periodic samples can miss brief presses; mouse/focus events also request a sample. -1 means unavailable. Diagnostics do not establish end-to-end input latency.";
         }
         [Serializable] sealed class Hand
         {
@@ -119,10 +159,12 @@ namespace VehiclePhysics.UI
             public bool inputSystemMouseHeld, assignmentCapture, assignmentEditing;
             public VersionCompatibility.UnityInput.KeyboardDiagnostic keyboard;
             public Perrinn424.UI.CarSetupAssignments.InputDiagnostic assignment;
+            public Drive424DiagnosticCapture.ErrorCounters errors;
             public Hand left, right;
         }
         static bool attempted, assignmentRequested, assignmentAttempted;
         static string startupEvidence = "";
+        public static VRInputDiagnostics Current { get; private set; }
         readonly double started = Time.realtimeSinceStartupAsDouble;
         readonly VRInputDiagnosticReport report;
         double next, nextSave;
@@ -131,13 +173,14 @@ namespace VehiclePhysics.UI
         public static string FilePath => Path.Combine(VRInputDiagnosticFiles.DirectoryPath, "vr-input-latest.jsonl");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetAttempt() { attempted = assignmentRequested = assignmentAttempted = false; startupEvidence = ""; }
+        static void ResetAttempt() { attempted = assignmentRequested = assignmentAttempted = false; startupEvidence = ""; Current = null; }
 
         public static VRInputDiagnostics Begin()
         {
-            if (Application.isEditor || attempted) return null;
+            if (Application.isEditor) return null;
+            if (attempted) return Current;
             attempted = true;
-            try { return new VRInputDiagnostics(false); }
+            try { return Current = new VRInputDiagnostics(false); }
             catch (Exception) { Debug.LogWarning("Drive 424 could not start the local VR input diagnostic."); return null; }
         }
 
@@ -148,7 +191,7 @@ namespace VehiclePhysics.UI
             if (Application.isEditor || !assignmentRequested || assignmentAttempted) return previous;
             assignmentRequested = false; assignmentAttempted = true;
             previous?.Finish();
-            try { return new VRInputDiagnostics(true); }
+            try { return Current = new VRInputDiagnostics(true); }
             catch (Exception) { Debug.LogWarning("Drive 424 could not start the car setup input diagnostic."); return previous; }
         }
 
@@ -192,7 +235,7 @@ namespace VehiclePhysics.UI
                 keyboard = VersionCompatibility.UnityInput.GetKeyboardDiagnostic(),
                 assignmentCapture = Perrinn.Drive424.Drive424InputBindings.Capturing,
                 assignmentEditing = Perrinn.Drive424.Drive424InputBindings.Editing,
-                assignment = Perrinn424.UI.CarSetupAssignments.GetInputDiagnostic() };
+                assignment = Perrinn424.UI.CarSetupAssignments.GetInputDiagnostic(), errors = Drive424DiagnosticCapture.ReadErrors() };
 #if ENABLE_INPUT_SYSTEM
             sample.inputSystemMouseHeld = Mouse.current != null && Mouse.current.leftButton.isPressed;
 #endif
@@ -260,9 +303,15 @@ namespace VehiclePhysics.UI
         [DllImport("kernel32.dll")] static extern uint GetCurrentProcessId();
 #endif
 
-        bool SaveSnapshot()
+        bool SaveSnapshot(bool complete = false)
         {
-            try { VRInputDiagnosticFiles.WriteCapture(FilePath, assignmentCapture ? startupEvidence : "", report.ToString()); return true; }
+            try {
+                string prefix = assignmentCapture ? startupEvidence : "", current = report.ToString();
+                VRInputDiagnosticFiles.WriteCapture(FilePath, prefix, current);
+                try { VRInputDiagnosticFiles.WriteTransfer(prefix + current, assignmentCapture ? 2 : 1, complete); }
+                catch (Exception) { /* Local evidence survives a transfer-file failure. */ }
+                return true;
+            }
             catch (Exception) { return false; } // Keep bounded evidence for the final save.
         }
 
@@ -271,7 +320,7 @@ namespace VehiclePhysics.UI
             if (finished) return;
             finished = true;
             try {
-                bool saved = SaveSnapshot();
+                bool saved = SaveSnapshot(true);
                 if (!assignmentCapture) startupEvidence = report.ToString();
                 VRInputDiagnosticFiles.SavePlayerLog();
                 if (saved) Debug.Log("Drive 424 VR input diagnostic saved: " + FilePath);

@@ -13,6 +13,27 @@ using UnityEngine.InputSystem.LowLevel;
 
 public class Perrinn424VrInputDiagnosticTests
 {
+    [Serializable] sealed class TransferMarker { public string id, sha256; public int revision, size; public bool complete; }
+    [Test]
+    public void NativeTransferStaysInsideTheOwnedDataDirectoryAndHasAContentHash()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "drive424-transfer-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string path = Path.Combine(directory, "diagnostics-transfer.jsonl"), data = Path.Combine(directory, "Player"), run = new string('a', 32);
+        try {
+            Assert.That(VRInputDiagnosticFiles.TryWriteTransfer(path, data, run, "{}\n", 1, true), Is.True);
+            var marker = JsonUtility.FromJson<TransferMarker>(File.ReadAllText(Path.ChangeExtension(path, ".ready")));
+            Assert.That(marker.id, Is.EqualTo(run)); Assert.That(marker.revision, Is.EqualTo(1)); Assert.That(marker.complete, Is.True);
+            Assert.That(marker.size, Is.EqualTo(3));
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                Assert.That(marker.sha256, Is.EqualTo(BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-", "").ToLowerInvariant()));
+            Assert.That(VRInputDiagnosticFiles.TryWriteTransfer(Path.Combine(directory, "another-file"), data, run, "{}\n", 2, true), Is.False);
+            Assert.That(File.Exists(Path.Combine(directory, "another-file")), Is.False);
+            Assert.That(VRInputDiagnosticFiles.TryWriteTransfer(path, data, run, new string('x', 2 * VRInputDiagnosticReport.MaxBytes + 1), 2, true), Is.False);
+            Assert.That(File.ReadAllText(path), Is.EqualTo("{}\n"));
+        } finally { Directory.Delete(directory, true); }
+    }
+
     [Test]
     public void StartupAndLaterAssignmentEvidenceStayTogetherAndRejectOversizedReplacements()
     {

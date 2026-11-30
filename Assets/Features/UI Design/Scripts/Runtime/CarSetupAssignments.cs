@@ -109,7 +109,7 @@ namespace Perrinn424.UI
         }
         public void Bind(Perrinn424CarController car) {
             diagnosticOwner = this;
-            if (VehiclePhysics.VRCamera.IsVRActive()) VRInputDiagnostics.RequestCarSetupCapture();
+            VRInputDiagnostics.RequestCarSetupCapture();
             CancelMode();input=car?car.GetComponentInChildren<Perrinn424Input>(true):null;
             handler=UnityEngine.Object.FindObjectOfType<InputSetupHandler>();Error=null;
         }
