@@ -27,6 +27,21 @@ public class Perrinn424VrSettingsTests
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Test]
+    public void StartupFocusHandoffRunsOnceOnDisplayFocusAndExpiresAfterTenSeconds()
+    {
+        var type = typeof(VRWindowFocus).GetNestedType("StartupRequest", BindingFlags.NonPublic);
+        Func<double, object> create = now => Activator.CreateInstance(type, new object[] { now });
+        Func<object, bool, double, bool> observe = (gate, focused, now) =>
+            (bool)type.GetMethod("Observe").Invoke(gate, new object[] { focused, now });
+        var startup = create(100);
+        Assert.That(observe(startup, false, 100), Is.False);
+        Assert.That(observe(startup, true, 101.7), Is.True, "The late SteamVR focus transition performs the handoff.");
+        Assert.That(observe(startup, false, 102), Is.False);
+        Assert.That(observe(startup, true, 103), Is.False, "Later headset/dashboard changes must not steal desktop focus.");
+        Assert.That(observe(create(100), true, 110), Is.False, "An abandoned launch cannot take focus later.");
+    }
+
+    [Test]
     public void ConfigurationTemplateContainsDefaultsWithoutTheLegacyWindow()
     {
         var template = AssetDatabase.LoadAssetAtPath<GameObject>(Prefab).GetComponentInChildren<InputSetupDialog>(true);

@@ -190,6 +190,7 @@ namespace VehiclePhysics.UI
 
         internal void Activate(Camera camera)
         {
+            VRWindowFocus.BeginStartup(gameObject);
             // Never register a second input user while transferring the desktop UI.
             handler.CloseInputSetup();
             vrCamera = camera;
@@ -207,6 +208,7 @@ namespace VehiclePhysics.UI
 
         void OpenSettings()
         {
+            VRWindowFocus.TryFocus();
             dismissedPrompt = true;
             settingsOpen = true;
             BeginMenu();

@@ -91,6 +91,7 @@ namespace Perrinn424.UI
             current.text="Current · "+(target.bindings.Count>0?target.bindings[0].control.name:"Unassigned");
             clear.interactable=target.bindings.Count>0;
             Drive424InputBindings.Capture(this,true);
+            if (VehiclePhysics.VRCamera.IsVRActive()) VRWindowFocus.TryFocus();
             shade.gameObject.SetActive(true);dialog.gameObject.SetActive(true);shade.SetAsLastSibling();
 #if ENABLE_INPUT_SYSTEM
             UnityEngine.InputSystem.InputSystem.onEvent += ReadKeyboard;

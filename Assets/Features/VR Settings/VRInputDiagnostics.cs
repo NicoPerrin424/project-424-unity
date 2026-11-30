@@ -64,7 +64,7 @@ namespace VehiclePhysics.UI
             public bool startupReady;
             public double seconds;
             public bool focused, cursorVisible, xrActive, menuPaused, pointerVisible, controllerRayVisible;
-            public int windowsForeground = -1, pointerSource;
+            public int windowsForeground = -1, pointerSource, windowFocusRequests, windowFocusAccepted;
             public bool compatibilityMouseHeld, compatibilityMouseDown, compatibilityMouseUp;
             public bool inputSystemMouseHeld, assignmentCapture, assignmentEditing;
             public VersionCompatibility.UnityInput.KeyboardDiagnostic keyboard;
@@ -116,6 +116,7 @@ namespace VehiclePhysics.UI
             next = now + .25;
             var sample = new Sample { reason = reason, startupReady = VRRuntimeSelection.LastReady, startupAttempts = VRRuntimeSelection.LastAttempts, seconds = Math.Round(now - started, 3),
                 focused = Application.isFocused, windowsForeground = WindowsForeground(),
+                windowFocusRequests = VRWindowFocus.Requests, windowFocusAccepted = VRWindowFocus.AcceptedRequests,
                 cursorLock = Cursor.lockState.ToString(), cursorVisible = Cursor.visible, xrActive = XRSettings.isDeviceActive,
                 menuPaused = paused, pointerSource = source, pointerVisible = pointer, controllerRayVisible = ray,
                 compatibilityMouseHeld = held, compatibilityMouseDown = down, compatibilityMouseUp = up,
