@@ -405,6 +405,48 @@ public class Perrinn424VrSettingsTests
 
 #if ENABLE_INPUT_SYSTEM
     [UnityTest]
+    public IEnumerator SharedKeyboardRecoversWhenVrFocusChangesWithoutADesktopFocusEvent()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        EnsureCompatibilityInputLoop();
+        var background = InputSystem.settings.backgroundBehavior;
+        var routing = InputSystem.settings.editorInputBehaviorInPlayMode;
+        InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+        InputSystem.settings.editorInputBehaviorInPlayMode = UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+        var keyboard = InputSystem.AddDevice<Keyboard>();
+        try {
+            yield return null;
+            var reader = typeof(VersionCompatibility.UnityInput).Assembly.GetType("VersionCompatibility.UnityKeyboardInput");
+            reader.GetMethod("FocusChanged", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { false });
+            // Model the captured VR condition: the player is focused, but its cached
+            // startup/window-focus state is stale and no new desktop event arrives.
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState()); InputSystem.Update();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.M)); InputSystem.Update();
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.M), Is.True);
+            Assert.That(VersionCompatibility.UnityInput.GetKeyDownUnfiltered(VersionCompatibility.UnityKey.M), Is.True);
+            var status = VersionCompatibility.UnityInput.GetKeyboardDiagnostic();
+            Assert.That(status.available && status.cachedPlayerFocus, Is.True);
+            Assert.That(status.acceptedEvents, Is.GreaterThanOrEqualTo(2));
+            Assert.That(status.retainedHeldKeys, Is.GreaterThanOrEqualTo(1));
+            Assert.That(status.enabledKeyboards, Is.GreaterThanOrEqualTo(1));
+            string json = JsonUtility.ToJson(status);
+            StringAssert.DoesNotContain("\"M\"", json);
+            StringAssert.DoesNotContain("keyCode", json);
+            StringAssert.DoesNotContain("deviceName", json);
+            Assert.That(new VRInputDiagnosticReport(0).Add(json, 1), Is.True);
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.M), Is.True, "Diagnostics must not mutate input.");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState()); InputSystem.Update();
+            Assert.That(VersionCompatibility.UnityInput.GetKey(VersionCompatibility.UnityKey.M), Is.False);
+        } finally {
+            InputSystem.RemoveDevice(keyboard);
+            InputSystem.settings.backgroundBehavior = background;
+            InputSystem.settings.editorInputBehaviorInPlayMode = routing;
+        }
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
     public IEnumerator SharedKeyboardRetainsEventsAcrossVrPollingAndCurrentDeviceChanges()
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);

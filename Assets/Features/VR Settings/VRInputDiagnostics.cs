@@ -66,7 +66,8 @@ namespace VehiclePhysics.UI
             public bool focused, cursorVisible, xrActive, menuPaused, pointerVisible, controllerRayVisible;
             public int windowsForeground = -1, pointerSource;
             public bool compatibilityMouseHeld, compatibilityMouseDown, compatibilityMouseUp;
-            public bool inputSystemMouseHeld;
+            public bool inputSystemMouseHeld, assignmentCapture, assignmentEditing;
+            public VersionCompatibility.UnityInput.KeyboardDiagnostic keyboard;
             public Hand left, right;
         }
         static bool attempted;
@@ -118,7 +119,10 @@ namespace VehiclePhysics.UI
                 cursorLock = Cursor.lockState.ToString(), cursorVisible = Cursor.visible, xrActive = XRSettings.isDeviceActive,
                 menuPaused = paused, pointerSource = source, pointerVisible = pointer, controllerRayVisible = ray,
                 compatibilityMouseHeld = held, compatibilityMouseDown = down, compatibilityMouseUp = up,
-                left = Read(XRNode.LeftHand), right = Read(XRNode.RightHand) };
+                left = Read(XRNode.LeftHand), right = Read(XRNode.RightHand),
+                keyboard = VersionCompatibility.UnityInput.GetKeyboardDiagnostic(),
+                assignmentCapture = Perrinn.Drive424.Drive424InputBindings.Capturing,
+                assignmentEditing = Perrinn.Drive424.Drive424InputBindings.Editing };
 #if ENABLE_INPUT_SYSTEM
             sample.inputSystemMouseHeld = Mouse.current != null && Mouse.current.leftButton.isPressed;
 #endif

@@ -698,6 +698,31 @@ public static class UnityInput
 		};
 
 
+	[Serializable]
+    public struct KeyboardDiagnostic
+    {
+        public bool available, appFocused, cachedPlayerFocus, textFieldFocused, shortcutSuppressed, collectiveAnyKey, deviceScanLimited;
+        public int keyboards, enabledKeyboards, retainedHeldKeys, polledHeldKeys, waitingForReleaseKeys;
+        public int stateEvents, acceptedEvents, ignoredFocusEvents, handledEvents, staleEvents, deviceResets, updateAgeFrames;
+        public string updateMode;
+    }
+    static int m_lastInputUpdateFrame = -1;
+
+    public static KeyboardDiagnostic GetKeyboardDiagnostic()
+    {
+        var status = new KeyboardDiagnostic {
+            appFocused = Application.isFocused, textFieldFocused = m_inputFocused,
+            shortcutSuppressed = keyDownSuppressed, collectiveAnyKey = m_anyKey,
+            updateAgeFrames = m_lastInputUpdateFrame < 0 ? -1 : Mathf.Clamp(Time.frameCount - m_lastInputUpdateFrame, 0, 1000000)
+        };
+        #if !ENABLE_LEGACY_INPUT_MANAGER
+        UnityKeyboardInput.Describe(ref status);
+        #else
+        status.updateMode = "Legacy";
+        #endif
+        return status;
+    }
+
 	// Public API
 
 	static bool m_keyDownSuppressed;
@@ -1318,6 +1343,7 @@ public static class UnityInput
 
 	static void DoUpdate ()
 		{
+        m_lastInputUpdateFrame = Time.frameCount;
 		m_inputFocused = m_hasFocusedControl;
 		m_hasFocusedControl = false;
 
