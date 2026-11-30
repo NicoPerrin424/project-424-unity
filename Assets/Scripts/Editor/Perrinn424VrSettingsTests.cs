@@ -55,6 +55,31 @@ public class Perrinn424VrSettingsTests
     }
 
     [Test]
+    public void FocusHandoffDisconnectsAfterSuccessFailureAndExceptions()
+    {
+        var method = typeof(VRWindowFocus).GetMethod("TryActivate", BindingFlags.Static | BindingFlags.NonPublic);
+        Func<Func<bool>, Func<bool>, Action, bool> run = (activate, connect, disconnect) =>
+            (bool)method.Invoke(null, new object[] { activate, connect, disconnect });
+        int activations = 0, connections = 0, disconnections = 0;
+        Assert.That(run(() => ++activations == 2, () => { connections++; return true; }, () => disconnections++), Is.True);
+        Assert.That(new[] { activations, connections, disconnections }, Is.EqualTo(new[] { 2, 1, 1 }));
+        activations = connections = disconnections = 0;
+        Assert.That(run(() => { activations++; return false; }, () => { connections++; return true; }, () => disconnections++), Is.False);
+        Assert.That(new[] { activations, connections, disconnections }, Is.EqualTo(new[] { 2, 1, 1 }));
+        activations = connections = disconnections = 0;
+        Assert.Throws<TargetInvocationException>(() => run(() => {
+            if (++activations == 2) throw new InvalidOperationException("activation failed"); return false;
+        }, () => { connections++; return true; }, () => disconnections++));
+        Assert.That(disconnections, Is.EqualTo(1));
+        activations = connections = disconnections = 0;
+        Assert.That(run(() => { activations++; return true; }, () => { connections++; return true; }, () => disconnections++), Is.True);
+        Assert.That(new[] { activations, connections, disconnections }, Is.EqualTo(new[] { 1, 0, 0 }));
+        activations = connections = disconnections = 0;
+        Assert.That(run(() => { activations++; return false; }, () => { connections++; return false; }, () => disconnections++), Is.False);
+        Assert.That(new[] { activations, connections, disconnections }, Is.EqualTo(new[] { 1, 1, 0 }));
+    }
+
+    [Test]
     public void ConfigurationTemplateContainsDefaultsWithoutTheLegacyWindow()
     {
         var template = AssetDatabase.LoadAssetAtPath<GameObject>(Prefab).GetComponentInChildren<InputSetupDialog>(true);
@@ -151,7 +176,10 @@ public class Perrinn424VrSettingsTests
     [UnityTest]
     public IEnumerator VrControllerCanAssignWhileDesktopIsUnfocused() => VrCarSetupKeyboard(true, Key.L, true, false, true);
 
-    IEnumerator VrCarSetupKeyboard(bool buffered, Key key = Key.L, bool controllerOpen = false, bool releaseJitter = false, bool backgroundController = false)
+    [UnityTest]
+    public IEnumerator VrColourAssignmentWorksAtCircuitCoordinates() => VrCarSetupKeyboard(true, Key.L, true, false, false, true);
+
+    IEnumerator VrCarSetupKeyboard(bool buffered, Key key = Key.L, bool controllerOpen = false, bool releaseJitter = false, bool backgroundController = false, bool overviewEdge = false)
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         yield return new EnterPlayMode();
@@ -177,7 +205,11 @@ public class Perrinn424VrSettingsTests
         var vr = owner.AddComponent<VRInputSettings>(); vr.enabled = false;
         var cameraObject = new GameObject("Assignment VR camera", typeof(Camera));
         var camera = cameraObject.GetComponent<Camera>();
+        Assert.That(camera, Is.Not.Null, "The assignment fixture requires its camera.");
+        if (overviewEdge) camera.transform.SetPositionAndRotation(new Vector3(3112.886f, 68.2f, -5278.125f), Quaternion.Euler(5.6f, 42.4f, 1.04f));
+        string actionName = overviewEdge ? "Setup_carColour_Increase" : "Setup_tcSlipTarget_Increase";
         var keyboard = InputSystem.AddDevice<Keyboard>();
+        Assert.That(InputSystem.settings, Is.Not.Null, "Input System settings must be initialized for assignment.");
         var background = InputSystem.settings.backgroundBehavior;
         var routing = InputSystem.settings.editorInputBehaviorInPlayMode;
         InputSystem.settings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
@@ -193,9 +225,12 @@ public class Perrinn424VrSettingsTests
             assignment.GetType().GetMethod("Bind").Invoke(assignment, new object[] { car });
             var panel = (RectTransform)setup.GetType().GetField("Root").GetValue(setup);
             panel.gameObject.SetActive(true);
-            setup.GetType().GetMethod("Build", Private).Invoke(setup, new object[] { "driving" });
+            setup.GetType().GetMethod("Build", Private).Invoke(setup, new object[] { overviewEdge ? "overview" : "driving" });
             var assignButton = (Button)setup.GetType().GetField("assign", Private).GetValue(setup);
-            var increaseButton = panel.GetComponentsInChildren<Button>().Single(b => b.name == "Increase Acceleration slip target");
+            var increaseButton = overviewEdge ? panel.GetComponentsInChildren<Button>().Single(b => b.name == "+")
+                : panel.GetComponentsInChildren<Button>().Single(b => b.name == "Increase Acceleration slip target");
+            var assignedAction = overviewEdge ? user.actions.Single(a => a.name == "Setup_carColour_Increase")
+                : user.actions.Single(a => a.name == "Setup_tcSlipTarget_Increase");
             if (controllerOpen) {
                 Click(vr, camera, assignButton);
                 yield return null;
@@ -220,9 +255,11 @@ public class Perrinn424VrSettingsTests
                     Invoke(vr, "ProcessInputFrame", false, Vector2.zero, false, false, false, true, ray, false, true);
                 else Invoke(vr, "ProcessControllerPointer", ray, false, true);
                 if (releaseJitter) {
-                    string stage = Environment.GetEnvironmentVariable("DRIVE424_POINTER_RENDER") ?? "before";
-                    CaptureSetup(camera, panel, stage, 1600, 1000);
-                    CaptureSetup(camera, panel, stage, 390, 844);
+                    string stage = Environment.GetEnvironmentVariable("DRIVE424_POINTER_RENDER");
+                    if (!string.IsNullOrEmpty(stage)) {
+                        CaptureSetup(camera, panel, stage, 1600, 1000);
+                        CaptureSetup(camera, panel, stage, 390, 844);
+                    }
                 }
                 Assert.That((bool)assignment.GetType().GetProperty("Listening").GetValue(assignment), Is.True, "Controller release must open assignment.");
             } else {
@@ -250,14 +287,14 @@ public class Perrinn424VrSettingsTests
                 Assert.That(dialog.conflictText.text, Does.Contain("PERRINN Radio"));
                 Invoke(dialog, "OnAccept");
                 Assert.That(dialog.gameObject.activeInHierarchy, Is.True);
-                Assert.That(user.actions.Single(a => a.name == "Setup_tcSlipTarget_Increase").bindings, Is.Empty);
+                Assert.That(assignedAction.bindings, Is.Empty);
                 Assert.That(File.Exists(handler.fileName), Is.False);
             } else {
                 Click(vr, camera, dialog.okButton);
                 Invoke(vr, "UpdatePresentation");
-                var binding = user.actions.Single(a => a.name == "Setup_tcSlipTarget_Increase").bindings.Single();
+                var binding = assignedAction.bindings.Single();
                 Assert.That(binding.control.name, Is.EqualTo("L"));
-                Assert.That(File.ReadAllText(handler.fileName), Does.Contain("Setup_tcSlipTarget_Increase"));
+                Assert.That(File.ReadAllText(handler.fileName), Does.Contain(actionName));
             }
             Assert.That(car.tractionSlipTarget, Is.EqualTo(10), "Assignment must preserve the setup draft and running car.");
             Invoke(vr, "Deactivate");

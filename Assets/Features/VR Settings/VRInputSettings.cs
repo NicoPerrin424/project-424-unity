@@ -19,7 +19,7 @@ namespace VehiclePhysics.UI
         readonly VRSettingsControllers controllers = new VRSettingsControllers();
         VPInputManager inputDriver;
         VPInputManager.UpdateMethod previousInputUpdate;
-        int pointerSource;
+        int pointerSource, focusRequestsRecorded;
         Vector2 mousePosition = Vector2.one * .5f;
         float lastMouseTime = float.NegativeInfinity;
         bool previousDisableFFB, settingsOpen, menuActive, dismissedPrompt;
@@ -359,6 +359,13 @@ namespace VehiclePhysics.UI
         void RecordInputDiagnostic(string reason)
         {
             if (view != null) diagnostics = VRInputDiagnostics.BeginRequested(diagnostics);
+            if (focusRequestsRecorded != VRWindowFocus.Requests)
+            {
+                focusRequestsRecorded = VRWindowFocus.Requests;
+                diagnostics?.Tick("window-focus-" + VRWindowFocus.LastOutcome, menuActive, pointerSource,
+                    view != null && view.cursor.gameObject.activeInHierarchy, controllers.RayVisible,
+                    UnityInput.GetMouseButton(0), UnityInput.GetMouseButtonDown(0), UnityInput.GetMouseButtonUp(0));
+            }
             diagnostics?.Tick(reason, menuActive, pointerSource, view != null && view.cursor.gameObject.activeInHierarchy,
                 controllers.RayVisible, UnityInput.GetMouseButton(0), UnityInput.GetMouseButtonDown(0), UnityInput.GetMouseButtonUp(0));
         }

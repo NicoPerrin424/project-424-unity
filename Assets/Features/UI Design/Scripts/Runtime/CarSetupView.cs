@@ -14,7 +14,7 @@ namespace Perrinn424.UI
         public readonly RectTransform Root;public readonly Button Back;
         readonly DrivingMenuStyle style;readonly Material material;
         readonly Drive424CarSetupModel model=new Drive424CarSetupModel();
-        readonly RectTransform viewport,content;readonly ScrollRect scroll;
+        readonly RectTransform viewport,content;
         readonly Text status;readonly Button apply,save,revert,assign;
         readonly CarSetupAssignments assignments;
         public Transform Page=>assignments.Listening?assignments.Page:Root;
@@ -51,10 +51,15 @@ namespace Perrinn424.UI
             assignments=Root.gameObject.AddComponent<CarSetupAssignments>();assignments.Initialize(style,Refresh);
             status=style.Label(Root,"",20,217+extraRows,730,40,17,DrivingMenuStyle.Muted);
             viewport=DrivingMenuStyle.Rect(Root,"Setup viewport",20,260+extraRows,744,512-extraRows);
-            style.Fill(viewport,DrivingMenuStyle.Background,true);viewport.gameObject.AddComponent<RectMask2D>();
+            style.Fill(viewport,DrivingMenuStyle.Background,true);
+            // VR graphics are clipped below in menu-local coordinates. The desktop
+            // screen-space mask must not also cull a moving world-space canvas.
+            if(material==null)viewport.gameObject.AddComponent<RectMask2D>();
             content=DrivingMenuStyle.Rect(viewport,"Setup page",0,0,744,0);
-            scroll=viewport.gameObject.AddComponent<ScrollRect>();scroll.viewport=viewport;scroll.content=content;
-            scroll.horizontal=false;scroll.movementType=ScrollRect.MovementType.Clamped;scroll.scrollSensitivity=40;
+            if(material==null) {
+                var scroll=viewport.gameObject.AddComponent<ScrollRect>();scroll.viewport=viewport;scroll.content=content;
+                scroll.horizontal=false;scroll.movementType=ScrollRect.MovementType.Clamped;scroll.scrollSensitivity=40;
+            }
             style.Button(Root,"↑",774,260+extraRows,36,56,()=>Move(-260));style.Button(Root,"↓",774,716,36,56,()=>Move(260));
             var saveColors=save.colors;
             saveColors.normalColor=SetupMenuDefinition.Shared.Accent;
@@ -81,8 +86,23 @@ namespace Perrinn424.UI
         public Button[] Buttons=>assignments.Listening?assignments.Page.GetComponentsInChildren<Button>():visibleButtons;
         bool InViewport(Transform target) {
             if(!target.IsChildOf(content))return true;
-            var bounds=RectTransformUtility.CalculateRelativeRectTransformBounds(viewport,target);
-            return bounds.min.y>=-viewport.rect.height && bounds.max.y<=0;
+            // Avoid a world-space round trip: at circuit coordinates, float
+            // cancellation can move a control exactly on the top edge outside.
+            var rect=target as RectTransform;if(!rect)return false;
+            Matrix4x4 local=Matrix4x4.identity;Transform current=target;
+            for(int depth=0;current!=viewport && current!=null && depth<16;depth++) {
+                local=Matrix4x4.TRS(current.localPosition,current.localRotation,current.localScale)*local;
+                current=current.parent;
+            }
+            if(current!=viewport)return false;
+            var bounds=rect.rect;
+            float min=float.PositiveInfinity,max=float.NegativeInfinity;
+            for(int i=0;i<4;i++) {
+                float y=local.MultiplyPoint3x4(new Vector3(i%2==0?bounds.xMin:bounds.xMax,i<2?bounds.yMin:bounds.yMax)).y;
+                min=Mathf.Min(min,y);max=Mathf.Max(max,y);
+            }
+            const float edgeTolerance=.01f;
+            return min>=-viewport.rect.height-edgeTolerance && max<=edgeTolerance;
         }
         void Clip() {
             if(lastScroll==content.anchoredPosition.y)return;lastScroll=content.anchoredPosition.y;

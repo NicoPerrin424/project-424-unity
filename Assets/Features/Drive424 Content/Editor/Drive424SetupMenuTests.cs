@@ -178,6 +178,61 @@ namespace Perrinn.Drive424.EditorTools
             }
             Assert.That(editable,Is.EqualTo(14));
         }
+        [Test] public void VrViewportEdgeControlsStayVisibleAndPickableAcrossWorldPoses()
+        {
+            var canvas=new GameObject("Moving VR setup",typeof(RectTransform),typeof(Canvas));
+            var material=new Material(Resources.Load<Shader>("VRRecenterGuide"));
+            canvas.GetComponent<Canvas>().renderMode=RenderMode.WorldSpace;
+            try {
+                canvas.transform.localScale=Vector3.one*.0013f;
+                var assembly=typeof(Drive424CarSetupModel).Assembly;
+                var style=Activator.CreateInstance(assembly.GetType("Perrinn424.UI.DrivingMenuStyle"),new object[]{material,1f});
+                var view=Activator.CreateInstance(assembly.GetType("Perrinn424.UI.CarSetupView"),new object[]{style,canvas.transform,(UnityAction)(()=>{}),material});
+                var panel=(RectTransform)Field(view,"Root");panel.gameObject.SetActive(true);
+                var model=(Drive424CarSetupModel)Field(view,"model");
+                foreach(var p in SetupMenuDefinition.Shared.parameters)model.Values[p.id]=p.value;
+                for(int i=0;i<64;i++) {
+                    canvas.transform.SetPositionAndRotation(new Vector3(3112.75f+i*.017f,68.2f,-5278.125f),Quaternion.Euler(i*.7f,i*5.3f,i*.13f));
+                    Call(view,"Build","overview");Canvas.ForceUpdateCanvases();
+                    var plus=((RectTransform)Field(view,"content")).GetComponentsInChildren<Button>().Single(b=>b.name=="+");
+                    var buttons=(Button[])view.GetType().GetProperty("Buttons").GetValue(view);
+                    if(i==8)CaptureViewport(panel);
+                    Assert.That(buttons,Does.Contain(plus),"Top-edge colour assignment must be pickable at world pose "+i);
+                    Assert.That(plus.GetComponentsInChildren<Graphic>().Where(g=>g.gameObject.activeInHierarchy).All(g=>g.enabled),Is.True,
+                        "Top-edge assignment graphics must stay visible at world pose "+i);
+                    var rect=(RectTransform)plus.transform;Vector3 point=rect.TransformPoint(rect.rect.center);
+                    var ray=new Ray(point-panel.forward, panel.forward);
+                    Assert.That(VehiclePhysics.UI.VRSettingsPointer.Pick(panel,buttons,ray,out _),Is.EqualTo(plus));
+                }
+                var content=(RectTransform)Field(view,"content");
+                content.anchoredPosition=new Vector2(0,44.1f);Call(view,"Clip");
+                var outside=content.GetComponentsInChildren<Button>().Single(b=>b.name=="+");
+                Assert.That((Button[])view.GetType().GetProperty("Buttons").GetValue(view),Has.No.Member(outside),"Off-page controls must remain excluded.");
+            } finally {Object.DestroyImmediate(canvas);Object.DestroyImmediate(material);}
+        }
+
+        static void CaptureViewport(RectTransform panel)
+        {
+            string output=Environment.GetEnvironmentVariable("DRIVE424_SETUP_VIEWPORT_PROOF");
+            if(string.IsNullOrEmpty(output))return;
+            Directory.CreateDirectory(output);
+            var owner=new GameObject("VR viewport capture",typeof(Camera));var camera=owner.GetComponent<Camera>();
+            foreach(var t in panel.GetComponentInParent<Canvas>().GetComponentsInChildren<Transform>(true))t.gameObject.layer=31;
+            camera.cullingMask=1<<31;camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=new Color32(14,20,25,255);
+            camera.nearClipPlane=.01f;camera.orthographic=true;camera.transform.SetPositionAndRotation(panel.TransformPoint(new Vector3(410,-400,-1000)),panel.rotation);
+            try {
+                foreach(int width in new[]{1600,390}) {
+                    int height=width==1600?1000:844;camera.aspect=(float)width/height;
+                    camera.orthographicSize=Mathf.Max(800*panel.lossyScale.y,820*panel.lossyScale.x/camera.aspect)*.55f;
+                    var texture=new RenderTexture(width,height,24);var pixels=new Texture2D(width,height,TextureFormat.RGB24,false);var active=RenderTexture.active;
+                    try {
+                        texture.Create();camera.targetTexture=texture;Canvas.ForceUpdateCanvases();camera.Render();RenderTexture.active=texture;
+                        pixels.ReadPixels(new Rect(0,0,width,height),0,0);pixels.Apply();File.WriteAllBytes(Path.Combine(output,"viewport-"+width+".png"),pixels.EncodeToPNG());
+                    } finally {camera.targetTexture=null;RenderTexture.active=active;Object.DestroyImmediate(texture);Object.DestroyImmediate(pixels);}
+                }
+            } finally {Object.DestroyImmediate(owner);}
+        }
+
         [Test] public void SharedSetupLayoutAndOptionalRenders()
         {
             foreach(bool vr in new[]{false,true}) {
