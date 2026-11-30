@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.IO;
 using System.Text;
 using NUnit.Framework;
 using UnityEngine;
@@ -12,6 +13,39 @@ using UnityEngine.InputSystem.LowLevel;
 
 public class Perrinn424VrInputDiagnosticTests
 {
+    [Test]
+    public void StartupAndLaterAssignmentEvidenceStayTogetherAndRejectOversizedReplacements()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "drive424-diagnostic-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(directory, "vr-input-latest.jsonl");
+        try {
+            const string startup = "{\"capture\":\"startup\"}\n", assignment = "{\"capture\":\"car-setup\"}\n";
+            VRInputDiagnosticFiles.WriteCapture(path, "", startup);
+            VRInputDiagnosticFiles.WriteCapture(path, startup, assignment);
+            Assert.That(File.ReadAllText(path), Is.EqualTo(startup + assignment));
+            Assert.Throws<InvalidDataException>(() => VRInputDiagnosticFiles.WriteCapture(path, startup, new string('x', VRInputDiagnosticReport.MaxBytes + 1)));
+            Assert.That(File.ReadAllText(path), Is.EqualTo(startup + assignment));
+        } finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+    }
+
+    [Test]
+    public void PlayerCopyIncludesRecentCompleteLinesWithABoundedReadAndLeavesOriginalUntouched()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "drive424-player-copy-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(directory);
+        string source = Path.Combine(directory, "original.log"), destination = Path.Combine(directory, "Diagnostics", "player-latest.log");
+        string text = new string('x', 1024) + "\nPrevious message\nLatest message\n";
+        try {
+            File.WriteAllText(source, text);
+            using (var writer = new FileStream(source, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+                VRInputDiagnosticFiles.CopyPlayerTail(source, destination, 64);
+            Assert.That(new FileInfo(destination).Length, Is.LessThanOrEqualTo(64));
+            Assert.That(File.ReadAllText(destination), Is.EqualTo("Previous message\nLatest message\n"));
+            Assert.That(File.ReadAllText(source), Is.EqualTo(text));
+            Assert.Throws<ArgumentOutOfRangeException>(() => VRInputDiagnosticFiles.CopyPlayerTail(source, destination, VRInputDiagnosticFiles.MaxPlayerBytes + 1));
+        } finally { Directory.Delete(directory, true); }
+    }
+
     [Test]
     public void CaptureExpiresAfterSixtySecondsEvenWhenTheSimulationIsPaused()
     {

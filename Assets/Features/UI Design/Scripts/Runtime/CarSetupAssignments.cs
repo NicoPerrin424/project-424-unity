@@ -32,17 +32,53 @@ namespace Perrinn424.UI
         Drive424InputBindings conflicts;
         Action changed;
         UnityKey pendingKey;
+        static CarSetupAssignments diagnosticOwner;
+        int openedDialogs, keyboardEvents, bufferedPresses, filteredUiInputs;
+        [Serializable] public sealed class InputDiagnostic
+        {
+            public bool available, mode, listening, dialogVisible, candidate, keyboardCandidate, confirmEnabled, conflict;
+            public int openedDialogs, keyboardEvents, bufferedPresses, filteredUiInputs;
+            public int badgeCount, enabledBadges, culledBadges;
+            public bool graphicScanLimited;
+        }
+        internal static InputDiagnostic GetInputDiagnostic()
+        {
+            var owner = diagnosticOwner;
+            if (!owner || !owner.isActiveAndEnabled) return new InputDiagnostic();
+            var dialog = owner.dialog;
+            bool candidate = owner.Listening && dialog && !string.IsNullOrEmpty(dialog.controlText.text);
+            var sample = new InputDiagnostic {
+                available = owner.Available, mode = owner.Mode, listening = owner.Listening,
+                dialogVisible = dialog && dialog.gameObject.activeInHierarchy, candidate = candidate,
+                keyboardCandidate = candidate && dialog.device.Match(StandardDeviceProvider.defaultDeviceDefinition),
+                confirmEnabled = owner.Listening && dialog && dialog.okButton.IsInteractable(), conflict = owner.Listening && dialog && !string.IsNullOrEmpty(dialog.Conflict),
+                openedDialogs = owner.openedDialogs, keyboardEvents = owner.keyboardEvents,
+                bufferedPresses = owner.bufferedPresses, filteredUiInputs = owner.filteredUiInputs };
+            var graphics = owner.GetComponentsInChildren<Graphic>(true);
+            sample.graphicScanLimited = graphics.Length > 1024;
+            for (int i = 0; i < Math.Min(graphics.Length, 1024); i++) {
+                var graphic = graphics[i];
+                if (graphic.name != "Binding badge" || !graphic.gameObject.activeInHierarchy) continue;
+                sample.badgeCount++;
+                if (graphic.enabled) sample.enabledBadges++;
+                if (graphic.canvasRenderer.cull) sample.culledBadges++;
+            }
+            return sample;
+        }
+
 #if ENABLE_INPUT_SYSTEM
         void ReadKeyboard(InputEventPtr inputEvent, UnityEngine.InputSystem.InputDevice device) {
-            if (!Listening || !dialog.gameObject.activeInHierarchy || pendingKey != UnityKey.None
+            if (!Listening || !dialog.gameObject.activeInHierarchy
                 || !(device is UnityEngine.InputSystem.Keyboard keyboard) || !keyboard.enabled
                 || (inputEvent.type != StateEvent.Type && inputEvent.type != DeltaStateEvent.Type)) return;
+            keyboardEvents = Math.Min(keyboardEvents + 1, 1000000);
+            if (pendingKey != UnityKey.None) return;
             // Retain only the first new key while this explicit assignment owns input.
             // A press/release between rendered frames must still be assignable.
             foreach (var key in keyboard.allKeys) {
                 if (key.isPressed || !key.ReadValueFromEvent(inputEvent, out float value) || value <= .5f) continue;
                 if (Enum.TryParse(key.keyCode.ToString(), out UnityKey candidate) && candidate != UnityKey.Escape) {
-                    pendingKey = candidate; return;
+                    pendingKey = candidate; bufferedPresses = Math.Min(bufferedPresses + 1, 1000000); return;
                 }
             }
         }
@@ -72,6 +108,8 @@ namespace Perrinn424.UI
             dialog.okButton.GetComponentInChildren<Text>().color=SetupMenuDefinition.Shared.AccentInk;
         }
         public void Bind(Perrinn424CarController car) {
+            diagnosticOwner = this;
+            if (VehiclePhysics.VRCamera.IsVRActive()) VRInputDiagnostics.RequestCarSetupCapture();
             CancelMode();input=car?car.GetComponentInChildren<Perrinn424Input>(true):null;
             handler=UnityEngine.Object.FindObjectOfType<InputSetupHandler>();Error=null;
         }
@@ -85,7 +123,12 @@ namespace Perrinn424.UI
             dialog.assigned=false;target=Action(id,direction);
             if(target==null){Error="This control is unavailable.";changed?.Invoke();return;}
             conflicts=new Drive424InputBindings();
-            dialog.detectionFilter=(device,control)=>!conflicts.IsUiController(device,control);
+            openedDialogs = Math.Min(openedDialogs + 1, 1000000);
+            dialog.detectionFilter=(device,control)=> {
+                bool ignored = conflicts.IsUiController(device,control);
+                if (ignored) filteredUiInputs = Math.Min(filteredUiInputs + 1, 1000000);
+                return !ignored;
+            };
             dialog.validation=(device,control)=>conflicts.Conflict(input.inputUserName+"."+target.name,device,control);
             title.text=name+(direction>0?"  +":"  −");
             current.text="Current · "+(target.bindings.Count>0?target.bindings[0].control.name:"Unassigned");

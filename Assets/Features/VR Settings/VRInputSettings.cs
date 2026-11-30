@@ -345,8 +345,15 @@ namespace VehiclePhysics.UI
 
         void RecordInputDiagnostic(string reason)
         {
+            diagnostics = VRInputDiagnostics.BeginRequested(diagnostics);
             diagnostics?.Tick(reason, menuActive, pointerSource, view != null && view.cursor.gameObject.activeInHierarchy,
                 controllers.RayVisible, UnityInput.GetMouseButton(0), UnityInput.GetMouseButtonDown(0), UnityInput.GetMouseButtonUp(0));
+        }
+
+        void OnApplicationQuit()
+        {
+            diagnostics?.Finish();
+            VRInputDiagnosticFiles.SavePlayerLog();
         }
 
         void OnDisable() { Deactivate(); }

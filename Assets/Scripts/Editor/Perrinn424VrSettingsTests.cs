@@ -185,6 +185,12 @@ public class Perrinn424VrSettingsTests
                 Assert.That(dialog.deviceText.text, Is.EqualTo("Keyboard"));
                 Assert.That(dialog.controlText.text, Is.EqualTo(key.ToString()));
                 Assert.That(dialog.okButton.IsInteractable(), Is.EqualTo(key != Key.P), dialog.conflictText.text);
+                var evidence = assignment.GetType().GetMethod("GetInputDiagnostic", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
+                Assert.That((int)evidence.GetType().GetField("keyboardEvents").GetValue(evidence), Is.GreaterThanOrEqualTo(1));
+                Assert.That((int)evidence.GetType().GetField("bufferedPresses").GetValue(evidence), Is.GreaterThanOrEqualTo(1));
+                Assert.That((bool)evidence.GetType().GetField("keyboardCandidate").GetValue(evidence), Is.True);
+                Assert.That((bool)evidence.GetType().GetField("confirmEnabled").GetValue(evidence), Is.EqualTo(key != Key.P));
+                Assert.That(JsonUtility.ToJson(evidence), Does.Not.Contain("\"" + key + "\""), "The diagnostic must not record the assigned key text.");
             }
             if (key == Key.P) {
                 Assert.That(dialog.conflictText.text, Does.Contain("PERRINN Radio"));
