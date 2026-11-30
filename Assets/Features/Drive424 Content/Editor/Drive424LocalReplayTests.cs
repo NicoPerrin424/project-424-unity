@@ -164,6 +164,10 @@ public sealed class Drive424LocalReplayTests
             Assert.That(rig.target, Is.EqualTo(originalTarget), "Stopping restores the original camera");
             var originalRenderers=template.GetComponentsInChildren<Renderer>(true);
             var originalVisible=Array.ConvertAll(originalRenderers,item=>item.enabled);
+            var originalSuppressed=Array.ConvertAll(originalRenderers,item=>item.forceRenderingOff);
+            var sourceProjectors=template.GetComponentsInChildren<Projector>(true);
+            var originalProjectors=Array.ConvertAll(sourceProjectors,item=>item.enabled);
+            Assert.That(sourceProjectors.Length,Is.GreaterThan(0),"Production car must exercise its independent shadow projector");
             float previousTime=Time.timeScale;
             try {
                 Time.timeScale=0;
@@ -195,11 +199,19 @@ public sealed class Drive424LocalReplayTests
                     rows[Array.IndexOf(ids,"recorded-0")].GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
                     recorded.Tick(1000,true);Assert.That(recorded.SelectedName,Is.EqualTo("Recorded driver"));
                     Assert.That(source.paused,Is.True);Assert.That(body.isKinematic,Is.True);
+                    Assert.That(Array.TrueForAll(originalRenderers,item=>item.forceRenderingOff),Is.True);
+                    Assert.That(Array.TrueForAll(sourceProjectors,item=>!item.enabled),Is.True);
+                    Assert.That(Array.Exists(recorded.SelectedCar.GetComponentsInChildren<Renderer>(true),item=>item.enabled && !item.forceRenderingOff),Is.True,
+                        "Replay clones must not inherit source suppression");
+                    Assert.That(Array.ConvertAll(recorded.SelectedCar.GetComponentsInChildren<Projector>(true),item=>item.enabled),Is.EqualTo(originalProjectors));
+                    var removedCar=recorded.SelectedCar;
                     Assert.That(recorded.SelectedCar.GetComponent<Drive424PairInput>().Collisions.PhysicalContactEnabled,Is.False);
                     Assert.That(recorded.SelectedCar.GetComponent<Perrinn424CarController>().paused,Is.False);
                     Assert.That(recorded.SelectedCar.GetComponentsInChildren<Perrinn424.Perrinn424Input>(true),Is.Empty);
                     recorded.SelectNext();recorded.Tick(1000,true);Assert.That(recorded.SelectedName,Is.EqualTo("Recorded bot 1"));Assert.That(marker.text,Is.EqualTo("Recorded bot 1"));
                     recorded.Reset();Assert.That(recorded.Count,Is.Zero);
+                    Assert.That(removedCar==null,Is.True,"Seek/reset destroys the entire replay hierarchy including lamps and projectors");
+                    Assert.That(Array.TrueForAll(sourceProjectors,item=>!item.enabled),Is.True,"Source remains hidden until replay closes");
                 }
             } finally {Time.timeScale=previousTime;}
             using(var sticky=new Drive424ReplayActors(source,"owner-not-recorded")) {
@@ -224,6 +236,8 @@ public sealed class Drive424LocalReplayTests
             }
             Assert.That(body.isKinematic,Is.False);Assert.That(source.paused,Is.False);
             Assert.That(Array.ConvertAll(originalRenderers,item=>item.enabled),Is.EqualTo(originalVisible));
+            Assert.That(Array.ConvertAll(originalRenderers,item=>item.forceRenderingOff),Is.EqualTo(originalSuppressed));
+            Assert.That(Array.ConvertAll(sourceProjectors,item=>item.enabled),Is.EqualTo(originalProjectors));
             Assert.That(rig.target,Is.EqualTo(originalTarget));
             // Exercise the shipped timeline through real UI raycasts, rather than invoking its seek callback.
             var uiRoot=new GameObject("Recorded timeline test",typeof(RectTransform),typeof(UnityEngine.Canvas),typeof(UnityEngine.UI.GraphicRaycaster));

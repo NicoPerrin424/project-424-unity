@@ -9,6 +9,7 @@ namespace Perrinn.Drive424
     {
         readonly Perrinn424CarController source;
         readonly Renderer[] renderers;readonly bool[] rendered;
+        readonly Drive424CloneRendering rendering;
         readonly Collider[] colliders;readonly bool[] collided;
         readonly Rigidbody[] bodies;readonly bool[] kinematic;
         readonly AudioSource[] audio;readonly bool[] muted;
@@ -17,6 +18,7 @@ namespace Perrinn.Drive424
         public Drive424ReplaySourceHold(Perrinn424CarController source)
         {
             this.source=source;paused=source.paused;
+            rendering=new Drive424CloneRendering(source.gameObject);
             renderers=source.GetComponentsInChildren<Renderer>(true);rendered=new bool[renderers.Length];
             for(int i=0;i<renderers.Length;i++)rendered[i]=renderers[i].enabled;
             colliders=source.GetComponentsInChildren<Collider>(true);collided=new bool[colliders.Length];
@@ -32,6 +34,9 @@ namespace Perrinn.Drive424
         void Hold()
         {
             source.paused=true;
+            // Renderer.enabled is animated by lamp controllers even while parked.
+            // Suppress their output as well as independent lights and the blob shadow.
+            rendering.SetEnabled(false);
             for(int i=0;i<renderers.Length;i++)if(renderers[i])renderers[i].enabled=false;
             for(int i=0;i<colliders.Length;i++)if(colliders[i])colliders[i].enabled=false;
             foreach(var body in bodies)if(body){body.collisionDetectionMode=CollisionDetectionMode.Discrete;body.isKinematic=true;}
@@ -40,6 +45,7 @@ namespace Perrinn.Drive424
         {
             // Copy the authored collider/visual state, then hide the source again before the next frame.
             source.paused=false;
+            rendering.SetEnabled(true);
             for(int i=0;i<renderers.Length;i++)if(renderers[i])renderers[i].enabled=rendered[i];
             for(int i=0;i<colliders.Length;i++)if(colliders[i])colliders[i].enabled=collided[i];
             for(int i=0;i<audio.Length;i++)if(audio[i])audio[i].mute=muted[i];
@@ -50,6 +56,7 @@ namespace Perrinn.Drive424
         {
             if(!source)return;
             source.paused=paused;
+            rendering.SetEnabled(true);
             for(int i=0;i<renderers.Length;i++)if(renderers[i])renderers[i].enabled=rendered[i];
             for(int i=0;i<colliders.Length;i++)if(colliders[i])colliders[i].enabled=collided[i];
             for(int i=0;i<bodies.Length;i++)if(bodies[i]){bodies[i].isKinematic=kinematic[i];bodies[i].collisionDetectionMode=collisionModes[i];}

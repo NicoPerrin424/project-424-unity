@@ -11,6 +11,8 @@ namespace Perrinn.Drive424
         readonly ShadowCastingMode[] originalShadows;
         readonly Projector[] projectors;
         readonly bool[] projectorEnabled;
+        readonly Light[] lights;
+        readonly int[] lightMasks;
         bool enabled = true;
         public Drive424CloneRendering(GameObject root)
         {
@@ -18,6 +20,8 @@ namespace Perrinn.Drive424
             originallySuppressed = new bool[renderers.Length];
             projectors=root.GetComponentsInChildren<Projector>(true);projectorEnabled=new bool[projectors.Length];
             for(int i=0;i<projectors.Length;i++)projectorEnabled[i]=projectors[i].enabled;
+            lights=root.GetComponentsInChildren<Light>(true);lightMasks=new int[lights.Length];
+            for(int i=0;i<lights.Length;i++)lightMasks[i]=lights[i].cullingMask;
             originalShadows=new ShadowCastingMode[renderers.Length];
             for(int i=0;i<renderers.Length;i++) {
                 originallySuppressed[i]=renderers[i].forceRenderingOff;
@@ -29,6 +33,9 @@ namespace Perrinn.Drive424
             if (enabled == value) return;
             enabled = value;
             for(int i=0;i<projectors.Length;i++)if(projectors[i])projectors[i].enabled=value && projectorEnabled[i];
+            // Lamp scripts retain their enabled animation while hidden. A zero mask
+            // prevents their Light output even if they enable it on a later Update.
+            for(int i=0;i<lights.Length;i++)if(lights[i])lights[i].cullingMask=value?lightMasks[i]:0;
             for (int i = 0; i < renderers.Length; i++)
                 if(renderers[i]) {
                     renderers[i].forceRenderingOff=!value || originallySuppressed[i];
