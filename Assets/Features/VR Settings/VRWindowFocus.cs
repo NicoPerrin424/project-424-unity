@@ -127,7 +127,7 @@ namespace VehiclePhysics.UI
             if (IsIconic(candidate)) ShowWindowAsync(candidate, 9);
             uint currentThread = GetCurrentThreadId(), foregroundThread = 0;
             bool connected = false;
-            LastOutcome = "denied";
+            LastOutcome = "pending";
             bool accepted = TryActivate(() => {
                 GetWindowThreadProcessId(candidate, out uint currentPid);
                 return currentPid == pid && SetForegroundWindow(candidate);
@@ -145,6 +145,7 @@ namespace VehiclePhysics.UI
             }, () => AttachThreadInput(currentThread, foregroundThread, false));
             if (accepted) { AcceptedRequests++; LastOutcome = connected ? "accepted-handoff" : "accepted"; }
             else if (connected) LastOutcome = "handoff-denied";
+            else if (LastOutcome == "pending") LastOutcome = "denied";
             return accepted;
 #else
             return false;

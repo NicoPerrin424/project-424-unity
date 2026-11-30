@@ -359,7 +359,7 @@ namespace VehiclePhysics.UI
         void RecordInputDiagnostic(string reason)
         {
             if (view != null) diagnostics = VRInputDiagnostics.BeginRequested(diagnostics);
-            if (focusRequestsRecorded != VRWindowFocus.Requests)
+            if (focusRequestsRecorded != VRWindowFocus.Requests && VRWindowFocus.LastOutcome != "pending")
             {
                 focusRequestsRecorded = VRWindowFocus.Requests;
                 diagnostics?.Tick("window-focus-" + VRWindowFocus.LastOutcome, menuActive, pointerSource,
