@@ -226,4 +226,85 @@ public sealed class Drive424CorrectionSmoothingTests
         var result = filter.Apply(frame, true, 100);
         Assert.That(.5f - result.position.x, Is.EqualTo(.5f * 7 * Mathf.Exp(-6)).Within(.00001));
     }
+    [Test] public void ReturnedVelocitiesFollowTheSmoothedPoseBetweenPhysicsCorrections()
+    {
+        var filter=new Drive424CorrectionSmoothing();filter.Apply(Frame(0,1),true,100);
+        filter.Apply(Frame(.01,2,.3f,12),true,100);
+        var previous=filter.Apply(Frame(.049,2,.3f,12),true,100);
+        var middle=filter.Apply(Frame(.05,2,.3f,12),true,100);
+        var next=filter.Apply(Frame(.051,2,.3f,12),true,100);
+        var measured=(next.position-previous.position)/.002f;
+        Assert.That(Vector3.Distance(middle.velocity,measured),Is.LessThan(.01));
+        var delta=next.rotation*Quaternion.Inverse(previous.rotation);delta.ToAngleAxis(out float degrees,out var axis);
+        var angular=axis*(Mathf.DeltaAngle(0,degrees)*Mathf.Deg2Rad/.002f);
+        Assert.That(Vector3.Distance(middle.angularVelocity,angular),Is.LessThan(.02),"Angular velocity includes the decaying orientation correction");
+    }
+    [Test] public void KnownFastSpinIsNotMistakenForExplosiveSolverMotion()
+    {
+        var target=new Drive424TrackingTarget {rotation=Quaternion.identity,angularVelocity=Vector3.right*25};
+        Assert.That(Drive424CloneRecovery.Evaluate(Vector3.zero,Quaternion.identity,Vector3.zero,target.angularVelocity,target,
+            new Drive424CloneRecoverySettings()),Is.EqualTo(Drive424CloneRecoveryAxes.None));
+        Assert.That((Drive424CloneRecovery.Evaluate(Vector3.zero,Quaternion.identity,Vector3.zero,Vector3.right*1000,target,
+            new Drive424CloneRecoverySettings())&Drive424CloneRecoveryAxes.Motion)!=0,Is.True);
+    }
+    [Test] public void DeterministicJitterTraceMeasuresVelocityMismatchBetweenConstraintTicks()
+    {
+        var filter=new Drive424CorrectionSmoothing();Drive424TrackingTarget previous=default;
+        double positionSquared=0,rotationSquared=0;int count=0;
+        var offsets=new[]{0f,.12f,-.08f,.2f,.04f,-.1f,.06f,.15f};
+        for(int tick=0;tick<3000;tick++) {
+            float offset=offsets[(tick/5)%offsets.Length];
+            var frame=Frame(tick*.01,(uint)(tick/5+1),offset,offset*8);
+            var pose=filter.Apply(frame,true,100);
+            if(tick>=100) {
+                var turn=previous.angularVelocity*.01f;
+                var rotation=Quaternion.AngleAxis(turn.magnitude*Mathf.Rad2Deg,turn.normalized)*previous.rotation;
+                double position=Vector3.Distance(pose.position,previous.position+previous.velocity*.01f);
+                double angle=Quaternion.Angle(pose.rotation,rotation);
+                positionSquared+=position*position;rotationSquared+=angle*angle;count++;
+            }
+            previous=pose;
+        }
+        double linearRms=Math.Sqrt(positionSquared/count),angularRms=Math.Sqrt(rotationSquared/count);
+        Assert.That(linearRms,Is.LessThan(.03));Assert.That(angularRms,Is.LessThan(1));
+        var output=Environment.GetEnvironmentVariable("SHARED_MOTION_OUTPUT");
+        if(!string.IsNullOrEmpty(output)) {
+            System.IO.Directory.CreateDirectory(output);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(output,"smoothing-consistency.json"),
+                "{\"samples\":"+count+",\"stepSeconds\":0.01,\"linearRmsMetres\":"+linearRms.ToString("R",System.Globalization.CultureInfo.InvariantCulture)
+                +",\"angularRmsDegrees\":"+angularRms.ToString("R",System.Globalization.CultureInfo.InvariantCulture)+"}");
+        }
+    }
+
+    [TestCase(.5f,40f)] [TestCase(1f,100f)] [TestCase(2f,200f)]
+    public void NativeStepSamplesFollowThePositionDerivativeWithoutChangingTheCorrection(float rate,float response)
+    {
+        var filter=new Drive424CorrectionSmoothing();var first=Frame(0,1);
+        first.SourceRateRatio=rate;first.Acceleration=Vector3.right*12;
+        filter.Apply(first,true,response);
+        var frame=Frame(.01,2,.2f);frame.SourceRateRatio=rate;frame.Acceleration=Vector3.right*12;
+        filter.Apply(frame,true,response);
+        Assert.That(filter.TrySample(.015,out var a),Is.True);
+        Assert.That(filter.TrySample(.016,out var middle),Is.True);
+        Assert.That(filter.TrySample(.017,out var b),Is.True);
+        var velocity=(b.position-a.position)/(.002f*rate);
+        Assert.That(Vector3.Distance(velocity,middle.velocity),Is.LessThan(.006),"Transport velocity is the derivative of the same displayed position");
+        filter.TrySample(.012,out _);filter.TrySample(.016,out var repeated);
+        Assert.That(repeated.position,Is.EqualTo(middle.position),"Sampling never consumes correction state");
+        Assert.That(repeated.velocity,Is.EqualTo(middle.velocity));
+        Assert.That(filter.TrySample(.009,out _),Is.False);
+        Assert.That(filter.TrySample(.161,out _),Is.False);
+        filter.Reset();Assert.That(filter.TrySample(.016,out _),Is.False);
+    }
+    [Test] public void NativeStepAngularVelocityMatchesItsChangingAxisRotation()
+    {
+        var filter=new Drive424CorrectionSmoothing();var frame=Frame(0,1);
+        frame.Target.angularVelocity=new Vector3(3,4,5);frame.AngularAcceleration=new Vector3(-7,6,2);
+        filter.Apply(frame,true,100);
+        filter.TrySample(.018,out var a);filter.TrySample(.02,out var middle);filter.TrySample(.022,out var b);
+        var delta=b.rotation*Quaternion.Inverse(a.rotation);delta.ToAngleAxis(out float angle,out var axis);
+        var velocity=axis*(Mathf.DeltaAngle(0,angle)*Mathf.Deg2Rad/.004f);
+        Assert.That(Vector3.Distance(velocity,middle.angularVelocity),Is.LessThan(.025));
+    }
+
 }

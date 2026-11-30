@@ -73,7 +73,7 @@ namespace Perrinn.Drive424
         {
             if(count>=MaximumRows)return;
             var row=new Row {kind=kind,time=Drive424PairClient.Now-start,simulationTime=Time.fixedTimeAsDouble,
-                settings="100 Hz / 100 ms / synchronous wheels",constraints="planar X/Z/yaw; physical Y/pitch/roll",
+                settings="100 Hz / 100 ms / synchronous wheels",constraints="full XYZ/quaternion pose; relative suspension motion",
                 detailSettings=JsonUtility.ToJson(session.DetailSettings),testGap=session.EditorUseTestGap,
                 testGapSeconds=session.EditorTestGap,testSlot=session.EditorTestSlot,renderClone=session.EditorCloneRenderingEnabled,
                 frames=frames,frameMs=frames>0?frameSum/frames:0,maxFrameMs=maximumFrame,

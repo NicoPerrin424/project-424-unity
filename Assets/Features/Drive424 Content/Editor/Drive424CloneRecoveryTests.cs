@@ -37,7 +37,7 @@ public sealed class Drive424CloneRecoveryTests
         var settings=new Drive424CloneRecoverySettings{MaximumHeightError=float.NaN,MaximumTiltError=float.PositiveInfinity};
         Assert.That(settings.HeightLimit,Is.EqualTo(1));Assert.That(settings.TiltLimit,Is.EqualTo(30));
     }
-    [Test] public void RepeatedFailuresAcrossDifferentAxesShareOneRecoveryWindow()
+    [Test] public void ExplosiveMotionAcrossDifferentAxesSharesOneRecoveryWindow()
     {
         var go=new GameObject("Inactive recovery limiter rig");go.SetActive(false);
         try {
@@ -47,11 +47,11 @@ public sealed class Drive424CloneRecoveryTests
             int calls=0;input.PhysicsRecovery=target=>{calls++;return true;};
             var recover=typeof(Drive424PairInput).GetMethod("RecoverPhysics",hidden);
             var predicted=new Drive424TrackingTarget{rotation=Quaternion.identity};
-            body.position=Vector3.up*2;
+            body.position=Vector3.up*2;body.velocity=Vector3.right*1000;
             recover.Invoke(input,new object[]{10d,predicted});
-            body.position=Vector3.zero;body.rotation=Quaternion.Euler(80,0,0);
+            body.position=Vector3.zero;body.velocity=Vector3.zero;body.angularVelocity=Vector3.right*30;body.rotation=Quaternion.Euler(80,0,0);
             recover.Invoke(input,new object[]{10.1d,predicted});
-            body.rotation=Quaternion.Euler(0,0,80);
+            body.angularVelocity=Vector3.forward*30;body.rotation=Quaternion.Euler(0,0,80);
             recover.Invoke(input,new object[]{10.249d,predicted});
             Assert.That(calls,Is.EqualTo(1),"Changing the failing axis must not bypass the recovery limit");
             recover.Invoke(input,new object[]{10.25d,predicted});

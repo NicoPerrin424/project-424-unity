@@ -1,4 +1,5 @@
 using System;
+using Perrinn424.AutopilotSystem;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using VehiclePhysics;
@@ -14,6 +15,8 @@ namespace Perrinn424.CameraSystem
         public readonly CameraAttachTo Original;
         public SharedOrbitState Orbit { get; } = new SharedOrbitState();
         readonly SharedOrbitPoseFilter poseFilter = new SharedOrbitPoseFilter();
+        readonly DroneCameraState drone = new DroneCameraState();
+        readonly int droneEnvironmentMask = Physics.DefaultRaycastLayers & ~LayerMask.GetMask("Vehicles", "OnboardUI", "UI");
         readonly CameraController controller;
         readonly CameraOrbit buttons;
         VPCameraTarget config;
@@ -21,6 +24,7 @@ namespace Perrinn424.CameraSystem
         VehicleBase viewedVehicle;
         Perrinn424CarController trackSource;
         Perrinn424Aerodynamics aero;
+        Autopilot trajectorySource;
         bool initialized, hasPointer;
         Vector2 previousPointer;
         Gesture gesture;
@@ -48,6 +52,7 @@ namespace Perrinn424.CameraSystem
             // Reset motion smoothing for that car, retaining the user's shared orbit inputs.
             if (changedConfiguration) initialized = false;
             poseFilter.Reset();
+            drone.Reset();
             ClearInput();
         }
 
@@ -57,12 +62,14 @@ namespace Perrinn424.CameraSystem
             // assigned before that callback, so resolve the parent as well.
             viewedVehicle = config.vehicle ? config.vehicle : config.GetComponentInParent<VehicleBase>(true);
             trackSource = viewedVehicle as Perrinn424CarController;
+            trajectorySource = viewedVehicle ? viewedVehicle.GetComponentInChildren<Autopilot>(true) : null;
             aero = viewedVehicle ? viewedVehicle.GetComponentInChildren<Perrinn424Aerodynamics>(true) : null;
         }
 
         public override void OnDisable(Transform camera)
         {
             poseFilter.Reset();
+            drone.Reset();
             ClearInput();
             base.OnDisable(camera);
         }
@@ -71,6 +78,7 @@ namespace Perrinn424.CameraSystem
         {
             // Snap the filter after a reset/teleport while retaining shared orbit inputs.
             poseFilter.Reset();
+            drone.Reset();
             ClearInput();
             base.Reset(camera, target);
         }
@@ -83,6 +91,33 @@ namespace Perrinn424.CameraSystem
 
         public override void Update(Transform camera, Transform target, float deltaTime)
         {
+            if (controller && controller.CurrentMode == CameraController.Mode.Drone && pivot && controller.mainCamera)
+            {
+                poseFilter.Reset();
+                ClearInput();
+                var trajectoryReference = default(DroneReferenceSample);
+                if (trajectorySource && trajectorySource.isActiveAndEnabled && trajectorySource.HasReference)
+                {
+                    var lap = trajectorySource.recordedLap;
+                    trajectoryReference = new DroneReferenceSample {
+                        Lap = lap.timingBenchmark && lap.controlRecording ? lap.controlRecording : lap,
+                        Time = trajectorySource.PlayingTime, Speed = trajectorySource.ReferenceSample.speed,
+                        Position = trajectorySource.ReferenceSample.position
+                    };
+                }
+                var dronePose = drone.Update(pivot.position, config.transform.forward, Time.deltaTime, controller.droneControls, trajectoryReference, controller.mainCamera.aspect);
+                // One bounded environment cast per rendered frame; exclude cars,
+                // UI and triggers. Ease both obstruction entry and recovery.
+                var origin = pivot.position + Vector3.up * 2f;
+                var ray = dronePose.position - origin;
+                float available = ray.magnitude;
+                if (Physics.SphereCast(origin, .5f, ray.normalized, out var hit, ray.magnitude, droneEnvironmentMask, QueryTriggerInteraction.Ignore))
+                    available = Mathf.Max(0f, hit.distance - .5f);
+                dronePose = drone.ApplyClearance(dronePose, origin, available, Time.deltaTime);
+                camera.SetPositionAndRotation(dronePose.position, dronePose.rotation);
+                controller.mainCamera.fieldOfView = controller.droneControls.fieldOfView;
+                return;
+            }
             bool sharedView = controller && (controller.CurrentMode == CameraController.Mode.SmoothFollow
                 || controller.CurrentMode == CameraController.Mode.PhysicsRear);
             if (!sharedView || VRCamera.IsVRActive() || !pivot || !controller.mainCamera)
@@ -141,6 +176,7 @@ namespace Perrinn424.CameraSystem
         }
 
         float MinDistance => Mathf.Clamp(buttons.minDistance, 0.05f, 0.5f);
+        public void ResetDrone() => drone.Reset();
         float MaxDistance => Mathf.Max(MinDistance, buttons.maxDistance);
         float PitchLimit => Mathf.Clamp(controller.orbitControls.pitchLimit, 1f, 89f);
         float MinPitch => Mathf.Clamp(config.viewMinAngle, -PitchLimit, PitchLimit);

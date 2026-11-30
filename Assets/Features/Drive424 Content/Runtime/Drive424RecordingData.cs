@@ -55,6 +55,8 @@ namespace Perrinn.Drive424
         public struct Frame {public long at;public int car;public Drive424PairProtocol.State state;}
         public Metadata Header {get;private set;}
         public Frame[] Frames {get;private set;}
+        Drive424RecordingMotion motion;
+        public Drive424RecordingMotion Motion=>motion??(motion=new Drive424RecordingMotion(this));
         static Vector3 Vector(BinaryReader reader)=>new Vector3(reader.ReadSingle(),reader.ReadSingle(),reader.ReadSingle());
         public static Drive424RecordingData Decode(byte[] bytes,string track)
         {
@@ -85,6 +87,10 @@ namespace Perrinn.Drive424
                     state.velocity=Vector(reader);state.angularVelocity=Vector(reader);
                     state.steer=reader.ReadInt16();state.throttle=reader.ReadUInt16();state.brake=reader.ReadUInt16();state.gear=reader.ReadInt16();
                     state.lift=reader.ReadByte()!=0;state.slot=car;state.replayBot=true;state.timed=true;
+                    byte botBlend=reader.ReadByte();
+                    if(botBlend>1 || botBlend==1 && (car>=header.drivers.Length || !header.drivers[car].bot))
+                        throw new InvalidDataException("Invalid recorded bot blend.");
+                    state.botBlending=botBlend==1;
                     reader.BaseStream.Position=start+88;state.sentAt=reader.ReadDouble();
                     float norm=Quaternion.Dot(state.rotation,state.rotation);
                     if(car>=header.drivers.Length || at<previous || at>header.endedAt || !Finite(state.position) || !Finite(state.velocity)

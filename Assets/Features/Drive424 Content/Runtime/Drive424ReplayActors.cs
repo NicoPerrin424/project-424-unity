@@ -9,7 +9,7 @@ namespace Perrinn.Drive424
         sealed class Actor : IDisposable
         {
             public Drive424RecordedDriver Driver;public Drive424PairClient Peer;
-            public Drive424PairClone Clone;public bool PresentationReady;public long At;public Drive424PairProtocol.State Latest;
+            public Drive424PairClone Clone;public bool SourceAligned;public bool PresentationReady;public long At;public Drive424PairProtocol.State Latest;
             public void Dispose(){Clone?.Dispose();Peer?.Dispose();}
         }
         readonly Perrinn424CarController source;
@@ -42,20 +42,21 @@ namespace Perrinn.Drive424
             telemetry=new Drive424ReplayTelemetry(source);
         }
         public void RefreshFrameRate()=>cockpit.RefreshFrameRate();
-        public void Feed(Drive424RecordingData.Frame frame,Drive424RecordedDriver driver,long time)
+        public void Feed(Drive424RecordingData.Frame frame,Drive424RecordedDriver driver,double time,Drive424RecordingData.Frame? next=null,bool sourceAligned=false)
         {
-            at=time;
+            at=(long)time;
             if(actors.TryGetValue(driver.slot,out var actor) && actor.Driver.id!=driver.id){Remove(driver.slot);actor=null;}
             if(actor==null) {
                 if(actors.Count>=10)return;
                 actor=new Actor {Driver=driver,Peer=Drive424PairClient.CreateRecordingPeer()};
                 actors.Add(driver.slot,actor);
             }
-            double age=Math.Max(0,(time-frame.at)/1000d)+frame.state.poseAge;
+            double age=Math.Max(0,(time-frame.at)/1000d)+(sourceAligned?0:frame.state.poseAge);
             if(age>.25)return;
             uint epoch=actor.Peer.ReferenceEpoch;
             if(!actor.Peer.AcceptRecording(frame.state,Drive424PairClient.Now,age))return;
-            actor.At=frame.at;actor.Latest=frame.state;
+            actor.At=frame.at;actor.Latest=frame.state;actor.SourceAligned=sourceAligned;
+            if(next.HasValue && next.Value.car==frame.car)actor.Peer.ClonePrediction.OfferFuture(next.Value.state,actor.Peer.ReferenceEpoch);
             if(actor.Clone!=null && actor.Peer.ReferenceEpoch!=epoch){
                 if(selected==driver.slot){camera.ReleaseVehicle();cockpit.Follow(null);telemetry.Follow(null);}
                 actor.Clone.Dispose();actor.Clone=null;
@@ -84,7 +85,8 @@ namespace Perrinn.Drive424
             at=time;
             foreach(var actor in actors.Values) {
                 if(actor.Clone==null)continue;
-                actor.Peer.RebaseRecording(Drive424PairClient.Now,Math.Min(.25,actor.Latest.poseAge+Math.Max(0,time-actor.At)/1000d));
+                double age=(actor.SourceAligned?0:actor.Latest.poseAge)+Math.Max(0,time-actor.At)/1000d;
+                if(age<=.25)actor.Peer.RebaseRecording(Drive424PairClient.Now,age);
             }
         }
         void Select(string key)
@@ -100,7 +102,9 @@ namespace Perrinn.Drive424
         }
         public void Tick(long time,bool paused)
         {
-            at=time;
+            // Wall-time packet silence is irrelevant to loaded playback. Renew only while
+            // the last recorded pose remains within the existing 250 ms replay-time bound.
+            Rebase(time);
             foreach(var slot in actors.Where(pair=>time-pair.Value.At>5000).Select(pair=>pair.Key).ToArray())Remove(slot);
             if(!actors.TryGetValue(selected,out var followed) || followed.Clone==null) {
                 selected=actors.FirstOrDefault(pair=>pair.Value.Clone!=null).Key;

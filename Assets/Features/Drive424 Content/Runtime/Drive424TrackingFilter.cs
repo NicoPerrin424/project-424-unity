@@ -9,10 +9,14 @@ namespace Perrinn.Drive424
         public Vector3 position;
         public float heading;
         public bool hasHorizontalVelocity;
+        public bool hasFullMotion;
+        public Quaternion rotation;
+        public Vector3 velocity, angularVelocity;
         public Vector2 horizontalVelocity;
         public static Drive424TrackingReference FromPair(Drive424PairProtocol.State state) => new Drive424TrackingReference {
             sequence = state.sequence, sentAt = state.sentAt, position = state.position,
             heading = Mathf.DeltaAngle(0, state.rotation.eulerAngles.y), hasHorizontalVelocity = true,
+            hasFullMotion = true, rotation = state.rotation, velocity = state.velocity, angularVelocity = state.angularVelocity,
             horizontalVelocity = new Vector2(state.velocity.x, state.velocity.z)
         };
     }
@@ -41,10 +45,14 @@ namespace Perrinn.Drive424
         static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
         static bool ValidHorizontalVelocity(Vector2 velocity) => Finite(velocity.x) && Finite(velocity.y)
             && (double)velocity.x * velocity.x + (double)velocity.y * velocity.y <= 22500d;
-        static bool Valid(Drive424TrackingReference value) => Finite(value.position.x)
+        internal static bool Valid(Drive424TrackingReference value) => Finite(value.position.x)
             && Finite(value.position.y) && Finite(value.position.z) && Finite(value.heading)
-            && (!value.hasHorizontalVelocity || ValidHorizontalVelocity(value.horizontalVelocity));
-        static bool Plausible(Drive424TrackingReference value, double time,
+            && (!value.hasHorizontalVelocity || ValidHorizontalVelocity(value.horizontalVelocity))
+            && (!value.hasFullMotion || Finite(value.velocity.x) && Finite(value.velocity.y) && Finite(value.velocity.z)
+                && value.velocity.sqrMagnitude<=22500 && Finite(value.angularVelocity.x) && Finite(value.angularVelocity.y)
+                && Finite(value.angularVelocity.z) && value.angularVelocity.sqrMagnitude<=900
+                && Finite(Quaternion.Dot(value.rotation,value.rotation)) && Mathf.Abs(Quaternion.Dot(value.rotation,value.rotation)-1)<=.01f);
+        internal static bool Plausible(Drive424TrackingReference value, double time,
             Drive424TrackingReference previous, double previousTime, Vector3 velocity, float yawRate, bool hasVelocity)
         {
             float dt = (float)(time - previousTime);
@@ -54,8 +62,22 @@ namespace Perrinn.Drive424
             float headingTolerance = hasVelocity ? 10 + 360 * dt * dt : 10 + 360 * dt;
             Vector3 expected = previous.position + (hasVelocity ? velocity * dt : Vector3.zero);
             float heading = previous.heading + (hasVelocity ? yawRate * dt : 0);
-            return Vector3.Distance(value.position, expected) <= positionTolerance
-                && Mathf.Abs(Mathf.DeltaAngle(heading, value.heading)) <= headingTolerance;
+            float positionError=Vector3.Distance(value.position,expected);
+            if(previous.hasFullMotion && value.hasFullMotion) {
+                // A contact impulse can change instantaneous velocity within the interval.
+                // Keep the same spatial envelope, also testing its endpoint-velocity integral.
+                var integrated=previous.position+(previous.velocity+value.velocity)*(.5f*dt);
+                positionError=Mathf.Min(positionError,Vector3.Distance(value.position,integrated));
+                var turn=(previous.angularVelocity+value.angularVelocity)*(.5f*dt);
+                var rotation=turn.sqrMagnitude<1e-10f?previous.rotation
+                    :Quaternion.AngleAxis(turn.magnitude*Mathf.Rad2Deg,turn.normalized)*previous.rotation;
+                // Endpoint angular rates bound a contact impulse without assuming its time within the interval.
+                // Quaternion distance remains well-defined through a rollover's Euler-heading flips.
+                float turnLimit=headingTolerance+Mathf.Max(previous.angularVelocity.magnitude,value.angularVelocity.magnitude)*dt*Mathf.Rad2Deg;
+                return positionError<=positionTolerance && (Quaternion.Angle(rotation,value.rotation)<=headingTolerance
+                    || Quaternion.Angle(previous.rotation,value.rotation)<=turnLimit);
+            }
+            return positionError <= positionTolerance && Mathf.Abs(Mathf.DeltaAngle(heading, value.heading)) <= headingTolerance;
         }
         public bool Push(Drive424TrackingReference value, double time, float simulationRate = 1)
         {
@@ -83,7 +105,9 @@ namespace Perrinn.Drive424
             Vector3 intervalVelocity = velocityKnown ? (value.position - previous.position) / interval : Vector3.zero;
             Vector3 velocity = intervalVelocity;
             if (value.hasHorizontalVelocity) { velocity.x = value.horizontalVelocity.x; velocity.z = value.horizontalVelocity.y; }
-            float yawRate = velocityKnown ? Mathf.DeltaAngle(previous.heading, value.heading) / interval : 0;
+            if(value.hasFullMotion)velocity=value.velocity;
+            float yawRate = value.hasFullMotion?value.angularVelocity.y
+                :velocityKnown ? Mathf.DeltaAngle(previous.heading, value.heading) / interval : 0;
             bool usableInterval = Drive424MotionInterval.Usable(interval, simulationRate);
             bool deriveAcceleration = continuous && HasVelocity && usableInterval
                 && previousInterval > 0;

@@ -92,8 +92,8 @@ public sealed class Drive424LocalReplayTests
         Assert.That(peer.Clock.Ready, Is.False, "Replay must not manufacture a live network handshake");
         Assert.That(peer.AcceptEditorReplay(Motion(2), now, .04), Is.True);
         Assert.That(Drive424PairTargetPrediction.TryPredict(peer, Drive424PairClockMode.PhysicsStepTime, now,
-            Time.fixedTimeAsDouble, out var target, out float age, out _, out _, out var failure), Is.True, failure.ToString());
-        Assert.That(age, Is.EqualTo(.04).Within(.001));
+            Time.timeAsDouble, out var target, out float age, out _, out _, out var failure), Is.True, failure.ToString());
+        Assert.That(age, Is.EqualTo(.04).Within(.001), "Receipt age belongs to render time rather than the preceding physics tick.");
         Assert.That(target.position.x, Is.GreaterThan(Motion(2).position.x));
         Assert.That(peer.Latest.replayBot, Is.True);
         Assert.That(peer.AcceptEditorReplay(Motion(3), now, .251), Is.False);

@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Globalization;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -149,8 +151,12 @@ public sealed class Drive424NetworkRobustnessTests
         double start = Drive424PairClient.Now, nextSend = start, lastSample = start;
         double physicalSeconds = 0, contactSeconds = 0, absentSeconds = 0;
         uint sequence = 0;
+        string output=Environment.GetEnvironmentVariable("SHARED_MOTION_OUTPUT");
+        var measurements=new List<string>{"seconds,slot,frameMs,physical,contact,visible,predictionError,positionError,rotationError,positionResidual,rotationResidual,recoveries,epoch,rootId,blocker"};
+        var previousPose=new Dictionary<int,(Vector3 position,Quaternion rotation,Vector3 velocity,Vector3 omega,double time)>();
+        string N(double number)=>number.ToString("R",CultureInfo.InvariantCulture);
         int oldRate = Application.targetFrameRate, oldVsync = QualitySettings.vSyncCount;
-        Application.targetFrameRate = 120; QualitySettings.vSyncCount = 0;
+        Application.targetFrameRate = output==null?120:90; QualitySettings.vSyncCount = 0;
         source.GetComponentInChildren<Perrinn424.AutopilotSystem.Autopilot>().ToggleStatus();
         try {
             // 30 s, 20 Hz, <=9 sources, <=128 queued packets, no catch-up or retries.
@@ -203,6 +209,24 @@ public sealed class Drive424NetworkRobustnessTests
                             blockers[(int)input.Collisions.CurrentBlocker]++;
                         }
                     }
+                    if(output!=null && slot==1 && now-start>4 && measurements.Count<=10000) {
+                        var body=root.GetComponent<Rigidbody>();
+                        var reference=Sample(history,Math.Min(history[history.Count-1].sourceTime,Time.fixedTimeAsDouble-.35-.3*(slot-1)));
+                        float posResidual=0,rotResidual=0;
+                        if(previousPose.TryGetValue(slot,out var oldPose)) {
+                            float dt=(float)(Time.fixedTimeAsDouble-oldPose.time);
+                            posResidual=Vector3.Distance(body.position,oldPose.position+oldPose.velocity*dt);
+                            var turn=oldPose.omega*dt;
+                            var rotation=turn.sqrMagnitude<1e-10f?oldPose.rotation:Quaternion.AngleAxis(turn.magnitude*Mathf.Rad2Deg,turn.normalized)*oldPose.rotation;
+                            rotResidual=Quaternion.Angle(rotation,body.rotation);
+                        }
+                        previousPose[slot]=(body.position,body.rotation,body.GetPointVelocity(body.position),body.angularVelocity,Time.fixedTimeAsDouble);
+                        measurements.Add(string.Join(",",N(now-start),slot,N(Time.unscaledDeltaTime*1000),input.PhysicsActive?1:0,
+                            input.Collisions.PhysicalContactEnabled?1:0,input.PresentationVisible?1:0,N(input.PredictionError),
+                            N(Vector3.Distance(body.position,reference.position)),N(Quaternion.Angle(body.rotation,reference.rotation)),
+                            N(posResidual),N(rotResidual),input.PhysicsRecoveryCount,peers[slot].ReferenceEpoch,root.GetInstanceID(),input.Collisions.CurrentBlocker));
+                        if(!input.Fresh)Assert.That(input.Collisions.PhysicalContactEnabled,Is.False,"Stale state cannot retain physical contact");
+                    }
                     physical[slot] = input.PhysicsActive;
                 }
             }
@@ -218,6 +242,7 @@ public sealed class Drive424NetworkRobustnessTests
             Assert.That(nearestSwitches, Is.LessThan(12), "Brief loss must not churn the nearest physics slot");
             Assert.That(hidden, Is.Zero, "Brief gaps retain nearby presentation");
         } finally {
+            if(output!=null){Directory.CreateDirectory(output);File.WriteAllLines(Path.Combine(output,"pack-"+(opponents+1)+".csv"),measurements);}
             Object.DestroyImmediate(runtime);
             for (int slot = 2; slot < peers.Length; slot++) peers[slot].Dispose();
             Application.targetFrameRate = oldRate; QualitySettings.vSyncCount = oldVsync;

@@ -248,4 +248,33 @@ public sealed class Drive424PairTimingTests
         Assert.That(failure, Is.EqualTo(Drive424PairPredictionFailure.AgeTooOld));
     }
 
+    [TestCase(.5f,1f)] [TestCase(1f,1f)] [TestCase(2f,.5f)] [TestCase(1f,2f)]
+    public void ReceiptPhaseCannotCreateFalseSpeedCorrections(float localRate,float sourceRate)
+    {
+        var smoother=new Drive424CorrectionSmoothing();
+        for(int i=0;i<50;i++) {
+            double physics=i*.05*localRate,phase=(.0001+i%5*.0004)*localRate;
+            var state=new Drive424PairProtocol.State {sequence=(uint)i+1,sourceTime=20+i*.05*sourceRate,simulationRate=sourceRate};
+            var anchor=Drive424PairPredictionTime.AtReceipt(state.sequence,.075+phase/localRate,physics+phase,physics,localRate);
+            Assert.That(Drive424PairPredictionTime.TryAge(Drive424PairClockMode.PhysicsStepTime,null,state,0,physics,anchor,out float age),Is.True);
+            Assert.That(age,Is.EqualTo(.075f*sourceRate).Within(.000001));
+            var target=new Drive424TrackingTarget {position=Vector3.forward*(float)((state.sourceTime+age)*80),velocity=Vector3.forward*80,rotation=Quaternion.identity};
+            var shown=smoother.Apply(new Drive424CorrectionSmoothing.Frame {Target=target,MotionTime=physics,RenderTime=i*.05,
+                ReferenceSequence=state.sequence,PoseSequence=state.sequence,SourceRateRatio=sourceRate/localRate},true,100);
+            Assert.That(Vector3.Distance(shown.velocity,target.velocity),Is.LessThan(.01),"Render/physics phase must not turn constant source speed into a correction pulse");
+        }
+    }
+    [Test] public void ReceiptAnchoringRejectsRewoundOrNonFiniteClocks()
+    {
+        Assert.That(Drive424PairPredictionTime.AtReceipt(1,.1,.99,1,1).valid,Is.False);
+        Assert.That(Drive424PairPredictionTime.AtReceipt(1,.1,double.NaN,1,1).valid,Is.False);
+        Assert.That(Drive424PairPredictionTime.AtReceipt(1,.1,1,1,0).valid,Is.False);
+        var anchor=Drive424PairPredictionTime.AtReceipt(1,.1,1.001,1,1);
+        var state=new Drive424PairProtocol.State {sequence=1,simulationRate=1};
+        Assert.That(Drive424PairPredictionTime.TryAge(Drive424PairClockMode.PhysicsStepTime,null,state,0,.999,anchor,out _),Is.False,
+            "Anchoring never permits physics-clock rewind");
+        Assert.That(Drive424PairPredictionTime.TryAge(Drive424PairClockMode.PhysicsStepTime,null,state,0,1.152,anchor,out _),Is.False,
+            "Original prediction-age ceiling remains enforced");
+    }
+
 }

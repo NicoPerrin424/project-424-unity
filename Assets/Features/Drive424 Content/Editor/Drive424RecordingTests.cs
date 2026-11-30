@@ -19,6 +19,24 @@ public sealed class Drive424RecordingTests
         Assert.That(data.Frames[1].state.position.x,Is.EqualTo(10));Assert.That(data.Frames[0].state.throttle,Is.EqualTo(4321));
         Assert.That(data.Frames[0].state.gear,Is.EqualTo(2));Assert.That(data.Frames[0].state.replayBot,Is.True);
     }
+    [Test] public void RecordedBotLaunchBlendReachesTheSharedAudioStateAndLegacyFramesStayValid()
+    {
+        var bytes=Convert.FromBase64String(Fixture);int offset=8+BitConverter.ToInt32(bytes,4);
+        var old=Drive424RecordingData.Decode(bytes,"silverstone");
+        Assert.That(old.Frames[0].state.botBlending,Is.False);Assert.That(old.Frames[1].state.botBlending,Is.False);
+        bytes[offset+96+85]=1;
+        var data=Drive424RecordingData.Decode(bytes,"silverstone");
+        Assert.That(data.Frames[0].state.botBlending,Is.False,"Human tyre audio is unchanged");
+        Assert.That(data.Frames[1].state.botBlending,Is.True,"The recorded flag must reach the existing shared bot audio gate");
+        using(var peer=Drive424PairClient.CreateRecordingPeer()) {
+            Assert.That(peer.AcceptRecording(data.Frames[1].state,Drive424PairClient.Now,0),Is.True);
+            Assert.That(peer.Latest.botBlending,Is.True);
+        }
+        bytes[offset+96+85]=2;
+        Assert.Throws<InvalidDataException>(()=>Drive424RecordingData.Decode(bytes,"silverstone"));
+        bytes[offset+96+85]=0;bytes[offset+85]=1;
+        Assert.Throws<InvalidDataException>(()=>Drive424RecordingData.Decode(bytes,"silverstone"),"Human recordings cannot request bot-only audio blending");
+    }
     [Test] public void OptionalConfirmedRaceStartsRemainBackwardCompatibleAndBounded()
     {
         var bytes=Convert.FromBase64String(Fixture);int length=BitConverter.ToInt32(bytes,4);

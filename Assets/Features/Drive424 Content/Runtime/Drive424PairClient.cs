@@ -38,7 +38,10 @@ namespace Perrinn.Drive424
         public string Status { get; private set; } = "Waiting for the other driver…";
         public bool Running => peerOnly || socket != null;
         public bool HasSnapshot { get; private set; }
-        public bool HasFreshSnapshot => HasSnapshot && Now - ReceivedAt <= .25;
+        public bool UsesRecordingClock { get; private set; }
+        public bool HasFreshSnapshot => HasSnapshot && (UsesRecordingClock
+            ? LatestTimeAnchor.wallAge + Math.Max(0, Time.timeAsDouble - LatestTimeAnchor.fixedTime) <= .25
+            : Now - ReceivedAt <= .25);
         public Drive424PairProtocol.State Latest { get; private set; }
         public double ReceivedAt { get; private set; }
         public static double Now => (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
@@ -101,22 +104,20 @@ namespace Perrinn.Drive424
         public bool RebaseRecording(double now, double age)
         {
             if (!peerOnly || !HasSnapshot || double.IsNaN(age) || double.IsInfinity(age) || age < 0 || age > .25) return false;
-            LatestTimeAnchor = new Drive424PairTimeAnchor { valid = true, sequence = Latest.sequence,
-                fixedTime = Time.fixedTimeAsDouble, localRate = 1, wallAge = age };
-            if (TrackingState.sequence == Latest.sequence) TrackingTimeAnchor = LatestTimeAnchor;
+            LatestTimeAnchor = Drive424PairPredictionTime.AtReceipt(Latest.sequence,age,Time.timeAsDouble,Time.fixedTimeAsDouble,1);
+            if (TrackingState.sequence == Latest.sequence) { TrackingTimeAnchor = LatestTimeAnchor; TrackingReceivedAt = now; }
             ReceivedAt = lastReceive = now;
-            TrackingReceivedAt = now;
             return true;
         }
         public bool AcceptRecording(Drive424PairProtocol.State state, double now, double age)
         {
             if (!peerOnly || !state.timed || double.IsNaN(age) || double.IsInfinity(age)
-                || age < 0 || age > .25 || Time.timeScale != 1 && Time.timeScale != 0) return false;
+                || age < 0 || age > .25) return false;
             state.replayBot = true;
             state.ackSequence = 0; state.ackReceivedAt = 0; state.sentAt = now;
             if (!Accept(state, now)) return false;
-            var anchor = new Drive424PairTimeAnchor { valid = true, sequence = state.sequence,
-                fixedTime = Time.fixedTimeAsDouble, localRate = 1, wallAge = age };
+            UsesRecordingClock = true;
+            var anchor = Drive424PairPredictionTime.AtReceipt(state.sequence,age,Time.timeAsDouble,Time.fixedTimeAsDouble,1);
             LatestTimeAnchor = anchor;
             if (TrackingState.sequence == state.sequence) TrackingTimeAnchor = anchor;
             return true;
@@ -147,7 +148,7 @@ namespace Perrinn.Drive424
             if (now > lastReceive) LastReceiveGap = remoteSequence == 0 ? 0 : now - lastReceive;
             if (HasSnapshot && state.sourceTime < lastSourceTime) ResetRemoteReference();
             Clock.Observe(state, now);
-            LatestTimeAnchor = Drive424PairPredictionTime.Capture(Clock, state, now, Time.fixedTimeAsDouble, Time.timeScale);
+            LatestTimeAnchor = Drive424PairPredictionTime.Capture(Clock, state, now, Time.fixedTimeAsDouble, Time.timeScale,Time.timeAsDouble);
             if (Tracking.Push(Drive424TrackingReference.FromPair(state), state.sourceTime, state.simulationRate)) {
                 // A confirmed source relocation needs fresh physical height/suspension state.
                 // Recreate through the existing epoch path; never revive the removed PID recovery.
@@ -174,7 +175,7 @@ namespace Perrinn.Drive424
         void ResetRemoteReference()
         {
             ReferenceEpoch++;
-            HasSnapshot = false;
+            HasSnapshot = false; UsesRecordingClock = false;
             Latest = TrackingState = default;
             LatestTimeAnchor = TrackingTimeAnchor = default;
             ReceivedAt = TrackingReceivedAt = 0;

@@ -42,7 +42,7 @@ public sealed class Drive424ClonePredictionTests
         var after=Predict(peer,now,Quaternion.identity);Assert.That(after.position,Is.EqualTo(before.position));
     }
 
-    [Test] public void PositionPinPreservesSuspensionGeometryAndFreeVerticalMotionAcrossPlanarCorrections()
+    [Test] public void FullPoseConstraintTransportsSuspensionGeometryAndRelativeWheelMotion()
     {
         var go=new GameObject("Inactive position pin rig");go.SetActive(false);
         var wheelObject=new GameObject("Independent unsprung actor");wheelObject.transform.SetParent(go.transform);
@@ -61,24 +61,13 @@ public sealed class Drive424ClonePredictionTests
                 rotation=Quaternion.Euler(-20,90,-30),angularVelocity=Vector3.one*10};
             typeof(Drive424PairInput).GetMethod("PinPosition",Hidden).Invoke(input,new object[]{target});
             Assert.That(body.position.x,Is.EqualTo(target.position.x));Assert.That(body.position.z,Is.EqualTo(target.position.z));
-            Assert.That(body.position.y,Is.EqualTo(20),"Physical heave must ignore predicted Y");
+            Assert.That(body.position.y,Is.EqualTo(target.position.y),"The same target drives height in every clone mode");
             Assert.That(Mathf.DeltaAngle(body.rotation.eulerAngles.y,target.rotation.eulerAngles.y),Is.Zero.Within(.001));
-            Assert.That(Mathf.DeltaAngle(body.rotation.eulerAngles.x,rotation.eulerAngles.x),Is.Zero.Within(.001));
-            Assert.That(Mathf.DeltaAngle(body.rotation.eulerAngles.z,rotation.eulerAngles.z),Is.Zero.Within(.001));
+            Assert.That(Quaternion.Angle(body.rotation,target.rotation),Is.LessThan(.01));
             var turn=body.rotation*Quaternion.Inverse(rotation);
-            var oldHeading=Quaternion.Euler(0,rotation.eulerAngles.y,0);var heading=Quaternion.Euler(0,target.rotation.eulerAngles.y,0);
-            var physicalRates=Quaternion.Inverse(oldHeading)*omega;
-            var actualRates=Quaternion.Inverse(heading)*body.angularVelocity;
-            var wantedRates=Quaternion.Inverse(heading)*target.angularVelocity;
-            Assert.That(actualRates.x,Is.EqualTo(physicalRates.x).Within(.0001));
-            Assert.That(actualRates.z,Is.EqualTo(physicalRates.z).Within(.0001));
-            Assert.That(actualRates.y,Is.EqualTo(wantedRates.y).Within(.0001));
+            Assert.That(Vector3.Distance(body.angularVelocity,target.angularVelocity),Is.LessThan(.0001));
             var actualVelocity=body.GetPointVelocity(body.position);
-            Assert.That(actualVelocity.x,Is.EqualTo(target.velocity.x).Within(.0001));
-            Assert.That(actualVelocity.z,Is.EqualTo(target.velocity.z).Within(.0001));
-            Assert.That(actualVelocity.y,Is.EqualTo(rootVelocity.y).Within(.0001));
-            Assert.That(body.velocity.y,Is.EqualTo(bodyVelocity.y).Within(.0001),"Planar correction must not inject chassis vertical velocity");
-            Assert.That(wheel.velocity.y,Is.EqualTo(wheelVelocity.y).Within(.0001),"Planar correction must not inject wheel vertical velocity");
+            Assert.That(Vector3.Distance(actualVelocity,target.velocity),Is.LessThan(.0001));
             Assert.That(Vector3.Distance(wheel.position,body.position+turn*(wheelPosition-bodyPosition)),Is.LessThan(.0001),"Transport the wheel with the chassis without changing suspension travel");
             Assert.That(Quaternion.Angle(wheel.rotation,turn*wheelRotation),Is.LessThan(.01));
             Assert.That(Vector3.Distance(wheel.angularVelocity-body.angularVelocity,turn*(wheelOmega-omega)),Is.LessThan(.0001));
@@ -97,7 +86,7 @@ public sealed class Drive424ClonePredictionTests
             step.Invoke(input,new object[]{now,.002f});
             Assert.That(input.PositionUpdates,Is.EqualTo(1));
             Assert.That(Vector2.Distance(new Vector2(body.position.x,body.position.z),new Vector2(target.position.x,target.position.z)),Is.LessThan(.001));
-            Assert.That(body.position.y,Is.EqualTo(target.position.y+.25f));
+            Assert.That(body.position.y,Is.EqualTo(target.position.y),"The shared pose constraint corrects all axes");
             step.Invoke(input,new object[]{now+.002,.002f});
             Assert.That(input.PositionUpdates,Is.EqualTo(1),"The fixed 100 Hz cadence skips intervening physics steps");
             body.position+=Vector3.right;var held=body.position;
@@ -122,7 +111,7 @@ public sealed class Drive424ClonePredictionTests
         Assert.That(Vector3.Distance(target.position,jump.position),Is.LessThan(3),"No extrapolation across the relocation");
     }
 
-    [Test] public void PlanarConstraintPreservesPhysicalHeightTiltAndRelativeWheelMotion()
+    [Test] public void FullPoseConstraintPreservesTheDynamicBodyAndMatchesAllTargetAxes()
     {
         var go=new GameObject("Inactive planar constraint rig");go.SetActive(false);
         try {
@@ -135,17 +124,12 @@ public sealed class Drive424ClonePredictionTests
             var beforeAngles=body.rotation.eulerAngles;var beforeOmega=body.angularVelocity;
             var rates=Quaternion.Inverse(Quaternion.Euler(0,beforeAngles.y,0))*beforeOmega;
             typeof(Drive424PairInput).GetMethod("PinPosition",Hidden).Invoke(input,new object[]{predicted});
-            Assert.That(body.position.x,Is.EqualTo(50).Within(.0001));
-            Assert.That(body.position.z,Is.EqualTo(60).Within(.0001));
-            Assert.That(body.position.y,Is.EqualTo(20).Within(.0001));
-            Assert.That(Mathf.DeltaAngle(body.rotation.eulerAngles.x,beforeAngles.x),Is.Zero.Within(.001));
-            Assert.That(Mathf.DeltaAngle(body.rotation.eulerAngles.z,beforeAngles.z),Is.Zero.Within(.001));
-            Assert.That(Mathf.DeltaAngle(body.rotation.eulerAngles.y,125),Is.Zero.Within(.001));
-            Assert.That(body.velocity.y,Is.EqualTo(3).Within(.0001));
-            var velocity=body.GetPointVelocity(body.position);
-            Assert.That(velocity.x,Is.EqualTo(11).Within(.0001));Assert.That(velocity.z,Is.EqualTo(13).Within(.0001));
-            var result=Quaternion.Inverse(Quaternion.Euler(0,125,0))*body.angularVelocity;
-            Assert.That(result.x,Is.EqualTo(rates.x).Within(.0001));Assert.That(result.z,Is.EqualTo(rates.z).Within(.0001));
+            Assert.That(Vector3.Distance(body.position,predicted.position),Is.LessThan(.0001));
+            Assert.That(Quaternion.Angle(body.rotation,predicted.rotation),Is.LessThan(.01));
+            Assert.That(Vector3.Distance(body.GetPointVelocity(body.position),predicted.velocity),Is.LessThan(.0001));
+            Assert.That(Vector3.Distance(body.angularVelocity,predicted.angularVelocity),Is.LessThan(.0001));
+            Assert.That(body.isKinematic,Is.False);
+
         } finally {Object.DestroyImmediate(go);}
     }
     [Test] public void CachedTargetDeadlineUsesTheSameAgeLimitAsThePredictor()
@@ -159,6 +143,73 @@ public sealed class Drive424ClonePredictionTests
             now + advance + .021, Time.fixedTimeAsDouble + advance + .021,
             out _, out _, out _, out _, out var failure), Is.False);
         Assert.That(failure, Is.EqualTo(Drive424PairPredictionFailure.AgeTooOld));
+    }
+
+    [Test] public void NativePhysicsStepsFollowTheCachedPoseWithoutAnotherPredictionOrStaleMovement()
+    {
+        using var peer=Peer(out double now);var root=new GameObject("Inactive cached transport fixture");root.SetActive(false);
+        try {
+            var body=root.AddComponent<Rigidbody>();var input=root.AddComponent<Drive424PairInput>();input.Client=peer;
+            var target=Predict(peer,now,Quaternion.identity);body.position=target.position;body.rotation=target.rotation;
+            typeof(Drive424PairInput).GetMethod("StepPositionPin",Hidden).Invoke(input,new object[]{now,.002f});
+            body.rotation=Quaternion.AngleAxis(15,Vector3.forward)*body.rotation;
+            var cached=typeof(Drive424PairInput).GetMethod("ApplyCachedTarget",Hidden);
+            cached.Invoke(input,new object[]{now+.002,Time.fixedTimeAsDouble+.002});
+            Assert.That(input.PositionUpdates,Is.EqualTo(1),"Prediction remains at its original cadence");
+            Assert.That(input.TransportUpdates,Is.EqualTo(2));
+            var turn=target.angularVelocity*.002f;
+            var expected=Quaternion.AngleAxis(turn.magnitude*Mathf.Rad2Deg,turn.normalized)*target.rotation;
+            Assert.That(Quaternion.Angle(body.rotation,expected),Is.LessThan(.03));
+            var held=body.position;cached.Invoke(input,new object[]{now+.3,Time.fixedTimeAsDouble+.3});
+            Assert.That(body.position,Is.EqualTo(held),"Expired cached motion cannot move a body");
+        } finally {Object.DestroyImmediate(root);}
+    }
+
+    [TestCase(.5f)] [TestCase(1f)] [TestCase(2f)]
+    public void RecoveryComparesMotionInSourceUnitsAtEverySimulationRate(float rate)
+    {
+        using var peer=Peer(out double now);var root=new GameObject("Inactive rate recovery fixture");root.SetActive(false);
+        try {
+            var body=root.AddComponent<Rigidbody>();var input=root.AddComponent<Drive424PairInput>();input.Client=peer;
+            var state=peer.TrackingState;state.simulationRate=rate;
+            typeof(Drive424PairClient).GetField("<TrackingState>k__BackingField",Hidden).SetValue(peer,state);
+            var target=new Drive424TrackingTarget{position=Vector3.zero,rotation=Quaternion.identity,velocity=Vector3.forward*110,angularVelocity=Vector3.up*15};
+            body.position=target.position;body.rotation=target.rotation;body.velocity=target.velocity*rate;body.angularVelocity=target.angularVelocity*rate;
+            typeof(Drive424PairInput).GetField("body",Hidden).SetValue(input,body);
+            int recoveries=0;input.PhysicsRecovery=_=>{recoveries++;return true;};
+            typeof(Drive424PairInput).GetMethod("RecoverPhysics",Hidden).Invoke(input,new object[]{now,target});
+            Assert.That(recoveries,Is.Zero,"Valid source motion must not become explosive when playback is faster");
+        } finally {Object.DestroyImmediate(root);}
+    }
+
+    [Test] public void NativeTransportAdvancesVelocityAlongTheCorrectionBetweenPredictionTicks()
+    {
+        using var peer=Peer(out double now);var root=new GameObject("Inactive continuous transport fixture");root.SetActive(false);
+        try {
+            var body=root.AddComponent<Rigidbody>();var input=root.AddComponent<Drive424PairInput>();input.Client=peer;
+            typeof(Drive424PairInput).GetField("body",Hidden).SetValue(input,body);
+            var smoothing=(Drive424CorrectionSmoothing)typeof(Drive424PairInput).GetField("motionSmoothing",Hidden).GetValue(input);
+            double time=Time.fixedTimeAsDouble;
+            var frame=new Drive424CorrectionSmoothing.Frame {Target=new Drive424TrackingTarget {position=Vector3.one*1000,
+                rotation=Quaternion.identity,velocity=Vector3.forward*50},Acceleration=Vector3.forward*20,
+                SourceRateRatio=1,MotionTime=time,RenderTime=time,ReferenceSequence=1,PoseSequence=1};
+            smoothing.Apply(frame,true,100);
+            typeof(Drive424PairInput).GetField("target",Hidden).SetValue(input,frame.Target);
+            typeof(Drive424PairInput).GetField("targetAt",Hidden).SetValue(input,time);
+            typeof(Drive424PairInput).GetField("targetRateRatio",Hidden).SetValue(input,1f);
+            typeof(Drive424PairInput).GetField("hasTarget",Hidden).SetValue(input,true);
+            typeof(Drive424PairInput).GetField("validUntil",Hidden).SetValue(input,now+.2);
+            var transport=typeof(Drive424PairInput).GetMethod("ApplyCachedTarget",Hidden);
+            float old=50;
+            for(int i=1;i<=4;i++) {
+                transport.Invoke(input,new object[]{now+i*.002,time+i*.002});
+                float speed=body.GetPointVelocity(body.position).z;
+                Assert.That(speed,Is.EqualTo(50+20*i*.002f).Within(.0001));
+                Assert.That(speed-old,Is.EqualTo(.04f).Within(.0001));old=speed;
+            }
+            Assert.That(input.PositionUpdates,Is.Zero,"No new model evaluation is required between prediction ticks");
+            Assert.That(input.TransportUpdates,Is.EqualTo(4));
+        } finally {Object.DestroyImmediate(root);}
     }
 
 }

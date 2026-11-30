@@ -278,6 +278,32 @@ public sealed class Drive424PairTests
             }
         } finally { UnityEngine.Object.DestroyImmediate(staging); }
     }
+    [TestCase(0)] [TestCase(.1f)] [TestCase(.3f)] [TestCase(1)] [TestCase(2)] [TestCase(5)] [TestCase(10)]
+    public void ReplayAudioUsesNormalSpeedRulesAndCanRestoreAnInitiallyInactiveAudioHierarchy(float speed)
+    {
+        float previous=Time.timeScale;
+        var staging=new GameObject("Inactive replay audio fixture");staging.SetActive(false);
+        try {
+            var prefab=AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
+            var source=UnityEngine.Object.Instantiate(prefab,staging.transform);
+            var ownerMotor=source.GetComponentInChildren<MGUAudioUpdater>(true);
+            ownerMotor.gameObject.SetActive(false); // The ordinary slow-motion callback does this.
+            using(var clone=new Drive424PairClone(source.GetComponent<Perrinn424CarController>(),Reference(new Vector3(0,2,12)))) {
+                var motor=clone.Root.GetComponentInChildren<MGUAudioUpdater>(true);
+                var tire=clone.Root.GetComponentInChildren<VPTireAudio>(true);
+                var gate=clone.Root.GetComponent<Drive424PairAudio>();
+                Assert.That(motor.gameObject.activeSelf,Is.True,"The clone must be able to restore audio independently of its paused source");
+                Time.timeScale=speed;gate.SetFreshness(true);
+                Assert.That(motor.enabled,Is.EqualTo(speed==1));Assert.That(tire.enabled,Is.EqualTo(speed==1));
+                Time.timeScale=1;gate.SetFreshness(true);
+                Assert.That(motor.enabled,Is.True);Assert.That(tire.enabled,Is.True);
+                Assert.That(ownerMotor.gameObject.activeSelf,Is.False,"Replay cannot change the owner's audio state");
+                Time.timeScale=0;gate.SetFreshness(true);
+                Assert.That(motor.enabled,Is.False);Assert.That(tire.enabled,Is.False,"Replay pause silences tyres even with a fresh recorded pose");
+            }
+        } finally {UnityEngine.Object.DestroyImmediate(staging);Time.timeScale=previous;}
+    }
+
     [Test] public void RemoteAudioUsesOnlyItsOwnMotorsAndTiresAndStopsWhenStale()
     {
         var staging = new GameObject("Inactive audio source car"); staging.SetActive(false);
@@ -392,6 +418,11 @@ public sealed class Drive424PairTests
                 Assert.That(first.volume, Is.GreaterThan(0));
                 Assert.That(tire.GetAudioSource(1).volume, Is.Zero);
 
+                float previousScale=Time.timeScale;Time.timeScale=.1f;
+                gate.SetFreshness(true);yield return null;
+                Assert.That(first==null,Is.True,"Slow motion removes active wheel emitters like normal driving");
+                Time.timeScale=previousScale;gate.SetFreshness(true);
+                first=tire.GetAudioSource(0);Assert.That(first!=null,Is.True,"Normal speed restores the wheel emitters");
                 gate.SetFreshness(false);
                 yield return null;
                 Assert.That(first == null, Is.True, "A stale snapshot removes the wheel emitter");

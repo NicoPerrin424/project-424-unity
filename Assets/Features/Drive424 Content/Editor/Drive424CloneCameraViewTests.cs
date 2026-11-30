@@ -202,7 +202,7 @@ public sealed class Drive424CloneCameraViewTests
                 Assert.That(fixture.Rig.targetVehicle, Is.Null);
                 if (mode != CameraController.Mode.Tv)
                     Assert.That(Vector3.Distance(fixture.Controller.mainCamera.transform.position, fixture.Clone.transform.position),
-                        Is.LessThan(30), "The output must move to the remote car, not remain at the local car");
+                        Is.LessThan(mode == CameraController.Mode.Drone ? 70 : 30), "The output must move to the remote car, not remain at the local car");
             }
             LogAssert.NoUnexpectedReceived();
         } finally { view.Dispose(); fixture.Dispose(); }

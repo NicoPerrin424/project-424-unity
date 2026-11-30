@@ -386,6 +386,7 @@ namespace VehiclePhysics.UI
                 case CameraController.Mode.Driver: return "Cockpit";
                 case CameraController.Mode.SmoothFollow: return "Follow";
                 case CameraController.Mode.Tv: return "TV";
+                case CameraController.Mode.Drone: return "Drone";
                 case CameraController.Mode.PhysicsRear: return "Physics";
                 default: throw new ArgumentOutOfRangeException(nameof(mode));
             }

@@ -13,6 +13,7 @@ namespace Perrinn.Drive424
         readonly Collider[] colliders;readonly bool[] collided;
         readonly Rigidbody[] bodies;readonly bool[] kinematic;
         readonly AudioSource[] audio;readonly bool[] muted;
+        readonly MGUAudioUpdater[] motors;readonly bool[] motorActive;
         readonly Perrinn424Input[] inputs;readonly bool[] enabled;
         readonly bool paused;readonly CollisionDetectionMode[] collisionModes;
         public Drive424ReplaySourceHold(Perrinn424CarController source)
@@ -27,6 +28,8 @@ namespace Perrinn.Drive424
             for(int i=0;i<bodies.Length;i++){kinematic[i]=bodies[i].isKinematic;collisionModes[i]=bodies[i].collisionDetectionMode;bodies[i].velocity=Vector3.zero;bodies[i].angularVelocity=Vector3.zero;}
             inputs=source.GetComponentsInChildren<Perrinn424Input>(true);enabled=new bool[inputs.Length];
             for(int i=0;i<inputs.Length;i++){enabled[i]=inputs[i].enabled;inputs[i].enabled=false;}
+            motors=source.GetComponentsInChildren<MGUAudioUpdater>(true);motorActive=new bool[motors.Length];
+            for(int i=0;i<motors.Length;i++)motorActive[i]=motors[i].gameObject.activeSelf;
             audio=source.GetComponentsInChildren<AudioSource>(true);muted=new bool[audio.Length];
             for(int i=0;i<audio.Length;i++){muted[i]=audio[i].mute;audio[i].mute=true;}
             Hold();
@@ -57,6 +60,7 @@ namespace Perrinn.Drive424
             if(!source)return;
             source.paused=paused;
             rendering.SetEnabled(true);
+            for(int i=0;i<motors.Length;i++)if(motors[i])motors[i].gameObject.SetActive(motorActive[i]);
             for(int i=0;i<renderers.Length;i++)if(renderers[i])renderers[i].enabled=rendered[i];
             for(int i=0;i<colliders.Length;i++)if(colliders[i])colliders[i].enabled=collided[i];
             for(int i=0;i<bodies.Length;i++)if(bodies[i]){bodies[i].isKinematic=kinematic[i];bodies[i].collisionDetectionMode=collisionModes[i];}

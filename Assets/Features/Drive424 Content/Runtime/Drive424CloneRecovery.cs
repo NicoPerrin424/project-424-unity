@@ -17,8 +17,9 @@ namespace Perrinn.Drive424
             Drive424TrackingTarget predicted,Drive424CloneRecoverySettings settings)
         {
             if(!Finite(predicted.position)||!Finite(predicted.velocity)||!Finite(predicted.angularVelocity)||!Valid(predicted.rotation))return Drive424CloneRecoveryAxes.None;
+            float angularLimit=Mathf.Max(20,predicted.angularVelocity.magnitude+10);
             if(!Finite(position)||!Valid(rotation)||!Finite(rootVelocity)||!Finite(angularVelocity)
-                || rootVelocity.sqrMagnitude>200*200 || angularVelocity.sqrMagnitude>20*20)
+                || rootVelocity.sqrMagnitude>200*200 || angularVelocity.sqrMagnitude>angularLimit*angularLimit)
                 return Drive424CloneRecoveryAxes.Height|Drive424CloneRecoveryAxes.Pitch|Drive424CloneRecoveryAxes.Roll|Drive424CloneRecoveryAxes.Motion;
             Vector3 wanted=predicted.rotation.eulerAngles,current=rotation.eulerAngles;
             var axes=Drive424CloneRecoveryAxes.None;

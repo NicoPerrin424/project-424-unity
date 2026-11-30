@@ -11,7 +11,7 @@ namespace Perrinn424.CameraSystem
     public class CameraController : MonoBehaviour
     {
         // This controller expects a CameraTarget component in the target with "Use Custom Cameras" enabled
-        // and one custom camera per each entry, except for Tv.
+        // TV uses Cinemachine; Drone reuses the external VPP camera metadata.
 
         public enum Mode
         {
@@ -23,11 +23,12 @@ namespace Perrinn424.CameraSystem
             Free,
             PhysicsFront,
             PhysicsRear,
-            Tv
+            Tv,
+            Drone
         }
 
         private static readonly System.Collections.ObjectModel.ReadOnlyCollection<Mode> selectableModes =
-            System.Array.AsReadOnly(new[] { Mode.Driver, Mode.SmoothFollow, Mode.PhysicsRear, Mode.Tv });
+            System.Array.AsReadOnly(new[] { Mode.Driver, Mode.SmoothFollow, Mode.PhysicsRear, Mode.Tv, Mode.Drone });
 
         public static System.Collections.Generic.IReadOnlyList<Mode> SelectableModes => selectableModes;
         public static bool IsModeAvailable(Mode mode) => selectableModes.Contains(mode);
@@ -41,12 +42,16 @@ namespace Perrinn424.CameraSystem
         [Header("Desktop orbit movement")]
         public OrbitCameraSettings orbitControls = new OrbitCameraSettings();
 
+        [Header("Drone camera movement")]
+        public DroneCameraSettings droneControls = new DroneCameraSettings();
+
         private SharedOrbitCameraMode m_sharedOrbit;
         private VPCameraController m_vppController;
         private CinemachineBrain m_cmController;
         private CameraFovController m_fovController;
         private CircularIterator<Mode> m_modeIterator;
         private float m_savedCameraFov;
+        private bool m_droneActive;
         private DesktopCockpitLook m_cockpitLook;
         private Transform m_helmetTarget;
         private Renderer[] m_helmetRenderers = new Renderer[0];
@@ -77,6 +82,8 @@ namespace Perrinn424.CameraSystem
             Camera.onPostRender -= AfterCameraRender;
             RestoreHelmet();
             SetPhysicsCamera(false);
+            if (m_droneActive) mainCamera.fieldOfView = m_savedCameraFov;
+            m_droneActive = false;
             RestoreOrbitControls();
         }
 
@@ -181,6 +188,9 @@ namespace Perrinn424.CameraSystem
 
         private void UpdateMode()
         {
+            if (m_droneActive) mainCamera.fieldOfView = m_savedCameraFov;
+            m_droneActive = m_modeIterator.Current == Mode.Drone;
+            m_sharedOrbit?.ResetDrone();
             switch (m_modeIterator.Current)
             {
                 case Mode.Driver:
@@ -202,6 +212,11 @@ namespace Perrinn424.CameraSystem
                 case Mode.Tv:
                     SetPhysicsCamera(false);
                     SetTVMode();
+                    break;
+
+                case Mode.Drone:
+                    SetPhysicsCamera(false, true);
+                    SetVPCamera((int)Mode.PhysicsRear);
                     break;
             }
         }

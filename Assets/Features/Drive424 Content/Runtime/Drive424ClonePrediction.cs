@@ -9,14 +9,16 @@ namespace Perrinn.Drive424
     {
         readonly Drive424PairPrediction motion = new Drive424PairPrediction();
         readonly Drive424PlanarPrediction planar = new Drive424PlanarPrediction();
+        readonly Drive424MotionHistory history=new Drive424MotionHistory();
         readonly Drive424RoadHeight road = new Drive424RoadHeight();
         public Vector3 Acceleration { get; private set; }
         public Vector3 AngularAcceleration { get; private set; }
         public void Push(Drive424PairProtocol.State state, uint epoch)
         {
-            motion.Push(state); planar.Push(state, epoch);
+            motion.Push(state); planar.Push(state, epoch);history.Push(state,epoch);
         }
-        public void Reset() { motion.Reset(); planar.Reset(); road.Reset(); }
+        public bool OfferFuture(Drive424PairProtocol.State state,uint epoch)=>history.OfferFuture(state,epoch);
+        public void Reset() { motion.Reset(); planar.Reset(); road.Reset();history.Reset(); }
         public bool TryPredict(Drive424PairClient client, Drive424PairClockMode clock, double now,
             double simulationTime, float delay, out Drive424TrackingTarget target, out float seconds,
             out double validUntil, out uint sequence, out Drive424PairPredictionFailure failure)
@@ -24,15 +26,27 @@ namespace Perrinn.Drive424
             target = default; seconds = 0; validUntil = 0; sequence = 0;
             failure = Drive424PairPredictionFailure.None;
             if (!client.Tracking.HasVelocity) { failure = Drive424PairPredictionFailure.NoVelocity; return false; }
-            if (now-client.TrackingReceivedAt>.25) { failure = Drive424PairPredictionFailure.AcceptedReferenceStale; return false; }
+            if (!client.UsesRecordingClock && now-client.TrackingReceivedAt>.25) { failure = Drive424PairPredictionFailure.AcceptedReferenceStale; return false; }
             var state = client.TrackingState;
             if (!Drive424PairPredictionTime.TryAge(clock,client.Clock,state,now,simulationTime,
                 client.TrackingTimeAnchor,out seconds,out failure)) return false;
             validUntil = now + Math.Max(0,Drive424PairPredictionTime.MaximumAgeSeconds-seconds/state.simulationRate);
-            seconds = Mathf.Max(0,seconds-delay); sequence = state.sequence;
+            float requested=seconds-delay;
+            if(clock==Drive424PairClockMode.PhysicsStepTime) {
+                // A freshly received pose can be less than one native tick ahead of
+                // this physics sample. Accepted history can represent that instant;
+                // clamping to the newest pose would inject a small forward jump.
+                var anchor=client.TrackingTimeAnchor;
+                requested=(float)((anchor.wallAge+(simulationTime-anchor.fixedTime)/anchor.localRate)*state.simulationRate)-delay;
+            }
+            seconds=Mathf.Max(0,requested);sequence=state.sequence;
+            if(history.TrySample(state.sourceTime+requested,out target,out var interpolationAcceleration,out var interpolationAngularAcceleration)) {
+                Acceleration=interpolationAcceleration;AngularAcceleration=interpolationAngularAcceleration;return true;
+            }
             motion.Predict(seconds,out target.position,out target.rotation,out target.velocity,out target.angularVelocity);
             Acceleration=motion.Acceleration;AngularAcceleration=motion.AngularAcceleration;
-            if (planar.TryPredict(state,client.ReferenceEpoch,seconds,target,Acceleration,out target,out var planarAcceleration)) {
+            if ((state.rotation*Vector3.up).y>.5f && new Vector2(state.angularVelocity.x,state.angularVelocity.z).sqrMagnitude<4
+                && planar.TryPredict(state,client.ReferenceEpoch,seconds,target,Acceleration,out target,out var planarAcceleration)) {
                 Acceleration=planarAcceleration;AngularAcceleration=new Vector3(AngularAcceleration.x,0,AngularAcceleration.z);
                 // The turn arc and heading use the same received yaw rate, not a noisy yaw acceleration.
                 float heading = state.rotation.eulerAngles.y + state.angularVelocity.y*seconds*Mathf.Rad2Deg;

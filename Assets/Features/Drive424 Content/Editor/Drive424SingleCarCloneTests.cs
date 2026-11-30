@@ -275,7 +275,7 @@ public sealed class Drive424SingleCarCloneTests
         runtime.EditorUseTestGap=true;
         var pending=new System.Collections.Generic.Queue<(double At,Drive424PairProtocol.State State)>();
         uint sequence=0;double nextSend=0;
-        bool[] originalProbes=null;GameObject root=null;int rootId=0,bodyId=0;float maximumResumeSpeed=0;bool injected=false;int injectedFaults=0;double nextFault=0;
+        bool[] originalProbes=null;GameObject root=null;int rootId=0,bodyId=0;float maximumResumeSpeed=0;bool injected=false;int injectedFaults=0,correctedFaults=0,observedRecoveries=0;double nextFault=0,lastFaultAt=0;
         int schedulerWarnings=0;
         Application.LogCallback watchScheduler=(message,stack,type)=> {
             if(message.Contains("RaycastScheduler"))schedulerWarnings++;
@@ -284,7 +284,11 @@ public sealed class Drive424SingleCarCloneTests
         double measureAfter=Drive424PairClient.Now+4,nextMeasure=0,sumHeightSquared=0;int heightSamples=0;float peakHeight=0;int corrections=0;
         var feedback=source.gameObject.AddComponent<Drive424LiveFeedback>();feedback.Session=runtime;
         var presentation=source.gameObject.AddComponent<Drive424ClonePresentationProbe>();presentation.Runtime=runtime;
-        if(!gridHeld)source.GetComponentInChildren<Perrinn424.AutopilotSystem.Autopilot>().ToggleStatus();
+        if(!gridHeld) {
+            var autopilot=source.GetComponentInChildren<Perrinn424.AutopilotSystem.Autopilot>();
+            if(!autopilot.IsOn)autopilot.ToggleStatus();
+            Assert.That(autopilot.IsOn,Is.True,"Driving fixture must engage its reference before sampling");
+        }
         try {
             float[] gaps=sustained?new float[]{0}:new float[]{0,0,0,1.5f,6,0,-3,-9,0};
             var levels=sustained?new[]{Drive424CloneDetailLevel.Physics}:new[]{Drive424CloneDetailLevel.Physics,Drive424CloneDetailLevel.Physics,Drive424CloneDetailLevel.Physics,Drive424CloneDetailLevel.Predicted,Drive424CloneDetailLevel.Hidden,
@@ -331,6 +335,12 @@ public sealed class Drive424SingleCarCloneTests
                     Assert.That(car.asyncPhysicsQueries,Is.False,"Clone contacts must be queried from the current constrained pose");
                     Assert.That(car.GetComponentsInChildren<VehiclePhysics.VPKinematicWheelCollider>(true).All(w=>w.wheelProperties.contactQueries==1),Is.True,"All detail levels retain one contact per clone wheel");
                     Assert.That(source.GetComponentsInChildren<VehiclePhysics.VPKinematicWheelCollider>(true).All(w=>w.wheelProperties.contactQueries==7),Is.True,"The driven car retains seven contacts");
+                    if(input.PhysicsRecoveryCount>observedRecoveries) {
+                        Debug.Log("FAULT_RECOVERY cycle="+cycle+" axes="+input.LastPhysicsRecoveryAxes+" injected="+injectedFaults);
+                        Assert.That((input.LastPhysicsRecoveryAxes&Drive424CloneRecoveryAxes.Motion)!=0 || injected,
+                            Is.True,"A hard recovery needs explosive motion or an injected persistent pose fault");
+                        observedRecoveries=input.PhysicsRecoveryCount;
+                    }
                     bool near=levels[cycle]==Drive424CloneDetailLevel.Physics;
                     if(sustained && now>=measureAfter && now>=nextMeasure) {
                         nextMeasure=now+.05;
@@ -380,10 +390,15 @@ public sealed class Drive424SingleCarCloneTests
                             }
                             Assert.That(Vector3.Distance(current.transform.position,source.transform.position),Is.LessThan(5),"Pinned clone stays near moving source: cycle="+cycle+" injected="+injected+" resets="+input.PhysicsRecoveryCount+" axes="+input.LastPhysicsRecoveryAxes+" clone="+current.transform.position+" source="+source.transform.position+" velocity="+current.GetComponent<Rigidbody>().velocity);
                         }
+                        if(correctedFaults<injectedFaults && now-lastFaultAt>=.05
+                            && input.TryTrackingTarget(now,out var corrected,out _)
+                            && Mathf.Abs(root.GetComponent<Rigidbody>().position.y-corrected.position.y)<.25f
+                            && Quaternion.Angle(root.GetComponent<Rigidbody>().rotation,corrected.rotation)<5)
+                            correctedFaults++;
                         if(cycle==1 && injectedFaults<4 && now>=nextFault && input.PositionUpdates>5) {
                             var actor=root.GetComponent<Rigidbody>();var raised=actor.position;raised.y+=2.5f;actor.position=raised;
                             var angle=actor.rotation.eulerAngles;actor.rotation=Quaternion.Euler(angle.x,angle.y,angle.z+80);
-                            injected=true;injectedFaults++;nextFault=now+.3;
+                            injected=true;injectedFaults++;lastFaultAt=now;nextFault=now+.3;
                         }
                         Assert.That(schedulerWarnings,Is.Zero,"Wheel contact queries must remain valid through suspension and recovery");
                         // Measure ordinary tier resumes separately from the deliberate roll/height faults in cycle 1.
@@ -408,7 +423,8 @@ public sealed class Drive424SingleCarCloneTests
             if(!sustained)Assert.That(runtime.EditorDetail(1).Transitions,Is.GreaterThanOrEqualTo(6));
             if(!sustained) {
                 Assert.That(injected,Is.True);
-                Assert.That(root.GetComponent<Drive424PairInput>().PhysicsRecoveryCount,Is.GreaterThan(0),"Recovered injected physical heave/roll instability");
+                Assert.That(correctedFaults,Is.EqualTo(injectedFaults),"Full-pose transport repairs every injected heave/roll fault");
+                Assert.That(root.GetComponent<Drive424PairInput>().PhysicsRecoveryCount,Is.LessThanOrEqualTo(injectedFaults),"Injected faults retain bounded recovery");
             }
             if(!sustained)Assert.That(presentation.Samples,Is.GreaterThan(20));
             Debug.Log("CLONE_CAMERA_PHASE maxFarError="+presentation.MaximumError+" samples="+presentation.Samples);

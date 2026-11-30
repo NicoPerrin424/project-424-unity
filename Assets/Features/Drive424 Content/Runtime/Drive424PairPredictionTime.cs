@@ -18,11 +18,26 @@ namespace Perrinn.Drive424
     {
         public const double MaximumAgeSeconds = .25;
         public static Drive424PairTimeAnchor Capture(Drive424PairClock clock, Drive424PairProtocol.State state,
-            double now, double fixedTime, float localRate)
+            double now, double fixedTime, float localRate, double? receiptTime=null)
         {
             bool valid = clock.TryAge(state, now, out float seconds, out var failure);
-            return new Drive424PairTimeAnchor { valid = valid, failure = failure, sequence = state.sequence, fixedTime = fixedTime,
-                wallAge = state.simulationRate > 0 ? seconds / state.simulationRate : 0, localRate = localRate };
+            var anchor=AtReceipt(state.sequence,state.simulationRate>0?seconds/state.simulationRate:0,
+                receiptTime??fixedTime,fixedTime,localRate);
+            if(!valid){anchor.valid=false;anchor.failure=failure;}
+            return anchor;
+        }
+        // A receipt's age belongs to the fractional render time, not the preceding
+        // physics tick. Project it back once so varying frame phase cannot move the target.
+        public static Drive424PairTimeAnchor AtReceipt(uint sequence,double wallAge,double receiptTime,double fixedTime,float localRate)
+        {
+            var anchor=new Drive424PairTimeAnchor {sequence=sequence,fixedTime=fixedTime,localRate=localRate,
+                wallAge=wallAge,failure=Drive424PairPredictionFailure.PhysicsAnchorUnavailable};
+            double phase=receiptTime-fixedTime;
+            if(double.IsNaN(wallAge)||double.IsInfinity(wallAge)||double.IsNaN(phase)||double.IsInfinity(phase)
+                || float.IsNaN(localRate)||float.IsInfinity(localRate)||localRate<=0)return anchor;
+            if(phase<0){anchor.failure=Drive424PairPredictionFailure.PhysicsTimeRewound;return anchor;}
+            anchor.wallAge-=phase/localRate;anchor.valid=true;anchor.failure=Drive424PairPredictionFailure.None;
+            return anchor;
         }
         public static bool TryAge(Drive424PairClockMode mode, Drive424PairClock clock, Drive424PairProtocol.State state,
             double now, double fixedTime, Drive424PairTimeAnchor anchor, out float seconds)

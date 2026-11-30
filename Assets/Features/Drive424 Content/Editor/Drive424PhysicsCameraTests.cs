@@ -12,25 +12,26 @@ namespace Perrinn.Drive424.EditorTools {
  public class Drive424PhysicsCameraTests {
   [Test] public void SelectableModesSkipRedundantOrbitAndFrontPhysicsWithoutChangingSerializedIndices() {
    Assert.That(CameraController.SelectableModes, Is.EqualTo(new[] {CameraController.Mode.Driver,
-    CameraController.Mode.SmoothFollow,CameraController.Mode.PhysicsRear,CameraController.Mode.Tv}));
+    CameraController.Mode.SmoothFollow,CameraController.Mode.PhysicsRear,CameraController.Mode.Tv,CameraController.Mode.Drone}));
    Assert.That((int)CameraController.Mode.Orbit,Is.EqualTo(2));
    Assert.That(CameraController.IsModeAvailable(CameraController.Mode.Orbit),Is.False);
    Assert.That(CameraController.IsModeAvailable(CameraController.Mode.OrbitFixed),Is.False);
    Assert.That((int)CameraController.Mode.PhysicsFront,Is.EqualTo(6));
    Assert.That((int)CameraController.Mode.PhysicsRear,Is.EqualTo(7));
    Assert.That((int)CameraController.Mode.Tv,Is.EqualTo(8));
+   Assert.That((int)CameraController.Mode.Drone,Is.EqualTo(9));
    Assert.That(CameraController.IsModeAvailable(CameraController.Mode.PhysicsFront),Is.False);
    Assert.That(CameraController.IsModeAvailable(CameraController.Mode.PhysicsRear),Is.True);
    Assert.Throws<System.NotSupportedException>(()=>((System.Collections.Generic.IList<CameraController.Mode>)CameraController.SelectableModes).Add(CameraController.Mode.PhysicsFront));
   }
-  [Test] public void CameraCycleUsesCockpitFollowPhysicsTv() {
+  [Test] public void CameraCycleUsesCockpitFollowPhysicsTvDrone() {
    using(var fixture=new CameraFixture()) {
     Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.Driver));
     for(int i=1;i<=CameraController.SelectableModes.Count;i++) {
      fixture.controller.NextMode();var expected=CameraController.SelectableModes[i%CameraController.SelectableModes.Count];
      Assert.That(fixture.controller.CurrentMode,Is.EqualTo(expected));
      Assert.That(fixture.front.activeSelf,Is.False);
-     bool external=expected==CameraController.Mode.SmoothFollow||expected==CameraController.Mode.PhysicsRear;
+     bool external=expected==CameraController.Mode.SmoothFollow||expected==CameraController.Mode.PhysicsRear||expected==CameraController.Mode.Drone;
      Assert.That(fixture.rear.activeSelf,Is.EqualTo(external));
      Assert.That(fixture.rear.GetComponent<PhysicsCameraMode>().isActiveAndEnabled,
       Is.EqualTo(expected==CameraController.Mode.PhysicsRear));
@@ -48,6 +49,51 @@ namespace Perrinn.Drive424.EditorTools {
     Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.PhysicsRear));
    }
   }
+  [Test] public void DroneOwnsTheExternalPoseAndRestoresTheNormalLensAcrossTvAndCockpit() {
+   using(var fixture=new CameraFixture()) {
+    var focus=new GameObject("Drone focus");
+    try {
+     var config=focus.AddComponent<VPCameraTarget>();config.lookAtPoint=focus.transform;
+     config.useCustomCameras=true;config.viewDistance=8f;config.viewHeight=1.6f;
+     var rig=fixture.controller.tvCameraSystem.GetComponent<VPCameraController>();
+     rig.driver.SetTargetConfig(config);
+     float original=fixture.controller.mainCamera.fieldOfView;
+     fixture.controller.SetMode(CameraController.Mode.Tv);fixture.controller.mainCamera.fieldOfView=12f;
+     fixture.controller.NextMode();
+     Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.Drone));
+     rig.driver.Update(rig.transform,fixture.rear.transform,0f);
+     Assert.That(Vector3.Distance(rig.transform.position,fixture.controller.droneControls.closeOffset),Is.LessThan(.001f));
+     Assert.That(fixture.controller.mainCamera.fieldOfView,Is.EqualTo(42f));
+     Assert.That(rig.enabled,Is.True);
+     Assert.That(rig.GetComponent<CinemachineBrain>().enabled,Is.False);
+     fixture.controller.NextMode();Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.Driver));
+     Assert.That(fixture.controller.mainCamera.fieldOfView,Is.EqualTo(original));
+     fixture.controller.SetMode(CameraController.Mode.Drone);rig.driver.Update(rig.transform,fixture.rear.transform,0f);
+     fixture.controller.SetMode(CameraController.Mode.Tv);fixture.controller.mainCamera.fieldOfView=15f;
+     fixture.controller.SetMode(CameraController.Mode.SmoothFollow);
+     Assert.That(fixture.controller.mainCamera.fieldOfView,Is.EqualTo(original),"Drone FoV must never replace the saved driving lens");
+    } finally {Object.DestroyImmediate(focus);}
+   }
+  }
+  [Test] public void DroneKeepsMinimumStandoffAroundObstructionsAndIgnoresVehicleColliders() {
+   using(var fixture=new CameraFixture()) {
+    var focus=new GameObject("Obstructed drone focus");var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);
+    try {
+     var config=focus.AddComponent<VPCameraTarget>();config.lookAtPoint=focus.transform;
+     var rig=fixture.controller.tvCameraSystem.GetComponent<VPCameraController>();rig.driver.SetTargetConfig(config);
+     fixture.controller.SetMode(CameraController.Mode.Drone);
+     var desired=fixture.controller.droneControls.closeOffset;var origin=Vector3.up*2f;
+     wall.transform.position=Vector3.Lerp(origin,desired,.5f);wall.transform.localScale=Vector3.one*3f;
+     Physics.SyncTransforms();rig.driver.Update(rig.transform,fixture.rear.transform,0f);
+     Assert.That(Vector3.Distance(rig.transform.position,focus.transform.position),Is.GreaterThanOrEqualTo(5f));
+     Assert.That(Vector3.Distance(rig.transform.position,focus.transform.position),Is.LessThan(desired.magnitude));
+     wall.layer=LayerMask.NameToLayer("Vehicles");Physics.SyncTransforms();
+     ((SharedOrbitCameraMode)rig.driver).ResetDrone();
+     rig.driver.Update(rig.transform,fixture.rear.transform,0f);
+     Assert.That(Vector3.Distance(rig.transform.position,desired),Is.LessThan(.001f));
+    } finally {Object.DestroyImmediate(focus);Object.DestroyImmediate(wall);}
+   }
+  }
   [Test] public void LegacyFrontRequestsSelectRearAndUnavailableRequestsDoNotBreakTheCycle() {
    using(var fixture=new CameraFixture()) {
     fixture.controller.SetMode(CameraController.Mode.PhysicsFront);
@@ -58,6 +104,25 @@ namespace Perrinn.Drive424.EditorTools {
     Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.PhysicsRear));
     fixture.controller.NextMode();Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.Tv));
     Assert.That(fixture.rear.activeSelf,Is.False);LogAssert.NoUnexpectedReceived();
+   }
+  }
+  [Test] public void DroneObstructionChangesRespectTheRenderedDistanceSpeedLimit() {
+   using(var fixture=new CameraFixture()) {
+    var focus=new GameObject("Continuous drone focus");var wall=GameObject.CreatePrimitive(PrimitiveType.Cube);
+    try {
+     wall.transform.position=Vector3.one*1000f;
+     var config=focus.AddComponent<VPCameraTarget>();config.lookAtPoint=focus.transform;
+     var rig=fixture.controller.tvCameraSystem.GetComponent<VPCameraController>();rig.driver.SetTargetConfig(config);
+     fixture.controller.SetMode(CameraController.Mode.Drone);
+     Physics.SyncTransforms();rig.driver.Update(rig.transform,fixture.rear.transform,0f);
+     var previous=rig.transform.position;
+     wall.transform.position=Vector3.Lerp(Vector3.up*2f,previous,.5f);wall.transform.localScale=Vector3.one*3f;
+     Physics.SyncTransforms();rig.driver.Update(rig.transform,fixture.rear.transform,0f);
+     Assert.That(Vector3.Distance(rig.transform.position,previous),Is.LessThanOrEqualTo(12.1f*Time.deltaTime+.001f),"The final output must not bypass the distance filter");
+     previous=rig.transform.position;
+     wall.transform.position=Vector3.one*1000f;Physics.SyncTransforms();rig.driver.Update(rig.transform,fixture.rear.transform,0f);
+     Assert.That(Vector3.Distance(rig.transform.position,previous),Is.LessThanOrEqualTo(12.1f*Time.deltaTime+.001f));
+    } finally {Object.DestroyImmediate(focus);Object.DestroyImmediate(wall);}
    }
   }
   [Test] public void PhysicsBodyIsHalfTransparentAndRestoresWithoutChangingWheelsOrAssets() {
@@ -160,6 +225,7 @@ namespace Perrinn.Drive424.EditorTools {
       Assert.That(fixture.rear.GetComponent<PhysicsCameraMode>().isActiveAndEnabled,Is.True);
       fixture.controller.NextMode();Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.Tv));
       rig.driver.OnDisable(output);output.position=Vector3.one*100;
+      fixture.controller.NextMode();Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.Drone));
       fixture.controller.NextMode();rig.driver.OnEnable(output);rig.driver.Update(output,fixture.front.transform,0f);
       fixture.controller.NextMode();Assert.That(fixture.controller.CurrentMode,Is.EqualTo(CameraController.Mode.SmoothFollow));
       rig.driver.SetTargetConfig(config);rig.driver.Reset(output,fixture.rear.transform);rig.driver.Update(output,fixture.rear.transform,0f);

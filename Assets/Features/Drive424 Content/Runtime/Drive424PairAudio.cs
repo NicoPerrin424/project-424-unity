@@ -38,6 +38,9 @@ namespace Perrinn.Drive424
                 motor.enabled = false;
                 PrepareAxle(motor.frontMGU.audioSource);
                 PrepareAxle(motor.rearMGU.audioSource);
+                // A replay seek may clone the owner's audio hierarchy while slow motion
+                // has deactivated it. This independent gate owns the clone's audio state.
+                motor.gameObject.SetActive(true);
             }
         }
 
@@ -76,7 +79,9 @@ namespace Perrinn.Drive424
 
         public void SetFreshness(bool fresh)
         {
-            fresh &= input != null && input.PhysicsActive;
+            // Match solo driving: simulation sound is available only at normal speed.
+            // The replay Play/Pause controls also change Time.timeScale directly.
+            fresh &= input != null && input.PhysicsActive && Time.timeScale == 1;
             if (motors == null) return;
             // A new/recreated blending bot starts silent, avoiding a one-frame squeal.
             if (fresh && !audioFresh) tireGain = BotBlending ? 0 : 1;

@@ -7,6 +7,7 @@ using UnityEngine;
 using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
 using Perrinn424.UI;
+using Perrinn424.Utilities;
 namespace Perrinn.Drive424
 {
     public sealed class Drive424ReplayRuntime : MonoBehaviour
@@ -41,6 +42,8 @@ namespace Perrinn.Drive424
         int cursor,generation;
         bool playing,closed,seeking;
         float oldTime;
+        float playbackScale=1,resumeScale=1;
+        TimeScaleController timeController;
         double lastSeek;
         long? pendingSeek;
         public static void Open(Perrinn424CarController source,Transform parent)
@@ -60,6 +63,8 @@ namespace Perrinn.Drive424
             var live=source.GetComponent<Drive424LiveRuntime>();
             if(live?.Connection?.Running==true && !live.LeaveSession())throw new InvalidOperationException("Leave the live session before replaying.");
             if(source.GetComponent<Drive424PairRuntime>()?.Running==true)throw new InvalidOperationException("End paired driving before replaying.");
+            timeController=FindObjectOfType<TimeScaleController>();
+            if(timeController){SetPlaybackScale(timeController.TimeScale);timeController.onTimeScaleChanged+=SetPlaybackScale;}
             Time.timeScale=0;
             actors=new Drive424ReplayActors(source,access.accountUid,access.TakeAvatarRead);
             view=new Drive424ReplayView(parent,Toggle,Seek,SelectHour,Close);
@@ -67,6 +72,14 @@ namespace Perrinn.Drive424
             hour=(long)at/86400000*86400000;
             loading=StartCoroutine(LoadHour(hour,(long)at));
         }
+        void SetPlaybackScale(float value)
+        {
+            playbackScale=value;
+            if(value>0)resumeScale=value;
+            if(playing && value>0)actors?.Rebase((long)at);
+            ApplyPlaybackScale();
+        }
+        void ApplyPlaybackScale()=>Time.timeScale=playing && loading==null && !seeking && !pendingSeek.HasValue?playbackScale:0;
         void Toggle()
         {
             if(loading!=null)return;
@@ -74,9 +87,10 @@ namespace Perrinn.Drive424
                 var next=index?.parts.FirstOrDefault(item=>item.startedAt>at);
                 loading=StartCoroutine(LoadAt(next?.startedAt??(long)at,true,true));return;
             }
-            if(!playing && actors.Count==0 && cursor<data.Frames.Length){loading=StartCoroutine(LoadAt(data.Frames[cursor].at,true));return;}
-            playing=!playing;
-            if(playing){actors.Rebase((long)at);Time.timeScale=1;}else Time.timeScale=0;
+            if(!playing && actors.Count==0 && cursor<data.Motion.Frames.Length){loading=StartCoroutine(LoadAt(data.Motion.Frames[cursor].at,true));return;}
+            playing=!playing || playbackScale<=0;
+            if(playing){if(playbackScale<=0)playbackScale=resumeScale;actors.Rebase((long)at);}
+            ApplyPlaybackScale();
         }
         void Seek(long target)
         {
@@ -198,19 +212,21 @@ namespace Perrinn.Drive424
                     while(cacheOrder.Count>2)cache.Remove(cacheOrder.Dequeue());
                 } catch {view.Status("Recording could not be verified.");playing=false;loading=null;seeking=false;yield break;}
             }
-            if(fromPlayback)target=Math.Max(target,data.Frames.Length>0?data.Frames[0].at:target);at=target;
-            actors.Reset();
+            if(fromPlayback)target=Math.Max(target,data.Motion.Frames.Length>0?data.Motion.Frames[0].at:target);at=target;
+            if(!fromPlayback)actors.Reset();
             // One bounded pass over at most 12,000 samples. Only the latest two per seat warm the shared predictor.
-            var latest=new Dictionary<int,List<Drive424RecordingData.Frame>>();cursor=0;
-            while(cursor<data.Frames.Length && data.Frames[cursor].at<=target) {
-                var frame=data.Frames[cursor++];int slot=data.Header.drivers[frame.car].slot;
-                if(!latest.TryGetValue(slot,out var frames))latest[slot]=frames=new List<Drive424RecordingData.Frame>(2);
-                frames.Add(frame);if(frames.Count>2)frames.RemoveAt(0);
+            var latest=new Dictionary<int,List<int>>();cursor=0;
+            while(cursor<data.Motion.Frames.Length && data.Motion.Frames[cursor].at<=target) {
+                int frameIndex=cursor++;var frame=data.Motion.Frames[frameIndex];int slot=data.Header.drivers[frame.car].slot;
+                if(!latest.TryGetValue(slot,out var frames))latest[slot]=frames=new List<int>(2);
+                frames.Add(frameIndex);if(frames.Count>2)frames.RemoveAt(0);
             }
-            foreach(var frame in latest.Values.SelectMany(value=>value).OrderBy(value=>value.at))
-                if(target-frame.at<=250)actors.Feed(frame,data.Header.drivers[frame.car],target);
+            foreach(int frameIndex in latest.Values.SelectMany(value=>value).OrderBy(value=>value)) {
+                var frame=data.Motion.Frames[frameIndex];
+                if(target-frame.at<=250)actors.Feed(frame,data.Header.drivers[frame.car],target,data.Motion.Next(frameIndex),true);
+            }
             actors.Rebase(target);actors.Tick(target,true);view.Status("");
-            playing=resume;Time.timeScale=playing && !pendingSeek.HasValue?1:0;loading=null;seeking=false;StartMetadata();
+            playing=resume;loading=null;seeking=false;ApplyPlaybackScale();StartMetadata();
         }
         IEnumerator Prefetch(Drive424RecordingPart upcoming)
         {
@@ -262,10 +278,10 @@ namespace Perrinn.Drive424
             actors.RefreshFrameRate();
             if(pendingSeek.HasValue && Drive424PairClient.Now-lastSeek>=.5)ApplySeek();
             if(playing && loading==null && !seeking && !pendingSeek.HasValue && data!=null) {
-                at+=Math.Min(.1,Time.unscaledDeltaTime)*1000;
+                at+=Time.deltaTime*1000; // Same bounded simulation clock as the clone physics.
                 int work=0;
-                while(cursor<data.Frames.Length && data.Frames[cursor].at<=at && work++<200) {
-                    var frame=data.Frames[cursor++];actors.Feed(frame,data.Header.drivers[frame.car],(long)at);
+                while(cursor<data.Motion.Frames.Length && data.Motion.Frames[cursor].at<=at && work++<200) {
+                    int frameIndex=cursor++;var frame=data.Motion.Frames[frameIndex];actors.Feed(frame,data.Header.drivers[frame.car],at,data.Motion.Next(frameIndex),true);
                 }
                 if(at>part.endedAt) {
                     var next=index.parts.FirstOrDefault(item=>item.startedAt>part.startedAt);
@@ -277,8 +293,8 @@ namespace Perrinn.Drive424
                 var next=index.parts.FirstOrDefault(item=>item.startedAt>part.startedAt);
                 if(next!=null && !cache.ContainsKey(next.id) && prefetchTried.Add(next.id))prefetch=StartCoroutine(Prefetch(next));
             }
-            if(loading==null && !seeking && !pendingSeek.HasValue)actors.Tick((long)at,!playing);
-            view.Tick(pendingSeek??(long)at,playing,actors.SelectedName,actors.Count);
+            if(loading==null && !seeking && !pendingSeek.HasValue)actors.Tick((long)at,!playing || Time.timeScale<=0);
+            view.Tick(pendingSeek??(long)at,playing && playbackScale>0,actors.SelectedName,actors.Count);
         }
 #if UNITY_EDITOR
         public static void CloseEditorPlayback(Drive424RecordingAccess access)
@@ -294,6 +310,7 @@ namespace Perrinn.Drive424
         {
             if(closed)return;
             closed=true;
+            if(timeController)timeController.onTimeScaleChanged-=SetPlaybackScale;
             CancelLoad();
             view?.Dispose();view=null;
             actors?.Dispose();actors=null;

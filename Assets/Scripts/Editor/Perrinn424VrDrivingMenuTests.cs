@@ -297,6 +297,11 @@ public class Perrinn424VrDrivingMenuTests
         "Assets/Scenes/424 Le Mans Scene.unity"
     }.Where(File.Exists).ToArray();
 
+    static readonly string[] CameraScenes = Scenes.Concat(new[] {
+        "Assets/Scenes/424 Goodwood Scene.unity",
+        "Assets/Scenes/424 Spa Scene.unity"
+    }).Where(File.Exists).ToArray();
+
     [UnityTearDown]
     public IEnumerator LeavePlayModeAfterFailedAssertions()
     {
@@ -304,7 +309,7 @@ public class Perrinn424VrDrivingMenuTests
     }
 
     [UnityTest]
-    public IEnumerator AutopilotCameraShortcutsWorkAcrossAllScenes([ValueSource(nameof(Scenes))] string scene)
+    public IEnumerator AutopilotCameraShortcutsWorkAcrossAllScenes([ValueSource(nameof(CameraScenes))] string scene)
     {
         EditorSceneManager.OpenScene(scene);
         string path = Path.Combine(Path.GetTempPath(), "drive424-vr-cameras-" + System.Guid.NewGuid().ToString("N") + ".json");
@@ -315,6 +320,17 @@ public class Perrinn424VrDrivingMenuTests
         foreach (var provider in Object.FindObjectsOfType<DynismaInputProvider>()) provider.enabled = false;
         yield return new EnterPlayMode();
         yield return null;
+        if (scene.Contains("Goodwood")) {
+            // The covered reveal uses wall time; wait for the actual green,
+            // rather than assuming simulation-time waiting finishes its hold.
+            yield return null;
+            yield return null;
+            var run = Object.FindObjectOfType<GoodwoodRun>();
+            var returning = typeof(GoodwoodRun).GetField("returning", Private);
+            float deadline = Time.realtimeSinceStartup + 25f;
+            while ((bool)returning.GetValue(run) && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That((bool)returning.GetValue(run), Is.False, "Goodwood must reach green before selecting autopilot cameras");
+        }
         var vr = Object.FindObjectOfType<InputSetupHandler>().GetComponent<VRInputSettings>();
         float oldTime = Time.timeScale;
         bool oldFFB = InputManager.instance.runtime.disableForceFeedback;
@@ -340,6 +356,7 @@ public class Perrinn424VrDrivingMenuTests
             }
             Assert.That(shortcuts.gameObject.activeInHierarchy, Is.False, "Manual driving has no VR camera shortcuts.");
             Invoke(vr, "SelectCamera", CameraController.Mode.SmoothFollow);
+            Invoke(vr, "SelectCamera", CameraController.Mode.Drone);
             Assert.That(controller.CurrentMode, Is.EqualTo(CameraController.Mode.Driver), "A hidden camera choice cannot switch while autopilot is off.");
             var menu = Find(anchor, "Menu");
             float soloChoicesY = ((RectTransform)shortcuts).anchoredPosition.y;
@@ -414,8 +431,8 @@ public class Perrinn424VrDrivingMenuTests
             Assert.That(list.GetComponentInParent<Canvas>(true).renderMode, Is.EqualTo(RenderMode.ScreenSpaceOverlay));
             Assert.That(list.parent.parent.name, Is.EqualTo("Left"));
             var modes = new[] { CameraController.Mode.SmoothFollow, CameraController.Mode.PhysicsRear,
-                CameraController.Mode.Tv, CameraController.Mode.Driver };
-            var labels = new[] { "Follow", "Physics", "TV", "Cockpit" };
+                CameraController.Mode.Tv, CameraController.Mode.Drone, CameraController.Mode.Driver };
+            var labels = new[] { "Follow", "Physics", "TV", "Drone", "Cockpit" };
             for (int i = 0; i < modes.Length; i++)
             {
                 Click(vr, camera, buttons.Single(button => button.name == labels[i]));
@@ -427,7 +444,7 @@ public class Perrinn424VrDrivingMenuTests
                 if (i == 0) Capture(camera, "cameras-" + Path.GetFileNameWithoutExtension(scene));
                 yield return null;
             }
-            Click(vr, camera, buttons.Single(button => button.name == "Physics"));
+            Click(vr, camera, buttons.Single(button => button.name == "Drone"));
             Click(vr, camera, Find(anchor, "Menu"));
             Click(vr, camera, Find(home, "Autopilot: Off"));
             Assert.That(controller.CurrentMode, Is.EqualTo(CameraController.Mode.Driver));
