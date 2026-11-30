@@ -114,9 +114,9 @@ public class Perrinn424CarController : VehicleBase
 	[System.NonSerialized]
 	public float mguLimiter = 1.0f;
 
-	// Registered by the body-contact behavior; read at the powertrain input so
-	// segment updates cannot overwrite a collision restriction.
+	// Shared penalty state is independent of segment and pit speed limiters.
 	internal Perrinn424CollisionPenalty collisionPenalty { get; set; }
+	Perrinn424PenaltyPower m_penaltyPower;
 
 	// Power balance offset applied externally
 
@@ -460,10 +460,11 @@ public class Perrinn424CarController : VehicleBase
 
 		DualMguTorqueMapBase dualTorqueMap = torqueMap != null? torqueMap.GetDualMguTorqueMap() : new DualMguTorqueMap();
 
-		m_frontPowertrain = new Powertrain(wheels[0], wheels[1], dualTorqueMap.TorqueProviderFront());
+		m_penaltyPower = new Perrinn424PenaltyPower(dualTorqueMap);
+		m_frontPowertrain = new Powertrain(wheels[0], wheels[1], m_penaltyPower.Front);
 		m_frontPowertrain.differential.settings = frontDifferential;
 
-		m_rearPowertrain = new Powertrain(wheels[2], wheels[3], dualTorqueMap.TorqueProviderRear());
+		m_rearPowertrain = new Powertrain(wheels[2], wheels[3], m_penaltyPower.Rear);
 		m_rearPowertrain.differential.settings = rearDifferential;
 
 		// Configure ground tracking
@@ -487,8 +488,9 @@ public class Perrinn424CarController : VehicleBase
 		if (value == null) throw new System.ArgumentNullException(nameof(value));
 		DualMguTorqueMapBase map = value.GetDualMguTorqueMap();
 		if (map == null) throw new System.ArgumentException("Torque map is unavailable.", nameof(value));
-		if (m_frontPowertrain != null) m_frontPowertrain.SetTorqueProvider(map.TorqueProviderFront());
-		if (m_rearPowertrain != null) m_rearPowertrain.SetTorqueProvider(map.TorqueProviderRear());
+		m_penaltyPower = new Perrinn424PenaltyPower(map) { Active = collisionPenalty != null && collisionPenalty.RemainingSeconds > 0 };
+		if (m_frontPowertrain != null) m_frontPowertrain.SetTorqueProvider(m_penaltyPower.Front);
+		if (m_rearPowertrain != null) m_rearPowertrain.SetTorqueProvider(m_penaltyPower.Rear);
 		torqueMap = value;
 		}
 
@@ -730,7 +732,8 @@ public class Perrinn424CarController : VehicleBase
 		if (brakePressed || m_gear != 1 || ignitionInput < 0)
 			inputData[InputData.Retarder] = 0;
 
-		float effectiveLimiter = Mathf.Min(mguLimiter, collisionPenalty != null ? collisionPenalty.Limiter : 1.0f);
+		m_penaltyPower.Active = collisionPenalty != null && collisionPenalty.RemainingSeconds > 0;
+		float effectiveLimiter = mguLimiter;
 		if (m_gear < 0)
 			effectiveLimiter = Mathf.Min(effectiveLimiter, reverseGearLimiter);
 		else

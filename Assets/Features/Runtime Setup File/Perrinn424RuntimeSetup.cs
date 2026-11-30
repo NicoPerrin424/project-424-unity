@@ -273,6 +273,7 @@ public class Perrinn424RuntimeSetup : VehicleBehaviour
 			torqueMap.brakeShape = setup.brakePedalShape;
 			torqueMap.hydraulicBrakeGain = setup.hydraulicBrakeGain;
 			torqueMap.hydraulicBrakeBalance = setup.hydraulicBrakeBalance;
+            m_target.SetTorqueMap(m_target.torqueMap);
 			}
 
 		if (m_aero != null)

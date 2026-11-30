@@ -76,13 +76,13 @@ public sealed class SpaDrivingTests
         Assert.That(outside.HasValue, Is.True, "The spawn cross-section must expose a legal road edge.");
         void Place(Vector3 point) { body.position = point; body.rotation = rotation; car.transform.SetPositionAndRotation(point, rotation); Physics.SyncTransforms(); }
         IEnumerator Wait(float seconds) { double until = Time.fixedTimeAsDouble + seconds; while (Time.fixedTimeAsDouble < until) yield return null; }
-        Place(inside.Value); yield return Wait(.06f); Assert.That(penalty.Limiter, Is.EqualTo(1));
-        Place(edge.Value - across * .3f); yield return Wait(.06f); Assert.That(penalty.Limiter, Is.EqualTo(1), "One front probe on legal road is sufficient.");
+        Place(inside.Value); yield return Wait(.06f); Assert.That(penalty.TorqueFraction, Is.EqualTo(1));
+        Place(edge.Value - across * .3f); yield return Wait(.06f); Assert.That(penalty.TorqueFraction, Is.EqualTo(1), "One front probe on legal road is sufficient.");
         Place(outside.Value + across * .3f); yield return Wait(.25f);
-        Assert.That(penalty.Limiter, Is.LessThan(1)); Assert.That(penalty.PenaltyLabel, Is.EqualTo("TRACK LIMITS"));
+        Assert.That(penalty.TorqueFraction, Is.LessThan(1)); Assert.That(penalty.PenaltyLabel, Is.EqualTo("TRACK LIMITS"));
         yield return Wait(.25f); Assert.That(penalty.RemainingSeconds, Is.GreaterThanOrEqualTo(Perrinn424CollisionPenalty.MinimumTrackPenaltySeconds));
-        Place(inside.Value); yield return Wait(1.8f); Assert.That(penalty.Limiter, Is.EqualTo(1));
-        Place(outside.Value + across * .3f); yield return Wait(.06f); Assert.That(penalty.Limiter, Is.LessThan(1), "Returning must re-arm detection.");
+        Place(inside.Value); yield return Wait(2.8f); Assert.That(penalty.TorqueFraction, Is.EqualTo(1));
+        Place(outside.Value + across * .3f); yield return Wait(.06f); Assert.That(penalty.TorqueFraction, Is.LessThan(1), "Returning must re-arm detection.");
     }
 
     [UnityTest, Timeout(60000)] public IEnumerator SharedTimerRequiresOrderedSectorsBeforeCompletingTheLap()

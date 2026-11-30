@@ -241,7 +241,7 @@ public class SilverstoneCircuitTests
             double until = Time.fixedTimeAsDouble + .06;
             while (Time.fixedTimeAsDouble < until)
                 yield return null;
-            Assert.That(penalty.Limiter, Is.EqualTo(1), $"Unexpected track limits penalty at {position}.");
+            Assert.That(penalty.TorqueFraction, Is.EqualTo(1), $"Unexpected track limits penalty at {position}.");
         }
         yield return new ExitPlayMode();
     }
@@ -263,7 +263,7 @@ public class SilverstoneCircuitTests
         };
         Assert.That(car.transform.InverseTransformPoint(probes[0].position).x, Is.EqualTo(-1.5f).Within(.001f));
         Assert.That(car.transform.InverseTransformPoint(probes[1].position).x, Is.EqualTo(1.5f).Within(.001f));
-        Assert.That(penalty.Limiter, Is.EqualTo(1), "Spawning must not count as leaving the circuit.");
+        Assert.That(penalty.TorqueFraction, Is.EqualTo(1), "Spawning must not count as leaving the circuit.");
 
         var reference = car.GetComponentInChildren<Autopilot>(true).recordedLap;
         Assert.That(reference, Is.Not.Null);
@@ -310,15 +310,15 @@ public class SilverstoneCircuitTests
 
         Place(inside.Value);
         yield return WaitForPhysics(.06f);
-        Assert.That(penalty.Limiter, Is.EqualTo(1));
+        Assert.That(penalty.TorqueFraction, Is.EqualTo(1));
         Place(straddling.Value - across * .4f);
         yield return WaitForPhysics(.06f);
-        Assert.That(penalty.Limiter, Is.EqualTo(1), "One probe on track is enough.");
+        Assert.That(penalty.TorqueFraction, Is.EqualTo(1), "One probe on track is enough.");
         Place(outside.Value + across * .4f);
         yield return WaitForPhysics(.06f);
-        Assert.That(penalty.Limiter, Is.EqualTo(.1f));
+        Assert.That(penalty.TorqueFraction, Is.EqualTo(.25f));
         yield return WaitForPhysics(4f);
-        Assert.That(penalty.Limiter, Is.EqualTo(.1f), "Time off track cannot serve the penalty.");
+        Assert.That(penalty.TorqueFraction, Is.EqualTo(.25f), "Time off track cannot serve the penalty.");
         Assert.That(penalty.RemainingSeconds, Is.EqualTo(8));
         var dash = car.GetComponentInChildren<DashboardDisplay>(true);
         dash.UpdateVehicle();
@@ -332,12 +332,12 @@ public class SilverstoneCircuitTests
         Assert.That(dash.collisionBar.rectTransform.anchorMax.x * Perrinn424CollisionPenalty.MaximumTrackPenaltySeconds,
             Is.EqualTo(penalty.RemainingSeconds).Within(.05f));
         yield return WaitForPhysics(7.1f);
-        Assert.That(penalty.Limiter, Is.EqualTo(1));
+        Assert.That(penalty.TorqueFraction, Is.EqualTo(1));
         dash.UpdateVehicle();
         Assert.That(dash.collisionDisplay.activeSelf, Is.False);
         Place(outside.Value + across * .4f);
         yield return WaitForPhysics(.06f);
-        Assert.That(penalty.Limiter, Is.EqualTo(.1f), "One probe returning re-arms the detector.");
+        Assert.That(penalty.TorqueFraction, Is.EqualTo(.25f), "One probe returning re-arms the detector.");
     }
 
     [UnityTest]

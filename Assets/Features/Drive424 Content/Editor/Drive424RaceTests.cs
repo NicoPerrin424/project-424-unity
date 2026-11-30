@@ -260,11 +260,11 @@ namespace Perrinn.Drive424.EditorTools
                 Assert.That(car.brakePosition, Is.Zero);
                 Assert.That(Vector3.Distance(body.position, position), Is.GreaterThan(.2f));
                 Assert.That(penalty.PenaltyLabel, Is.EqualTo("FALSE START"));
-                Assert.That(penalty.Limiter, Is.EqualTo(.1f));
+                Assert.That(penalty.TorqueFraction, Is.EqualTo(.25f));
                 SetUtc(green + 1); race.Step();
                 Assert.That(race.Held, Is.False);
                 float serving = penalty.RemainingSeconds;
-                Assert.That(serving, Is.InRange(.95f, 8f)); // Allow the first few milliseconds served after green.
+                Assert.That(serving, Is.InRange(1.95f, 8f)); // Allow the first few milliseconds served after green.
                 race.Release();
                 Assert.That(penalty.RemainingSeconds, Is.EqualTo(serving).Within(.01f), "Leaving after green cannot erase the penalty.");
             } finally {

@@ -29,10 +29,10 @@ public class Perrinn424CollisionPenaltyTests
         "Assets/Scenes/424 Le Mans Scene.unity"
     }.Where(File.Exists).ToArray();
 
-    [TestCase(.02f, 1f)]
-    [TestCase(.5f, 1f)]
-    [TestCase(.51f, 1.02f)]
-    [TestCase(.75f, 1.5f)]
+    [TestCase(.02f, 2f)]
+    [TestCase(.5f, 2f)]
+    [TestCase(.51f, 2f)]
+    [TestCase(.75f, 2f)]
     [TestCase(1f, 2f)]
     [TestCase(2f, 4f)]
     [TestCase(4f, 8f)]
@@ -47,7 +47,7 @@ public class Perrinn424CollisionPenaltyTests
             penalty.UpdateFalseStart(false, false, 9);
             Assert.That(Remaining(10), Is.Zero, "Stationary cars are never penalized.");
             penalty.UpdateFalseStart(true, false, 10);
-            Assert.That(Remaining(10), Is.EqualTo(1f));
+            Assert.That(Remaining(10), Is.EqualTo(2f));
             penalty.UpdateFalseStart(false, false, 10 + early);
             Assert.That(Remaining(10 + early), Is.EqualTo(expected).Within(.0001f), "Stopping cannot erase or shorten the assessment.");
             penalty.UpdateFalseStart(false, true, 10 + early);
@@ -58,7 +58,7 @@ public class Perrinn424CollisionPenaltyTests
         } finally { Object.DestroyImmediate(root); }
     }
 
-    [Test] public void FalseStartSharesLimiterWithoutShorteningTrackTimeAndCancellationPreservesServedPenalties()
+    [Test] public void FalseStartSharesPowerRestrictionWithoutShorteningTrackTimeAndCancellationPreservesServedPenalties()
     {
         var root = new GameObject("Combined race and track penalty test");
         try {
@@ -73,7 +73,7 @@ public class Perrinn424CollisionPenaltyTests
             penalty.UpdateFalseStart(false, true, now);
             Assert.That(penalty.RemainingSeconds, Is.EqualTo(8).Within(.001));
             Assert.That(penalty.PenaltyLabel, Is.EqualTo("FALSE START"));
-            Assert.That(penalty.Limiter, Is.EqualTo(.1f));
+            Assert.That(penalty.TorqueFraction, Is.EqualTo(.25f));
             penalty.CancelFalseStart();
             Assert.That(penalty.RemainingSeconds, Is.EqualTo(8).Within(.001), "Leaving after green preserves an assessed penalty.");
             penalty.OnDisableVehicle();
@@ -81,15 +81,15 @@ public class Perrinn424CollisionPenaltyTests
         } finally { Object.DestroyImmediate(root); }
     }
 
-    [TestCase(.02f, 1f)]
-    [TestCase(.2f, 1f)]
-    [TestCase(.49f, 1f)]
-    [TestCase(.5f, 1f)]
-    [TestCase(.51f, 1.02f)]
-    [TestCase(.74f, 1.48f)]
-    [TestCase(.75f, 1.5f)]
-    [TestCase(.76f, 1.52f)]
-    [TestCase(.99f, 1.98f)]
+    [TestCase(.02f, 2f)]
+    [TestCase(.2f, 2f)]
+    [TestCase(.49f, 2f)]
+    [TestCase(.5f, 2f)]
+    [TestCase(.51f, 2f)]
+    [TestCase(.74f, 2f)]
+    [TestCase(.75f, 2f)]
+    [TestCase(.76f, 2f)]
+    [TestCase(.99f, 2f)]
     [TestCase(1f, 2f)]
     [TestCase(1.01f, 2.02f)]
     [TestCase(2f, 4f)]
@@ -111,7 +111,7 @@ public class Perrinn424CollisionPenaltyTests
             Assert.That(Remaining(10), Is.Zero, "An off-track spawn is not an excursion.");
             Sample(true, 10);
             Sample(false, 10);
-            Assert.That(Remaining(10), Is.EqualTo(1f));
+            Assert.That(Remaining(10), Is.EqualTo(2f));
             Sample(false, 10 + offTrackSeconds);
             Assert.That(Remaining(10 + offTrackSeconds), Is.EqualTo(expected).Within(.0001));
             Sample(true, 10 + offTrackSeconds);
@@ -140,7 +140,7 @@ public class Perrinn424CollisionPenaltyTests
             Sample(false, now);
             Assert.That(Remaining(now + .2f), Is.EqualTo(7).Within(.0001));
             Assert.That(penalty.RemainingSeconds, Is.EqualTo(7).Within(.001));
-            Assert.That(penalty.Limiter, Is.EqualTo(.1f));
+            Assert.That(penalty.TorqueFraction, Is.EqualTo(.25f));
             Sample(true, now + .2f);
             Assert.That(Remaining(now + 1.2f), Is.EqualTo(6).Within(.0001));
             penalty.OnDisableVehicle();
@@ -202,9 +202,9 @@ public class Perrinn424CollisionPenaltyTests
                 refresh(10.5); check(true);
                 expires.SetValue(penalty, Time.time + 4f); // A renewed track restriction must not restart the cadence.
                 refresh(10.625); check(false);
-                penalty.limiter = 1;
+                expires.SetValue(penalty, 0f);
                 refresh(11); check(false);
-                penalty.limiter = .4f;
+                expires.SetValue(penalty, Time.time + 4f);
                 refresh(11); check(true);
                 penalty.enabled = false;
                 refresh(11.01); check(false);
@@ -258,7 +258,6 @@ public class Perrinn424CollisionPenaltyTests
             {
                 var penalty = root.GetComponent<Perrinn424CollisionPenalty>();
                 Assert.That(penalty, Is.Not.Null);
-                penalty.limiter = .4f; // Simulate an existing downloaded car bundle.
                 var serialized = new SerializedObject(penalty);
                 var probes = new[] {
                     (Transform)serialized.FindProperty("leftTrackProbe").objectReferenceValue,
@@ -267,7 +266,6 @@ public class Perrinn424CollisionPenaltyTests
                 var parents = probes.Select(probe => probe.parent).ToArray();
                 var positions = probes.Select(probe => root.transform.InverseTransformPoint(probe.position)).ToArray();
                 penalty.OnEnableVehicle();
-                Assert.That(penalty.limiter, Is.EqualTo(.1f));
                 penalty.OnDisableVehicle();
                 // Re-enabling must not keep moving the wheel-mounted probes outward.
                 penalty.OnEnableVehicle();
@@ -548,7 +546,20 @@ public class Perrinn424CollisionPenaltyTests
             SampleTrack(true, Time.time);
             yield return NextPhysicsStep();
             yield return null;
-            CheckPowertrains(car, .1f);
+            CheckPowertrains(car, segmentLimiter);
+            // Reapplying a setup during a live track penalty must neither bypass it nor overwrite the asset.
+            if (scene == Scenes[0]) {
+                var originalMap = car.torqueMap;
+                var editedMap = Object.Instantiate((DualMguTorqueMapAsset)originalMap);
+                try {
+                    editedMap.settings.packPowerMax = 600f;
+                    car.SetTorqueMap(editedMap);
+                    yield return NextPhysicsStep();
+                    CheckPowertrains(car, segmentLimiter);
+                    Assert.That(editedMap.settings.packPowerMax, Is.EqualTo(600f));
+                    Assert.That(editedMap.settings.unrestrictedPowerFront, Is.EqualTo(900f));
+                } finally { car.SetTorqueMap(originalMap); Object.DestroyImmediate(editedMap); }
+            }
             Assert.That(car.throttlePosition, Is.EqualTo(.8f).Within(.001f));
             Assert.That(dash.collisionDisplay.activeSelf, Is.True);
             Assert.That(dash.normalDisplay.activeSelf, Is.False);
@@ -596,25 +607,25 @@ public class Perrinn424CollisionPenaltyTests
             penalty.UpdateFalseStart(true, false, Time.time - 4);
             yield return NextPhysicsStep();
             yield return null;
-            CheckPowertrains(car, .1f);
+            CheckPowertrains(car, segmentLimiter);
             segmentLimiter = .05f;
             yield return NextPhysicsStep();
             CheckPowertrains(car, .05f);
             segmentLimiter = .8f;
             yield return NextPhysicsStep();
-            CheckPowertrains(car, .1f);
+            CheckPowertrains(car, segmentLimiter);
             Assert.That(dash.collisionDisplay.GetComponentsInChildren<UnityEngine.UI.Text>().Select(label => label.text),
                 Does.Contain("FALSE START"));
             if (scene == Scenes[0] && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
                 Capture(dash, "false-start-8-seconds");
             penalty.ClearFalseStart();
             yield return NextPhysicsStep();
-            CheckPowertrains(car, .1f);
+            CheckPowertrains(car, segmentLimiter);
 
-            // Repeated segment updates must preserve track, segment and reverse restrictions.
+            // The penalty must preserve segment, reverse and lift-and-coast speed restrictions.
             segmentLimiter = .2f;
             yield return NextPhysicsStep();
-            CheckPowertrains(car, .1f);
+            CheckPowertrains(car, segmentLimiter);
             segmentLimiter = .8f;
             requestedGear = -1;
             yield return NextPhysicsStep();
@@ -633,7 +644,7 @@ public class Perrinn424CollisionPenaltyTests
             yield return SimulatedSeconds(.3f);
             Assert.That(penalty.RemainingSeconds, Is.InRange(beforeContact - .6f, beforeContact - .2f));
             Assert.That(dash.collisionDisplay.activeSelf, Is.True);
-            CheckPowertrains(car, .1f);
+            CheckPowertrains(car, segmentLimiter);
             Object.Destroy(wall);
             wall = null;
             yield return SimulatedSeconds(1.1f);
@@ -724,6 +735,15 @@ public class Perrinn424CollisionPenaltyTests
             var train = typeof(Perrinn424CarController).GetField(name, Private).GetValue(car);
             var mgu = (MguCore)train.GetType().GetField("mgu").GetValue(train);
             Assert.That(mgu.limiterInput, Is.EqualTo(limiter).Within(.0001f), name);
+            bool restricted = car.GetComponent<Perrinn424CollisionPenalty>().RemainingSeconds > 0;
+            var power = typeof(Perrinn424CarController).GetField("m_penaltyPower", Private).GetValue(car);
+            Assert.That((bool)power.GetType().GetProperty("Active").GetValue(power), Is.EqualTo(restricted));
+            var provider = (MguTorqueProvider)power.GetType().GetProperty(name == "m_frontPowertrain" ? "Front" : "Rear").GetValue(power);
+            var drive = provider.MguTorque(1000f, .96f, 1f, 0f, 1f, 0f, 1f);
+            if (restricted) {
+                Assert.That(drive.Item2, Is.LessThanOrEqualTo(100001f), "Shared penalties cap each balanced axle's power.");
+                Assert.That(drive.Item1, Is.LessThanOrEqualTo(767.365f), "Shared penalties reduce both axle torque ceilings to 25%.");
+            } else Assert.That(drive.Item1, Is.GreaterThan(767.365f), "Normal torque returns after the penalty.");
             Assert.That(mgu.throttleInput, Is.EqualTo(.8f).Within(.001f), "Throttle input must remain unchanged.");
         }
     }

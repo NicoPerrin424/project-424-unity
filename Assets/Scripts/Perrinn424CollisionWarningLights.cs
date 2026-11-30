@@ -27,7 +27,7 @@ public class Perrinn424CollisionWarningLights : MonoBehaviour
 
     void Refresh(double simulationTime)
     {
-        bool warning = m_penalty != null && m_penalty.RemainingSeconds > 0 && m_penalty.Limiter < 1;
+        bool warning = m_penalty != null && m_penalty.RemainingSeconds > 0 && m_penalty.TorqueFraction < 1;
         if (warning && !m_warning) m_startedAt = simulationTime;
         m_warning = warning;
         // Four simultaneous flashes per simulation second; pause freezes the phase.

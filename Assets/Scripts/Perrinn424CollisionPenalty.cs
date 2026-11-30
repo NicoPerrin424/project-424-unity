@@ -4,12 +4,12 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using VehiclePhysics;
 
-/// <summary>Records body contact and shares the MGU limiter between track exits and false starts.</summary>
+/// <summary>Records body contact and shares a power and torque restriction between track exits and false starts.</summary>
 [DisallowMultipleComponent]
 [RequireComponent(typeof(Perrinn424CarController))]
 public class Perrinn424CollisionPenalty : VehicleBehaviour
 {
-    public const float MinimumTrackPenaltySeconds = 1f;
+    public const float MinimumTrackPenaltySeconds = 2f;
     public const float MaximumTrackPenaltySeconds = 8f;
     const float TrackPenaltySecondsPerSecond = 2f;
 
@@ -21,7 +21,8 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
     static readonly ProfilerMarker TrackProbeMarker = new ProfilerMarker("424.TrackLimits");
 
     public Collider bodyCollider;
-    [Range(0, 1)] public float limiter = .1f;
+    public const float PowerLimitKw = 200f;
+    public const float TorqueLimitFraction = .25f;
 
     [SerializeField] Transform leftTrackProbe;
     [SerializeField] Transform rightTrackProbe;
@@ -36,7 +37,7 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
         ? Mathf.Max(TrackRemainingSeconds(Time.time), FalseStartRemainingSeconds(Time.time)) : 0;
     public string PenaltyLabel => FalseStartRemainingSeconds(Time.time) > 0
         && FalseStartRemainingSeconds(Time.time) >= TrackRemainingSeconds(Time.time) ? "FALSE START" : "TRACK LIMITS";
-    public float Limiter => RemainingSeconds > 0 ? Mathf.Clamp01(limiter) : 1f;
+    public float TorqueFraction => RemainingSeconds > 0 ? TorqueLimitFraction : 1f;
 
     float m_trackExpiresAt;
     float m_trackExitAt;
@@ -54,8 +55,6 @@ public class Perrinn424CollisionPenalty : VehicleBehaviour
 
     public override void OnEnableVehicle()
     {
-        // Existing downloaded car bundles still serialize the former 0.4 setting.
-        limiter = .1f;
         m_trackExpiresAt = 0;
         m_trackExcursionActive = false;
         m_heldTrackSeconds = 0;
