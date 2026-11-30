@@ -18,6 +18,8 @@ The supplied physics model contributes 89 mesh colliders, including 58 legal-roa
 
 Solid materials use opaque rendering. Tree cards, open fencing and painted overlays retain their appropriate cutouts; glass retains blending. Texture alpha on solid source materials is not treated as a transparency mask. The missing paved island beside the Les Combes approach is filled visually using the existing road/runoff collision surface, without adding or modifying colliders. `SpaSurfacePatch` owns that repair.
 
+The broad white/yellow stripes and red runoff paint (`GROUND_GR_2`–`GROUND_GR_5`) are fitted to the asphalt's triangle boundaries by the editor-only `SpaPaintSurfaces` tool. Their original vertical separations are compressed around 3 mm of clearance, preserving which paint colour covers another, and the paint casts no shadows. **PERRINN 424 → Circuits → Spa → Fit painted stripes to ground** updates the open scene and its existing spatial paint meshes; rebuilding or optimizing the scene also applies the repair. The source FBX, textures, collision geometry and track limits stay unchanged.
+
 The source FBX files restore losslessly from [Tools/SpaGeometry](../Tools/SpaGeometry/README.md), including their original importer GUIDs. Keep that folder in disposable build copies. All scene materials map explicitly to the retained PNG textures.
 
 ## TV cameras
@@ -30,7 +32,7 @@ TV mode uses 18 fixed 18° shots, with separate Eau Rouge/Raidillon views, two K
 
 **PERRINN 424 → Circuits → Spa → Rebuild Spa driving scene** recreates the scene from the shared car and supplied models. Atmospheric calibration comes from `CircuitAltitudeTools` and the shared `Assets/Scripts/Aerodynamics/circuit-altitudes.json` authority; rebuilding the scene does not invent a separate altitude calibration.
 
-Focused EditMode filters are `SpaSceneTests`, `SpaDrivingTests`, `SpaSurfaceTests`, `SpaGeometryTests` and `SpaTvCameraTests`. They cover road contacts, manual acceleration, timing order, grid footprints, track-limit restriction/recovery, opaque surfaces, the visual repair, lossless model restoration and preservation of local source edits. Run disposable Editors with `-forgetProjectPath -noaudio` and muted test output.
+Focused EditMode filters are `SpaSceneTests`, `SpaDrivingTests`, `SpaSurfaceTests`, `SpaGeometryTests`, `SpaTvCameraTests` and `SpaPaintSurfaceTests`. They cover road contacts, manual acceleration, timing order, grid footprints, track-limit restriction/recovery, opaque surfaces, the visual repair, lossless model restoration and preservation of local source edits. Run disposable Editors with `-forgetProjectPath -noaudio` and muted test output.
 
 ## Rendering optimization
 

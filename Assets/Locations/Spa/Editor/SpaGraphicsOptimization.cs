@@ -31,6 +31,7 @@ public static class SpaGraphicsOptimization
         var scene=EditorSceneManager.OpenScene(SetupSpaScene.ScenePath);
         var graphics=GameObject.Find("Spa Graphics");if(!graphics)throw new InvalidOperationException("Spa graphics missing.");
         Restore(graphics);
+        SpaPaintSurfaces.Apply(graphics,GameObject.Find("Spa Physics"));
         if(AssetDatabase.LoadMainAssetAtPath(LegacyMeshPath))AssetDatabase.DeleteAsset(LegacyMeshPath);
         if(AssetDatabase.IsValidFolder(MeshFolder))AssetDatabase.DeleteAsset(MeshFolder);
         AssetDatabase.CreateFolder("Assets/Locations/Spa","Spatial Graphics");
