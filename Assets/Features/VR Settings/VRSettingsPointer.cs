@@ -10,7 +10,7 @@ namespace VehiclePhysics.UI
         public Button Hovered { get; private set; }
         Button pressed;
 
-        public void Step(Button target, bool down, bool up)
+        public bool Step(Button target, bool down, bool up)
         {
             if (target != null && (!target.IsActive() || !target.IsInteractable())) target = null;
             if (target != Hovered)
@@ -20,12 +20,14 @@ namespace VehiclePhysics.UI
                 Highlight(Hovered, true);
             }
             if (down) pressed = target;
+            bool clicked = false;
             if (up)
             {
                 var click = pressed;
                 pressed = null;
-                if (click != null && click == target) click.onClick.Invoke();
+                if (click != null && click == target) { clicked = true; click.onClick.Invoke(); }
             }
+            return clicked;
         }
 
         public void Reset()
@@ -43,7 +45,7 @@ namespace VehiclePhysics.UI
 
         // Test rects in world space, independent of the desktop mirror resolution
         // and Unity's screen-space mouse module. Call only for the frontmost page.
-        public static Button Pick(Transform page, Button[] buttons, Ray ray, out Vector3 point)
+        public static Button Pick(Transform page, Button[] buttons, Ray ray, out Vector3 point, Button retained = null, float margin = 0)
         {
             point = ray.GetPoint(MaxGuideDistance);
             if (!TryPageDistance(page, ray, out float distance)) return null;
@@ -58,6 +60,18 @@ namespace VehiclePhysics.UI
                 if (!rect.rect.Contains(new Vector2(local.x, local.y))) continue;
                 point = intersection;
                 return button;
+            }
+            // Keep controller hover stable across a small edge movement. Exact
+            // hits above still win; a changed page/modal cannot retain old controls.
+            if (retained != null && margin > 0 && retained.IsActive() && retained.IsInteractable()
+                && System.Array.IndexOf(buttons, retained) >= 0)
+            {
+                var rect = (RectTransform)retained.transform;
+                var local = rect.InverseTransformPoint(intersection);
+                var bounds = rect.rect;
+                bounds.xMin -= margin; bounds.xMax += margin;
+                bounds.yMin -= margin; bounds.yMax += margin;
+                if (bounds.Contains(new Vector2(local.x, local.y))) { point = intersection; return retained; }
             }
             point = ray.GetPoint(Mathf.Min(distance, MaxGuideDistance));
             return null;

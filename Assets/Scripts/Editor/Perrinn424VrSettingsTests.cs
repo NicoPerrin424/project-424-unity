@@ -42,6 +42,19 @@ public class Perrinn424VrSettingsTests
     }
 
     [Test]
+    public void StartupFocusHandoffHasOneDelayedFallbackWithoutADisplayCallback()
+    {
+        var type = typeof(VRWindowFocus).GetNestedType("StartupRequest", BindingFlags.NonPublic);
+        Func<double, object> create = now => Activator.CreateInstance(type, new object[] { now });
+        Func<object, double, bool> poll = (gate, now) => (bool)type.GetMethod("Poll").Invoke(gate, new object[] { now });
+        var request = create(100);
+        Assert.That(poll(request, 102.99), Is.False);
+        Assert.That(poll(request, 103), Is.True);
+        Assert.That(poll(request, 104), Is.False);
+        Assert.That(poll(create(100), 110), Is.False);
+    }
+
+    [Test]
     public void ConfigurationTemplateContainsDefaultsWithoutTheLegacyWindow()
     {
         var template = AssetDatabase.LoadAssetAtPath<GameObject>(Prefab).GetComponentInChildren<InputSetupDialog>(true);
@@ -129,7 +142,16 @@ public class Perrinn424VrSettingsTests
     [UnityTest]
     public IEnumerator VrCarSetupRejectsAReservedKeyReleasedBeforeTheNextRenderedFrame() => VrCarSetupKeyboard(true, Key.P);
 
-    IEnumerator VrCarSetupKeyboard(bool buffered, Key key = Key.L)
+    [UnityTest]
+    public IEnumerator VrCarSetupControllerRayOpensAssignmentAndCapturesKeyboard() => VrCarSetupKeyboard(true, Key.L, true);
+
+    [UnityTest]
+    public IEnumerator VrAssignmentKeepsAControllerPressThroughSmallRayJitter() => VrCarSetupKeyboard(true, Key.L, true, true);
+
+    [UnityTest]
+    public IEnumerator VrControllerCanAssignWhileDesktopIsUnfocused() => VrCarSetupKeyboard(true, Key.L, true, false, true);
+
+    IEnumerator VrCarSetupKeyboard(bool buffered, Key key = Key.L, bool controllerOpen = false, bool releaseJitter = false, bool backgroundController = false)
     {
         EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         yield return new EnterPlayMode();
@@ -172,8 +194,40 @@ public class Perrinn424VrSettingsTests
             var panel = (RectTransform)setup.GetType().GetField("Root").GetValue(setup);
             panel.gameObject.SetActive(true);
             setup.GetType().GetMethod("Build", Private).Invoke(setup, new object[] { "driving" });
-            ((Button)setup.GetType().GetField("assign", Private).GetValue(setup)).onClick.Invoke();
-            panel.GetComponentsInChildren<Button>().Single(b => b.name == "Increase Acceleration slip target").onClick.Invoke();
+            var assignButton = (Button)setup.GetType().GetField("assign", Private).GetValue(setup);
+            var increaseButton = panel.GetComponentsInChildren<Button>().Single(b => b.name == "Increase Acceleration slip target");
+            if (controllerOpen) {
+                Click(vr, camera, assignButton);
+                yield return null;
+                Invoke(vr, "UpdatePresentation");
+                var buttons = (Button[])setup.GetType().GetProperty("Buttons").GetValue(setup);
+                Assert.That(buttons, Does.Contain(increaseButton), "A visible setup control must be pickable in assignment mode.");
+                var ray = RayTo(camera, increaseButton);
+                if (backgroundController) {
+                    Invoke(vr, "OnApplicationFocus", false);
+                    Invoke(vr, "ProcessInputFrame", false, Vector2.one, true, true, true, false, ray, false, false);
+                    Assert.That((bool)assignment.GetType().GetProperty("Listening").GetValue(assignment), Is.False,
+                        "Background desktop mouse events must not open controls.");
+                    Invoke(vr, "ProcessInputFrame", false, Vector2.zero, false, false, false, true, ray, true, false);
+                } else Invoke(vr, "ProcessControllerPointer", ray, true, false);
+                yield return null;
+                Invoke(vr, "UpdatePresentation");
+                if (releaseJitter) {
+                    var rect = (RectTransform)increaseButton.transform;
+                    ray = new Ray(camera.transform.position, rect.TransformPoint(new Vector3(rect.rect.xMax + 4, rect.rect.center.y)) - camera.transform.position);
+                }
+                if (backgroundController)
+                    Invoke(vr, "ProcessInputFrame", false, Vector2.zero, false, false, false, true, ray, false, true);
+                else Invoke(vr, "ProcessControllerPointer", ray, false, true);
+                if (releaseJitter) {
+                    string stage = Environment.GetEnvironmentVariable("DRIVE424_POINTER_RENDER") ?? "before";
+                    CaptureSetup(camera, panel, stage, 1600, 1000);
+                    CaptureSetup(camera, panel, stage, 390, 844);
+                }
+                Assert.That((bool)assignment.GetType().GetProperty("Listening").GetValue(assignment), Is.True, "Controller release must open assignment.");
+            } else {
+                assignButton.onClick.Invoke(); increaseButton.onClick.Invoke();
+            }
             var dialog = (ButtonDetectDialog)assignment.GetType().GetField("dialog", Private).GetValue(assignment);
 
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
@@ -1076,6 +1130,26 @@ public class Perrinn424VrSettingsTests
     static object Invoke(object target, string method, params object[] args)
     {
         return target.GetType().GetMethod(method, Private).Invoke(target, args);
+    }
+
+    static void CaptureSetup(Camera camera, RectTransform panel, string stage, int width, int height)
+    {
+        var previous = camera.targetTexture; var active = RenderTexture.active;
+        bool orthographic = camera.orthographic; float size = camera.orthographicSize, aspect = camera.aspect;
+        var texture = new RenderTexture(width, height, 24); var pixels = new Texture2D(width, height, TextureFormat.RGB24, false);
+        try {
+            Canvas.ForceUpdateCanvases(); var corners = new Vector3[4]; panel.GetWorldCorners(corners);
+            camera.orthographic = true; camera.aspect = (float)width / height;
+            camera.orthographicSize = Mathf.Max(.65f, Vector3.Distance(corners[0], corners[3]) * .55f / camera.aspect);
+            texture.Create(); camera.targetTexture = texture; RenderTexture.active = texture;
+            GL.Clear(true, true, new Color32(7, 13, 17, 255)); camera.Render(); GL.Flush();
+            RenderTexture.active = texture; pixels.ReadPixels(new Rect(0, 0, width, height), 0, 0); pixels.Apply();
+            string directory = "/private/tmp/drive424-vr-menu-025-20261130/renders"; Directory.CreateDirectory(directory);
+            File.WriteAllBytes(Path.Combine(directory, stage + "-" + width + ".png"), pixels.EncodeToPNG());
+        } finally {
+            camera.targetTexture = previous; camera.orthographic = orthographic; camera.orthographicSize = size; camera.aspect = aspect;
+            RenderTexture.active = active; Object.DestroyImmediate(texture); Object.DestroyImmediate(pixels);
+        }
     }
 
     static void Capture(Camera camera, string name)

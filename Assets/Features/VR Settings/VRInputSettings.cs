@@ -89,24 +89,32 @@ namespace VehiclePhysics.UI
             if (view == null) return;
             view.AlignWithCockpit();
             RecordInputDiagnostic("periodic");
-            if (!Application.isFocused) return;
             if (menuActive)
             {
                 InputManager.instance.runtime.disableForceFeedback = true;
             }
-            Vector2 delta = UnityInput.mousePositionDelta;
-            bool down = UnityInput.GetMouseButtonDown(0);
-            bool up = UnityInput.GetMouseButtonUp(0);
-            if (delta.sqrMagnitude > .001f || down || UnityInput.GetMouseButton(0))
+            bool focused = Application.isFocused;
+            bool controller = controllers.Poll(vrCamera, out Ray controllerRay, out bool controllerDown, out bool controllerUp);
+            ProcessInputFrame(focused, focused ? UnityInput.mousePositionDelta : Vector2.zero,
+                focused && UnityInput.GetMouseButtonDown(0), focused && UnityInput.GetMouseButton(0),
+                focused && UnityInput.GetMouseButtonUp(0), controller, controllerRay, controllerDown, controllerUp);
+        }
+
+        // XR remains usable when SteamVR owns desktop focus. Only desktop mouse
+        // input depends on that focus; focus transitions still cancel held presses.
+        internal void ProcessInputFrame(bool desktopFocused, Vector2 delta, bool down, bool held, bool up,
+            bool controller, Ray controllerRay, bool controllerDown, bool controllerUp)
+        {
+            if (!desktopFocused) { delta = Vector2.zero; down = held = up = false; }
+            if (delta.sqrMagnitude > .001f || down || held)
             {
                 lastMouseTime = Time.unscaledTime;
                 mousePosition += delta * .015f;
                 mousePosition.x = Mathf.Clamp(mousePosition.x, .02f, .98f);
                 mousePosition.y = Mathf.Clamp(mousePosition.y, .02f, .98f);
             }
-            bool controller = controllers.Poll(vrCamera, out Ray controllerRay, out bool controllerDown, out bool controllerUp);
             if (controllerDown) lastMouseTime = float.NegativeInfinity;
-            bool mouse = Time.unscaledTime - lastMouseTime < 2.5f;
+            bool mouse = desktopFocused && Time.unscaledTime - lastMouseTime < 2.5f;
             int source = mouse ? 1 : controller ? 2 : 0;
             if (source != pointerSource || (source == 2 && controllers.Changed))
             {
@@ -159,8 +167,12 @@ namespace VehiclePhysics.UI
         internal void ProcessPointer(Ray ray, bool down, bool up)
         {
             view.RefreshButtons(pointer.Hovered);
-            var target = VRSettingsPointer.Pick(view.Page, view.Buttons, ray, out Vector3 point);
-            pointer.Step(target, down, up);
+            var target = VRSettingsPointer.Pick(view.Page, view.Buttons, ray, out Vector3 point,
+                view.cursor.mouse ? null : pointer.Hovered, view.cursor.mouse ? 0 : 6);
+            bool clicked = pointer.Step(target, down, up);
+            string source = view.cursor.mouse ? "mouse" : "controller";
+            if (down) RecordInputDiagnostic(source + (target != null ? "-down-target" : "-down-empty"));
+            if (up) RecordInputDiagnostic(source + (clicked ? "-click" : "-cancel"));
             // Keep the active pointer visible between controls so the menu can be found.
             view.cursor.gameObject.SetActive(true);
             view.cursor.transform.parent.SetPositionAndRotation(point - ray.direction * .005f, view.anchor.rotation);
@@ -317,6 +329,7 @@ namespace VehiclePhysics.UI
 
         internal void Deactivate()
         {
+            VRWindowFocus.CancelStartup(gameObject);
             RecordInputDiagnostic("deactivated");
             diagnostics?.Finish();
             diagnostics = null;

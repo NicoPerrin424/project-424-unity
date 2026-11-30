@@ -14,9 +14,10 @@ namespace VehiclePhysics.UI
     {
         internal sealed class StartupRequest
         {
-            readonly double deadline;
+            readonly double readyAt, deadline;
             bool completed;
-            public StartupRequest(double now) { deadline = now + 10; }
+            public StartupRequest(double now) { readyAt = now + 3; deadline = now + 10; }
+            public bool Poll(double now) => now >= readyAt && Observe(true, now);
             public bool Expired(double now) => completed || now >= deadline;
             public bool Observe(bool focused, double now)
             {
@@ -44,6 +45,12 @@ namespace VehiclePhysics.UI
 #endif
         }
 
+        public static void CancelStartup(GameObject owner)
+        {
+            var pending = owner.GetComponent<VRWindowFocus>();
+            if (pending != null) { pending.enabled = false; Destroy(pending); }
+        }
+
         void Awake()
         {
             request = new StartupRequest(Time.realtimeSinceStartupAsDouble);
@@ -63,7 +70,11 @@ namespace VehiclePhysics.UI
 
         void Update()
         {
-            if (request.Expired(Time.realtimeSinceStartupAsDouble)) Destroy(this);
+            // OpenXR may already be focused before the callback is subscribed.
+            // One delayed fallback covers that launch without a recurring focus lock.
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (request.Poll(now)) TryFocus();
+            if (request.Expired(now)) Destroy(this);
         }
 
         void OnDisable()
