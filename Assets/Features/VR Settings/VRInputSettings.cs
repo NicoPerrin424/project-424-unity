@@ -87,7 +87,7 @@ namespace VehiclePhysics.UI
         void LateUpdate()
         {
             if (view == null) return;
-            view.KeepLevel();
+            view.AlignWithCockpit();
             RecordInputDiagnostic("periodic");
             if (!Application.isFocused) return;
             if (menuActive)

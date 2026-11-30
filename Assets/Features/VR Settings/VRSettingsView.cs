@@ -66,7 +66,7 @@ namespace VehiclePhysics.UI
             // for the launcher and every page, independent of the current headset pose.
             anchor.localPosition = camera.stereoEnabled ? Vector3.zero : camera.transform.localPosition;
             cockpitAnchorRotation = camera.stereoEnabled ? Quaternion.identity : camera.transform.localRotation;
-            KeepLevel();
+            AlignWithCockpit();
             material = new Material(Resources.Load<Shader>("VRRecenterGuide"));
             white = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, Texture2D.whiteTexture.width, Texture2D.whiteTexture.height), Vector2.one * .5f);
 #if UNITY_2022_2_OR_NEWER
@@ -205,14 +205,12 @@ namespace VehiclePhysics.UI
             Application.onBeforeRender += PositionNotice;
         }
 
-        public void KeepLevel()
+        public void AlignWithCockpit()
         {
-            Quaternion rigRotation = anchor.parent ? anchor.parent.rotation : Quaternion.identity;
-            Quaternion cockpitRotation = rigRotation * cockpitAnchorRotation;
-            Vector3 forward = Vector3.ProjectOnPlane(cockpitRotation * Vector3.forward, Vector3.up);
-            if (forward.sqrMagnitude < .0001f)
-                forward = Vector3.Cross(cockpitRotation * Vector3.right, Vector3.up);
-            anchor.rotation = Quaternion.LookRotation(forward, Vector3.up);
+            // Match the car's frame, which also carries the tracked VR camera.
+            // World-up leveling inverts the menu in the headset after a rollover.
+            // Keep this pose independent of the driver's tracked head movement.
+            anchor.localRotation = cockpitAnchorRotation;
             PlacePillarStack();
         }
 

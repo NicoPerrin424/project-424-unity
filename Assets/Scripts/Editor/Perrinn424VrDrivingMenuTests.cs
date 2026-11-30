@@ -587,6 +587,63 @@ public class Perrinn424VrDrivingMenuTests
     }
 
     [UnityTest]
+    public IEnumerator MenuFollowsCockpitThroughRolloverWithoutFollowingHeadMovement()
+    {
+        EditorSceneManager.OpenScene(Scenes[0]);
+        string path = Path.Combine(Path.GetTempPath(), "drive424-rollover-" + System.Guid.NewGuid().ToString("N") + ".json");
+        Object.FindObjectOfType<InputSetupHandler>().fileName = path;
+        foreach (var camera in Object.FindObjectsOfType<VRCamera>())
+        {
+            camera.autoInitializeVR = false;
+            camera.forceDeviceTrackingMode = false;
+        }
+        foreach (var provider in Object.FindObjectsOfType<DynismaInputProvider>()) provider.enabled = false;
+        yield return new EnterPlayMode();
+        yield return null;
+        var handler = Object.FindObjectOfType<InputSetupHandler>();
+        var vr = handler.GetComponent<VRInputSettings>();
+        try
+        {
+            vr.enabled = false;
+            var camera = Object.FindObjectsOfType<VRCamera>().Select(c => c.GetComponent<Camera>()).First(c => c.isActiveAndEnabled);
+            Invoke(vr, "Activate", camera);
+            var anchor = GameObject.Find("VR Menu Anchor").transform;
+            var rig = anchor.parent;
+            var cockpitRotation = camera.transform.localRotation;
+            Click(vr, camera, Find(anchor, "Menu"));
+            var originalRigRotation = rig.rotation;
+            foreach (float roll in new[] { 180f, 90f, 270f, 360f, 0f })
+            {
+                rig.rotation = originalRigRotation * Quaternion.Euler(15, 35, roll);
+                camera.transform.localRotation = cockpitRotation;
+                Invoke(vr, "LateUpdate");
+                var expected = rig.rotation * cockpitRotation;
+                Assert.That(Quaternion.Angle(anchor.rotation, expected), Is.LessThan(.01f), "Menu must follow cockpit pitch, heading and roll at " + roll);
+                var menuRotation = anchor.rotation;
+                var menuPosition = anchor.position;
+                camera.transform.localRotation = cockpitRotation * Quaternion.Euler(18, 42, -27);
+                camera.transform.localPosition += new Vector3(.1f, .05f, -.1f);
+                Invoke(vr, "LateUpdate");
+                Assert.That(Quaternion.Angle(anchor.rotation, menuRotation), Is.LessThan(.01f), "Head turns must not move the menu.");
+                Assert.That(Vector3.Distance(anchor.position, menuPosition), Is.LessThan(.0001f), "Head movement must not move the menu.");
+                camera.transform.localRotation = cockpitRotation;
+                Click(vr, camera, Find(anchor, "Settings"));
+                Assert.That(handler.isSetupOpen, Is.True, "The settings action must work through a rollover.");
+                Assert.That(Quaternion.Angle(handler.activeDialog.transform.rotation, expected), Is.LessThan(.01f), "Input settings must share the cockpit orientation.");
+                handler.CloseInputSetup();
+                Invoke(vr, "UpdatePresentation");
+            }
+            rig.rotation = originalRigRotation;
+        }
+        finally
+        {
+            if (vr != null) Invoke(vr, "Deactivate");
+            if (File.Exists(path)) File.Delete(path);
+        }
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
     public IEnumerator MenuControlsTheDrivingCarAndRestartsSimulation([ValueSource(nameof(Scenes))] string scene)
     {
         EditorSceneManager.OpenScene(scene);
@@ -619,12 +676,13 @@ public class Perrinn424VrDrivingMenuTests
             var hatch = car.GetComponentInChildren<Perrinn424CadHatch>();
             var body = car.GetComponent<Rigidbody>();
             var anchor = GameObject.Find("VR Menu Anchor").transform;
+            var cockpitRotation = anchor.localRotation;
             camera.transform.rotation = Quaternion.Euler(18, 42, -27);
             Click(vr, camera, Find(anchor, "Menu"));
-            Assert.That(Vector3.Angle(anchor.up, Vector3.up), Is.LessThan(.01f), "Opening with a tilted headset must keep the menu level.");
+            Assert.That(Quaternion.Angle(anchor.rotation, anchor.parent.rotation * cockpitRotation), Is.LessThan(.01f), "A tilted headset must not tilt the cockpit menu.");
             anchor.parent.rotation *= Quaternion.Euler(8, 0, 12);
             Invoke(vr, "LateUpdate");
-            Assert.That(Vector3.Angle(anchor.up, Vector3.up), Is.LessThan(.01f), "Rig motion must not tilt the menu.");
+            Assert.That(Quaternion.Angle(anchor.localRotation, cockpitRotation), Is.LessThan(.01f), "The menu must follow cockpit motion.");
             anchor.parent.rotation *= Quaternion.Inverse(Quaternion.Euler(8, 0, 12));
             Invoke(vr, "LateUpdate");
             // Measure fit from a neutral headset pose after the rig tilt check.

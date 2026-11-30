@@ -111,7 +111,9 @@ the simulation, and the normal display returns when it expires.
 The shared driving menu definition gives VR and display **Menu** the same actions in the same order. Both offer Back to driving, Autopilot on/off, Hatch & headrest off/on,
 Reset simulation, Settings, Driving guide, Lap times when available, and Exit driving. Escape goes back one level: cancel the current assignment or nested page first, return to Menu from a page, then return to driving. Leaving Controls & Inputs saves through the existing local settings flow.
 Opening the driving menu or settings keeps physics running at the current speed on desktop and in VR. Shared multiplayer connections lock simulation to 1×, including menus and reconnection; solo driving and the single-car Editor echo retain their time controls. In VR, all pages stay fixed relative to the cockpit Menu button
-as you turn or move your head. VR also offers Re-center VR headset position.
+as you turn or move your head. The menu and settings follow the car's pitch and roll,
+including when it is on its roof, so they remain upright relative to the cockpit.
+VR also offers Re-center VR headset position.
 While autopilot is on and the VR menu is closed, a vertical camera column beside Menu offers Cockpit,
 Follow, Physics and TV through the same controller pointer.
 Taking control returns to the cockpit. The shared camera cycle keeps a single
