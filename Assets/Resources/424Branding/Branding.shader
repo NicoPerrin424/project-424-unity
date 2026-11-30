@@ -19,9 +19,10 @@ Shader "PERRINN/CAD Branding"
         void surf(Input IN, inout SurfaceOutputStandard o)
         {
             fixed4 ink = tex2D(_MainTex, IN.uv_MainTex);
-            // Recolour monochrome artwork only; preserve the coloured brand accents.
+            // Recolour black artwork on painted panels; keep authored white rear marks and coloured accents.
             fixed spread = max(ink.r, max(ink.g, ink.b)) - min(ink.r, min(ink.g, ink.b));
-            o.Albedo = lerp(_InkColor.rgb, ink.rgb, step(0.1, spread));
+            fixed whiteInk = step(0.5, min(ink.r, min(ink.g, ink.b)));
+            o.Albedo = lerp(_InkColor.rgb, ink.rgb, max(whiteInk, step(0.1, spread)));
             o.Alpha = ink.a;
             o.Metallic = 0;
             o.Smoothness = 0.45;
