@@ -52,6 +52,6 @@ double over = Math.Max(0.0,(x - 50.0));
 return (force ? ((rate * x) + ((10.0 * over) * over)) : (rate + (20.0 * over)));
 }
 public static double flapAngle(double x,IDictionary<string,float> c) {
-return Math.Max(-15.0,Math.Min(15.0,(read(c,"flap",2.5) - ((10.0 * x) / 100.0))));
+return Math.Max(-15.0,Math.Min(15.0,(read(c,"flap",3.5) - ((10.0 * x) / 100.0))));
 }
 } }

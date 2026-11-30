@@ -25,7 +25,7 @@ public class Perrinn424Aerodynamics : VehicleBehaviour
 	public NoDRSarray[] noDRSSegment;
 
 	[Space(5)]
-	public float frontFlapStaticAngle         = 5.0f;
+	public float frontFlapStaticAngle         = 3.5f;
 	public float frontFlapDRSAngle            = -15.0f;
 	public float frontFlapSCz0				  = 0.34f;
 	public float frontFlapSCz_perDeg          = 0.03f;

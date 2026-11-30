@@ -23,7 +23,7 @@ namespace Perrinn.Drive424
             new Entry("brakingSlipTarget", "Braking slip target", 10f, "%", 0, true, false, c => c.Car.brakingSlipTarget),
             new Entry("brakingStrength", "Braking slip authority", 100f, "%", 0, true, false, c => c.Car.brakingStrength),
             new Entry("tcStrength", "Acceleration slip authority", 100f, "%", 0, true, false, c => c.Car.tractionStrength),
-            new Entry("flap", "Front flap angle", 2.5f, "°", 1, true, false, c => c.Aero.frontFlapStaticAngle),
+            new Entry("flap", "Front flap angle", 3.5f, "°", 1, true, false, c => c.Aero.frontFlapStaticAngle),
             new Entry("brake", "Hydraulic brake balance", 67f, "%", 0, true, false, c => c.Map.hydraulicBrakeBalance * 100f),
             new Entry("drive", "Drive power distribution", 50f, "%", 0, true, false, c => c.Map.powerBalanceDrive * 100f),
             new Entry("regen", "Regenerative distribution", 67f, "%", 0, true, false, c => c.Map.powerBalanceRegen * 100f),

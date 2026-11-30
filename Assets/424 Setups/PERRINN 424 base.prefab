@@ -3509,7 +3509,7 @@ MonoBehaviour:
   dRSActivationDelay: 0.5
   dRSActivationTime: 0.25
   noDRSSegment: []
-  frontFlapStaticAngle: 2.5
+  frontFlapStaticAngle: 3.5
   frontFlapDRSAngle: -10
   frontFlapSCz0: 0.39
   frontFlapSCz_perDeg: 0.0333
