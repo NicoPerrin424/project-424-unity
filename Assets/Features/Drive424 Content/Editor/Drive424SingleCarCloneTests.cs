@@ -296,7 +296,7 @@ public sealed class Drive424SingleCarCloneTests
             for(int cycle=0;cycle<gaps.Length;cycle++) {
                 runtime.EditorTestGap=gaps[cycle];
                 runtime.SetEditorCloneRendering(levels[cycle]!=Drive424CloneDetailLevel.Hidden);
-                double end=Drive424PairClient.Now+(sustained?25:cycle==0?3:1.5);
+                double end=Drive424PairClient.Now+(sustained?25:cycle==0?3:cycle==1?4.5:1.5);
                 int frames=0,controls=-1,contacts=-1;bool reached=false,pinSeen=false;
                 while(Drive424PairClient.Now<end && frames++<(sustained?100000:1000)) {
                     double now=Drive424PairClient.Now;
@@ -395,7 +395,9 @@ public sealed class Drive424SingleCarCloneTests
                             && Mathf.Abs(root.GetComponent<Rigidbody>().position.y-corrected.position.y)<.25f
                             && Quaternion.Angle(root.GetComponent<Rigidbody>().rotation,corrected.rotation)<5)
                             correctedFaults++;
-                        if(cycle==1 && injectedFaults<4 && now>=nextFault && input.PositionUpdates>5) {
+                        // Apply each next fault after the previous physical recovery has settled.
+                        // Rapid repeated faults still share the limiter in Drive424CloneRecoveryTests.
+                        if(cycle==1 && injectedFaults<4 && correctedFaults==injectedFaults && now>=nextFault && input.PositionUpdates>5) {
                             var actor=root.GetComponent<Rigidbody>();var raised=actor.position;raised.y+=2.5f;actor.position=raised;
                             var angle=actor.rotation.eulerAngles;actor.rotation=Quaternion.Euler(angle.x,angle.y,angle.z+80);
                             injected=true;injectedFaults++;lastFaultAt=now;nextFault=now+.3;
@@ -423,7 +425,8 @@ public sealed class Drive424SingleCarCloneTests
             if(!sustained)Assert.That(runtime.EditorDetail(1).Transitions,Is.GreaterThanOrEqualTo(6));
             if(!sustained) {
                 Assert.That(injected,Is.True);
-                Assert.That(correctedFaults,Is.EqualTo(injectedFaults),"Full-pose transport repairs every injected heave/roll fault");
+                Assert.That(injectedFaults,Is.EqualTo(4),"Exercise all four independent heave/roll faults");
+                Assert.That(correctedFaults,Is.EqualTo(injectedFaults),"Physical settling and bounded recovery repair every injected heave/roll fault");
                 Assert.That(root.GetComponent<Drive424PairInput>().PhysicsRecoveryCount,Is.LessThanOrEqualTo(injectedFaults),"Injected faults retain bounded recovery");
             }
             if(!sustained)Assert.That(presentation.Samples,Is.GreaterThan(20));

@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/silverstone/f793bd3c66b718232eb3/StandaloneWindows64",
-  "id": "f793bd3c66b718232eb3",
+  "prefix": "drive-424/releases/silverstone/3a1bc58ff7abb60bd757/StandaloneWindows64",
+  "id": "3a1bc58ff7abb60bd757",
   "track": "silverstone",
   "platform": "windows",
-  "version": 34,
+  "version": 35,
   "files": {
     "v1/catalog.json": {
-      "size": 117102,
-      "sha256": "2bf1bccc5c86a3d23e089d9d6ccfe0a93a4f05fb9a9e564e84eb019b2d133b26",
-      "object": "drive-424/releases/session-424-silverstone/2bf1bccc5c86a3d23e089d9d6ccfe0a93a4f05fb9a9e564e84eb019b2d133b26/StandaloneWindows64/v1/catalog.json"
+      "size": 117098,
+      "sha256": "43c27cd55d1c9cb49613ad0c5c0445a67d82cd7504c346128498c3a3aa6feaa8",
+      "object": "drive-424/releases/session-424-silverstone/43c27cd55d1c9cb49613ad0c5c0445a67d82cd7504c346128498c3a3aa6feaa8/StandaloneWindows64/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_953b148bb2e7de601552d791e11cd873.bundle": {
       "size": 18933254,
@@ -29,10 +29,10 @@
       "sha256": "cdd5f0e105fe230b585ba528c204caf1dd85ae038b6a9c69216b7792c8082e7c",
       "object": "drive-424/releases/session-424-silverstone/cdd5f0e105fe230b585ba528c204caf1dd85ae038b6a9c69216b7792c8082e7c/StandaloneWindows64/v1/drive424-shared-shaders_unitybuiltinshaders_8b5959311f579101e92f854984135244.bundle"
     },
-    "v1/session-424-silverstone_scenes_all_2d429150c8b3ec5a0a132786e1542afe.bundle": {
-      "size": 4385312,
-      "sha256": "379b66baa33159db959efbbd35f0356841b037928dbed9343bce67c913be44e4",
-      "object": "drive-424/releases/session-424-silverstone/379b66baa33159db959efbbd35f0356841b037928dbed9343bce67c913be44e4/StandaloneWindows64/v1/session-424-silverstone_scenes_all_2d429150c8b3ec5a0a132786e1542afe.bundle"
+    "v1/session-424-silverstone_scenes_all_cdda36230a8c9c2c3ad857aaa4a896f0.bundle": {
+      "size": 4385309,
+      "sha256": "adbf10cdf481011a077eba53f9354e55471cc4d797a17c9ef0e63fb3f1d40670",
+      "object": "drive-424/releases/session-424-silverstone/adbf10cdf481011a077eba53f9354e55471cc4d797a17c9ef0e63fb3f1d40670/StandaloneWindows64/v1/session-424-silverstone_scenes_all_cdda36230a8c9c2c3ad857aaa4a896f0.bundle"
     },
     "v1/silverstone-geometry_assets_all_9b4acf2e7b560993858477f585b3b73b.bundle": {
       "size": 39838696,
@@ -54,12 +54,12 @@
     "schemaVersion": 1,
     "trackId": "silverstone",
     "physicsRevision": "15",
-    "setupRevision": "1",
+    "setupRevision": "2",
     "geometryRevision": "4",
     "timingRevision": "3",
-    "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":2.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
-    "setupFingerprint": "b59f01f236fb250b2412177da25c3a3ec6de29c19b0594a7858dbcaa3d802cf5",
-    "id": "9b8be0cb8f2a878b011559040e2c03a7beddbf5d3b6749cb6f39f477f6ded03a"
+    "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":3.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
+    "setupFingerprint": "8e3bbce45d0db10a37d087c2bad9cbd5fce8639ed584e1ccd394557571d80b51",
+    "id": "c173d6b0950b0abc4c6dac992cfe5ced8f7e998d3859f0bb9adae7283a6ae925"
   },
   "contentVersions": {
     "circuit": {

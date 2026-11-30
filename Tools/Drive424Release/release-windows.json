@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/nordschleife/3b3ab621ab1a82616107/StandaloneWindows64",
-  "id": "3b3ab621ab1a82616107",
+  "prefix": "drive-424/releases/nordschleife/5e77cd9d91e6dd162bd0/StandaloneWindows64",
+  "id": "5e77cd9d91e6dd162bd0",
   "track": "nordschleife",
   "platform": "windows",
-  "version": 32,
+  "version": 33,
   "files": {
     "v1/catalog.json": {
       "size": 109404,
-      "sha256": "eeea7c7ca97ba5cc8f2c9dbd09f47da892b82b4f9d7398791d02fbfd8269933e",
-      "object": "drive-424/releases/session-424-nordschleife/eeea7c7ca97ba5cc8f2c9dbd09f47da892b82b4f9d7398791d02fbfd8269933e/StandaloneWindows64/v1/catalog.json"
+      "sha256": "5a3a71ca459a61178a3fcdafdd86e4e8c2235ec2e766044a4feb75a4fe0dfcf0",
+      "object": "drive-424/releases/session-424-nordschleife/5a3a71ca459a61178a3fcdafdd86e4e8c2235ec2e766044a4feb75a4fe0dfcf0/StandaloneWindows64/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_953b148bb2e7de601552d791e11cd873.bundle": {
       "size": 18933254,
@@ -39,10 +39,10 @@
       "sha256": "82d7bf8ee95462189afab8c9b474f9fa45daaa284c29c81942a59f4d71d73a98",
       "object": "drive-424/releases/nordschleife-textures/82d7bf8ee95462189afab8c9b474f9fa45daaa284c29c81942a59f4d71d73a98/StandaloneWindows64/v1/nordschleife-textures_assets_all_3945108323c12c2e8eb7c603fb6a4377.bundle"
     },
-    "v1/session-424-nordschleife_scenes_all_d78a2d2063395f58b971040272673c96.bundle": {
-      "size": 9811540,
-      "sha256": "4202e76d448b2bcca53eaa38002f8262e85a59450ca3f587fabaf90c866b9583",
-      "object": "drive-424/releases/session-424-nordschleife/4202e76d448b2bcca53eaa38002f8262e85a59450ca3f587fabaf90c866b9583/StandaloneWindows64/v1/session-424-nordschleife_scenes_all_d78a2d2063395f58b971040272673c96.bundle"
+    "v1/session-424-nordschleife_scenes_all_09d53ae4aad6f298f5fa2476ef871f9f.bundle": {
+      "size": 9811744,
+      "sha256": "e016d2a7904fade19e899cc690029ce0699eb85665bc0f574cc97e27b6fb77b8",
+      "object": "drive-424/releases/session-424-nordschleife/e016d2a7904fade19e899cc690029ce0699eb85665bc0f574cc97e27b6fb77b8/StandaloneWindows64/v1/session-424-nordschleife_scenes_all_09d53ae4aad6f298f5fa2476ef871f9f.bundle"
     },
     "car/car-settings.json": {
       "size": 120,
@@ -54,12 +54,12 @@
     "schemaVersion": 1,
     "trackId": "nordschleife",
     "physicsRevision": "14",
-    "setupRevision": "1",
+    "setupRevision": "2",
     "geometryRevision": "2",
     "timingRevision": "3",
-    "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":2.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
-    "setupFingerprint": "b59f01f236fb250b2412177da25c3a3ec6de29c19b0594a7858dbcaa3d802cf5",
-    "id": "a7a63b2e0ea1cb5556ca6c3d948df31e697ec142ec47869b83fc6c750ad0f13b"
+    "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":3.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
+    "setupFingerprint": "8e3bbce45d0db10a37d087c2bad9cbd5fce8639ed584e1ccd394557571d80b51",
+    "id": "ab8edc622193f501947d239bc273ca5769c1d8b7a4c5ecfb40016430c9244427"
   },
   "contentVersions": {
     "circuit": {

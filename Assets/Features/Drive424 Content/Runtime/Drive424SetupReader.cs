@@ -16,6 +16,17 @@ namespace Perrinn.Drive424
         public TireFrictionStandard.Settings RearTyres { get; private set; }
         public VPKinematicWheelCollider FrontLeft, FrontRight, RearLeft, RearRight;
         public static float Axle(float left,float right,float baseline) => Math.Abs(left-baseline)>.00001f?left:right;
+        // Normalise only float32 metre/mm roundoff; retain real off-step changes for validation.
+        public static float PushrodShims(VPKinematicWheelCollider wheel) {
+            if (!wheel || wheel.suspensionTravel == null) return float.NaN;
+            float mm = wheel.suspensionTravel.offset * 1000f, whole = Mathf.Round(mm);
+            return Mathf.Abs(mm - whole) < .0001f ? whole : mm;
+        }
+        public static bool PushrodShimsMatch(Perrinn424CarController car, float front, float rear) =>
+            car && PushrodShims(car.frontAxle.leftWheel as VPKinematicWheelCollider) == front
+                && PushrodShims(car.frontAxle.rightWheel as VPKinematicWheelCollider) == front
+                && PushrodShims(car.rearAxle.leftWheel as VPKinematicWheelCollider) == rear
+                && PushrodShims(car.rearAxle.rightWheel as VPKinematicWheelCollider) == rear;
         public readonly float[] Values = new float[Drive424SetupCatalogue.All.Length];
         public string ColourId { get; private set; } = "white";
         public bool FrozenMatches { get; private set; }
@@ -78,7 +89,8 @@ namespace Perrinn.Drive424
             ColourId=ReadPaint(); Error=null; return true;
         }
         static bool SameAxle(VPKinematicWheelCollider left, VPKinematicWheelCollider right) => left.unsprungMass==right.unsprungMass
-            && left.suspensionDamper.springRate==right.suspensionDamper.springRate;
+            && left.suspensionDamper.springRate==right.suspensionDamper.springRate
+            && left.suspensionTravel.offset==right.suspensionTravel.offset;
         bool Fail(string reason="value") { Error="Setup unavailable: "+reason; FrozenMatches=false; return false; }
         string ReadPaint() {
             if (!paintResolved) {

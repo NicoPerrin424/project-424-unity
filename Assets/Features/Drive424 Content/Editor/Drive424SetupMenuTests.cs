@@ -176,7 +176,9 @@ namespace Perrinn.Drive424.EditorTools
                 Assert.That(model.Values[p.id],p.live?Is.LessThanOrEqualTo(p.max):Is.EqualTo(p.value));
                 if(p.live)editable++;
             }
-            Assert.That(editable,Is.EqualTo(14));
+            Assert.That(editable,Is.EqualTo(16));
+            Assert.That(model.Values["pushrodFront"],Is.EqualTo(55));
+            Assert.That(model.Values["pushrodRear"],Is.EqualTo(70));
         }
         [Test] public void VrViewportEdgeControlsStayVisibleAndPickableAcrossWorldPoses()
         {

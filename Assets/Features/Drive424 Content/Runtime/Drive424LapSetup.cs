@@ -15,15 +15,16 @@ namespace Perrinn.Drive424
         public float reverseGearLimiter;
         public float tcSlipTarget=10f,tcStrength=100f;
         public float brakingSlipTarget=10f,brakingStrength=100f;
+        public float pushrodFront=40f,pushrodRear=55f;
         public static Drive424LapSetup Capture(Perrinn424CarController car,Drive424SetupReader reader) {
             var values=new Perrinn424RuntimeSetup.Setup();
             if (!Perrinn424RuntimeSetup.CaptureSetup(car,reader.Aero,values)) return null;
-            return new Drive424LapSetup {schemaVersion=3,brakingSlipTarget=car.brakingSlipTarget,brakingStrength=car.brakingStrength,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,colourId=reader.ColourId,runtimeSetup=values,reverseGearLimiter=car.reverseGearLimiter};
+            return new Drive424LapSetup {schemaVersion=4,pushrodFront=Drive424SetupReader.PushrodShims(reader.FrontLeft),pushrodRear=Drive424SetupReader.PushrodShims(reader.RearLeft),brakingSlipTarget=car.brakingSlipTarget,brakingStrength=car.brakingStrength,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,colourId=reader.ColourId,runtimeSetup=values,reverseGearLimiter=car.reverseGearLimiter};
         }
-        public bool Matches(Perrinn424RuntimeSetup.Setup current,float reverse,string colour,float slipTarget=10f,float strength=100f,float brakingTarget=10f,float brakingAuthority=100f) =>
-            tcSlipTarget==slipTarget && tcStrength==strength && brakingSlipTarget==brakingTarget && brakingStrength==brakingAuthority && runtimeSetup!=null && runtimeSetup.Matches(current) && reverseGearLimiter==reverse && colourId==colour;
+        public bool Matches(Perrinn424RuntimeSetup.Setup current,float reverse,string colour,float slipTarget=10f,float strength=100f,float brakingTarget=10f,float brakingAuthority=100f, float frontShims=40f,float rearShims=55f) =>
+            (schemaVersion < 4 || pushrodFront==frontShims && pushrodRear==rearShims) && tcSlipTarget==slipTarget && tcStrength==strength && brakingSlipTarget==brakingTarget && brakingStrength==brakingAuthority && runtimeSetup!=null && runtimeSetup.Matches(current) && reverseGearLimiter==reverse && colourId==colour;
         public string Fingerprint() {
-            if ((schemaVersion!=1 && schemaVersion!=2 && schemaVersion!=3) || modelRevision!=1 || runtimeSetup==null) return null;
+            if ((schemaVersion!=1 && schemaVersion!=2 && schemaVersion!=3 && schemaVersion!=4) || modelRevision!=1 || runtimeSetup==null) return null;
             int colour=Array.IndexOf(Drive424AppearanceData.ColourIds,colourId);if(colour<0)return null;
             var s=runtimeSetup;
             var values=new[] {s.comZLocation,s.packTorqueOverrun,s.powerBalanceDrive,s.powerBalanceOverrun,s.powerBalanceRegen,
@@ -32,9 +33,13 @@ namespace Perrinn.Drive424
                 s.frontFlapDeflectionStiffness,s.frontFlapDeflectionMax,reverseGearLimiter};
             if(schemaVersion>=2 && (!Range(tcSlipTarget,1,30) || !Range(tcStrength,0,200)))return null;
             if(schemaVersion>=2) {Array.Resize(ref values,values.Length+2);values[values.Length-2]=tcSlipTarget;values[values.Length-1]=tcStrength;}
-            if(schemaVersion==3) {
+            if(schemaVersion>=3) {
                 if(!Slip(tcSlipTarget,tcStrength) || !Slip(brakingSlipTarget,brakingStrength))return null;
                 Array.Resize(ref values,values.Length+2);values[values.Length-2]=brakingSlipTarget;values[values.Length-1]=brakingStrength;
+            }
+            if(schemaVersion==4) {
+                if(!Shims(pushrodFront,pushrodRear))return null;
+                Array.Resize(ref values,values.Length+2);values[values.Length-2]=pushrodFront;values[values.Length-1]=pushrodRear;
             }
             using(var bytes=new MemoryStream(128)) using(var writer=new BinaryWriter(bytes)) {
                 writer.Write(Encoding.ASCII.GetBytes("Drive424AppliedSetup/v"+schemaVersion+"\n"));writer.Write(modelRevision);writer.Write((byte)colour);
@@ -42,13 +47,14 @@ namespace Perrinn.Drive424
                 using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(bytes.ToArray())).Replace("-","").ToLowerInvariant();
             }
         }
+        static bool Shims(float front,float rear) => Range(front,25,55) && front%1==0 && Range(rear,40,70) && rear%1==0;
         static bool Slip(float target,float authority) => Range(target,5,20) && target%1==0 && Range(authority,0,100) && authority%25==0;
         static bool Finite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
         static bool Range(float v,float min,float max) => Finite(v) && v>=min && v<=max;
-        public static bool Permitted(Drive424OfficialSetup baseline,Perrinn424RuntimeSetup.Setup observed,float reverse,float slipTarget=10f,float strength=100f,float brakingTarget=10f,float brakingAuthority=100f,int schemaVersion=3) {
+        public static bool Permitted(Drive424OfficialSetup baseline,Perrinn424RuntimeSetup.Setup observed,float reverse,float slipTarget=10f,float strength=100f,float brakingTarget=10f,float brakingAuthority=100f,int schemaVersion=4, float frontShims=40f,float rearShims=55f) {
             if(baseline?.runtimeSetup==null || observed==null || baseline.reverseGearLimiter!=reverse)return false;
             var d=baseline.runtimeSetup;var s=observed;
-            return (schemaVersion<3 ? Range(slipTarget,1,30) && Range(strength,0,200) : Slip(slipTarget,strength) && Slip(brakingTarget,brakingAuthority)) && s.comZLocation==d.comZLocation && s.frontFlapAngleDRS==d.frontFlapAngleDRS
+            return (schemaVersion<4 || Shims(frontShims,rearShims)) && (schemaVersion<3 ? Range(slipTarget,1,30) && Range(strength,0,200) : Slip(slipTarget,strength) && Slip(brakingTarget,brakingAuthority)) && s.comZLocation==d.comZLocation && s.frontFlapAngleDRS==d.frontFlapAngleDRS
                 && s.frontFlapSczAtZeroDeg==d.frontFlapSczAtZeroDeg && s.frontFlapSczPerDeg==d.frontFlapSczPerDeg
                 && s.frontFlapDeflectionPreload==d.frontFlapDeflectionPreload
                 && s.frontFlapDeflectionStiffness==d.frontFlapDeflectionStiffness && s.frontFlapDeflectionMax==d.frontFlapDeflectionMax

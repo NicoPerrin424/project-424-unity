@@ -4,7 +4,7 @@ using VehiclePhysics;
 
 namespace Perrinn.Drive424
 {
-    // One shared full-pose constraint after physics; transport owned actors without changing suspension travel.
+    // Shared planar correction after physics; height, tilt and suspension remain physical.
     public sealed class Drive424PairInput : VehicleBehaviour
     {
         public Drive424PairClient Client;
@@ -18,11 +18,9 @@ namespace Perrinn.Drive424
         readonly Drive424CorrectionSmoothing motionSmoothing=new Drive424CorrectionSmoothing();
         public int PositionUpdates {get;private set;}
         public int TransportUpdates {get;private set;}
-        double targetAt,nextTransport;
         float targetRateRatio;
         float SourceRateRatio => Client!=null && Client.TrackingTimeAnchor.localRate>0
             ?Client.TrackingState.simulationRate/Client.TrackingTimeAnchor.localRate:1;
-        const double TransportInterval=1d/500;
         public Drive424CloneRecoverySettings RecoverySettings=new Drive424CloneRecoverySettings();
         public int PhysicsRecoveryCount {get;private set;}
         public Drive424CloneRecoveryAxes LastPhysicsRecoveryAxes {get;private set;}
@@ -55,7 +53,7 @@ namespace Perrinn.Drive424
         void ResetPrediction(Drive424PairCollisions.Blocker blocker=Drive424PairCollisions.Blocker.ControllerReset)
         {
             motionSmoothing.Reset();cadence.Reset();poseFailureSince=lastPoseEvaluation=double.NaN;
-            hasTarget=false;nextTransport=0;lastError=float.PositiveInfinity;failure=Drive424PairPredictionFailure.ControllerReset;
+            hasTarget=false;lastError=float.PositiveInfinity;failure=Drive424PairPredictionFailure.ControllerReset;
             Collisions?.SuspendForRecovery(blocker);
         }
         public void SetPhysicsActive(bool active)
@@ -88,7 +86,7 @@ namespace Perrinn.Drive424
         void StepPositionPin(double now,float physicsStep)
         {
             if(!cadence.Tick(Time.fixedTimeAsDouble,physicsStep,out physicsStep,
-                hasTarget && (now>validUntil || !Mathf.Approximately(targetRateRatio,SourceRateRatio)))){ApplyCachedTarget(now,Time.fixedTimeAsDouble);return;}
+                hasTarget && (now>validUntil || !Mathf.Approximately(targetRateRatio,SourceRateRatio))))return;
 #if UNITY_EDITOR
             using(Drive424CloneProfile.Constraint.Measure()) {
 #endif
@@ -104,46 +102,40 @@ namespace Perrinn.Drive424
             TargetSequence=sequence;PositionUpdates++;ControlStep=physicsStep;
             RecoverPhysics(now,target);
             if(!PhysicsActive)return;
-            if(PosePredictionError(body.position,body.rotation,body.centerOfMass.y,transform.lossyScale,target.position,target.rotation)
+            var pinned=target.position;pinned.y=body.position.y;
+            var rotation=Drive424ClonePose.HeadingRotation(body.rotation,target.rotation.eulerAngles.y);
+            if(PlanarPredictionError(body.position,body.rotation,body.centerOfMass.y,transform.lossyScale,pinned,rotation)
                 >Drive424PairCollisions.MaximumPredictionError)Collisions?.SuspendForRecovery();
-            targetAt=Time.fixedTimeAsDouble;targetRateRatio=SourceRateRatio;
-            ApplyCachedTarget(now,targetAt);
-            lastError=PosePredictionError(body.position,body.rotation,body.centerOfMass.y,transform.lossyScale,collisionTarget.position,collisionTarget.rotation);
+            targetRateRatio=SourceRateRatio;
+            PinPosition(target);
+            lastError=PlanarPredictionError(body.position,body.rotation,body.centerOfMass.y,transform.lossyScale,
+                collisionTarget.position,Drive424ClonePose.HeadingRotation(body.rotation,collisionTarget.rotation.eulerAngles.y));
             Collisions?.Evaluate(Fresh,now,lastError,failure);
 #if UNITY_EDITOR
             }
 #endif
         }
 
-        void ApplyCachedTarget(double now,double simulationTime)
-        {
-            if(!hasTarget || !Fresh || now>validUntil || simulationTime<targetAt || simulationTime-targetAt>.15
-                || simulationTime+1e-7<nextTransport)return;
-            nextTransport=simulationTime+TransportInterval; // Existing native steps, <=500 Hz; never catch up.
-            float ratio=targetRateRatio;
-            if(!motionSmoothing.TrySample(simulationTime,out var pose))return;
-            pose.velocity*=ratio;pose.angularVelocity*=ratio;
-            if(PosePredictionError(body.position,body.rotation,body.centerOfMass.y,transform.lossyScale,pose.position,pose.rotation)
-                >Drive424PairCollisions.MaximumPredictionError)Collisions?.SuspendForRecovery();
-            PinPosition(pose);TransportUpdates++;
-        }
-
         Drive424TrackingTarget SmoothTarget(Drive424TrackingTarget target,uint sequence)
         {
-            return motionSmoothing.Apply(new Drive424CorrectionSmoothing.Frame {
+            var corrected=motionSmoothing.Apply(new Drive424CorrectionSmoothing.Frame {
                 Target=target,Acceleration=Client.ClonePrediction.Acceleration,AngularAcceleration=Client.ClonePrediction.AngularAcceleration,
                 ReferenceSequence=sequence,PoseSequence=sequence,Epoch=Client.ReferenceEpoch,
                 MotionTime=Time.fixedTimeAsDouble,RenderTime=Time.fixedUnscaledTimeAsDouble,
                 SourceRateRatio=SourceRateRatio
             },true,CorrectionSmoothingMilliseconds);
+            // The pose correction is an external constraint, not extra source motion.
+            // Keep its spring velocity out of the physical wheel/motor simulation.
+            corrected.velocity=target.velocity;corrected.angularVelocity=target.angularVelocity;
+            return corrected;
         }
         void RecoverPhysics(double now,Drive424TrackingTarget predicted)
         {
             float rate=Mathf.Max(.0001f,SourceRateRatio);
             var axes=Drive424CloneRecovery.Evaluate(body.position,body.rotation,
                 body.GetPointVelocity(body.position)/rate,body.angularVelocity/rate,predicted,RecoverySettings);
-            // A one-tick height/tilt error is handled by rigid transport. Rebuild only if
-            // the solver defeats those corrections for a continuous 250 ms, or explodes.
+            // Independent heave/tilt may disagree briefly with the source. Rebuild only
+            // after continuous 250 ms divergence, or immediately for explosive motion.
             if(double.IsNaN(lastPoseEvaluation) || now<lastPoseEvaluation || now-lastPoseEvaluation>.05)poseFailureSince=double.NaN;
             lastPoseEvaluation=now;
             if(axes==Drive424CloneRecoveryAxes.None){poseFailureSince=double.NaN;return;}
@@ -160,7 +152,16 @@ namespace Perrinn.Drive424
         void PinPosition(Drive424TrackingTarget predicted)
         {
             if(!body)body=GetComponent<Rigidbody>();
-            ApplyRigidMotion(predicted.position,predicted.rotation,predicted.velocity,predicted.angularVelocity);
+            var position=predicted.position;position.y=body.position.y;
+            float yaw=predicted.rotation.eulerAngles.y;
+            var rotation=Drive424ClonePose.HeadingRotation(body.rotation,yaw);
+            var rootVelocity=body.GetPointVelocity(body.position);
+            float ratio=SourceRateRatio;
+            rootVelocity.x=predicted.velocity.x*ratio;rootVelocity.z=predicted.velocity.z*ratio;
+            var heading=Quaternion.Euler(0,yaw,0);
+            var rates=Quaternion.Inverse(Quaternion.Euler(0,body.rotation.eulerAngles.y,0))*body.angularVelocity;
+            rates.y=(Quaternion.Inverse(heading)*predicted.angularVelocity).y*ratio;
+            ApplyRigidMotion(position,rotation,rootVelocity,heading*rates);
         }
 
         void ApplyRigidMotion(Vector3 position,Quaternion rotation,Vector3 rootVelocity,Vector3 omega)
@@ -169,21 +170,14 @@ namespace Perrinn.Drive424
             using var measurement=Drive424CloneProfile.Transport.Measure();
 #endif
             if(motion==null)CacheActors();
-            motion.Apply(position,rotation,rootVelocity,omega);
+            motion.Apply(position,rotation,rootVelocity,omega);TransportUpdates++;
         }
 
         public bool TryTrackingTarget(double now,out Drive424TrackingTarget value,out float age)
         {
             value=target;age=targetAge;return hasTarget && Fresh && now<=validUntil;
         }
-        // The same front/rear probes now include height and tilt disagreement.
-        public static float PosePredictionError(Vector3 current,Quaternion currentRotation,float height,Vector3 scale,Vector3 predicted,Quaternion predictedRotation)
-        {
-            Vector3 front=Vector3.Scale(new Vector3(0,height,0),scale),rear=Vector3.Scale(new Vector3(0,height,-3),scale);
-            return Mathf.Max(Vector3.Distance(predicted+predictedRotation*front,current+currentRotation*front),
-                Vector3.Distance(predicted+predictedRotation*rear,current+currentRotation*rear));
-        }
-        // Retained for input-only/legacy consumers which explicitly constrain a plane.
+        // Bound the constrained chassis motion; heave and tilt belong to physics.
         public static float PlanarPredictionError(Vector3 current,Quaternion currentRotation,float height,Vector3 scale,Vector3 predicted,Quaternion predictedRotation)
         {
             Vector3 up=currentRotation*Vector3.up;

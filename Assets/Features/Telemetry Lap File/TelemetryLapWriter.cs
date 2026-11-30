@@ -45,8 +45,8 @@ namespace Perrinn424.TelemetryLapSystem
             return setupReader.Capture() && setupReader.FrozenMatches && !car.TrackGripModified
                 && (beginningLap ? car.RequestedSteeringModel==Drive424SteeringModel.V2 : !car.DirectRackSelected)
                 && Perrinn424RuntimeSetup.CaptureSetup(car,aerodynamics,observedSetup)
-                && Drive424LapSetup.Permitted(officialSetup,observedSetup,car.reverseGearLimiter,car.tractionSlipTarget,car.tractionStrength,car.brakingSlipTarget,car.brakingStrength)
-                && appliedSetup.Matches(observedSetup,car.reverseGearLimiter,setupReader.ColourId,car.tractionSlipTarget,car.tractionStrength,car.brakingSlipTarget,car.brakingStrength);
+                && Drive424LapSetup.Permitted(officialSetup,observedSetup,car.reverseGearLimiter,car.tractionSlipTarget,car.tractionStrength,car.brakingSlipTarget,car.brakingStrength,4,Drive424SetupReader.PushrodShims(setupReader.FrontLeft),Drive424SetupReader.PushrodShims(setupReader.RearLeft))
+                && appliedSetup.Matches(observedSetup,car.reverseGearLimiter,setupReader.ColourId,car.tractionSlipTarget,car.tractionStrength,car.brakingSlipTarget,car.brakingStrength,Drive424SetupReader.PushrodShims(setupReader.FrontLeft),Drive424SetupReader.PushrodShims(setupReader.RearLeft));
         }
         private Drive424LapSession session;
         private bool recordingInitialized;

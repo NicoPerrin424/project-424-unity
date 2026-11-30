@@ -50,7 +50,7 @@ namespace Perrinn.Drive424
         public bool CanApply=>Car && Car.isActiveAndEnabled;
         public Drive424UserSetupData Data() => new Drive424UserSetupData {schemaVersion=1,modelRevision=1,
             flap=Values["flap"],brake=Values["brake"],drive=Values["drive"],regen=Values["regen"],throttle=Values["throttle"],pedal=Values["pedal"],
-            overrunTorque=Values["overrunTorque"],overrunBalance=Values["overrunBalance"],hydraulicGain=Values["hydraulicGain"],tcSlipTarget=Values["tcSlipTarget"],tcStrength=Values["tcStrength"],brakingSlipTarget=Values["brakingSlipTarget"],brakingStrength=Values["brakingStrength"],simulationVolume=Values["simulationVolume"]};
+            overrunTorque=Values["overrunTorque"],overrunBalance=Values["overrunBalance"],hydraulicGain=Values["hydraulicGain"],tcSlipTarget=Values["tcSlipTarget"],tcStrength=Values["tcStrength"],brakingSlipTarget=Values["brakingSlipTarget"],brakingStrength=Values["brakingStrength"],simulationVolume=Values["simulationVolume"],pushrodFront=Values["pushrodFront"],pushrodRear=Values["pushrodRear"]};
         public bool Apply() {
             if(!CanApply){Error="Car setup unavailable.";return false;}
             try {

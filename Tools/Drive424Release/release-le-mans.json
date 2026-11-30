@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/le-mans/bd74136c1378c0bc640e/StandaloneOSX",
-  "id": "bd74136c1378c0bc640e",
+  "prefix": "drive-424/releases/le-mans/70270474c38f1af7d032/StandaloneOSX",
+  "id": "70270474c38f1af7d032",
   "track": "le-mans",
   "platform": "macos",
-  "version": 32,
+  "version": 33,
   "files": {
     "v1/catalog.json": {
-      "size": 143141,
-      "sha256": "4a78a8ebbd0d64a1fbe9237a1dc416b9d1e8ad2e77bade75c99cf17a834b51ae",
-      "object": "drive-424/releases/session-424-le-mans/4a78a8ebbd0d64a1fbe9237a1dc416b9d1e8ad2e77bade75c99cf17a834b51ae/StandaloneOSX/v1/catalog.json"
+      "size": 142922,
+      "sha256": "3910ddef65aff350f7d322538b93d4c162639f10d149c14e3a09238ed7593682",
+      "object": "drive-424/releases/session-424-le-mans/3910ddef65aff350f7d322538b93d4c162639f10d149c14e3a09238ed7593682/StandaloneOSX/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_2b2cfc5affbee4ce6ef76b3e608d3112.bundle": {
       "size": 18929170,
@@ -39,10 +39,10 @@
       "sha256": "dfe9f839f320bc5f243779919841d30e4f21b799b7891f38969210dfa5641f5b",
       "object": "drive-424/releases/le-mans-textures/dfe9f839f320bc5f243779919841d30e4f21b799b7891f38969210dfa5641f5b/StandaloneOSX/v1/le-mans-textures_assets_all_0612b3c8d457f36b711e2a7a514477f0.bundle"
     },
-    "v1/session-424-le-mans_scenes_all_9a2a107ef3ca13a273b6e4b71920432b.bundle": {
-      "size": 105461697,
-      "sha256": "101063cc5c1488f77fb1cbe5358a8bff1cdd6c740414a05da254efb02e2f0d4b",
-      "object": "drive-424/releases/session-424-le-mans/101063cc5c1488f77fb1cbe5358a8bff1cdd6c740414a05da254efb02e2f0d4b/StandaloneOSX/v1/session-424-le-mans_scenes_all_9a2a107ef3ca13a273b6e4b71920432b.bundle"
+    "v1/session-424-le-mans_scenes_all_cfb448d384d766ed1e8fcc04cb8b0da6.bundle": {
+      "size": 105458320,
+      "sha256": "5db1277ce386077dd8f51478ffcd8fa04dd03be843543bd1430a3900bd3a111e",
+      "object": "drive-424/releases/session-424-le-mans/5db1277ce386077dd8f51478ffcd8fa04dd03be843543bd1430a3900bd3a111e/StandaloneOSX/v1/session-424-le-mans_scenes_all_cfb448d384d766ed1e8fcc04cb8b0da6.bundle"
     },
     "car/car-settings.json": {
       "size": 120,
@@ -54,12 +54,12 @@
     "schemaVersion": 1,
     "trackId": "le-mans",
     "physicsRevision": "15",
-    "setupRevision": "1",
+    "setupRevision": "2",
     "geometryRevision": "3",
     "timingRevision": "3",
-    "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":2.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
-    "setupFingerprint": "b59f01f236fb250b2412177da25c3a3ec6de29c19b0594a7858dbcaa3d802cf5",
-    "id": "e7e31d0250e20afa4ad6efd38797757c977e774e21219a93ad389abd56f1e210"
+    "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":3.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
+    "setupFingerprint": "8e3bbce45d0db10a37d087c2bad9cbd5fce8639ed584e1ccd394557571d80b51",
+    "id": "ebc3c1cbb743ac168e33a16e6b1fef2aed8cfb72364d7c1acd13b94a6c2d6670"
   },
   "contentVersions": {
     "circuit": {

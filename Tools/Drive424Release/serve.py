@@ -84,7 +84,7 @@ class Connection(ThreadingHTTPServer):
         self.pair_api=locals().get('base',{}).get('pairSessionApi')==1
         self.recording_replay_api=locals().get('base',{}).get('recordingReplayApi')==1
         self.car_setup_api=locals().get('base',{}).get('carSetupApi',0)
-        if type(self.car_setup_api) is not int or self.car_setup_api not in (1,2,3,4):self.car_setup_api=0
+        if type(self.car_setup_api) is not int or self.car_setup_api not in (1,2,3,4,5):self.car_setup_api=0
         self.setup_menu_api=locals().get('base',{}).get('carSetupMenuApi')==1
         self.game_radio_api=locals().get('base',{}).get('gameRadioApi')==1
         self.pair_appearance_api=self.pair_api and locals().get('base',{}).get('pairAppearanceApi')==1
@@ -322,6 +322,9 @@ class Connection(ThreadingHTTPServer):
                 raise ValueError('Update Drive 424 before applying braking slip control settings.')
             if 'carSetup' in appearance and not getattr(self,'car_setup_api',False):
                 raise ValueError('Update Drive 424 to apply car setups.')
+            if ('carSetup' in appearance and getattr(self,'car_setup_api',0)<5
+                    and any(appearance['carSetup'].get(k,d)!=d for k,d in [('pushrodFront',40),('pushrodRear',55)])):
+                raise ValueError('Update Drive 424 before applying pushrod shims.')
             if ('carSetup' in appearance and getattr(self,'car_setup_api',0)<4
                     and appearance['carSetup'].get('simulationVolume',100)!=100):
                 raise ValueError('Update Drive 424 before applying simulation volume.')

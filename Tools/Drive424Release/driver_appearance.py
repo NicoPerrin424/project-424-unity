@@ -49,6 +49,10 @@ def validate_car_setup(value):
               'overrunBalance': (0, 100), 'hydraulicGain': (0, 200)}
     tc_bounds = {'tcSlipTarget': (5, 20), 'tcStrength': (0, 100)}
     braking_bounds = {'brakingSlipTarget': (5, 20), 'brakingStrength': (0, 100)}
+    if isinstance(value, dict) and set(value) & {'pushrodFront', 'pushrodRear'}:
+        bounds.update(pushrodFront=(25, 55), pushrodRear=(40, 70), simulationVolume=(0, 100))
+        bounds.update(braking_bounds)
+        bounds.update(tc_bounds)
     if isinstance(value, dict) and 'simulationVolume' in value:
         bounds.update(simulationVolume=(0, 100))
         bounds.update(braking_bounds)
@@ -66,7 +70,7 @@ def validate_car_setup(value):
         n = value[key]
         if type(n) not in (int, float) or not math.isfinite(n) or not low <= n <= high:
             raise ValueError('Car setup is outside its permitted range.')
-    for key in ('tcSlipTarget', 'brakingSlipTarget'):
+    for key in ('tcSlipTarget', 'brakingSlipTarget', 'pushrodFront', 'pushrodRear'):
         if key in value and value[key] % 1:raise ValueError('Invalid slip target increment.')
     for key in ('tcStrength', 'brakingStrength'):
         if key in value and value[key] % 25:raise ValueError('Invalid slip authority increment.')

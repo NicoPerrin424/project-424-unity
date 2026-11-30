@@ -77,13 +77,17 @@ public sealed class Drive424MotionHistoryTests
                 out _,out _,out _,out _,out _),Is.False);
         } finally {Time.timeScale=old;}
     }
-    [Test] public void FullPoseCollisionProbesIncludeHeightAndTiltWithoutChangingTheContactLimit()
+    [Test] public void ContactProbesBoundPlanarTrackingWhilePhysicalHeaveRemainsFree()
     {
-        Assert.That(Drive424PairInput.PosePredictionError(Vector3.zero,Quaternion.identity,.5f,Vector3.one,Vector3.up*.5f,Quaternion.identity),Is.GreaterThan(Drive424PairCollisions.MaximumPredictionError));
-        Assert.That(Drive424PairInput.PosePredictionError(Vector3.zero,Quaternion.identity,.5f,Vector3.one,Vector3.zero,Quaternion.Euler(30,0,0)),Is.GreaterThan(Drive424PairCollisions.MaximumPredictionError));
+        Assert.That(Drive424PairInput.PlanarPredictionError(Vector3.zero,Quaternion.identity,.5f,Vector3.one,
+            Vector3.up*.5f,Quaternion.identity),Is.Zero.Within(.0001));
+        Assert.That(Drive424PairInput.PlanarPredictionError(Vector3.zero,Quaternion.identity,.5f,Vector3.one,
+            Vector3.right*.5f,Quaternion.identity),Is.GreaterThan(Drive424PairCollisions.MaximumPredictionError));
+        Assert.That(Drive424PairInput.PlanarPredictionError(Vector3.zero,Quaternion.identity,.5f,Vector3.one,
+            Vector3.zero,Quaternion.Euler(0,20,0)),Is.GreaterThan(Drive424PairCollisions.MaximumPredictionError));
         Assert.That(Drive424PairCollisions.MaximumPredictionError,Is.EqualTo(.4f));
     }
-    [Test] public void OrdinaryPoseDisagreementUsesRigidCorrectionWithoutRebuildingPhysics()
+    [Test] public void TransientPhysicalHeightAndTiltDisagreementDoesNotRebuildPhysics()
     {
         var root=new GameObject("Inactive shared recovery fixture");root.SetActive(false);
         try {

@@ -74,6 +74,22 @@ class LapPackageTests(unittest.TestCase):
         raw=self.export();size=struct.unpack_from('<I',raw,8)[0]
         self.assertEqual(json.loads(raw[12:12+size])['recording']['setupSnapshot']['brakingStrength'],75)
 
+    def test_pushrod_shim_evidence_matches_server_and_survives_export(self):
+        from lap_setup import fingerprint, snapshot
+        current=dict(self.applied_setup()['setupSnapshot'],schemaVersion=4,tcSlipTarget=15,tcStrength=25,
+                     brakingSlipTarget=7,brakingStrength=75,pushrodFront=41,pushrodRear=54)
+        self.assertEqual(fingerprint(current),'42cdfb8f7a310d9364d0c31bc674901edc3a120ae8803ccef1a91e2d64e4daba')
+        for key,low,high in [('pushrodFront',25,55),('pushrodRear',40,70)]:
+            for n in (low,high):snapshot(dict(current,**{key:n}))
+            for n in (low-1,high+1,low+.5,True,'40',float('nan'),float('inf')):
+                with self.assertRaises(ValueError):snapshot(dict(current,**{key:n}))
+            partial=dict(current);del partial[key]
+            with self.assertRaises(ValueError):snapshot(partial)
+        self.data.update(setupSnapshot=current,appliedSetupFingerprint=fingerprint(current),permittedSetupOnly=True,officialSetupOnly=False)
+        self.meta.write_text(json.dumps(self.data))
+        raw=self.export();size=struct.unpack_from('<I',raw,8)[0]
+        self.assertEqual(json.loads(raw[12:12+size])['recording']['setupSnapshot']['pushrodRear'],54)
+
     def test_applied_setup_hash_matches_server_and_survives_package_export(self):
         from lap_setup import eligible_setup, frozen_matches, setup_fields
         applied = self.applied_setup()

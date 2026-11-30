@@ -50,6 +50,11 @@ namespace Perrinn.Drive424.EditorTools
             Assert.That(applied.Fingerprint(),Is.EqualTo("6965cbd541b9bc0a2f38f8c6b3ce57632766ea988c4ad35913b7a4aee4020c35"));
             Assert.That(applied.Matches(applied.runtimeSetup,applied.reverseGearLimiter,"sage",15,25,7,75),Is.True);
             Assert.That(applied.Matches(applied.runtimeSetup,applied.reverseGearLimiter,"sage",15,25,8,75),Is.False);
+            applied.schemaVersion=4;applied.pushrodFront=41;applied.pushrodRear=54;
+            Assert.That(applied.Fingerprint(),Is.EqualTo("42cdfb8f7a310d9364d0c31bc674901edc3a120ae8803ccef1a91e2d64e4daba"));
+            Assert.That(applied.Matches(applied.runtimeSetup,applied.reverseGearLimiter,"sage",15,25,7,75,41,54),Is.True);
+            Assert.That(applied.Matches(applied.runtimeSetup,applied.reverseGearLimiter,"sage",15,25,7,75,42,54),Is.False);
+            applied.pushrodFront=40.5f;Assert.That(applied.Fingerprint(),Is.Null);applied.pushrodFront=41;
             applied.brakingStrength=95;Assert.That(applied.Fingerprint(),Is.Null);applied.brakingStrength=75;
             applied.tcSlipTarget=21;Assert.That(applied.Fingerprint(),Is.Null);
             applied.colourId="unknown";Assert.That(applied.Fingerprint(),Is.Null);
@@ -60,6 +65,10 @@ namespace Perrinn.Drive424.EditorTools
             try {
                 var reader=new Drive424SetupReader(root.GetComponent<Perrinn424CarController>());
                 Assert.That(reader.Capture(),Is.True);
+                reader.FrontRight.suspensionTravel.offset=.041f;
+                Assert.That(reader.Capture(),Is.True);Assert.That(reader.FrozenMatches,Is.False,"Asymmetric shim changes cannot enter permitted lap evidence");
+                Assert.That(reader.Values[Array.FindIndex(Drive424SetupCatalogue.All,d=>d.Id=="pushrodFront")],Is.EqualTo(41));
+                reader.FrontRight.suspensionTravel.offset=.04f;
                 reader.FrontRight.unsprungMass=42;
                 Assert.That(reader.Capture(),Is.True);Assert.That(reader.FrozenMatches,Is.False);
                 int mass=Array.FindIndex(Drive424SetupCatalogue.All,d=>d.Id=="unsprungFront");

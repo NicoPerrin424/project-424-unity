@@ -14,6 +14,7 @@ namespace Perrinn.Drive424.EditorTools
         [Test] public void LegacyJsonKeepsTractionDefaults() {
             var data=JsonUtility.FromJson<Drive424UserSetupData>("{\"schemaVersion\":1,\"modelRevision\":1,\"throttle\":1.6,\"pedal\":1}");
             Assert.That(data.simulationVolume,Is.EqualTo(100));
+            Assert.That(data.pushrodFront,Is.EqualTo(40));Assert.That(data.pushrodRear,Is.EqualTo(55));
             Assert.That(data.tcSlipTarget,Is.EqualTo(10));Assert.That(data.tcStrength,Is.EqualTo(100));
         }
         [UnityTest] public IEnumerator AudioChangesPreserveLapSetupAndPhysicsAndRestoreOnDisconnect()
@@ -98,9 +99,14 @@ namespace Perrinn.Drive424.EditorTools
                     Assert.That(warnings, Is.Zero, "Applying a saved setup duplicated VPP's post-physics loop");
                     for(int edit=0;edit<6;edit++) {
                         var selected=Data();selected.brake=60+edit;selected.throttle=1.5f+edit*.05f;
+                        selected.pushrodFront=25+edit*6;selected.pushrodRear=70-edit*6;
                         Assert.That(Drive424UserSetup.UpdateLive(car.gameObject,selected),Is.SameAs(applied));
                         Assert.That(Perrinn424RuntimeSetup.CaptureSetup(car,observed),Is.True);
-                        Assert.That(selected.Matches(observed),Is.True);
+                        Assert.That(selected.Matches(observed,car),Is.True);
+                        Assert.That(liveReader.Capture(),Is.True,liveReader.Error);
+                        Assert.That(Drive424SetupReader.PushrodShimsMatch(car,selected.pushrodFront,selected.pushrodRear),Is.True);
+                        Assert.That(liveReader.FrontLeft.suspensionDamper.springRate,Is.EqualTo(230000));
+                        Assert.That(liveReader.RearLeft.suspensionDamper.springRate,Is.EqualTo(200000));
                         yield return ObservePhysics(.25f);
                         Assert.That(warnings,Is.Zero,"Repeated in-game Apply must preserve one physics loop");
                         Assert.That(liveReader.Capture(),Is.True,liveReader.Error);
@@ -109,6 +115,7 @@ namespace Perrinn.Drive424.EditorTools
                     }
                     yield return ObservePhysics(2f);
                     applied.Dispose(); applied = null;
+                    Assert.That(Drive424SetupReader.PushrodShimsMatch(car,40,55),Is.True);
                     Assert.That(car.torqueMap, Is.SameAs(original));
                     Assert.That(car.enabled, Is.True);
                     Assert.That(car.tractionSlipTarget, Is.EqualTo(10));
@@ -126,6 +133,36 @@ namespace Perrinn.Drive424.EditorTools
                 if (applied) applied.Dispose();
             }
         }
+        [UnityTest] public IEnumerator IncreasingAbsoluteShimsLowersTheSettledCarWithoutChangingSprings()
+        {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+            yield return new EnterPlayMode();
+            var car=UnityEngine.Object.FindObjectOfType<Perrinn424CarController>();
+            yield return ObservePhysics(3f);
+            var model=new Drive424CarSetupModel();Assert.That(model.Load(car),Is.True,model.Error);
+            float front=car.data.Get(Channel.Custom)[Perrinn424Data.FrontRideHeight],rear=car.data.Get(Channel.Custom)[Perrinn424Data.RearRideHeight];
+            var reader=new Drive424SetupReader(car);Assert.That(reader.Capture(),Is.True,reader.Error);
+            var snapshot=Drive424LapSetup.Capture(car,reader);
+            string before=snapshot.Fingerprint();
+            model.Values["pushrodFront"]=45;model.Values["pushrodRear"]=60;
+            Assert.That(model.Apply(),Is.True,model.Error);
+            Assert.That(reader.Capture(),Is.True,reader.Error);
+            Assert.That(reader.FrozenMatches,Is.True);
+            Assert.That(Drive424LapSetup.Capture(car,reader).Fingerprint(),Is.Not.EqualTo(before));
+            var runtime=new Perrinn424RuntimeSetup.Setup();Assert.That(Perrinn424RuntimeSetup.CaptureSetup(car,runtime),Is.True);
+            Assert.That(snapshot.Matches(runtime,car.reverseGearLimiter,reader.ColourId,car.tractionSlipTarget,car.tractionStrength,
+                car.brakingSlipTarget,car.brakingStrength,45,60),Is.False,"A mid-lap shim change cannot retain its starting setup");
+            yield return ObservePhysics(3f);
+            float changedFront=car.data.Get(Channel.Custom)[Perrinn424Data.FrontRideHeight],changedRear=car.data.Get(Channel.Custom)[Perrinn424Data.RearRideHeight];
+            Debug.Log("PUSHROD_SHIMS_SETTLED_MM front="+front+" -> "+changedFront+" rear="+rear+" -> "+changedRear);
+            Assert.That(changedFront,Is.LessThan(front-2),"Increasing the front offset should lower the front of the car");
+            Assert.That(changedRear,Is.LessThan(rear-2),"Increasing the rear offset should lower the rear of the car");
+            Assert.That(reader.FrontLeft.suspensionDamper.springRate,Is.EqualTo(230000));
+            Assert.That(reader.RearLeft.suspensionDamper.springRate,Is.EqualTo(200000));
+            car.GetComponent<Drive424UserSetup>().Dispose();
+            Assert.That(Drive424SetupReader.PushrodShimsMatch(car,40,55),Is.True);
+            yield return new ExitPlayMode();
+        }
         static IEnumerator ObservePhysics(float seconds=.08f)
         {
             float target = Time.fixedTime + seconds, deadline = Time.realtimeSinceStartup + seconds+5;
@@ -139,7 +176,9 @@ namespace Perrinn.Drive424.EditorTools
                 d => d.throttle = .9f, d => d.pedal = 2.1f, d => d.brake = -1, d => d.regen = 101,
                 d => d.flap = float.NaN, d => d.drive = float.PositiveInfinity, d => d.overrunTorque = 1,
                 d => d.overrunBalance = 101, d => d.hydraulicGain = 201, d=>d.tcSlipTarget=4, d=>d.tcSlipTarget=21, d=>d.tcStrength=95,
-                d=>d.brakingSlipTarget=4, d=>d.brakingSlipTarget=20.5f, d=>d.brakingStrength=101, d=>d.brakingStrength=1 }) {
+                d=>d.brakingSlipTarget=4, d=>d.brakingSlipTarget=20.5f, d=>d.brakingStrength=101, d=>d.brakingStrength=1,
+                d=>d.pushrodFront=24,d=>d.pushrodFront=56,d=>d.pushrodRear=39,d=>d.pushrodRear=71,
+                d=>d.pushrodFront=40.5f,d=>d.pushrodRear=float.NaN }) {
                 var data = Data(); mutate(data); Assert.Throws<System.IO.InvalidDataException>(() => data.Validate());
             }
         }
@@ -153,6 +192,13 @@ namespace Perrinn.Drive424.EditorTools
                 var car = root.AddComponent<Perrinn424CarController>(); car.enabled = false;
                 car.centerOfMass = new GameObject("CoM").transform; car.centerOfMass.SetParent(root.transform);
                 car.torqueMap = original;
+                var wheels=new VPKinematicWheelCollider[4];
+                for(int i=0;i<4;i++) {
+                    var wheel=new GameObject("Wheel "+i);wheel.transform.SetParent(root.transform);
+                    wheels[i]=wheel.AddComponent<VPKinematicWheelCollider>();wheels[i].suspensionTravel.offset=i<2?.04f:.055f;
+                }
+                car.frontAxle.leftWheel=wheels[0];car.frontAxle.rightWheel=wheels[1];
+                car.rearAxle.leftWheel=wheels[2];car.rearAxle.rightWheel=wheels[3];
                 var aero = root.AddComponent<Perrinn424Aerodynamics>(); aero.frontFlapStaticAngle = 2.5f;
                 var data = Data(); var applied = Drive424UserSetup.Apply(root, data);
                 Assert.That(car.torqueMap, Is.Not.SameAs(original));

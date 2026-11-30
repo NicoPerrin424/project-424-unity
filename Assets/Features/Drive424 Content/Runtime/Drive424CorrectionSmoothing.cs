@@ -18,7 +18,6 @@ namespace Perrinn.Drive424
         }
         Frame previous;
         bool initialized;
-        float response=DefaultMilliseconds;
         Vector3 offset, offsetVelocity, rotationOffset, rotationVelocity;
         public void Reset()
         {
@@ -31,7 +30,6 @@ namespace Perrinn.Drive424
         public Drive424TrackingTarget Apply(Frame frame, bool enabled, float milliseconds)
         {
             if (!enabled) { Reset(); return frame.Target; }
-            response=Response(milliseconds);
             double elapsed = frame.RenderTime - previous.RenderTime;
             double sourceStep = (frame.MotionTime - previous.MotionTime) * previous.SourceRateRatio;
             if (!initialized || frame.Epoch != previous.Epoch || elapsed < 0 || elapsed > .25
@@ -71,32 +69,6 @@ namespace Perrinn.Drive424
             result.angularVelocity = correction * frame.Target.angularVelocity + RotationVelocity(rotationOffset,rotationVelocity);
             return result;
         }
-        // Evaluate the same displayed trajectory on existing native physics steps.
-        // Sampling never accepts a packet or changes the correction state/cadence.
-        public bool TrySample(double motionTime,out Drive424TrackingTarget result)
-        {
-            result=default;
-            double elapsed=motionTime-previous.MotionTime;
-            if(!initialized || double.IsNaN(elapsed) || double.IsInfinity(elapsed) || elapsed<0 || elapsed>.15)return false;
-            float step=(float)(elapsed*previous.SourceRateRatio);
-            result=previous.Target;
-            result.position+=result.velocity*step+.5f*previous.Acceleration*step*step;
-            result.velocity+=previous.Acceleration*step;
-            var turn=result.angularVelocity*step+.5f*previous.AngularAcceleration*step*step;
-            result.rotation=Rotation(turn)*result.rotation;
-            result.angularVelocity=RotationVelocity(turn,result.angularVelocity+previous.AngularAcceleration*step);
-            var positionOffset=offset;var positionVelocity=offsetVelocity;
-            var rotationError=rotationOffset;var angularVelocity=rotationVelocity;
-            float omega=2/(response*.001f);
-            Decay(ref positionOffset,ref positionVelocity,omega,step);
-            Decay(ref rotationError,ref angularVelocity,omega,step);
-            result.position+=positionOffset;result.velocity+=positionVelocity;
-            var correction=Rotation(rotationError);
-            result.rotation=correction*result.rotation;
-            result.angularVelocity=correction*result.angularVelocity+RotationVelocity(rotationError,angularVelocity);
-            return true;
-        }
-
         Drive424TrackingTarget Start(Frame frame)
         {
             Reset(); initialized = true; previous = frame; return frame.Target;

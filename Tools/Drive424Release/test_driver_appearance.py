@@ -38,6 +38,7 @@ class AppearanceTests(unittest.TestCase):
             connection.selected=lambda _:store;connection.appearance_api=True;connection.recording_session_api=True
             connection.running=lambda:False;connection.status=lambda _:dict(state='ready');connection.base_compatible=lambda _:True
             connection.player=player;connection.app=None;connection.pending=None
+            connection.game_radio=None;connection.game_radio_api=False;connection.diagnostic_upload=None
             connection.stores={'nordschleife':store};connection.launcher_id='a'*64
             with patch('serve.LapStore.session',return_value={}), patch('serve.subprocess.Popen',side_effect=OSError('cannot start')):
                 with self.assertRaises(OSError):connection.launch(None,owner='driver',appearance=self.value())
@@ -134,4 +135,25 @@ class SimulationVolumeTests(unittest.TestCase):
         connection.selected=lambda _:None;connection.appearance_api=True;connection.car_setup_api=3
         value=dict(version=1,accountUid='driver',displayName='Driver',colourId='white',carSetup=self.value())
         with self.assertRaisesRegex(ValueError,'simulation volume'):
+            connection.launch(None,owner='driver',appearance=value)
+
+
+class PushrodShimsTests(unittest.TestCase):
+    def test_absolute_shims_require_complete_envelope_and_integer_bounds(self):
+        from driver_appearance import validate_car_setup
+        value=dict(SimulationVolumeTests().value(),pushrodFront=40,pushrodRear=55)
+        for key,low,high in [('pushrodFront',25,55),('pushrodRear',40,70)]:
+            for n in (low,high):validate_car_setup(dict(value,**{key:n}))
+            for n in (low-1,high+1,low+.5,True,'40',float('nan'),float('inf')):
+                with self.assertRaises(ValueError):validate_car_setup(dict(value,**{key:n}))
+        for key in ('pushrodFront','pushrodRear','simulationVolume','tcStrength'):
+            partial=dict(value);del partial[key]
+            with self.assertRaises(ValueError):validate_car_setup(partial)
+
+    def test_old_base_rejects_changed_shims_before_launch_or_storage_work(self):
+        connection=object.__new__(Connection)
+        connection.selected=lambda _:None;connection.appearance_api=True;connection.car_setup_api=4
+        setup=dict(SimulationVolumeTests().value(),pushrodFront=41,pushrodRear=54)
+        value=dict(version=1,accountUid='driver',displayName='Driver',colourId='white',carSetup=setup)
+        with self.assertRaisesRegex(ValueError,'pushrod shims'):
             connection.launch(None,owner='driver',appearance=value)

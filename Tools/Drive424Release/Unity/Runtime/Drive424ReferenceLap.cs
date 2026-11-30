@@ -122,7 +122,7 @@ namespace Perrinn.Drive424
             try {
                 var baseline = JsonUtility.FromJson<Drive424OfficialSetup>(session.competition.setupJson);
                 baseline.Validate();
-                return Drive424LapSetup.Permitted(baseline,lap.setupSnapshot.runtimeSetup,lap.setupSnapshot.reverseGearLimiter,lap.setupSnapshot.tcSlipTarget,lap.setupSnapshot.tcStrength,lap.setupSnapshot.brakingSlipTarget,lap.setupSnapshot.brakingStrength,lap.setupSnapshot.schemaVersion);
+                return Drive424LapSetup.Permitted(baseline,lap.setupSnapshot.runtimeSetup,lap.setupSnapshot.reverseGearLimiter,lap.setupSnapshot.tcSlipTarget,lap.setupSnapshot.tcStrength,lap.setupSnapshot.brakingSlipTarget,lap.setupSnapshot.brakingStrength,lap.setupSnapshot.schemaVersion,lap.setupSnapshot.pushrodFront,lap.setupSnapshot.pushrodRear);
             } catch { return false; }
         }
         static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

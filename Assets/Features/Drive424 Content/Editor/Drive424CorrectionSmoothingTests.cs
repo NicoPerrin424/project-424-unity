@@ -276,35 +276,4 @@ public sealed class Drive424CorrectionSmoothingTests
         }
     }
 
-    [TestCase(.5f,40f)] [TestCase(1f,100f)] [TestCase(2f,200f)]
-    public void NativeStepSamplesFollowThePositionDerivativeWithoutChangingTheCorrection(float rate,float response)
-    {
-        var filter=new Drive424CorrectionSmoothing();var first=Frame(0,1);
-        first.SourceRateRatio=rate;first.Acceleration=Vector3.right*12;
-        filter.Apply(first,true,response);
-        var frame=Frame(.01,2,.2f);frame.SourceRateRatio=rate;frame.Acceleration=Vector3.right*12;
-        filter.Apply(frame,true,response);
-        Assert.That(filter.TrySample(.015,out var a),Is.True);
-        Assert.That(filter.TrySample(.016,out var middle),Is.True);
-        Assert.That(filter.TrySample(.017,out var b),Is.True);
-        var velocity=(b.position-a.position)/(.002f*rate);
-        Assert.That(Vector3.Distance(velocity,middle.velocity),Is.LessThan(.006),"Transport velocity is the derivative of the same displayed position");
-        filter.TrySample(.012,out _);filter.TrySample(.016,out var repeated);
-        Assert.That(repeated.position,Is.EqualTo(middle.position),"Sampling never consumes correction state");
-        Assert.That(repeated.velocity,Is.EqualTo(middle.velocity));
-        Assert.That(filter.TrySample(.009,out _),Is.False);
-        Assert.That(filter.TrySample(.161,out _),Is.False);
-        filter.Reset();Assert.That(filter.TrySample(.016,out _),Is.False);
-    }
-    [Test] public void NativeStepAngularVelocityMatchesItsChangingAxisRotation()
-    {
-        var filter=new Drive424CorrectionSmoothing();var frame=Frame(0,1);
-        frame.Target.angularVelocity=new Vector3(3,4,5);frame.AngularAcceleration=new Vector3(-7,6,2);
-        filter.Apply(frame,true,100);
-        filter.TrySample(.018,out var a);filter.TrySample(.02,out var middle);filter.TrySample(.022,out var b);
-        var delta=b.rotation*Quaternion.Inverse(a.rotation);delta.ToAngleAxis(out float angle,out var axis);
-        var velocity=axis*(Mathf.DeltaAngle(0,angle)*Mathf.Deg2Rad/.004f);
-        Assert.That(Vector3.Distance(velocity,middle.angularVelocity),Is.LessThan(.025));
-    }
-
 }

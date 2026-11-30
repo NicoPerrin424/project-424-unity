@@ -98,12 +98,12 @@ class LauncherUpdateTests(unittest.TestCase):
             if thread.is_alive(): server.shutdown()
             server.server_close(); thread.join(timeout=3)
 
-    def test_packaged_setup_protocol_four_is_recognised_without_accepting_future_or_boolean_versions(self):
+    def test_packaged_setup_protocol_five_is_recognised_without_accepting_future_or_boolean_versions(self):
         package=self.root/'Packaged';connection=package/'Connection';connection.mkdir(parents=True)
         (connection/'release.json').write_bytes((self.root/'release.json').read_bytes())
         player=package/'Base/Drive424.app/Contents/MacOS/Drive424';player.parent.mkdir(parents=True);player.write_bytes(b'player')
         marker=package/'Base/content-api.json'
-        for version,expected in [(1,1),(2,2),(3,3),(4,4),(5,0),(True,0)]:
+        for version,expected in [(1,1),(2,2),(3,3),(4,4),(5,5),(6,0),(True,0)]:
             with self.subTest(version=version):
                 marker.write_text(json.dumps(dict(carSetupApi=version,driverAppearanceApi=1,recordingSessionApi=2)))
                 server=Connection(connection,data=self.root/'ProtocolData',port=0)

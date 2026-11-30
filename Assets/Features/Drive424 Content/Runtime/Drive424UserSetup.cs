@@ -14,6 +14,7 @@ namespace Perrinn.Drive424
         public float tcSlipTarget = 10f, tcStrength = 100f;
         public float brakingSlipTarget = 10f, brakingStrength = 100f;
         public float simulationVolume = 100f;
+        public float pushrodFront = 40f, pushrodRear = 55f;
         public void Validate()
         {
             if (schemaVersion != 1 || modelRevision != 1) throw new InvalidDataException("Unsupported car setup.");
@@ -22,6 +23,8 @@ namespace Perrinn.Drive424
             Slip(tcSlipTarget,tcStrength); Slip(brakingSlipTarget,brakingStrength);
             Range(overrunBalance, 0, 100); Range(hydraulicGain, 0, 200);
             Range(simulationVolume, 0, 100);
+            Range(pushrodFront, 25, 55); Range(pushrodRear, 40, 70);
+            if (pushrodFront % 1 != 0 || pushrodRear % 1 != 0) throw new InvalidDataException("Invalid pushrod shim increment.");
         }
         static void Slip(float target,float authority) {
             Range(target,5,20);Range(authority,0,100);
@@ -35,7 +38,7 @@ namespace Perrinn.Drive424
         // Physical setup matching excludes audio, so volume never changes lap evidence.
         public bool Matches(Perrinn424RuntimeSetup.Setup value, Perrinn424CarController car = null)
         {
-            return (!car || (car.tractionSlipTarget==tcSlipTarget && car.tractionStrength==tcStrength && car.brakingSlipTarget==brakingSlipTarget && car.brakingStrength==brakingStrength)) && value != null && Near(value.frontFlapAngleStatic, flap) && Near(value.hydraulicBrakeBalance, brake / 100f)
+            return (!car || (Drive424SetupReader.PushrodShimsMatch(car, pushrodFront, pushrodRear) && car.tractionSlipTarget==tcSlipTarget && car.tractionStrength==tcStrength && car.brakingSlipTarget==brakingSlipTarget && car.brakingStrength==brakingStrength)) && value != null && Near(value.frontFlapAngleStatic, flap) && Near(value.hydraulicBrakeBalance, brake / 100f)
                 && Near(value.powerBalanceDrive, drive / 100f) && Near(value.powerBalanceRegen, regen / 100f)
                 && Near(value.throttlePedalShape, throttle) && Near(value.brakePedalShape, pedal)
                 && Near(value.packTorqueOverrun, overrunTorque) && Near(value.powerBalanceOverrun, overrunBalance / 100f)
@@ -54,6 +57,8 @@ namespace Perrinn.Drive424
         bool fileEnabled;
         float originalVolume;
         bool volumeOwned;
+        VPKinematicWheelCollider[] wheels;
+        float[] originalShims;
         float originalFlap, originalTcSlip, originalTcStrength, originalBrakingSlip, originalBrakingStrength;
         public static Drive424UserSetup Apply(GameObject target, Drive424UserSetupData data)
         {
@@ -72,6 +77,12 @@ namespace Perrinn.Drive424
             result.fileSetup = target.GetComponent<Perrinn424RuntimeSetup>();
             result.fileEnabled = result.fileSetup && result.fileSetup.enabled;
             try {
+                result.wheels = new[] { car.frontAxle.leftWheel as VPKinematicWheelCollider, car.frontAxle.rightWheel as VPKinematicWheelCollider,
+                    car.rearAxle.leftWheel as VPKinematicWheelCollider, car.rearAxle.rightWheel as VPKinematicWheelCollider };
+                for (int i = 0; i < 4; i++)
+                    if (!result.wheels[i] || result.wheels[i].suspensionTravel == null) throw new InvalidOperationException("Car suspension unavailable.");
+                result.originalShims = new float[4];
+                for (int i = 0; i < 4; i++) result.originalShims[i] = result.wheels[i].suspensionTravel.offset;
                 if (result.fileSetup) result.fileSetup.enabled = false;
                 result.owned = Instantiate(original); result.owned.hideFlags = HideFlags.DontSave;
                 var map = result.owned.settings;
@@ -83,6 +94,7 @@ namespace Perrinn.Drive424
                 car.tractionSlipTarget = data.tcSlipTarget; car.tractionStrength = data.tcStrength;
                 car.brakingSlipTarget=data.brakingSlipTarget;car.brakingStrength=data.brakingStrength;
                 AudioListener.volume=data.simulationVolume/100f;
+                result.WriteShims(data);
                 var observed = new Perrinn424RuntimeSetup.Setup();
                 if (!Perrinn424RuntimeSetup.CaptureSetup(car, aero, observed) || !data.Matches(observed,car))
                     throw new InvalidOperationException("The car did not apply the selected setup.");
@@ -104,14 +116,19 @@ namespace Perrinn.Drive424
             var previous=new Drive424UserSetupData {schemaVersion=1,modelRevision=1,flap=aero.frontFlapStaticAngle,
                 brake=map.hydraulicBrakeBalance*100,drive=map.powerBalanceDrive*100,regen=map.powerBalanceRegen*100,
                 throttle=map.throttleShape,pedal=map.brakeShape,overrunTorque=map.packTorqueOverrun,
-                overrunBalance=map.powerBalanceOverrun*100,hydraulicGain=map.hydraulicBrakeGain,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,brakingSlipTarget=car.brakingSlipTarget,brakingStrength=car.brakingStrength,simulationVolume=AudioListener.volume*100f};
+                overrunBalance=map.powerBalanceOverrun*100,hydraulicGain=map.hydraulicBrakeGain,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,brakingSlipTarget=car.brakingSlipTarget,brakingStrength=car.brakingStrength,simulationVolume=AudioListener.volume*100f,
+                pushrodFront=Drive424SetupReader.PushrodShims(current.wheels[0]),pushrodRear=Drive424SetupReader.PushrodShims(current.wheels[2])};
+            var previousShims = new float[4];
+            for (int i = 0; i < 4; i++) previousShims[i] = current.wheels[i].suspensionTravel.offset;
             try {
                 current.Write(data);car.SetTorqueMap(current.owned);
                 var observed=new Perrinn424RuntimeSetup.Setup();
                 if(!Perrinn424RuntimeSetup.CaptureSetup(car,aero,observed) || !data.Matches(observed,car))
                     throw new InvalidOperationException("The car did not apply the selected setup.");
             } catch {
-                current.Write(previous);car.SetTorqueMap(current.owned);throw;
+                current.Write(previous);
+                for (int i = 0; i < 4; i++) current.wheels[i].suspensionTravel.offset = previousShims[i];
+                car.SetTorqueMap(current.owned);throw;
             }
             return current;
         }
@@ -124,12 +141,20 @@ namespace Perrinn.Drive424
             car.tractionSlipTarget=data.tcSlipTarget;car.tractionStrength=data.tcStrength;
             car.brakingSlipTarget=data.brakingSlipTarget;car.brakingStrength=data.brakingStrength;
             AudioListener.volume=data.simulationVolume/100f;
+            WriteShims(data);
+        }
+        void WriteShims(Drive424UserSetupData data)
+        {
+            for (int i = 0; i < 4; i++) wheels[i].suspensionTravel.offset = (i < 2 ? data.pushrodFront : data.pushrodRear) / 1000f;
         }
         public void Dispose() { Restore(); DestroyImmediate(this); }
         void OnDestroy() => Restore();
         void Restore()
         {
             if(volumeOwned){AudioListener.volume=originalVolume;volumeOwned=false;}
+            if (originalShims != null && wheels != null)
+                for (int i = 0; i < 4; i++) if (wheels[i]) wheels[i].suspensionTravel.offset = originalShims[i];
+            originalShims = null; wheels = null;
             if (car && original) {
                 car.SetTorqueMap(original);
                 car.tractionSlipTarget=originalTcSlip;car.tractionStrength=originalTcStrength;
