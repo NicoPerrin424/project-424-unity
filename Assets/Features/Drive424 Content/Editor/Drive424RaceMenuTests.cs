@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using System.Net.Sockets;
 using System.Reflection;
@@ -28,6 +29,22 @@ public sealed class Drive424RaceMenuTests
         for (int i = 0; i < starts.Length; i++) BitConverter.GetBytes((double)starts[i]).CopyTo(bytes, 32 + i * 8);
         Drive424PairProtocol.Sign(bytes, Key); return bytes;
     }
+    [TestCase("en-GB")]
+    [TestCase("en-US")]
+    [TestCase("fr-FR")]
+    public void RaceTimesUseTheComputersLocalDayAndShortTime(string culture)
+    {
+        var previous = CultureInfo.CurrentCulture;
+        try {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+            var type = typeof(VehiclePhysics.UI.InputSetupDialog).Assembly.GetType("VehiclePhysics.UI.SpecialTestRaceView");
+            var format = type.GetMethod("Format", BindingFlags.Static | BindingFlags.NonPublic);
+            long time = new DateTimeOffset(2026, 12, 1, 0, 5, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+            var local = DateTimeOffset.FromUnixTimeMilliseconds(time).ToLocalTime();
+            Assert.That(format.Invoke(null, new object[] { time }), Is.EqualTo(local.ToString("ddd") + " " + local.ToString("t")));
+            Assert.That((string)format.Invoke(null, new object[] { time }), Does.Not.Contain("UTC"));
+        } finally { CultureInfo.CurrentCulture = previous; }
+    }
     [Test] public void SignedScheduleRejectsTamperingAndOutOfOrderRepliesWithoutRepeatingChanges()
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), start = (long)Math.Ceiling((now + 90000) / 300000d) * 300000;
@@ -50,7 +67,9 @@ public sealed class Drive424RaceMenuTests
     }
     [Test] public void BoundedSchedulesAndRevokedAccessRemainReadOnly()
     {
-        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), start = (long)Math.Ceiling((now + 90000) / 300000d) * 300000;
+        // Keep all 96 slots inside eight hours, independently of the current five-minute phase.
+        long actual = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        long now = (actual - 180000) / 300000 * 300000 + 180000, start = now + 120000;
         var admission = Admission(now); admission.expiresAt = now + 28800000;
         double clock = 1; byte[] sent = null;
         var control = new Drive424RaceMenuControl(admission, new byte[40], Key, bytes => sent = bytes, () => true, () => clock);
@@ -110,9 +129,33 @@ public sealed class Drive424RaceMenuTests
             type.GetField("connection", fields).SetValue(view, connection);
             control.Open(); Assert.That(control.Observe(Reply(sent, now, admission.expiresAt, 0, true, 0)), Is.True);
             refresh.Invoke(view, null); Assert.That(Find("Add start").interactable, Is.True); Capture("race-empty");
+            var selected = type.GetField("selected", fields);
+            Assert.That(selected.GetValue(view), Is.EqualTo(start));
+            Text Clock() => root.GetComponentsInChildren<Text>().Single(text => text.name == "Current local time");
+            Assert.That(Clock().text, Is.EqualTo(DateTimeOffset.FromUnixTimeMilliseconds(now).ToLocalTime().ToString("ddd") + " "
+                + DateTimeOffset.FromUnixTimeMilliseconds(now).ToLocalTime().ToString("t")));
             Find("Add start").onClick.Invoke(); Capture("race-adding");
+            Assert.That(selected.GetValue(view), Is.EqualTo(start), "pending additions retain the selected draft");
             Assert.That(control.Observe(Reply(sent, now, admission.expiresAt, 1, true, 1, start, start + 300000)), Is.True);
             refresh.Invoke(view, null); Capture("race-scheduled");
+            Assert.That(selected.GetValue(view), Is.EqualTo(start + 600000), "confirmation selects the next unoccupied slot");
+            Assert.That(Find("Add start").interactable, Is.True);
+            Assert.That(Find("Earlier start").interactable, Is.False, "occupied slots cannot be selected");
+            Find("Later start").onClick.Invoke(); Assert.That(selected.GetValue(view), Is.EqualTo(start + 900000));
+            Find("Earlier start").onClick.Invoke(); Assert.That(selected.GetValue(view), Is.EqualTo(start + 600000));
+            Find("Add start").onClick.Invoke();
+            Assert.That(control.Observe(Reply(sent, now, admission.expiresAt, 1, true, 4, start, start + 300000)), Is.True);
+            refresh.Invoke(view, null); Capture("race-add-failed");
+            Assert.That(selected.GetValue(view), Is.EqualTo(start + 600000), "failed additions retain the draft");
+            Find("Add start").onClick.Invoke();
+            clock += 12.1; refresh.Invoke(view, null); Capture("race-add-unconfirmed");
+            Assert.That(control.Result, Is.EqualTo(8));
+            Assert.That(selected.GetValue(view), Is.EqualTo(start + 600000), "unconfirmed additions retain the draft");
+            clock += 60; refresh.Invoke(view, null);
+            Assert.That(control.Observe(Reply(sent, now + 72000, admission.expiresAt, 1, true, 0, start, start + 300000)), Is.True);
+            refresh.Invoke(view, null);
+            Assert.That(Clock().text, Is.EqualTo(DateTimeOffset.FromUnixTimeMilliseconds(now + 72000).ToLocalTime().ToString("ddd") + " "
+                + DateTimeOffset.FromUnixTimeMilliseconds(now + 72000).ToLocalTime().ToString("t")));
             Assert.That(Find("Remove start 1").interactable, Is.True);
             var positions = root.GetComponentsInChildren<Button>().ToDictionary(b => b.name, b => b.transform.position);
             Find("Remove start 1").onClick.Invoke(); refresh.Invoke(view, null); Capture("race-removing");
@@ -124,6 +167,18 @@ public sealed class Drive424RaceMenuTests
             }
             Assert.That(Find("Remove start 1").GetComponentInChildren<Text>().text, Is.EqualTo("Remove failed"));
             Assert.That(Find("Add start").interactable, Is.False);
+            type.GetMethod("Hide", fields).Invoke(view, null);
+            type.GetMethod("Open", fields).Invoke(view, null);
+            type.GetField("connection", fields).SetValue(view, connection);
+            clock += 15; control.Tick(true);
+            Assert.That(control.Observe(Reply(sent, now + 87000, admission.expiresAt, 2, true, 0, start, start + 300000)), Is.True);
+            refresh.Invoke(view, null);
+            Assert.That(selected.GetValue(view), Is.EqualTo(start + 600000), "reopening preselects the first eligible unoccupied slot");
+            clock += 15; control.Tick(true);
+            Assert.That(control.Observe(Reply(sent, now + 102000, start + 603000, 2, true, 0, start, start + 300000)), Is.True);
+            refresh.Invoke(view, null);
+            Assert.That(Find("Add start").interactable, Is.False, "the next slot must finish before expiry");
+            Assert.That(Find("Later start").interactable, Is.False);
         } finally { socket?.Close(); Object.DestroyImmediate(root); Object.DestroyImmediate(cameraObject); }
     }
 }

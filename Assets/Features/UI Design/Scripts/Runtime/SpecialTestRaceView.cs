@@ -13,13 +13,13 @@ namespace VehiclePhysics.UI
         internal const float Height = 700;
         static readonly Color Error = new Color32(203, 126, 126, 255);
         readonly RectTransform panel;
-        readonly Text chosen, listLabel, pageLabel;
+        readonly Text chosen, listLabel, pageLabel, currentTime;
         readonly Button earlier, later, add, previous, next, back;
         readonly Button[] remove = new Button[6];
         readonly Text[] times = new Text[6];
         readonly long[] rows = new long[6];
         Drive424LiveConnection connection;
-        long selected;
+        long selected, pendingSelection;
         int page;
         internal Action<bool> VisibilityChanged;
         public bool Visible => panel.gameObject.activeSelf;
@@ -27,13 +27,18 @@ namespace VehiclePhysics.UI
         {
             panel = DrivingMenuStyle.Rect(section, "Race starts", 0, 0, 820, Height);
             style.Fill(panel, DrivingMenuStyle.Background);
-            style.Label(panel, "Race starts", 32, 24, 756, 46, 32, Color.white);
-            earlier = style.Button(panel, "Earlier start", 32, 112, 56, 48, () => { selected -= 300000; Refresh(); });
+            style.Label(panel, "Race starts", 32, 24, 350, 46, 32, Color.white);
+            currentTime = style.Label(panel, "Current local time", 398, 24, 390, 46, 23, DrivingMenuStyle.Muted,
+                alignment: TextAnchor.MiddleRight);
+            earlier = style.Button(panel, "Earlier start", 32, 112, 56, 48, () => Move(-1));
             earlier.GetComponentInChildren<Text>().text = "−";
             chosen = style.Label(panel, "—", 104, 112, 400, 48, 23, Color.white, alignment: TextAnchor.MiddleCenter);
-            later = style.Button(panel, "Later start", 520, 112, 56, 48, () => { selected += 300000; Refresh(); });
+            later = style.Button(panel, "Later start", 520, 112, 56, 48, () => Move(1));
             later.GetComponentInChildren<Text>().text = "+";
-            add = style.Button(panel, "Add start", 592, 112, 196, 48, () => { connection?.RaceMenu?.Change(selected, false); Refresh(); }, true);
+            add = style.Button(panel, "Add start", 592, 112, 196, 48, () => {
+                if (connection?.RaceMenu?.Change(selected, false) == true) pendingSelection = selected;
+                Refresh();
+            }, true);
             listLabel = style.Label(panel, "Upcoming", 32, 180, 756, 32, 21, DrivingMenuStyle.Muted);
             for (int i = 0; i < rows.Length; i++) {
                 int row = i;
@@ -53,24 +58,49 @@ namespace VehiclePhysics.UI
         {
             var runtime = UnityEngine.Object.FindObjectOfType<Drive424LiveRuntime>();
             connection = runtime && runtime.Running ? runtime.Connection : null;
-            selected = 0; page = 0; panel.gameObject.SetActive(true); VisibilityChanged?.Invoke(true);
+            selected = pendingSelection = 0; page = 0; panel.gameObject.SetActive(true); VisibilityChanged?.Invoke(true);
             connection?.RaceMenu?.Open(); Refresh();
             if (EventSystem.current) EventSystem.current.SetSelectedGameObject(back.gameObject);
         }
         internal void Hide() { panel.gameObject.SetActive(false); connection = null; VisibilityChanged?.Invoke(false); }
-        static string Format(long time) => DateTimeOffset.FromUnixTimeMilliseconds(time).ToLocalTime().ToString("ddd HH:mm 'UTC'zzz");
+        static string Format(long time)
+        {
+            var local = DateTimeOffset.FromUnixTimeMilliseconds(time).ToLocalTime();
+            return local.ToString("ddd") + " " + local.ToString("t");
+        }
+        static long First(Drive424RaceMenuControl control) => (long)Math.Ceiling((control.Now + 90000) / 300000d) * 300000;
+        static long Available(Drive424RaceMenuControl control, long candidate, int direction = 1)
+        {
+            if (control?.Fresh != true) return 0;
+            long first = First(control);
+            for (int i = 0; i <= 96 && candidate >= first && candidate + 3000 < control.ExpiresAt; i++, candidate += direction * 300000)
+                if (!control.Starts.Contains(candidate)) return candidate;
+            return 0;
+        }
+        void Move(int direction)
+        {
+            long candidate = Available(connection?.RaceMenu, selected + direction * 300000, direction);
+            if (candidate != 0) selected = candidate;
+            Refresh();
+        }
         internal void Refresh()
         {
             if (!Visible) return;
             var control = connection?.Running == true ? connection.RaceMenu : null;
             control?.Tick(true);
             bool fresh = control?.Fresh == true, ready = fresh && control.Admin && !control.Busy;
-            long now = fresh ? control.Now : 0, first = (long)Math.Ceiling((now + 90000) / 300000d) * 300000;
-            if (fresh && selected < first) selected = first;
-            chosen.text = fresh ? Format(selected) : "—";
-            earlier.interactable = ready && selected > first;
-            later.interactable = ready && selected + 303000 < control.ExpiresAt;
-            add.interactable = ready && selected + 3000 < control.ExpiresAt && control.Starts.Length < 96 && !control.Starts.Contains(selected);
+            long now = fresh ? control.Now : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            currentTime.text = Format(now);
+            if (fresh && pendingSelection != 0 && !control.Changing) {
+                if (control.Action == "add" && control.ActionStart == pendingSelection && control.Result == 1 && control.Starts.Contains(pendingSelection))
+                    selected = Available(control, Math.Max(First(control), pendingSelection + 300000));
+                pendingSelection = 0;
+            }
+            if (fresh && selected < First(control)) selected = Available(control, First(control));
+            chosen.text = fresh && selected != 0 ? Format(selected) : "—";
+            earlier.interactable = ready && selected != 0 && Available(control, selected - 300000, -1) != 0;
+            later.interactable = ready && selected != 0 && Available(control, selected + 300000) != 0;
+            add.interactable = ready && selected != 0 && selected + 3000 < control.ExpiresAt && control.Starts.Length < 96 && !control.Starts.Contains(selected);
             bool adding = control?.Action == "add";
             bool addFailed = adding && control.Result >= 3;
             add.GetComponentInChildren<Text>().text = adding && control.Changing ? "Adding…" : addFailed ? (control.Result == 8 ? "Unconfirmed" : "Add failed") : "Add start";
