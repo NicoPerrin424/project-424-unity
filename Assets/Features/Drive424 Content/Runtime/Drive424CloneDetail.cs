@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Perrinn.Drive424
 {
     // One root and one vehicle throughout all tiers. No replacement graphics model is created.
-    public sealed class Drive424CloneDetail
+    public sealed class Drive424CloneDetail : System.IDisposable
     {
         readonly Perrinn424CarController car;
         readonly Drive424PairInput input;
@@ -11,6 +11,7 @@ namespace Perrinn.Drive424
         readonly Drive424ClonePhysicsState physics;
         readonly Drive424PairAudio audio;
         Drive424CloneRendering rendering;
+        readonly Drive424BotOverlap botOverlap;
         readonly Perrinn424Aerodynamics[] aerodynamics;
         readonly bool[] aeroEnabled;
         readonly Perrinn424CollisionWarningLights[] lights;
@@ -45,6 +46,7 @@ namespace Perrinn.Drive424
         public Drive424CloneDetail(Perrinn424CarController car,Drive424PairInput input)
         {
             this.car=car;this.input=input;body=car.GetComponent<Rigidbody>();
+            botOverlap = new Drive424BotOverlap(input.Owner, car);
             physics=new Drive424ClonePhysicsState(car,input);input.PhysicsRecovery=RecoverPhysics;
             audio=car.GetComponent<Drive424PairAudio>();rendering=new Drive424CloneRendering(car.gameObject);
             presentationInterpolation=body.interpolation;
@@ -60,12 +62,15 @@ namespace Perrinn.Drive424
             // a normal prediction-only -> physics transition, not reentrantly inside physics.
             physics.Suspend();physicsRecoveryPending=true;return true;
         }
-        public void RefreshRendering() {rendering?.SetEnabled(true);rendering=new Drive424CloneRendering(car.gameObject);ApplyRendering();}
+        public void RefreshRendering() {rendering?.Dispose();rendering=new Drive424CloneRendering(car.gameObject);ApplyRendering();}
         public void SetRendering(bool enabled) {RenderEnabled=enabled;ApplyRendering();}
         void ApplyRendering()
         {
             input.PresentationVisible=RenderEnabled && Level!=Drive424CloneDetailLevel.Hidden
                 && presentationValid;
+            bool fadeBot = input.PresentationVisible && input.Client != null && input.Client.Latest.replayBot && !CameraObserved
+                && input.Owner && !input.Owner.paused;
+            rendering.SetOpacity(fadeBot ? botOverlap.Opacity : 1);
             rendering.SetEnabled(input.PresentationVisible);
             for (int i = 0; i < probes.Length; i++) if (probes[i]) {
                 bool visible = probeEnabled[i] && input.PresentationVisible;
@@ -179,5 +184,6 @@ namespace Perrinn.Drive424
             if(near)return;
             if(Level==Drive424CloneDetailLevel.Hidden && hiddenPoseDue)nextHidden=now+.2; // 5 Hz; accepted-motion history still updates at receipt.
         }
+        public void Dispose() { rendering.Dispose(); botOverlap.Dispose(); }
     }
 }

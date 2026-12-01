@@ -2,6 +2,7 @@ Shader "PERRINN/CAD Race Glass"
 {
     Properties
     {
+        [HideInInspector] _Opacity ("Overlap opacity", Range(0,1)) = 1
         _Color ("Transmission tint and surface opacity", Color) = (0.72,0.77,0.78,0.12)
         _SpecColor ("Dielectric reflectance", Color) = (0.035,0.035,0.035,1)
         _Smoothness ("Clean surface smoothness", Range(0,1)) = 0.92
@@ -18,7 +19,7 @@ Shader "PERRINN/CAD Race Glass"
         Cull Back
         ZWrite Off
         CGPROGRAM
-        #pragma surface surf StandardSpecular alpha:premul keepalpha vertex:vert
+        #pragma surface surf StandardSpecular alpha:premul keepalpha vertex:vert finalcolor:FadeColour
         #pragma target 3.0
 
         sampler2D _WearTex;
@@ -60,6 +61,12 @@ Shader "PERRINN/CAD Race Glass"
             // Premultiplied transparency retains physically lit reflections
             // independently of the almost-clear transmission layer.
             o.Alpha = saturate(_Color.a + perimeter * _EdgeOpacity + wear * 0.35);
+        }
+        half _Opacity;
+        void FadeColour(Input IN, SurfaceOutputStandardSpecular surface, inout fixed4 colour)
+        {
+            // Scale premultiplied reflections as well as transmission.
+            colour *= _Opacity;
         }
         ENDCG
     }

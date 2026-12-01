@@ -2,6 +2,10 @@ Shader "PERRINN/CAD Branding"
 {
     Properties
     {
+        [HideInInspector] _Opacity ("Overlap opacity", Range(0,1)) = 1
+        [HideInInspector] _SrcBlend ("Source blend", Float) = 1
+        [HideInInspector] _DstBlend ("Destination blend", Float) = 0
+        [HideInInspector] _ZWrite ("Depth write", Float) = 1
         _MainTex ("Approved artwork", 2D) = "white" {}
         _InkColor ("Paint branding ink", Color) = (0,0,0,1)
         _Cutoff ("Alpha cutoff", Range(0,1)) = 0.45
@@ -10,8 +14,10 @@ Shader "PERRINN/CAD Branding"
     {
         Tags { "Queue"="AlphaTest" "RenderType"="TransparentCutout" }
         LOD 200
+        Blend [_SrcBlend] [_DstBlend]
+        ZWrite [_ZWrite]
         CGPROGRAM
-        #pragma surface surf Standard alphatest:_Cutoff
+        #pragma surface surf Standard alphatest:_Cutoff keepalpha finalcolor:FadeColour
         #pragma target 3.0
         sampler2D _MainTex;
         fixed4 _InkColor;
@@ -26,6 +32,11 @@ Shader "PERRINN/CAD Branding"
             o.Alpha = ink.a;
             o.Metallic = 0;
             o.Smoothness = 0.45;
+        }
+        half _Opacity;
+        void FadeColour(Input IN, SurfaceOutputStandard surface, inout fixed4 colour)
+        {
+            colour.a *= _Opacity;
         }
         ENDCG
     }

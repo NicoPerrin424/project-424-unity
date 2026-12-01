@@ -194,6 +194,7 @@ namespace Perrinn.Drive424
         public void Dispose()
         {
             bodyContact?.Dispose(); bodyContact = null;
+            Detail?.Dispose(); Detail = null;
             if (Root != null) { Root.SetActive(false); Object.DestroyImmediate(Root); }
             Root = null; Car = null; Input = null; LapProgress = null;
         }

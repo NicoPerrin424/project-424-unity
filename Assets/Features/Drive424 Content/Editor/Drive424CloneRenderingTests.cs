@@ -80,4 +80,74 @@ public sealed class Drive424CloneRenderingTests
         } finally {Object.DestroyImmediate(root);}
     }
 
+    [Test] public void OverlapOpacityPreservesPaintAudioAndVisibilityAndReusesTemporaryMaterials()
+    {
+        var root = new GameObject("Fading bot");
+        var material = new Material(Shader.Find("Standard"));
+        try {
+            var renderer = root.AddComponent<MeshRenderer>(); renderer.sharedMaterial = material;
+            var paint = new MaterialPropertyBlock(); paint.SetColor("_Color", new Color(.1f, .3f, .6f, .8f));
+            paint.SetFloat("_Glossiness", .45f); renderer.SetPropertyBlock(paint, 0);
+            var audio = root.AddComponent<AudioSource>();
+            var projector = root.AddComponent<Projector>();
+            using var rendering = new Drive424CloneRendering(root);
+            rendering.SetOpacity(.5f);
+            var faded = renderer.sharedMaterial;
+            Assert.That(faded, Is.Not.SameAs(material));
+            Assert.That(faded.GetFloat("_ZWrite"), Is.Zero);
+            Assert.That(material.GetFloat("_Mode"), Is.Zero, "Never alter the shared asset");
+            var actual = new MaterialPropertyBlock(); renderer.GetPropertyBlock(actual, 0);
+            Assert.That(actual.GetColor("_Color").r, Is.EqualTo(.1f).Within(.00001f));
+            Assert.That(actual.GetColor("_Color").g, Is.EqualTo(.3f).Within(.00001f));
+            Assert.That(actual.GetColor("_Color").b, Is.EqualTo(.6f).Within(.00001f));
+            Assert.That(actual.GetColor("_Color").a, Is.EqualTo(.4f).Within(.00001f));
+            Assert.That(actual.GetFloat("_Glossiness"), Is.EqualTo(.45f));
+            Assert.That(renderer.forceRenderingOff, Is.False);
+            Assert.That(renderer.shadowCastingMode, Is.EqualTo(ShadowCastingMode.Off));
+            Assert.That(projector.enabled, Is.False);
+            rendering.SetOpacity(0);
+            Assert.That(renderer.forceRenderingOff, Is.True);
+            Assert.That(audio.enabled, Is.True, "Fading must not mute the car");
+            rendering.SetEnabled(false); rendering.SetOpacity(1);
+            Assert.That(renderer.forceRenderingOff, Is.True, "Overlap fading must not reveal an LOD-hidden car");
+            Assert.That(renderer.sharedMaterial, Is.SameAs(material));
+            rendering.SetEnabled(true);
+            renderer.GetPropertyBlock(actual, 0);
+            Assert.That(actual.GetColor("_Color").a, Is.EqualTo(.8f).Within(.00001f));
+            Assert.That(projector.enabled, Is.True);
+            for (int pass = 0; pass < 3; pass++) {
+                rendering.SetOpacity(.3f); Assert.That(renderer.sharedMaterial, Is.SameAs(faded));
+                rendering.SetOpacity(1);
+            }
+            rendering.Dispose();
+            Assert.That(faded == null, Is.True, "Disposal releases owned material copies");
+        } finally { Object.DestroyImmediate(root); Object.DestroyImmediate(material); }
+    }
+
+    [TestCase("PERRINN/CAD Race Glass")]
+    [TestCase("PERRINN/CAD Wheel Metal")]
+    [TestCase("PERRINN/CAD Branding")]
+    [TestCase("PERRINN/Drive 424/Driver name")]
+    public void CustomCarSurfacesFadeAndReturnToTheirOriginalMaterials(string shaderName)
+    {
+        var root = new GameObject("Custom surface");
+        var shader = Shader.Find(shaderName); Assert.That(shader, Is.Not.Null);
+        var original = new Material(shader);
+        try {
+            var renderer = root.AddComponent<MeshRenderer>(); renderer.sharedMaterial = original;
+            using var rendering = new Drive424CloneRendering(root);
+            rendering.SetOpacity(.25f);
+            Assert.That(renderer.sharedMaterial.GetFloat("_Opacity"), Is.EqualTo(.25f));
+            Assert.That(original.GetFloat("_Opacity"), Is.EqualTo(1));
+            if (shaderName == "PERRINN/Drive 424/Driver name") {
+                original.mainTexture = Texture2D.whiteTexture;
+                rendering.SetOpacity(.25f);
+                Assert.That(renderer.sharedMaterial.mainTexture, Is.SameAs(Texture2D.whiteTexture),
+                    "A font atlas rebuild must remain visible even when opacity is unchanged");
+            }
+            rendering.SetOpacity(0); Assert.That(renderer.forceRenderingOff, Is.True);
+            rendering.SetOpacity(1); Assert.That(renderer.sharedMaterial, Is.SameAs(original));
+        } finally { Object.DestroyImmediate(root); Object.DestroyImmediate(original); }
+    }
+
 }
