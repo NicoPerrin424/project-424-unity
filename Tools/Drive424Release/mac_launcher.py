@@ -66,6 +66,13 @@ def install(app, *, approved_update=False):
         previous = Path(temporary) / 'Previous.app'
         agent = Path.home() / 'Library/LaunchAgents' / (LABEL + '.plist')
         old_agent = agent.read_bytes() if agent.exists() else None
+        configuration = {'Label': LABEL, 'ProgramArguments': [str(target / 'Contents/MacOS/Drive424Launcher'), '--serve'],
+                         'RunAtLoad': True, 'LimitLoadToSessionType': 'Aqua'}
+        try:
+            same_agent = old_agent is not None and plistlib.loads(old_agent) == configuration
+        except (ValueError, plistlib.InvalidFileException):
+            same_agent = False
+        reuse_registration = loaded and same_agent
         if approved_update:
             if listening():
                 raise RuntimeError('The previous Drive 424 connection is still running. Try the update again.')
@@ -77,23 +84,30 @@ def install(app, *, approved_update=False):
             if not retired and listening():
                 raise RuntimeError('Drive 424 started during setup. Reopen the installer to update it.')
         try:
-            if loaded:
+            if loaded and not reuse_registration:
                 run(['/bin/launchctl', 'bootout', service])
             if target.exists():
                 target.rename(previous)
             candidate.rename(target)
             run([LSREGISTER, '-f', str(target)])
-            agent.parent.mkdir(parents=True, exist_ok=True)
-            configuration = {'Label': LABEL, 'ProgramArguments': [str(target / 'Contents/MacOS/Drive424Launcher'), '--serve'],
-                             'RunAtLoad': True, 'LimitLoadToSessionType': 'Aqua'}
-            temporary_agent = agent.with_suffix('.plist.tmp')
-            temporary_agent.write_bytes(plistlib.dumps(configuration))
-            temporary_agent.replace(agent)
-            run(['/bin/launchctl', 'bootstrap', 'gui/' + str(os.getuid()), str(agent)])
+            if not same_agent:
+                agent.parent.mkdir(parents=True, exist_ok=True)
+                temporary_agent = agent.with_suffix('.plist.tmp')
+                temporary_agent.write_bytes(plistlib.dumps(configuration))
+                temporary_agent.replace(agent)
+            # The connection is approved and idle. Restart the retained job, also
+            # retiring an instance still exiting after closing its loopback listener.
+            # Allow launchd's minimum-runtime delay within a fixed 20-second deadline.
+            if reuse_registration:
+                run(['/bin/launchctl', 'kickstart', '-k', service], timeout=20)
+            else:
+                run(['/bin/launchctl', 'bootstrap', 'gui/' + str(os.getuid()), str(agent)])
             wait_ready((target/'Contents/Resources/Connection/launcher-id.txt').read_text().strip())
         except Exception:
-            if not candidate.exists():
-                subprocess.run(['/bin/launchctl', 'bootout', service], capture_output=True, timeout=10)
+            replaced = not candidate.exists()
+            if replaced:
+                if not reuse_registration:
+                    subprocess.run(['/bin/launchctl', 'bootout', service], capture_output=True, timeout=10)
                 target.rename(candidate)
             if previous.exists():
                 previous.rename(target)
@@ -101,9 +115,15 @@ def install(app, *, approved_update=False):
             if old_agent is None:
                 agent.unlink(missing_ok=True)
             else:
-                agent.write_bytes(old_agent)
+                if not same_agent:
+                    agent.write_bytes(old_agent)
                 if loaded:
-                    subprocess.run(['/bin/launchctl', 'bootstrap', 'gui/' + str(os.getuid()), str(agent)], timeout=10)
+                    if reuse_registration:
+                        # Restart the restored app, terminating any failed replacement.
+                        command = ['/bin/launchctl', 'kickstart'] + (['-k'] if replaced else []) + [service]
+                    else:
+                        command = ['/bin/launchctl', 'bootstrap', 'gui/' + str(os.getuid()), str(agent)]
+                    subprocess.run(command, timeout=20 if reuse_registration else 10)
             raise
     run(['/usr/bin/open', RETURN_URL])
 

@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -114,6 +115,166 @@ class MacUpdateTests(unittest.TestCase):
             self.assertTrue(launch.call_args.kwargs['start_new_session'])
             self.assertFalse(launch.call_args.kwargs.get('shell', False))
         self.assertEqual(json.loads((updater.folder/'update.json').read_text()), self.metadata)
+
+
+class MacRegistrationUpdateTests(unittest.TestCase):
+    def setUp(self):
+        import mac_launcher
+        self.launcher = mac_launcher
+        self.temp = tempfile.TemporaryDirectory(prefix='drive424-registration-test-')
+        self.root = Path(self.temp.name).resolve()
+        self.addCleanup(self.temp.cleanup)
+        self.source = self.root / 'Candidate.app'
+        self.target = self.root / 'Applications/PERRINN Drive 424.app'
+        for app, identity in ((self.source, 'c' * 64), (self.target, 'a' * 64)):
+            contents = app / 'Contents'
+            contents.mkdir(parents=True)
+            (contents / 'Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': mac_launcher.APP_ID}))
+            executable = contents / 'Resources/Base/Drive424.app/Contents/MacOS/Drive424'
+            executable.parent.mkdir(parents=True)
+            executable.write_text('fixture player')
+            connection = contents / 'Resources/Connection'
+            connection.mkdir()
+            (connection / 'launcher-id.txt').write_text(identity)
+        self.agent = self.root / 'Library/LaunchAgents' / (mac_launcher.LABEL + '.plist')
+        self.agent.parent.mkdir(parents=True)
+        self.configuration = {'Label': mac_launcher.LABEL,
+                              'ProgramArguments': [str(self.target / 'Contents/MacOS/Drive424Launcher'), '--serve'],
+                              'RunAtLoad': True, 'LimitLoadToSessionType': 'Aqua'}
+        # Binary plists prove preservation is semantic, not a particular serialization.
+        self.original = plistlib.dumps(self.configuration, fmt=plistlib.FMT_BINARY)
+        self.agent.write_bytes(self.original)
+        self.inode = self.agent.stat().st_ino
+        self.stamp = self.agent.stat().st_mtime_ns
+        self.loaded = True
+        self.commands = []
+        self.failure = None
+        self.data = self.root / 'Library/Application Support/PERRINN/Drive424'
+        self.data.mkdir(parents=True)
+        (self.data / 'installed.json').write_text('existing receipt')
+        (self.data / 'browser-approval.json').write_text('existing approval')
+
+    def command(self, arguments, **options):
+        self.commands.append(arguments)
+        if arguments[:2] == ['/bin/launchctl', 'print']:
+            return subprocess.CompletedProcess(arguments, 0 if self.loaded else 1)
+        if self.failure and arguments[:2] == ['/bin/launchctl', self.failure]:
+            self.failure = None
+            raise subprocess.CalledProcessError(1, arguments)
+        return subprocess.CompletedProcess(arguments, 0)
+
+    def perform(self, *, ready_error=None, approved_update=False, consent_error=None, occupied=False):
+        with patch('mac_launcher.Path.home', return_value=self.root), \
+                patch('mac_launcher.subprocess.run', side_effect=self.command), \
+                patch('mac_launcher.prepare_update', side_effect=consent_error) as prepare, \
+                patch('mac_launcher.listening', return_value=occupied), \
+                patch('mac_launcher.wait_ready', side_effect=ready_error) as ready, \
+                patch('mac_launcher.shutil.disk_usage', return_value=Mock(free=3 * 1024 ** 3)):
+            self.launcher.install(self.source, approved_update=approved_update)
+        return prepare, ready
+
+    def actions(self):
+        return [args[1] for args in self.commands if args[0] == '/bin/launchctl']
+
+    def assert_agent_untouched(self):
+        self.assertEqual(self.agent.read_bytes(), self.original)
+        self.assertEqual(self.agent.stat().st_ino, self.inode)
+        self.assertEqual(self.agent.stat().st_mtime_ns, self.stamp)
+
+    def assert_identity(self, expected):
+        self.assertEqual((self.target / 'Contents/Resources/Connection/launcher-id.txt').read_text(), expected * 64)
+        self.assertEqual((self.data / 'installed.json').read_text(), 'existing receipt')
+        self.assertEqual((self.data / 'browser-approval.json').read_text(), 'existing approval')
+
+    def test_loaded_matching_agent_is_reused_for_manual_and_approved_updates(self):
+        prepare, ready = self.perform()
+        prepare.assert_called_once_with(self.target, mac_installer=True)
+        ready.assert_called_once_with('c' * 64)
+        self.assertEqual(self.actions(), ['print', 'kickstart'])
+        self.assert_agent_untouched()
+        self.assert_identity('c')
+        self.commands.clear()
+        prepare, ready = self.perform(approved_update=True)
+        prepare.assert_not_called()
+        ready.assert_called_once_with('c' * 64)
+        self.assertEqual(self.actions(), ['print', 'kickstart'])
+        self.assert_agent_untouched()
+
+    def test_unloaded_matching_agent_is_bootstrapped_without_rewriting_it(self):
+        self.loaded = False
+        self.perform()
+        self.assertEqual(self.actions(), ['print', 'bootstrap'])
+        self.assert_agent_untouched()
+        self.assert_identity('c')
+
+    def test_first_install_creates_and_bootstraps_the_agent(self):
+        self.loaded = False
+        self.agent.unlink()
+        shutil.rmtree(self.target)
+        self.perform()
+        self.assertEqual(self.actions(), ['print', 'bootstrap'])
+        self.assertEqual(plistlib.loads(self.agent.read_bytes()), self.configuration)
+        self.assert_identity('c')
+
+    def test_legacy_configuration_is_replaced_and_registered(self):
+        legacy = {**self.configuration, 'ProgramArguments': ['/usr/bin/open', '-g', str(self.target)]}
+        self.agent.write_bytes(plistlib.dumps(legacy))
+        self.perform()
+        self.assertEqual(self.actions(), ['print', 'bootout', 'bootstrap'])
+        self.assertEqual(plistlib.loads(self.agent.read_bytes()), self.configuration)
+        self.assert_identity('c')
+
+    def test_readiness_failure_restores_bundle_and_restarts_retained_job(self):
+        with self.assertRaisesRegex(RuntimeError, 'not ready'):
+            self.perform(ready_error=RuntimeError('not ready'))
+        self.assertEqual(self.actions(), ['print', 'kickstart', 'kickstart'])
+        restart = [args for args in self.commands if args[:2] == ['/bin/launchctl', 'kickstart']]
+        self.assertIn('-k', restart[0])
+        self.assertIn('-k', restart[1])
+        self.assert_agent_untouched()
+        self.assert_identity('a')
+        self.assertFalse(any(args[0] == '/usr/bin/open' for args in self.commands))
+
+    def test_kickstart_failure_also_restores_the_retained_job_and_bundle(self):
+        self.failure = 'kickstart'
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.perform()
+        self.assertEqual(self.actions(), ['print', 'kickstart', 'kickstart'])
+        self.assert_agent_untouched()
+        self.assert_identity('a')
+
+    def test_failed_legacy_migration_restores_original_plist_and_bundle(self):
+        legacy = plistlib.dumps({'Label': self.launcher.LABEL, 'ProgramArguments': ['/usr/bin/open', '-g', str(self.target)]})
+        self.agent.write_bytes(legacy)
+        self.failure = 'bootstrap'
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.perform()
+        self.assertEqual(self.actions(), ['print', 'bootout', 'bootstrap', 'bootout', 'bootstrap'])
+        self.assertEqual(self.agent.read_bytes(), legacy)
+        self.assert_identity('a')
+
+    def test_failed_first_install_removes_the_new_bundle_and_registration(self):
+        self.loaded = False
+        self.agent.unlink()
+        shutil.rmtree(self.target)
+        with self.assertRaisesRegex(RuntimeError, 'not ready'):
+            self.perform(ready_error=RuntimeError('not ready'))
+        self.assertEqual(self.actions(), ['print', 'bootstrap', 'bootout'])
+        self.assertFalse(self.agent.exists())
+        self.assertFalse(self.target.exists())
+
+    def test_declined_manual_install_does_not_change_registration_or_bundle(self):
+        self.perform(consent_error=self.launcher.InstallNotApproved('declined'))
+        self.assertEqual(self.actions(), ['print'])
+        self.assert_agent_untouched()
+        self.assert_identity('a')
+
+    def test_approved_update_refuses_an_occupied_connection_before_replacement(self):
+        with self.assertRaisesRegex(RuntimeError, 'still running'):
+            self.perform(approved_update=True, occupied=True)
+        self.assertEqual(self.actions(), ['print'])
+        self.assert_agent_untouched()
+        self.assert_identity('a')
 
 
 if __name__ == '__main__': unittest.main()
