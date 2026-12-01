@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/le-mans/bb3f14c3dca3adbaeb38/StandaloneWindows64",
-  "id": "bb3f14c3dca3adbaeb38",
+  "prefix": "drive-424/releases/le-mans/4c076d16baa71b031295/StandaloneWindows64",
+  "id": "4c076d16baa71b031295",
   "track": "le-mans",
   "platform": "windows",
   "version": 34,
   "files": {
     "v1/catalog.json": {
-      "size": 142918,
-      "sha256": "463125e9e08ebd2498c6875296d968ffa560af3899dc49cdc977710f703117e6",
-      "object": "drive-424/releases/session-424-le-mans/463125e9e08ebd2498c6875296d968ffa560af3899dc49cdc977710f703117e6/StandaloneWindows64/v1/catalog.json"
+      "size": 142914,
+      "sha256": "04f7f357c84c1336a4c2665c3fef7a00632dd59812b8b10f85d821af7807b08c",
+      "object": "drive-424/releases/session-424-le-mans/04f7f357c84c1336a4c2665c3fef7a00632dd59812b8b10f85d821af7807b08c/StandaloneWindows64/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_711752f30e21d9d08ce59df7d5b759bb.bundle": {
       "size": 18940964,
@@ -39,10 +39,10 @@
       "sha256": "6f4308205a4319a33dedead35a22b78d02422fa3c48f93439bb5c7c58b38db94",
       "object": "drive-424/releases/le-mans-textures/6f4308205a4319a33dedead35a22b78d02422fa3c48f93439bb5c7c58b38db94/StandaloneWindows64/v1/le-mans-textures_assets_all_0612b3c8d457f36b711e2a7a514477f0.bundle"
     },
-    "v1/session-424-le-mans_scenes_all_cc51d26d39dc58e3bf9d5ea88cab6095.bundle": {
-      "size": 105458421,
-      "sha256": "d48fc8c6b78eed392c87d707cf32045172a9c666d59d3b63c4966e2357eaec57",
-      "object": "drive-424/releases/session-424-le-mans/d48fc8c6b78eed392c87d707cf32045172a9c666d59d3b63c4966e2357eaec57/StandaloneWindows64/v1/session-424-le-mans_scenes_all_cc51d26d39dc58e3bf9d5ea88cab6095.bundle"
+    "v1/session-424-le-mans_scenes_all_481fab8e6bb9dd014b02878d803791cd.bundle": {
+      "size": 105520923,
+      "sha256": "fe6a576e40264655336812603981549a21ae00bee8d3b5ee4a6dca9fa331c634",
+      "object": "drive-424/releases/session-424-le-mans/fe6a576e40264655336812603981549a21ae00bee8d3b5ee4a6dca9fa331c634/StandaloneWindows64/v1/session-424-le-mans_scenes_all_481fab8e6bb9dd014b02878d803791cd.bundle"
     },
     "car/car-settings.json": {
       "size": 120,

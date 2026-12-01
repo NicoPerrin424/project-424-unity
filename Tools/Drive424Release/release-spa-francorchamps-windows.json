@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/spa-francorchamps/55cef7f64d2cebf32ea0/StandaloneWindows64",
-  "id": "55cef7f64d2cebf32ea0",
+  "prefix": "drive-424/releases/spa-francorchamps/94d3f32fab3f23505553/StandaloneWindows64",
+  "id": "94d3f32fab3f23505553",
   "track": "spa-francorchamps",
   "platform": "windows",
   "version": 6,
   "files": {
     "v1/catalog.json": {
       "size": 136864,
-      "sha256": "59d94097fffd911fda790dc11e80c77948cb5ce65af8324253f12772cc9e45e4",
-      "object": "drive-424/releases/session-424-spa-francorchamps/59d94097fffd911fda790dc11e80c77948cb5ce65af8324253f12772cc9e45e4/StandaloneWindows64/v1/catalog.json"
+      "sha256": "d8330b1d8ab11ab7635a0f070cce5356b4499622bd09658a8d5caf67b0386a2f",
+      "object": "drive-424/releases/session-424-spa-francorchamps/d8330b1d8ab11ab7635a0f070cce5356b4499622bd09658a8d5caf67b0386a2f/StandaloneWindows64/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_953b148bb2e7de601552d791e11cd873.bundle": {
       "size": 18933254,
@@ -29,10 +29,10 @@
       "sha256": "e6204d047198b52952fc691a0e12a401a75e7d481ff3bbe5e2e96f055beddd8a",
       "object": "drive-424/releases/session-424-spa-francorchamps/e6204d047198b52952fc691a0e12a401a75e7d481ff3bbe5e2e96f055beddd8a/StandaloneWindows64/v1/drive424-shared-shaders_unitybuiltinshaders_b593aa877501aacf61ff9580554dbcde.bundle"
     },
-    "v1/session-424-spa-francorchamps_scenes_all_7f225002b19968ac222cd458c10b2140.bundle": {
-      "size": 31888236,
-      "sha256": "1277fc1851194a0710541b99b5f0258814eb5e8d106573e9b7cb99cbcfce97bb",
-      "object": "drive-424/releases/session-424-spa-francorchamps/1277fc1851194a0710541b99b5f0258814eb5e8d106573e9b7cb99cbcfce97bb/StandaloneWindows64/v1/session-424-spa-francorchamps_scenes_all_7f225002b19968ac222cd458c10b2140.bundle"
+    "v1/session-424-spa-francorchamps_scenes_all_f919c4c8968f4a6bfeb88c5aa0e68f59.bundle": {
+      "size": 31896604,
+      "sha256": "a5f2762fc894f77e59767838f678ca025039d2e27d75e08fedbf37c439a1dd58",
+      "object": "drive-424/releases/session-424-spa-francorchamps/a5f2762fc894f77e59767838f678ca025039d2e27d75e08fedbf37c439a1dd58/StandaloneWindows64/v1/session-424-spa-francorchamps_scenes_all_f919c4c8968f4a6bfeb88c5aa0e68f59.bundle"
     },
     "v1/spa-francorchamps-geometry_assets_all_a40a0c5402f6d3922b4bfe3512e56dd2.bundle": {
       "size": 83751187,
