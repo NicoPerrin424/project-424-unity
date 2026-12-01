@@ -93,10 +93,14 @@ namespace VehiclePhysics.UI
             {
                 InputManager.instance.runtime.disableForceFeedback = true;
             }
-            bool focused = Application.isFocused;
+            PollInput(Application.isFocused);
+        }
+
+        internal void PollInput(bool focused)
+        {
             bool controller = controllers.Poll(vrCamera, out Ray controllerRay, out bool controllerDown, out bool controllerUp);
             ProcessInputFrame(focused, focused ? UnityInput.mousePositionDelta : Vector2.zero,
-                focused && UnityInput.GetMouseButtonDown(0), focused && UnityInput.GetMouseButton(0),
+                focused && UnityInput.GetKeyDownUnfiltered(UnityKey.Mouse0), focused && UnityInput.GetMouseButton(0),
                 focused && UnityInput.GetMouseButtonUp(0), controller, controllerRay, controllerDown, controllerUp);
         }
 
@@ -365,10 +369,10 @@ namespace VehiclePhysics.UI
                 focusRequestsRecorded = VRWindowFocus.Requests;
                 diagnostics?.Tick("window-focus-" + VRWindowFocus.LastOutcome, menuActive, pointerSource,
                     view != null && view.cursor.gameObject.activeInHierarchy, controllers.RayVisible,
-                    UnityInput.GetMouseButton(0), UnityInput.GetMouseButtonDown(0), UnityInput.GetMouseButtonUp(0));
+                    UnityInput.GetMouseButton(0), UnityInput.GetKeyDownUnfiltered(UnityKey.Mouse0), UnityInput.GetMouseButtonUp(0));
             }
             diagnostics?.Tick(reason, menuActive, pointerSource, view != null && view.cursor.gameObject.activeInHierarchy,
-                controllers.RayVisible, UnityInput.GetMouseButton(0), UnityInput.GetMouseButtonDown(0), UnityInput.GetMouseButtonUp(0));
+                controllers.RayVisible, UnityInput.GetMouseButton(0), UnityInput.GetKeyDownUnfiltered(UnityKey.Mouse0), UnityInput.GetMouseButtonUp(0));
         }
 
         void OnDisable() { Deactivate(); }

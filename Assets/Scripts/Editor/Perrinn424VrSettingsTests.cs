@@ -1057,6 +1057,128 @@ public class Perrinn424VrSettingsTests
         yield return new ExitPlayMode();
     }
 
+#if ENABLE_INPUT_SYSTEM
+    [UnityTest]
+    public IEnumerator RawMouseClicksOperateVrAssignmentDialogsWhileShortcutsAreSuppressed()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        yield return RawMouseDialogBody();
+        yield return new ExitPlayMode();
+    }
+
+    static IEnumerator RawMouseDialogBody()
+    {
+        var manager = InputManager.instance;
+        var mapping = manager.customizableMapping;
+        var inputSettings = InputSystem.settings;
+        var routing = inputSettings.editorInputBehaviorInPlayMode;
+        var mode = inputSettings.updateMode;
+        var background = inputSettings.backgroundBehavior;
+        var mouse = InputSystem.AddDevice<UnityEngine.InputSystem.Mouse>();
+        GameObject source = null, owner = null, cameraObject = null;
+        VRInputSettings vr = null;
+        string path = Path.Combine(Path.GetTempPath(), "drive424-raw-mouse-" + Guid.NewGuid().ToString("N") + ".json");
+        try {
+            inputSettings.editorInputBehaviorInPlayMode = UnityEngine.InputSystem.InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            inputSettings.updateMode = UnityEngine.InputSystem.InputSettings.UpdateMode.ProcessEventsManually;
+            inputSettings.backgroundBehavior = UnityEngine.InputSystem.InputSettings.BackgroundBehavior.IgnoreFocus;
+            manager.customizableMapping = new InputMapping();
+            manager.RegisterDeviceProvider<VrTestProvider>();
+            var hardware = manager.GetDeviceProvider<VrTestProvider>().device;
+            source = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Prefab));
+            owner = new GameObject("Raw mouse settings"); owner.SetActive(false);
+            var handler = owner.AddComponent<InputSetupHandler>();
+            handler.inputSetupDialog = source.GetComponentInChildren<InputSetupDialog>(true);
+            handler.fileName = path; owner.SetActive(true);
+            vr = owner.AddComponent<VRInputSettings>(); vr.enabled = false;
+            cameraObject = new GameObject("Raw mouse camera", typeof(Camera));
+            var camera = cameraObject.GetComponent<Camera>(); camera.fieldOfView = 60; camera.aspect = 1.6f;
+            Invoke(vr, "Activate", camera); Invoke(vr, "OpenSettings"); Invoke(vr, "OpenControls");
+            var dialog = handler.activeDialog;
+
+            void MouseState(bool pressed) {
+                var state = new UnityEngine.InputSystem.LowLevel.MouseState();
+                if (pressed) state = state.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left);
+                InputSystem.QueueStateEvent(mouse, state); InputSystem.Update(); mouse.MakeCurrent();
+                typeof(VersionCompatibility.UnityInput).GetMethod("DoUpdate", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, null);
+            }
+            IEnumerator RawClick(Button button) {
+                Canvas.ForceUpdateCanvases();
+                var rect = (RectTransform)button.transform;
+                var point = camera.WorldToViewportPoint(rect.TransformPoint(rect.rect.center));
+                Assert.That(point.x, Is.InRange(.02f, .98f), button.name + " must be reachable by the VR mouse.");
+                Assert.That(point.y, Is.InRange(.02f, .98f), button.name + " must be reachable by the VR mouse.");
+                typeof(VRInputSettings).GetField("mousePosition", Private).SetValue(vr, new Vector2(point.x, point.y));
+                MouseState(false);
+                MouseState(true);
+                if (Perrinn.Drive424.Drive424InputBindings.Capturing) {
+                    Assert.That(VersionCompatibility.UnityInput.GetMouseButtonDown(0), Is.False, "Game shortcut suppression must stay enabled.");
+                    Assert.That(VersionCompatibility.UnityInput.GetKeyDownUnfiltered(VersionCompatibility.UnityKey.Mouse0), Is.True);
+                }
+                Invoke(vr, "PollInput", true); yield return null;
+                MouseState(false); Invoke(vr, "PollInput", true); yield return null;
+                Invoke(vr, "UpdatePresentation");
+            }
+            void Calibrate(InputDetectionDialogBase active) {
+                hardware.state.analog[0] = 32767; active.SendMessage("Update");
+                hardware.state.analog[0] = 0; active.SendMessage("Update"); active.SendMessage("Update");
+            }
+            foreach (var assign in new[] { dialog.gearUpSetup.button, dialog.throttleSetup.button, dialog.steeringSetup.button }) {
+                hardware.state.analog[0] = 0;
+                yield return RawClick(assign);
+                var active = dialog.buttonDetectDialog.gameObject.activeSelf ? (InputDetectionDialogBase)dialog.buttonDetectDialog
+                    : dialog.pedalDetectDialog.gameObject.activeSelf ? dialog.pedalDetectDialog : (InputDetectionDialogBase)dialog.wheelDetectDialog;
+                Assert.That(Perrinn.Drive424.Drive424InputBindings.Capturing, Is.True);
+                var restart = (Button)active.GetType().GetField("restartButton").GetValue(active);
+                var cancel = (Button)active.GetType().GetField("cancelButton").GetValue(active);
+                var confirm = (Button)active.GetType().GetField("okButton").GetValue(active);
+                if (active is ButtonDetectDialog candidate) candidate.DetectButton(hardware.definition,
+                    new ControlDefinition { type = ControlType.Binary, id0 = 0, name = "Button 0" });
+                else Calibrate(active);
+                Assert.That(confirm.interactable, Is.True);
+                yield return RawClick(restart);
+                if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DRIVE424_POINTER_PROOF"))) {
+                    CaptureSetup(camera, (RectTransform)active.transform, "raw-restart", 1440, 1000);
+                    CaptureSetup(camera, (RectTransform)active.transform, "raw-restart", 390, 844);
+                }
+                Assert.That(confirm.interactable, Is.False, "A real mouse press must activate Restart during capture.");
+                yield return RawClick(cancel);
+                Assert.That(active.gameObject.activeSelf, Is.False, "A real mouse press must activate Cancel during capture.");
+                yield return RawClick(assign);
+                if (active is ButtonDetectDialog selected) selected.DetectButton(hardware.definition,
+                    new ControlDefinition { type = ControlType.Binary, id0 = 0, name = "Button 0" });
+                else Calibrate(active);
+                if (active is PedalDetectDialog pedal) {
+                    yield return RawClick(pedal.reverseButton);
+                    yield return RawClick(pedal.moreDeadZoneButton);
+                    Assert.That(pedal.deadZoneText.text, Does.Contain("1%"));
+                    yield return RawClick(pedal.lessDeadZoneButton);
+                    Assert.That(pedal.deadZoneText.text, Does.Contain("0%"));
+                } else if (active is WheelDetectDialog steering) {
+                    yield return RawClick(steering.checkButton);
+                    Assert.That(steering.reverseButton.gameObject.activeSelf, Is.True);
+                    yield return RawClick(steering.reverseButton);
+                }
+                yield return RawClick(confirm);
+                Assert.That(active.gameObject.activeSelf, Is.False, "A real mouse press must confirm the candidate during capture.");
+                Assert.That(active.assigned, Is.True);
+                Assert.That(Perrinn.Drive424.Drive424InputBindings.Capturing, Is.False);
+            }
+        } finally {
+            if (vr) Invoke(vr, "Deactivate");
+            if (owner) Object.DestroyImmediate(owner);
+            if (source) Object.DestroyImmediate(source);
+            if (cameraObject) Object.DestroyImmediate(cameraObject);
+            manager.UnregisterDeviceProvider<VrTestProvider>();
+            manager.customizableMapping = mapping; manager.ResetAllMappings();
+            InputSystem.RemoveDevice(mouse);
+            inputSettings.updateMode = mode; inputSettings.editorInputBehaviorInPlayMode = routing; inputSettings.backgroundBehavior = background;
+            File.Delete(path);
+        }
+    }
+#endif
+
     [UnityTest]
     public IEnumerator DrivingSceneInstallsSettingsAndRendersAllVrPanels()
     {
@@ -1196,7 +1318,8 @@ public class Perrinn424VrSettingsTests
             texture.Create(); camera.targetTexture = texture; RenderTexture.active = texture;
             GL.Clear(true, true, new Color32(7, 13, 17, 255)); camera.Render(); GL.Flush();
             RenderTexture.active = texture; pixels.ReadPixels(new Rect(0, 0, width, height), 0, 0); pixels.Apply();
-            string directory = "/private/tmp/drive424-vr-menu-025-20261130/renders"; Directory.CreateDirectory(directory);
+            string directory = Environment.GetEnvironmentVariable("DRIVE424_POINTER_PROOF") ?? "/private/tmp/drive424-vr-menu-025-20261130/renders";
+            Directory.CreateDirectory(directory);
             File.WriteAllBytes(Path.Combine(directory, stage + "-" + width + ".png"), pixels.EncodeToPNG());
         } finally {
             camera.targetTexture = previous; camera.orthographic = orthographic; camera.orthographicSize = size; camera.aspect = aspect;
