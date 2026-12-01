@@ -3,21 +3,21 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/le-mans/d364fccaec0b73e96980/StandaloneOSX",
-  "id": "d364fccaec0b73e96980",
+  "prefix": "drive-424/releases/le-mans/507f1f6168c7f9310748/StandaloneOSX",
+  "id": "507f1f6168c7f9310748",
   "track": "le-mans",
   "platform": "macos",
-  "version": 33,
+  "version": 34,
   "files": {
     "v1/catalog.json": {
-      "size": 142926,
-      "sha256": "6da2b848c96d0502057834ae73eb72c881b4e4ed4f0cf8e1147a8c613cec9662",
-      "object": "drive-424/releases/session-424-le-mans/6da2b848c96d0502057834ae73eb72c881b4e4ed4f0cf8e1147a8c613cec9662/StandaloneOSX/v1/catalog.json"
+      "size": 142918,
+      "sha256": "3a6ebb051f269c1bb5c7df143bbb461b7242edd5b70c5b46feccc2393373fb2c",
+      "object": "drive-424/releases/session-424-le-mans/3a6ebb051f269c1bb5c7df143bbb461b7242edd5b70c5b46feccc2393373fb2c/StandaloneOSX/v1/catalog.json"
     },
-    "v1/car-424-geometry_assets_all_2b2cfc5affbee4ce6ef76b3e608d3112.bundle": {
-      "size": 18929170,
-      "sha256": "1aa8782d9835f5959fa0b2752cea18a3687b7ba8b2a185eaaabde7ab92c9be62",
-      "object": "drive-424/releases/car-424-geometry/1aa8782d9835f5959fa0b2752cea18a3687b7ba8b2a185eaaabde7ab92c9be62/StandaloneOSX/v1/car-424-geometry_assets_all_2b2cfc5affbee4ce6ef76b3e608d3112.bundle"
+    "v1/car-424-geometry_assets_all_aea347939221b99988625e1a96cbab7b.bundle": {
+      "size": 18931401,
+      "sha256": "aadb05f141bfd65cca10c369d330a74a03a13632ff566a6ea51bba64a0f092d0",
+      "object": "drive-424/releases/car-424-geometry/aadb05f141bfd65cca10c369d330a74a03a13632ff566a6ea51bba64a0f092d0/StandaloneOSX/v1/car-424-geometry_assets_all_aea347939221b99988625e1a96cbab7b.bundle"
     },
     "v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle": {
       "size": 383468551,
@@ -67,8 +67,8 @@
       "publishedAt": "2026-11-29T14:14:44.661Z"
     },
     "carModel": {
-      "id": "9d3f0e12baf607aa449f588a354ba8bc6f1bcc41d1d8eceb1c6f4807f118242c",
-      "publishedAt": "2026-11-25T10:38:47.504Z"
+      "id": "500ff99b66871b4eb1fda551dbea0d07c50503d9e3e368e6e0ae55a071c451bc",
+      "publishedAt": "2026-12-01T21:58:04.787Z"
     },
     "carSettings": {
       "id": "4aaa3ead93583e04502b17a608ba1ebfdb1cc529c0801a2f4347af14e8f0c269",

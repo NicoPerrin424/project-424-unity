@@ -3,21 +3,21 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/spa-francorchamps/94d3f32fab3f23505553/StandaloneWindows64",
-  "id": "94d3f32fab3f23505553",
+  "prefix": "drive-424/releases/spa-francorchamps/e171fac18d1588d97fe1/StandaloneWindows64",
+  "id": "e171fac18d1588d97fe1",
   "track": "spa-francorchamps",
   "platform": "windows",
-  "version": 6,
+  "version": 7,
   "files": {
     "v1/catalog.json": {
       "size": 136864,
-      "sha256": "d8330b1d8ab11ab7635a0f070cce5356b4499622bd09658a8d5caf67b0386a2f",
-      "object": "drive-424/releases/session-424-spa-francorchamps/d8330b1d8ab11ab7635a0f070cce5356b4499622bd09658a8d5caf67b0386a2f/StandaloneWindows64/v1/catalog.json"
+      "sha256": "0e2a008d1b37ab614c008caaf64ae83b222b0f1315db14504cf0811417c2ce87",
+      "object": "drive-424/releases/session-424-spa-francorchamps/0e2a008d1b37ab614c008caaf64ae83b222b0f1315db14504cf0811417c2ce87/StandaloneWindows64/v1/catalog.json"
     },
-    "v1/car-424-geometry_assets_all_953b148bb2e7de601552d791e11cd873.bundle": {
-      "size": 18933254,
-      "sha256": "0578ae00fada7af45bf0d448b4ab4391b197b3d2e8b5e7c7395291657b82e6e3",
-      "object": "drive-424/releases/car-424-geometry/0578ae00fada7af45bf0d448b4ab4391b197b3d2e8b5e7c7395291657b82e6e3/StandaloneWindows64/v1/car-424-geometry_assets_all_953b148bb2e7de601552d791e11cd873.bundle"
+    "v1/car-424-geometry_assets_all_4299cb3554d9a7a499654f2964074620.bundle": {
+      "size": 18933035,
+      "sha256": "778bff044184b2b0f5d9e98b9323b21af89d567aff11beefdb65bff7ed02f579",
+      "object": "drive-424/releases/car-424-geometry/778bff044184b2b0f5d9e98b9323b21af89d567aff11beefdb65bff7ed02f579/StandaloneWindows64/v1/car-424-geometry_assets_all_4299cb3554d9a7a499654f2964074620.bundle"
     },
     "v1/car-424-textures_assets_all_1d52dc8a5daa05a3ccc77603e38d21d7.bundle": {
       "size": 383468553,
@@ -67,8 +67,8 @@
       "publishedAt": "2026-11-30T10:52:28.992Z"
     },
     "carModel": {
-      "id": "8b92bedc41adb87db4a60c8f66bbdbf64173eadbaa649bd5a6eac8d93742e96e",
-      "publishedAt": "2026-11-25T10:40:36.140Z"
+      "id": "a8b43399a803dd4f6523262548ce9effe28d98e96ae84d864e1ae5e96af8c851",
+      "publishedAt": "2026-12-01T21:58:06.039Z"
     },
     "carSettings": {
       "id": "4aaa3ead93583e04502b17a608ba1ebfdb1cc529c0801a2f4347af14e8f0c269",
