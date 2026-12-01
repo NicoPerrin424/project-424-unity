@@ -50,6 +50,7 @@ namespace Perrinn424
         public Image[] raceLights = new Image[0];
         public GameObject drivingIndicators;
         Rigidbody m_raceBody;
+        const float RaceLightDismissSpeedMps = 10f / 3.6f;
         int m_raceReds;
         bool m_raceGreen, m_raceLightsDismissed;
 
@@ -66,9 +67,10 @@ namespace Perrinn424
         void RefreshRaceLights()
         {
             bool active = m_raceReds > 0 || m_raceGreen;
-            // Ignore suspension movement. Latch departure until this sequence
-            // ends, so braking back to a stop cannot bring the lights back.
-            if (active && m_raceBody && Vector3.ProjectOnPlane(m_raceBody.velocity, Vector3.up).sqrMagnitude > .01f)
+            // Allow settling and creeping through green. Latch departure above
+            // 10 km/h so braking back to a stop cannot bring the lights back.
+            if (active && m_raceBody && Vector3.ProjectOnPlane(m_raceBody.velocity, Vector3.up).sqrMagnitude
+                > RaceLightDismissSpeedMps * RaceLightDismissSpeedMps)
                 m_raceLightsDismissed = true;
             bool visible = active && !m_raceLightsDismissed;
             if (drivingIndicators && drivingIndicators.activeSelf == visible)

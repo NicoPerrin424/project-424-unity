@@ -52,17 +52,25 @@ public class Perrinn424MiniDashTests
         });
     }
 
-    [Test]
-    public void MovingDismissesLightsUntilTheNextCountdownWhileSuspensionSettlingDoesNot()
+    [TestCase(1f)]
+    [TestCase(-1f)]
+    public void LightsSurviveSettlingAndGreenUntilSpeedExceedsTenKphThenStayDismissed(float direction)
     {
         WithDash(dash => {
             var body = dash.gameObject.AddComponent<Rigidbody>();
             typeof(DashboardDisplay).GetField("m_raceBody", Private).SetValue(dash, body);
-            body.velocity = Vector3.up;
-            dash.ShowRaceLights(5, false);
-            Assert.That(dash.raceLights.All(light => light.enabled), Is.True);
-            body.velocity = Vector3.forward * .2f;
-            dash.ShowRaceLights(5, false);
+            foreach (float kph in new[] { .72f, 3f, 9.9f, 10f })
+            {
+                body.velocity = Vector3.up + Vector3.forward * (direction * kph / 3.6f);
+                dash.ShowRaceLights(5, false);
+                Assert.That(dash.raceLights.All(light => light.enabled), Is.True, "Red stays visible at " + kph + " km/h.");
+            }
+            dash.ShowRaceLights(0, true);
+            Assert.That(dash.raceLights.All(light => light.enabled && light.color.g > light.color.r), Is.True,
+                "Settling or creeping during red must not suppress green.");
+            Assert.That(dash.drivingIndicators.activeSelf, Is.False);
+            body.velocity = Vector3.forward * (direction * 10.1f / 3.6f);
+            dash.ShowRaceLights(0, true);
             Assert.That(dash.raceLights.All(light => !light.enabled), Is.True);
             Assert.That(dash.drivingIndicators.activeSelf, Is.True);
             body.velocity = Vector3.zero;
