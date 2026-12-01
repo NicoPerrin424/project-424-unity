@@ -89,7 +89,7 @@ public class WheelDetectDialog : InputDetectionDialogBase
 
 	void Update ()
 		{
-		if (!m_check.Active && InputManager.instance.DetectPressedControl(ref m_tmpControl, ref m_tmpDevice))
+		if (!m_check.Active && TryDetectControl(out m_tmpDevice, out m_tmpControl))
 			{
 			if (m_testAxis.FindBinding(m_tmpDevice, m_tmpControl) == null)
 				{
@@ -206,7 +206,6 @@ public class WheelDetectDialog : InputDetectionDialogBase
 
 			// Control detection procedure
 
-			InputManager.instance.TakeControlSnapshot();
 			}
 
 		if (m_controlDetected || m_firstControlDetected)

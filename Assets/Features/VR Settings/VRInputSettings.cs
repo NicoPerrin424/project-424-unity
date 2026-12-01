@@ -124,6 +124,7 @@ namespace VehiclePhysics.UI
             if (source == 0)
             {
                 pointer.Reset();
+                view.RefreshButtons(null);
                 view.cursor.gameObject.SetActive(false);
                 controllers.ShowRay(false, default, default);
                 return;

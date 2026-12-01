@@ -289,6 +289,21 @@ public class Perrinn424VrSettingsTests
                 Assert.That(dialog.gameObject.activeInHierarchy, Is.True);
                 Assert.That(assignedAction.bindings, Is.Empty);
                 Assert.That(File.Exists(handler.fileName), Is.False);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.L));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                InputSystem.Update();
+                for (int frame = 0; frame < 4; frame++) { yield return null; Invoke(vr, "UpdatePresentation"); }
+                Assert.That(dialog.okButton.IsInteractable(), Is.True, "A valid key must recover immediately from a reserved key: "
+                    + dialog.controlText.text + "; " + dialog.Conflict + "; pending="
+                    + assignment.GetType().GetField("pendingKey", Private).GetValue(assignment));
+                var validColour = dialog.okButton.GetComponentInChildren<Text>().color;
+                typeof(VRInputSettings).GetField("lastMouseTime", Private).SetValue(vr, float.NegativeInfinity);
+                Invoke(vr, "ProcessInputFrame", true, Vector2.zero, false, false, false, false, default(Ray), false, false);
+                Assert.That(dialog.okButton.GetComponentInChildren<Text>().color, Is.EqualTo(validColour),
+                    "An idle pointer cannot leave a valid Confirm looking disabled.");
+                Click(vr, camera, dialog.okButton);
+                Invoke(vr, "UpdatePresentation");
+                Assert.That(assignedAction.bindings.Single().control.name, Is.EqualTo("L"));
             } else {
                 Click(vr, camera, dialog.okButton);
                 Invoke(vr, "UpdatePresentation");

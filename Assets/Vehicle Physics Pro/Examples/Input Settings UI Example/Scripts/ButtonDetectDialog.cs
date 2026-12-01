@@ -44,8 +44,6 @@ public class ButtonDetectDialog : InputDetectionDialogBase
     }
     InputButton m_testButton = new InputButton("Test Button");
 	bool m_detected = false;
-    DeviceDefinition polledDevice = new DeviceDefinition();
-    ControlDefinition polledControl = new ControlDefinition();
 
 
 	void OnEnable ()
@@ -77,18 +75,8 @@ public class ButtonDetectDialog : InputDetectionDialogBase
 
 	void Update ()
 		{
-		if (InputManager.instance.DetectPressedControl(ref polledControl, ref polledDevice))
-			{
-            DetectButton(polledDevice, polledControl);
-            // Detection mutates its ref arguments. Keep later samples independent
-            // of the selected control, including samples the dialog ignores.
-            if (ReferenceEquals(device, polledDevice)) polledDevice = new DeviceDefinition();
-            if (ReferenceEquals(control, polledControl)) polledControl = new ControlDefinition();
-
-			// Control detection procedure
-
-			InputManager.instance.TakeControlSnapshot();
-			}
+        if (TryDetectControl(out var candidateDevice, out var candidateControl))
+            DetectButton(candidateDevice, candidateControl);
 
 		// Update image
 
@@ -105,9 +93,12 @@ public class ButtonDetectDialog : InputDetectionDialogBase
     // Polling and buffered presses share binding creation, conflict checks and confirmation.
     public void DetectButton(DeviceDefinition detectedDevice, ControlDefinition detectedControl)
     {
+        // Pointer presses operate the dialog; they must not replace a candidate
+        // between pressing Confirm and releasing it to invoke the click.
+        if (IsPointerControl(detectedDevice, detectedControl)) return;
         if (detectedControl.type == ControlType.Analog
-            || detectionFilter != null && !detectionFilter(detectedDevice, detectedControl)
-            || m_testButton.FindBinding(detectedDevice, detectedControl) != null) return;
+            || detectionFilter != null && !detectionFilter(detectedDevice, detectedControl)) return;
+        if (m_testButton.FindBinding(detectedDevice, detectedControl) != null) { ValidateDetected(); return; }
         device = detectedDevice; control = detectedControl;
         m_testButton.bindings.Clear();
         InputManager.instance.CreateBinding(m_testButton, device, control);

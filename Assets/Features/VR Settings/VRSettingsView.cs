@@ -399,8 +399,8 @@ namespace VehiclePhysics.UI
             foreach (var button in Buttons)
                 if (button != null && button.targetGraphic != null)
                 {
-                    if (button != hovered)
-                        button.targetGraphic.color = button.IsInteractable() ? button.colors.normalColor : new Color32(24, 30, 34, 180);
+                    button.targetGraphic.color = !button.IsInteractable() ? new Color32(24, 30, 34, 180)
+                        : button == hovered ? button.colors.highlightedColor : button.colors.normalColor;
                     var text = button.GetComponentInChildren<Text>();
                     if (text != null) text.color = button.IsInteractable() ? Color.white : Color.gray;
                 }

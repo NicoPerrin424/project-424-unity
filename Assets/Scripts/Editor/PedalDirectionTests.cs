@@ -162,8 +162,14 @@ public class PedalDirectionTests
                 custom[Perrinn424Data.EnableProcessedInput] = 0;
                 if (confirm)
                 {
-                    // The analog calibration/save behavior is covered separately; finish
-                    // this learning session through the real Confirm listener.
+                    // Complete a valid keyboard candidate; an uncalibrated analog
+                    // candidate must keep Confirm disabled and cannot close learning.
+                    var candidate = dialog.pedalDetectDialog;
+                    candidate.device = StandardDeviceProvider.defaultDeviceDefinition;
+                    candidate.control = new ControlDefinition { type = ControlType.Binary,
+                        id0 = StandardInputDevice.GetButtonFromUnityKey(VersionCompatibility.UnityKey.Space), name = "Space" };
+                    typeof(PedalDetectDialog).GetField("m_detected", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                        .SetValue(candidate, true);
                     dialog.pedalDetectDialog.okButton.onClick.Invoke();
                 }
                 else dialog.pedalDetectDialog.cancelButton.onClick.Invoke();

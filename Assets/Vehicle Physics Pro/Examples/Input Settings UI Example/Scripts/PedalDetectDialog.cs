@@ -84,10 +84,11 @@ public class PedalDetectDialog : InputDetectionDialogBase
 
 	void Update ()
 		{
-		if (InputManager.instance.DetectPressedControl(ref control, ref device))
+		if (TryDetectControl(out var candidateDevice, out var candidateControl))
 			{
-			if (m_testSlider.FindBinding(device, control) == null)
+			if (m_testSlider.FindBinding(candidateDevice, candidateControl) == null)
 				{
+				device = candidateDevice; control = candidateControl;
 				// Create a binding for the detected control
 
 				m_testSlider.bindings.Clear();
@@ -120,7 +121,6 @@ public class PedalDetectDialog : InputDetectionDialogBase
 
 			// Control detection procedure
 
-			InputManager.instance.TakeControlSnapshot();
 			}
 
 		if (m_detected)
@@ -179,7 +179,7 @@ public class PedalDetectDialog : InputDetectionDialogBase
 
 		// Detect Esc
 		if (okButton != null)
-			okButton.interactable = m_detected && (control.type != ControlType.Analog || m_direction != 0);
+			okButton.interactable = CanAccept();
 
 		if (UnityInput.GetKeyDownUnfiltered(cancelKey))
 			OnCancel();
@@ -327,9 +327,12 @@ public class PedalDetectDialog : InputDetectionDialogBase
 		}
 
 
+	bool CanAccept() => m_detected && (control.type != ControlType.Analog || m_direction != 0);
+
 	void OnAccept ()
 		{
-		assigned = m_detected;
+		if (!CanAccept()) return;
+		assigned = true;
 		if (m_testSlider.activeBindings.Count > 0)
 			settings = m_testSlider.activeBindings[0].ReadSettings();
 
