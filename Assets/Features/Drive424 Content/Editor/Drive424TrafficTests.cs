@@ -26,6 +26,9 @@ public sealed class Drive424TrafficTests
             var ownDash = Dash(owner); var otherDash = Dash(other);
             var display = owner.AddComponent<Drive424TrafficDisplay>(); display.Initialize(owner.transform);
             var hudLights = Field<Image[]>(display, "raceLights");
+            display.ShowRace("Lights in 20 s", 0, false, null, true);
+            Assert.That(ownDash.raceLights.All(light => light.enabled && light.color == (Color)new Color32(52, 69, 82, 255)), Is.True);
+            Assert.That(otherDash.raceLights.All(light => !light.enabled), Is.True);
             for (int reds = 1; reds <= 5; reds++) {
                 display.ShowRace("Start", reds, false);
                 Assert.That(ownDash.raceLights.All(light => light.enabled), Is.True);
@@ -44,6 +47,8 @@ public sealed class Drive424TrafficTests
             display.ShowRace("Go", 0, true);
             typeof(Drive424TrafficDisplay).GetMethod("OnDisable", Hidden).Invoke(display, null);
             Assert.That(ownDash.raceLights.All(light => !light.enabled), Is.True);
+            display.ShowRace(null, 0, false, null, true);
+            Assert.That(ownDash.raceLights.All(light => !light.enabled), Is.True, "Clearing the race must also clear unlit lamps.");
         } finally {UnityEngine.Object.DestroyImmediate(owner);UnityEngine.Object.DestroyImmediate(other);}
     }
     [Test] public void DisabledDisplayIsNotDuplicatedByPersistentHudDiscovery() {

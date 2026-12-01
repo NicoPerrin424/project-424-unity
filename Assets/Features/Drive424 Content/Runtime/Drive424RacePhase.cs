@@ -7,11 +7,11 @@ namespace Perrinn.Drive424
     {
         public string Label, Cue;
         public int Reds;
-        public bool Green;
+        public bool Green, LightsVisible;
         public static Drive424RacePhase At(double start, double utc, double finalRed = 0)
         {
             if (start <= 0) return default;
-            if (utc >= start + 5000) return default;
+            if (utc >= start + 1000) return default;
             int untilGreen = (int)Math.Ceiling(((finalRed > 0 ? finalRed : start) - utc) / 1000);
             if (untilGreen > 90) return new Drive424RacePhase { Label = "Next race in " + (int)Math.Ceiling(untilGreen / 60d) + " min" };
             bool green = utc >= start, grid = !green && untilGreen > 30;
@@ -25,6 +25,9 @@ namespace Perrinn.Drive424
                     : (grid ? "Grid in " : "Start in ") + seconds + " s",
                 Reds = reds,
                 Green = green,
+                // Begin with the five-second warning before grid placement,
+                // then retain the unlit lamps while waiting for the start.
+                LightsVisible = utc >= (finalRed > 0 ? finalRed : start) - 35000,
                 Cue = green || reds > 0 ? start.ToString("F0", CultureInfo.InvariantCulture) + ":" + (green ? "green" : grid ? "grid" : "start") + ":" + reds : null
             };
         }

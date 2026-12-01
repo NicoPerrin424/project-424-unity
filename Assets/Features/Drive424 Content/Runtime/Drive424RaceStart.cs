@@ -72,7 +72,7 @@ namespace Perrinn.Drive424
             var phase = Drive424RacePhase.At(start, utc, clock.FinalRedAt);
             string label = phase.Label;
             if (missed == start && utc < start && utc >= scheduled - 30000) label += " · Next grid";
-            display.ShowRace(label, phase.Reds, phase.Green, phase.Cue);
+            display.ShowRace(label, phase.Reds, phase.Green, phase.Cue, phase.LightsVisible);
             return Held;
         }
         bool EvaluateHold()

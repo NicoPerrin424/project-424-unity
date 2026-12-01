@@ -49,30 +49,12 @@ namespace Perrinn424
         [Header("Race start")]
         public Image[] raceLights = new Image[0];
         public GameObject drivingIndicators;
-        Rigidbody m_raceBody;
-        const float RaceLightDismissSpeedMps = 10f / 3.6f;
-        int m_raceReds;
-        bool m_raceGreen, m_raceLightsDismissed;
 
         // Updated by the same presentation call as the race HUD, without the
         // numeric readouts' refresh interval or a second countdown clock.
-        public void ShowRaceLights(int reds, bool green)
+        public void ShowRaceLights(int reds, bool green, bool showUnlit = false)
         {
-            m_raceReds = reds;
-            m_raceGreen = green;
-            if (reds <= 0 && !green) m_raceLightsDismissed = false;
-            RefreshRaceLights();
-        }
-
-        void RefreshRaceLights()
-        {
-            bool active = m_raceReds > 0 || m_raceGreen;
-            // Allow settling and creeping through green. Latch departure above
-            // 10 km/h so braking back to a stop cannot bring the lights back.
-            if (active && m_raceBody && Vector3.ProjectOnPlane(m_raceBody.velocity, Vector3.up).sqrMagnitude
-                > RaceLightDismissSpeedMps * RaceLightDismissSpeedMps)
-                m_raceLightsDismissed = true;
-            bool visible = active && !m_raceLightsDismissed;
+            bool visible = showUnlit || reds > 0 || green;
             if (drivingIndicators && drivingIndicators.activeSelf == visible)
             {
                 drivingIndicators.SetActive(!visible);
@@ -83,8 +65,8 @@ namespace Perrinn424
                 var light = raceLights[i];
                 if (!light) continue;
                 light.enabled = visible;
-                light.color = m_raceGreen ? new Color32(16, 220, 80, 255)
-                    : i < m_raceReds ? new Color32(255, 64, 80, 255) : new Color32(52, 69, 82, 255);
+                light.color = green ? new Color32(16, 220, 80, 255)
+                    : i < reds ? new Color32(255, 64, 80, 255) : new Color32(52, 69, 82, 255);
             }
         }
 
@@ -114,7 +96,6 @@ namespace Perrinn424
 
         public override void OnEnableVehicle ()
         {
-            m_raceBody = vehicle.GetComponent<Rigidbody>();
             ShowRaceLights(0, false);
             m_car = vehicle as Perrinn424CarController;
             m_lapTimer = FindObjectOfType<LapTimer>();
@@ -137,7 +118,6 @@ namespace Perrinn424
         public override void OnDisableVehicle ()
         {
             ShowRaceLights(0, false);
-            m_raceBody = null;
             if (m_lapTimer != null)
                 m_lapTimer.onBeginLap -= BeginLap;
             ShowCollision(false);
@@ -146,7 +126,6 @@ namespace Perrinn424
 
         public override void UpdateVehicle ()
         {
-            RefreshRaceLights();
             float remaining = m_collisionPenalty != null ? m_collisionPenalty.RemainingSeconds : 0;
             ShowCollision(remaining > 0);
             bool showCut = !m_showingCollision && m_car != null;

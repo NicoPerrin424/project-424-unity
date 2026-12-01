@@ -57,7 +57,8 @@ namespace Perrinn.Drive424.EditorTools
             Assert.That(finalRed.Reds, Is.EqualTo(5)); Assert.That(finalRed.Green, Is.False);
             Assert.That(Drive424RacePhase.At(scheduled + delay, scheduled + delay - .001, scheduled).Cue, Is.EqualTo(finalRed.Cue));
             Assert.That(Drive424RacePhase.At(scheduled + delay, scheduled + delay, scheduled).Green, Is.True);
-            Assert.That(Drive424RacePhase.At(scheduled + delay, scheduled + delay + 5000, scheduled).Label, Is.Null);
+            Assert.That(Drive424RacePhase.At(scheduled + delay, scheduled + delay + 999, scheduled).Green, Is.True);
+            Assert.That(Drive424RacePhase.At(scheduled + delay, scheduled + delay + 1000, scheduled).Label, Is.Null);
             Assert.That(Drive424RacePhase.At(scheduled + delay, scheduled - 10000, scheduled).Label, Is.EqualTo("Lights in 10 s"));
             for (int light = 1; light <= 5; light++) {
                 var phase = Drive424RacePhase.At(scheduled + delay, scheduled - 5000 + light * 1000, scheduled);
@@ -489,14 +490,20 @@ namespace Perrinn.Drive424.EditorTools
             const double start = 1800000300000;
             Assert.That(Drive424RacePhase.At(start,start-240000).Label,Is.EqualTo("Next race in 4 min"));
             Assert.That(Drive424RacePhase.At(start,start-90000).Label,Is.EqualTo("Grid in 60 s"));
+            Assert.That(Drive424RacePhase.At(start,start-35001).LightsVisible,Is.False);
             for(int seconds=5;seconds>0;seconds--) {
                 var grid=Drive424RacePhase.At(start,start-30000-seconds*1000);
                 Assert.That(grid.Reds,Is.EqualTo(seconds));Assert.That(grid.Green,Is.False);
+                Assert.That(grid.LightsVisible,Is.True);
                 var race=Drive424RacePhase.At(start,start-seconds*1000);
                 Assert.That(race.Reds,Is.EqualTo(6-seconds));Assert.That(race.Cue,Is.Not.EqualTo(grid.Cue));
             }
             Assert.That(Drive424RacePhase.At(start,start-30000).Reds,Is.Zero);
+            Assert.That(Drive424RacePhase.At(start,start-30000).LightsVisible,Is.True);
+            Assert.That(Drive424RacePhase.At(start,start-15000).LightsVisible,Is.True,"Goodwood begins with unlit lamps at its 15-second solo countdown.");
             Assert.That(Drive424RacePhase.At(start,start).Green,Is.True);
+            Assert.That(Drive424RacePhase.At(start,start+999).Green,Is.True);
+            Assert.That(Drive424RacePhase.At(start,start+1000).LightsVisible,Is.False);
         }
         [Test] public void EachCountdownCueSoundsOnceAndGreenUsesItsOwnCue()
         {

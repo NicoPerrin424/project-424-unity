@@ -75,7 +75,7 @@ namespace Perrinn424
             if (greenAt <= 0) return;
             HoldForStart();
             var phase = Drive424RacePhase.At(greenAt * 1000, Time.timeAsDouble * 1000);
-            traffic.ShowRace(phase.Label, phase.Reds, phase.Green, phase.Cue);
+            traffic.ShowRace(phase.Label, phase.Reds, phase.Green, phase.Cue, phase.LightsVisible);
             if (phase.Label == null) greenAt = 0;
         }
 

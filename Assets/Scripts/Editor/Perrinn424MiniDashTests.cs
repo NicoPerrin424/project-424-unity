@@ -52,35 +52,45 @@ public class Perrinn424MiniDashTests
         });
     }
 
-    [TestCase(1f)]
-    [TestCase(-1f)]
-    public void LightsSurviveSettlingAndGreenUntilSpeedExceedsTenKphThenStayDismissed(float direction)
+    [TestCase(0)]
+    [TestCase(200)]
+    [TestCase(3000)]
+    public void BothCountdownsKeepUnlitGridLampsAndClearOneSecondAfterGreen(int randomHoldMilliseconds)
     {
         WithDash(dash => {
-            var body = dash.gameObject.AddComponent<Rigidbody>();
-            typeof(DashboardDisplay).GetField("m_raceBody", Private).SetValue(dash, body);
-            foreach (float kph in new[] { .72f, 3f, 9.9f, 10f })
+            const double scheduled = 100000;
+            double start = scheduled + randomHoldMilliseconds;
+            double finalRed = randomHoldMilliseconds > 0 ? scheduled : 0;
+            void At(double utc)
             {
-                body.velocity = Vector3.up + Vector3.forward * (direction * kph / 3.6f);
-                dash.ShowRaceLights(5, false);
-                Assert.That(dash.raceLights.All(light => light.enabled), Is.True, "Red stays visible at " + kph + " km/h.");
+                var phase = Perrinn.Drive424.Drive424RacePhase.At(start, utc, finalRed);
+                dash.ShowRaceLights(phase.Reds, phase.Green, phase.LightsVisible);
             }
-            dash.ShowRaceLights(0, true);
-            Assert.That(dash.raceLights.All(light => light.enabled && light.color.g > light.color.r), Is.True,
-                "Settling or creeping during red must not suppress green.");
+            At(scheduled - 35001);
+            Assert.That(dash.raceLights.All(light => !light.enabled), Is.True, "Normal driving keeps its indicator strip before the grid warning.");
+            for (int seconds = 5; seconds >= 1; seconds--)
+            {
+                At(scheduled - 30000 - seconds * 1000);
+                Assert.That(dash.raceLights.All(light => light.enabled), Is.True, "The grid countdown is visible while driving.");
+                Assert.That(dash.raceLights.Count(light => light.color.r > light.color.g), Is.EqualTo(seconds));
+            }
+            foreach (double utc in new[] { scheduled - 30000, scheduled - 15000, scheduled - 6000 })
+            {
+                At(utc);
+                Assert.That(dash.raceLights.All(light => light.enabled && light.color == (Color)new Color32(52, 69, 82, 255)), Is.True,
+                    "The five unlit lamps remain visible while waiting on the grid.");
+            }
+            At(scheduled - 1000);
+            Assert.That(dash.raceLights.All(light => light.enabled), Is.True);
+            Assert.That(dash.raceLights.Any(light => light.color.r > light.color.g), Is.True);
+            At(start);
+            Assert.That(dash.raceLights.All(light => light.enabled && light.color.g > light.color.r), Is.True);
             Assert.That(dash.drivingIndicators.activeSelf, Is.False);
-            body.velocity = Vector3.forward * (direction * 10.1f / 3.6f);
-            dash.ShowRaceLights(0, true);
+            At(start + 999);
+            Assert.That(dash.raceLights.All(light => light.enabled && light.color.g > light.color.r), Is.True);
+            At(start + 1000);
             Assert.That(dash.raceLights.All(light => !light.enabled), Is.True);
             Assert.That(dash.drivingIndicators.activeSelf, Is.True);
-            body.velocity = Vector3.zero;
-            dash.ShowRaceLights(5, false);
-            dash.ShowRaceLights(0, true);
-            Assert.That(dash.raceLights.All(light => !light.enabled), Is.True, "Stopping cannot relight this start.");
-            dash.ShowRaceLights(0, false);
-            dash.ShowRaceLights(1, false);
-            Assert.That(dash.raceLights.All(light => light.enabled), Is.True, "A later start has its own sequence.");
-            Assert.That(dash.drivingIndicators.activeSelf, Is.False);
         });
     }
 
