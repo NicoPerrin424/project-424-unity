@@ -211,6 +211,136 @@ namespace Perrinn.Drive424.EditorTools
 {
     public class Drive424InputCaptureTests
     {
+        [UnityEngine.TestTools.UnityTest] public System.Collections.IEnumerator DefaultMenusLeaveWheelAndButtonBoxControlsAvailable() {
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
+            yield return new UnityEngine.TestTools.EnterPlayMode();
+            foreach (string product in new[] { "Simucube 2 Pro", "USB button box" }) {
+            var host = new GameObject("Default menu controls", typeof(UnityEngine.EventSystems.EventSystem));
+            UnityEngine.InputSystem.InputSystem.RegisterLayout("{\"name\":\"AssignmentDrivingDevice\",\"extend\":\"Joystick\",\"displayName\":\"" + product + "\"}");
+            var joystick = UnityEngine.InputSystem.InputSystem.AddDevice("AssignmentDrivingDevice");
+            UnityEngine.InputSystem.InputActionAsset asset = null;
+            try {
+                host.AddComponent<UnityUIInputModule>();
+                var module = host.GetComponent<UnityEngine.InputSystem.UI.InputSystemUIInputModule>();
+                asset = module.actionsAsset;
+                Assert.That(module.move.action.controls.Any(c => c.device == joystick), Is.False,
+                    "Generic joystick axes belong to driving hardware, including wheels and button boxes.");
+                Assert.That(module.submit.action.controls.Any(c => c.device == joystick), Is.False,
+                    "The joystick trigger must not be claimed by wildcard Submit.");
+                Assert.That(module.cancel.action.controls.Any(c => c.device == joystick), Is.False);
+                Assert.That(module.move.action.bindings.Any(b => b.effectivePath.StartsWith("<Gamepad>/")), Is.True);
+                var conflicts = new Drive424InputBindings();
+                var wheel = new DeviceDefinition { name = joystick.displayName };
+                Assert.That(conflicts.Conflict("Perrinn424.GearShiftUp", wheel, new ControlDefinition { type = ControlType.Binary, id0 = 26 }), Is.Null);
+                Assert.That(conflicts.IsUiController(wheel, new ControlDefinition { type = ControlType.Binary, id0 = 26 }), Is.False);
+            } finally {
+                Object.DestroyImmediate(host); if (asset) Object.DestroyImmediate(asset);
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(joystick);
+                UnityEngine.InputSystem.InputSystem.RemoveLayout("AssignmentDrivingDevice");
+            }
+            }
+            yield return new UnityEngine.TestTools.ExitPlayMode();
+        }
+
+        [UnityEngine.TestTools.UnityTest] public System.Collections.IEnumerator DesktopDetectionButtonsReceivePointerClicks() {
+            UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single);
+            yield return new UnityEngine.TestTools.EnterPlayMode();
+            UnityEngine.InputSystem.InputSystem.RegisterLayout("{\"name\":\"AssignmentWheel\",\"extend\":\"Joystick\",\"displayName\":\"Simucube 2 Pro\"}");
+            var wheel = UnityEngine.InputSystem.InputSystem.AddDevice("AssignmentWheel");
+            var savedMapping = InputManager.instance.customizableMapping;
+            InputManager.instance.customizableMapping = new InputMapping();
+            var events = new GameObject("Assignment events", typeof(UnityEngine.EventSystems.EventSystem), typeof(UnityUIInputModule));
+            var host = new GameObject("Assignment overlay", typeof(RectTransform), typeof(Canvas), typeof(UnityEngine.UI.GraphicRaycaster));
+            var source = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Vehicle Physics Pro/Examples/Input Settings UI Example/Prefabs/Input Settings Dialog UI.prefab").GetComponentInChildren<InputSetupDialog>(true);
+            var viewType = typeof(InputSetupDialog).Assembly.GetType("VehiclePhysics.UI.InputSetupView");
+            var view = (IDisposable)Activator.CreateInstance(viewType, new object[] { source, host.transform, null, null, 1f, 1f });
+            var dialog = (InputSetupDialog)viewType.GetField("dialog").GetValue(view);
+            var canvas = host.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            try {
+                dialog.gameObject.SetActive(true);
+                foreach (var assign in new[] { dialog.gearUpSetup.button, dialog.throttleSetup.button, dialog.steeringSetup.button }) {
+                    assign.onClick.Invoke(); yield return null;
+                    viewType.GetMethod("Refresh").Invoke(view, null);
+                    var detection = dialog.buttonDetectDialog.gameObject.activeSelf ? (InputDetectionDialogBase)dialog.buttonDetectDialog
+                        : dialog.pedalDetectDialog.gameObject.activeSelf ? dialog.pedalDetectDialog : (InputDetectionDialogBase)dialog.wheelDetectDialog;
+                    var flags = BindingFlags.Instance | BindingFlags.Public;
+                    var restart = (Button)detection.GetType().GetField("restartButton", flags).GetValue(detection);
+                    var cancel = (Button)detection.GetType().GetField("cancelButton", flags).GetValue(detection);
+                    if (detection is ButtonDetectDialog buttonDialog) {
+                        buttonDialog.DetectButton(new DeviceDefinition { name = "Simucube 2 Pro", instance = "test-wheel" },
+                            new ControlDefinition { type = ControlType.Binary, id0 = 26, name = "BTN26" });
+                        CaptureDetection(viewType, view, buttonDialog);
+                        Assert.That(buttonDialog.okButton.interactable, Is.True);
+                    }
+                    ClickVisible(restart);
+                    if (detection is ButtonDetectDialog restarted) Assert.That(restarted.okButton.interactable, Is.False, "Restart clears the candidate.");
+                    ClickVisible(cancel); yield return null;
+                    Assert.That(detection.gameObject.activeSelf, Is.False, "Cancel closes " + detection.GetType().Name);
+                    Assert.That(Drive424InputBindings.Capturing, Is.False);
+                    Assert.That(dialog.GetComponent<GraphicRaycaster>().enabled, Is.True);
+                }
+                dialog.gameObject.SetActive(false);
+            } finally {
+                view.Dispose(); Object.DestroyImmediate(host); Object.DestroyImmediate(events);
+                InputManager.instance.customizableMapping = savedMapping; InputManager.instance.ResetAllMappings();
+                UnityEngine.InputSystem.InputSystem.RemoveDevice(wheel);
+                UnityEngine.InputSystem.InputSystem.RemoveLayout("AssignmentWheel");
+            }
+            yield return new UnityEngine.TestTools.ExitPlayMode();
+        }
+
+        static void ClickVisible(Button button) {
+            Canvas.ForceUpdateCanvases();
+            var system = UnityEngine.EventSystems.EventSystem.current;
+            var rect = (RectTransform)button.transform;
+            var pointer = new UnityEngine.EventSystems.PointerEventData(system) {
+                position = RectTransformUtility.WorldToScreenPoint(null, rect.TransformPoint(rect.rect.center)),
+                button = UnityEngine.EventSystems.PointerEventData.InputButton.Left
+            };
+            var hits = new List<UnityEngine.EventSystems.RaycastResult>(); system.RaycastAll(pointer, hits);
+            Assert.That(hits.Count, Is.GreaterThan(0), button.name + " must receive a pointer hit.");
+            Assert.That(hits[0].gameObject.GetComponentInParent<Button>(), Is.SameAs(button),
+                button.name + " is blocked by " + hits[0].gameObject.name);
+            UnityEngine.EventSystems.ExecuteEvents.Execute(button.gameObject, pointer, UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+            UnityEngine.EventSystems.ExecuteEvents.Execute(button.gameObject, pointer, UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+            UnityEngine.EventSystems.ExecuteEvents.Execute(button.gameObject, pointer, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+        }
+
+        static void CaptureDetection(Type viewType, IDisposable view, ButtonDetectDialog dialog) {
+            string output = Environment.GetEnvironmentVariable("DRIVE424_ASSIGNMENT_PROOF");
+            if (string.IsNullOrEmpty(output)) return;
+            Directory.CreateDirectory(output);
+            var root = (RectTransform)viewType.GetField("root").GetValue(view);
+            var parent = root.parent; var position = root.localPosition; var scale = root.localScale;
+            root.SetParent(null, false); root.localScale = Vector3.one;
+            var canvases = root.GetComponentsInChildren<Canvas>(true);
+            var scaler = root.GetComponent<CanvasScaler>();
+            var oldMode = scaler.uiScaleMode; var oldScale = scaler.scaleFactor;
+            var cameraObject = new GameObject("Assignment capture", typeof(Camera));
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = new Color32(14,20,25,255);
+            var previous = RenderTexture.active;
+            try {
+                foreach (var size in new[] { new Vector2Int(1440,1000), new Vector2Int(390,844) }) {
+                    var texture = new RenderTexture(size.x, size.y, 24);
+                    var pixels = new Texture2D(size.x, size.y, TextureFormat.RGB24, false);
+                    try {
+                        foreach (var canvas in canvases) { canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = camera; canvas.planeDistance = 1; }
+                        scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+                        scaler.scaleFactor = Mathf.Min((size.x - 32) / 820f, (size.y - 32) / 570f);
+                        camera.targetTexture = texture; Canvas.ForceUpdateCanvases(); camera.Render(); RenderTexture.active = texture;
+                        pixels.ReadPixels(new Rect(0,0,size.x,size.y),0,0); pixels.Apply();
+                        File.WriteAllBytes(Path.Combine(output,"assignment-" + size.x + ".png"),pixels.EncodeToPNG());
+                    } finally { camera.targetTexture = null; RenderTexture.active = previous; Object.DestroyImmediate(pixels); texture.Release(); Object.DestroyImmediate(texture); }
+                }
+            } finally {
+                foreach (var canvas in canvases) { canvas.renderMode = RenderMode.ScreenSpaceOverlay; canvas.worldCamera = null; }
+                scaler.uiScaleMode = oldMode; scaler.scaleFactor = oldScale;
+                root.SetParent(parent, false); root.localPosition = position; root.localScale = scale;
+                Object.DestroyImmediate(cameraObject); Canvas.ForceUpdateCanvases();
+            }
+        }
+
         [UnityEngine.TestTools.UnityTest] public System.Collections.IEnumerator ClosingThePageRestoresKeyboardNavigationAndReleasesCapture() {
             UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene,UnityEditor.SceneManagement.NewSceneMode.Single);
             yield return new UnityEngine.TestTools.EnterPlayMode();
