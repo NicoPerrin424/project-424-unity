@@ -15,6 +15,67 @@ public class Perrinn424MiniDashTests
     const string DashPath = "Assets/Features/Onboard Displays/Mini Dash Display.prefab";
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
+    [Test]
+    public void RaceLightsReplaceTheIndicatorStripWithoutMovingSpeedGearOrPenaltyReadouts()
+    {
+        WithDash(dash => {
+            Assert.That(dash.raceLights.Length, Is.EqualTo(5));
+            var positions = dash.raceLights.Select(light => light.rectTransform.anchoredPosition).ToArray();
+            foreach (int reds in new[] { 0, 1, 2, 3, 4, 5 })
+            {
+                dash.ShowRaceLights(reds, false);
+                Assert.That(dash.drivingIndicators.activeSelf, Is.EqualTo(reds == 0));
+                for (int i = 0; i < 5; i++)
+                {
+                    Assert.That(dash.raceLights[i].enabled, Is.EqualTo(reds > 0));
+                    Assert.That(dash.raceLights[i].color, Is.EqualTo(i < reds
+                        ? (Color)new Color32(255, 64, 80, 255) : (Color)new Color32(52, 69, 82, 255)));
+                    Assert.That(dash.raceLights[i].rectTransform.anchoredPosition, Is.EqualTo(positions[i]));
+                    Assert.That(dash.raceLights[i].raycastTarget, Is.False);
+                    Assert.That(dash.raceLights[i].sprite, Is.Not.Null);
+                }
+            }
+            dash.ShowRaceLights(0, true);
+            Assert.That(dash.raceLights.All(light => light.enabled && light.color == (Color)new Color32(16, 220, 80, 255)), Is.True);
+            foreach (bool penalty in new[] { true, false })
+            {
+                Invoke(dash, "ShowCollision", penalty);
+                Assert.That(dash.raceLights.All(light => light.isActiveAndEnabled), Is.True);
+                Assert.That(dash.speedMps.isActiveAndEnabled && dash.gear.isActiveAndEnabled, Is.True);
+                Assert.That(dash.drivingIndicators.activeSelf, Is.False);
+                Assert.That(dash.collisionDisplay.activeSelf, Is.EqualTo(penalty));
+                Assert.That(dash.normalDisplay.activeSelf, Is.EqualTo(!penalty));
+            }
+            dash.ShowRaceLights(0, false);
+            Assert.That(dash.raceLights.All(light => !light.enabled), Is.True);
+            Assert.That(dash.drivingIndicators.activeSelf, Is.True);
+        });
+    }
+
+    [Test]
+    public void MovingDismissesLightsUntilTheNextCountdownWhileSuspensionSettlingDoesNot()
+    {
+        WithDash(dash => {
+            var body = dash.gameObject.AddComponent<Rigidbody>();
+            typeof(DashboardDisplay).GetField("m_raceBody", Private).SetValue(dash, body);
+            body.velocity = Vector3.up;
+            dash.ShowRaceLights(5, false);
+            Assert.That(dash.raceLights.All(light => light.enabled), Is.True);
+            body.velocity = Vector3.forward * .2f;
+            dash.ShowRaceLights(5, false);
+            Assert.That(dash.raceLights.All(light => !light.enabled), Is.True);
+            Assert.That(dash.drivingIndicators.activeSelf, Is.True);
+            body.velocity = Vector3.zero;
+            dash.ShowRaceLights(5, false);
+            dash.ShowRaceLights(0, true);
+            Assert.That(dash.raceLights.All(light => !light.enabled), Is.True, "Stopping cannot relight this start.");
+            dash.ShowRaceLights(0, false);
+            dash.ShowRaceLights(1, false);
+            Assert.That(dash.raceLights.All(light => light.enabled), Is.True, "A later start has its own sequence.");
+            Assert.That(dash.drivingIndicators.activeSelf, Is.False);
+        });
+    }
+
     [TestCase(-2f, 0f, .5f)]
     [TestCase(-.24f, .38f, .5f)]
     [TestCase(0f, .5f, .5f)]
@@ -78,7 +139,8 @@ public class Perrinn424MiniDashTests
             Assert.That(deltaLabel.color, Is.EqualTo(penaltyLabel.color));
             Assert.That(Vector3.Distance(deltaLabel.transform.position, penaltyLabel.transform.position), Is.LessThan(.001f));
             var persistent = new[] { panel.Find("Left divider"), panel.Find("Right divider"),
-                dash.speedMps.transform, dash.gear.transform, panel.Find("Front slip label"), panel.Find("Rear slip label") };
+                dash.speedMps.transform, dash.gear.transform, dash.drivingIndicators.transform.Find("Front slip label"),
+                dash.drivingIndicators.transform.Find("Rear slip label") };
             var before = persistent.Select(t => t.position).ToArray();
             foreach (bool penalty in new[] { true, false, true, false })
             {
@@ -128,6 +190,8 @@ public class Perrinn424MiniDashTests
             Assert.That(dash.collisionCountdown, Is.Not.Null);
             Assert.That(dash.normalDisplay.activeSelf, Is.True);
             Assert.That(dash.collisionDisplay.activeSelf, Is.False);
+            Assert.That(dash.raceLights.Length, Is.EqualTo(5));
+            Assert.That(dash.raceLights.All(light => light && !light.enabled), Is.True);
         });
     }
 

@@ -46,6 +46,46 @@ namespace Perrinn424
         public Image deltaZeroMarker;
         [Min(.01f)] public float deltaBarRangeSeconds = 1f;
 
+        [Header("Race start")]
+        public Image[] raceLights = new Image[0];
+        public GameObject drivingIndicators;
+        Rigidbody m_raceBody;
+        int m_raceReds;
+        bool m_raceGreen, m_raceLightsDismissed;
+
+        // Updated by the same presentation call as the race HUD, without the
+        // numeric readouts' refresh interval or a second countdown clock.
+        public void ShowRaceLights(int reds, bool green)
+        {
+            m_raceReds = reds;
+            m_raceGreen = green;
+            if (reds <= 0 && !green) m_raceLightsDismissed = false;
+            RefreshRaceLights();
+        }
+
+        void RefreshRaceLights()
+        {
+            bool active = m_raceReds > 0 || m_raceGreen;
+            // Ignore suspension movement. Latch departure until this sequence
+            // ends, so braking back to a stop cannot bring the lights back.
+            if (active && m_raceBody && Vector3.ProjectOnPlane(m_raceBody.velocity, Vector3.up).sqrMagnitude > .01f)
+                m_raceLightsDismissed = true;
+            bool visible = active && !m_raceLightsDismissed;
+            if (drivingIndicators && drivingIndicators.activeSelf == visible)
+            {
+                drivingIndicators.SetActive(!visible);
+                m_elapsed = float.MaxValue;
+            }
+            for (int i = 0; i < raceLights.Length; i++)
+            {
+                var light = raceLights[i];
+                if (!light) continue;
+                light.enabled = visible;
+                light.color = m_raceGreen ? new Color32(16, 220, 80, 255)
+                    : i < m_raceReds ? new Color32(255, 64, 80, 255) : new Color32(52, 69, 82, 255);
+            }
+        }
+
         static readonly Color DeltaAhead = new Color32(16, 220, 80, 255);
         static readonly Color DeltaBehind = new Color32(255, 64, 80, 255);
         static readonly Color DeltaNeutral = new Color32(244, 246, 248, 255);
@@ -72,6 +112,8 @@ namespace Perrinn424
 
         public override void OnEnableVehicle ()
         {
+            m_raceBody = vehicle.GetComponent<Rigidbody>();
+            ShowRaceLights(0, false);
             m_car = vehicle as Perrinn424CarController;
             m_lapTimer = FindObjectOfType<LapTimer>();
             m_autopilot = vehicle.GetComponentInChildren<BaseAutopilot>();
@@ -92,6 +134,8 @@ namespace Perrinn424
 
         public override void OnDisableVehicle ()
         {
+            ShowRaceLights(0, false);
+            m_raceBody = null;
             if (m_lapTimer != null)
                 m_lapTimer.onBeginLap -= BeginLap;
             ShowCollision(false);
@@ -100,6 +144,7 @@ namespace Perrinn424
 
         public override void UpdateVehicle ()
         {
+            RefreshRaceLights();
             float remaining = m_collisionPenalty != null ? m_collisionPenalty.RemainingSeconds : 0;
             ShowCollision(remaining > 0);
             bool showCut = !m_showingCollision && m_car != null;

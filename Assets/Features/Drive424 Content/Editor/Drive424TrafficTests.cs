@@ -10,6 +10,42 @@ using UnityEngine;
 
 public sealed class Drive424TrafficTests
 {
+    [Test] public void RacePresentationUpdatesOnlyItsOwnMiniDashAndClearsOnCancellationOrSessionExit() {
+        var owner = new GameObject("Race dash owner"); owner.SetActive(false);
+        var other = new GameObject("Other car dash"); other.SetActive(false);
+        try {
+            Perrinn424.DashboardDisplay Dash(GameObject car) {
+                var child = new GameObject("Mini dash"); child.transform.SetParent(car.transform);
+                var dash = child.AddComponent<Perrinn424.DashboardDisplay>();
+                dash.raceLights = Enumerable.Range(0, 5).Select(i => {
+                    var lamp = new GameObject("Light " + i, typeof(RectTransform), typeof(Image));
+                    lamp.transform.SetParent(child.transform); return lamp.GetComponent<Image>();
+                }).ToArray();
+                dash.ShowRaceLights(0, false); return dash;
+            }
+            var ownDash = Dash(owner); var otherDash = Dash(other);
+            var display = owner.AddComponent<Drive424TrafficDisplay>(); display.Initialize(owner.transform);
+            var hudLights = Field<Image[]>(display, "raceLights");
+            for (int reds = 1; reds <= 5; reds++) {
+                display.ShowRace("Start", reds, false);
+                Assert.That(ownDash.raceLights.All(light => light.enabled), Is.True);
+                for (int i = 0; i < 5; i++)
+                    Assert.That(ownDash.raceLights[i].color.r > ownDash.raceLights[i].color.g, Is.EqualTo(i < reds));
+                Assert.That(hudLights.Count(light => light.color.r > light.color.g), Is.EqualTo(reds));
+                Assert.That(otherDash.raceLights.All(light => !light.enabled), Is.True);
+            }
+            display.ShowRace("Go", 0, true);
+            Assert.That(ownDash.raceLights.All(light => light.enabled && light.color.g > light.color.r), Is.True);
+            display.EndSession(true);
+            Assert.That(ownDash.raceLights.All(light => !light.enabled), Is.True);
+            display.ShowRace("Start", 5, false);
+            display.ShowRace("Start cancelled", 0, false);
+            Assert.That(ownDash.raceLights.All(light => !light.enabled), Is.True);
+            display.ShowRace("Go", 0, true);
+            typeof(Drive424TrafficDisplay).GetMethod("OnDisable", Hidden).Invoke(display, null);
+            Assert.That(ownDash.raceLights.All(light => !light.enabled), Is.True);
+        } finally {UnityEngine.Object.DestroyImmediate(owner);UnityEngine.Object.DestroyImmediate(other);}
+    }
     [Test] public void DisabledDisplayIsNotDuplicatedByPersistentHudDiscovery() {
         var owner=new GameObject("Singleton traffic owner");owner.SetActive(false);
         try {

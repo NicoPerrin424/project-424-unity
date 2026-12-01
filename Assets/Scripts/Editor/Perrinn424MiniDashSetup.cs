@@ -31,6 +31,10 @@ namespace Perrinn424.EditorTools
                 var dash = root.GetComponent<DashboardDisplay>();
                 var panel = root.transform.Find("Canvas/Display") as RectTransform;
                 if (panel == null || dash == null) throw new InvalidOperationException("Mini dash layout is missing.");
+                var previousIndicators = panel.Find("Driving indicators");
+                if (previousIndicators)
+                    for (int i = previousIndicators.childCount - 1; i >= 0; i--)
+                        previousIndicators.GetChild(i).SetParent(panel, false);
                 // The FBX LCD uses UV y=0..0.44. Cancel that mapping's vertical
                 // enlargement without changing the mesh, camera or shared texture.
                 panel.anchorMin = panel.anchorMax = panel.pivot = new Vector2(.5f, 0);
@@ -62,6 +66,28 @@ namespace Perrinn424.EditorTools
                 Label(panel, labels, "Rear slip label", "R", 1007, 16, 225, 46, 40, White).transform.SetAsLastSibling();
                 dash.drsLabel = Label(panel, labels, "DRS label", "DRS", 365, 16, 620, 46, 40, Muted);
                 dash.drsLabel.transform.SetAsLastSibling();
+
+                var indicators = Rect(panel, "Driving indicators");
+                Stretch(indicators);
+                foreach (var indicator in new[] { panel.Find("Front slip track"), panel.Find("Rear slip track"),
+                    panel.Find("DRS track"), dash.frontPowerCutImage.transform, dash.rearPowerCutImage.transform,
+                    dash.drsImage.transform, panel.Find("Front slip label"), panel.Find("Rear slip label"), dash.drsLabel.transform })
+                    indicator.SetParent(indicators, false);
+                dash.drivingIndicators = indicators.gameObject;
+
+                // Start lights replace the top strip without moving the driving
+                // readouts or the independent false-start penalty presentation.
+                var circle = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
+                if (!circle) throw new InvalidOperationException("Start light sprite is missing.");
+                dash.raceLights = new Image[5];
+                for (int i = 0; i < dash.raceLights.Length; i++)
+                {
+                    var light = Image(panel, "Race start light " + (i + 1), 100 + i * 240, 16, 96, 96, Track);
+                    light.sprite = circle;
+                    light.preserveAspect = true;
+                    dash.raceLights[i] = light;
+                }
+                dash.ShowRaceLights(0, false);
 
                 var normal = (RectTransform)dash.normalDisplay.transform;
                 Stretch(normal);

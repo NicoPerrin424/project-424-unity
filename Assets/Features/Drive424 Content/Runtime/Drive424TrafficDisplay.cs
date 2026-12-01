@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using Perrinn424;
 using Perrinn424.AutopilotSystem;
 using Perrinn424.UI;
 using UnityEngine;
@@ -60,6 +61,7 @@ namespace Perrinn.Drive424
         Drive424SetupDisplay setupDisplay;
         float sessionNoticeUntil;
         Transform owner;
+        DashboardDisplay raceDashboard;
         Transform replayObserver;
         Func<double> replayClock;
         string drivingName;
@@ -105,12 +107,14 @@ namespace Perrinn.Drive424
                 : phase == "disconnected" ? new Color32(252,165,165,255) : new Color32(170,183,197,255);
         }
         public void EndSession(bool showCancellation) {
+            if (raceDashboard) raceDashboard.ShowRaceLights(0, false);
             ShowSession("disconnected");
             if(showCancellation)sessionNoticeUntil=Time.unscaledTime+5;
             else ShowRace(null,0,false);
         }
         public void Initialize(Transform drivingCar, string displayName = null) {
             owner = drivingCar;
+            raceDashboard = drivingCar.GetComponentInChildren<DashboardDisplay>(true);
             ownName = displayName ?? drivingCar.GetComponent<Drive424DriverLabel>()?.DisplayName;drivingName=ownName;
             autopilot = owner.GetComponentInChildren<Autopilot>();
             Build();
@@ -289,6 +293,7 @@ namespace Perrinn.Drive424
         string raceStatus;
         Drive424RaceAudio raceAudio;
         public void ShowRace(string label, int reds, bool green, string cue = null) {
+            if (raceDashboard) raceDashboard.ShowRaceLights(label != null ? reds : 0, label != null && green);
             sessionNoticeUntil=0;
             bool relayout = (raceStatus == null) != (label == null);
             raceStatus = label;
@@ -547,6 +552,7 @@ namespace Perrinn.Drive424
             public byte[] Bytes() { var result = new byte[count]; Array.Copy(bytes, result, count); return result; }
         }
         void OnDisable() {
+            if (raceDashboard) raceDashboard.ShowRaceLights(0, false);
             raceAudio?.Stop();
             if (avatarRequest != null) { avatarRequest.Abort(); avatarRequest.Dispose(); avatarRequest = null; }
             StopAllCoroutines(); if (canvas) canvas.enabled = false;
