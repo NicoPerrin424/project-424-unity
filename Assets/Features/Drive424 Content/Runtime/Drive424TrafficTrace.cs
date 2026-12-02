@@ -119,5 +119,8 @@ namespace Perrinn.Drive424
     public sealed class Drive424TrafficDriver
     {
         public string accountUid, displayName, avatarUrl, colourId;
+        // Exact signed live-seat identity, presentation only; never part of the pair handoff.
+        [NonSerialized] public string liveSessionId, liveLeaseId, liveTrackId;
+        [NonSerialized] public int liveSlot;
     }
 }

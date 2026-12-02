@@ -28,7 +28,7 @@ namespace Perrinn.Drive424
             public Drive424PairCollisions Collisions;
             public Drive424PairInput Input;
             public Texture2D Avatar;
-            public bool AvatarAttempted;
+            public string AvatarIdentity;
             public string GapText = "—";
             public float GapSeconds = float.NaN;
             public double GapAt;
@@ -41,7 +41,13 @@ namespace Perrinn.Drive424
         Func<bool> replayAvatarBudget;
         Dictionary<string,Texture2D> CurrentAvatars=>replayClock!=null?replayAvatars:avatarCache;
         HashSet<string> CurrentAvatarAttempts=>replayClock!=null?replayAvatarAttempts:avatarAttempts;
-        string AvatarKey(Drive424TrafficDriver driver)=>replayClock!=null?driver.accountUid+"\n"+driver.avatarUrl:driver.accountUid;
+        static string AvatarKey(Drive424TrafficDriver driver) => !string.IsNullOrEmpty(driver.liveLeaseId)
+            ? "live\n" + driver.liveSessionId + "\n" + driver.liveSlot + "\n" + driver.liveLeaseId
+            : "photo\n" + driver.accountUid + "\n" + driver.avatarUrl;
+        void RefreshAvatar(Car car) {
+            car.AvatarIdentity = AvatarKey(car.Driver);
+            CurrentAvatars.TryGetValue(car.AvatarIdentity, out car.Avatar);
+        }
 
         readonly Drive424TrafficSelection selection = new Drive424TrafficSelection();
         readonly Text[] names = new Text[MaxCars], gaps = new Text[MaxCars], initials = new Text[MaxCars];
@@ -55,6 +61,7 @@ namespace Perrinn.Drive424
         void SelectReplayRow(int row) { if(replayClock!=null && rowIds[row]!=null)replaySelect?.Invoke(rowIds[row]); }
         string ownName;
         UnityWebRequest avatarRequest;
+        Drive424RecordingAccess avatarAccess;
         Text sessionLabel;
         Image sessionIndicator;
         string sessionPhase = "solo";
@@ -70,6 +77,7 @@ namespace Perrinn.Drive424
             if(replayObserver!=pose || (replayClock==null)!=(clock==null))nextGapRefresh=0;
             string nextName=pose?name:drivingName;
             bool changed=ownName!=nextName || (replayClock==null)!=(clock==null);
+            if ((replayClock == null) != (clock == null) && avatarRequest != null) avatarRequest.Abort();
             replayObserver=pose;replayClock=clock;replayAvatarBudget=avatarBudget;ownName=nextName;
             foreach(var row in rows)if(row) {
                 row.GetComponent<Button>().interactable=clock!=null;
@@ -136,10 +144,7 @@ namespace Perrinn.Drive424
             Remove(id);
             if (cars.Count >= MaxCars || !pose || driver == null) return;
             var car = new Car { Pose = pose, Driver = driver, Fresh = fresh, Collisions = pose.GetComponent<Drive424PairCollisions>(), Input=pose.GetComponent<Drive424PairInput>() };
-            if (!string.IsNullOrEmpty(driver.accountUid)) {
-                CurrentAvatars.TryGetValue(AvatarKey(driver), out car.Avatar);
-                car.AvatarAttempted = CurrentAvatarAttempts.Contains(AvatarKey(driver));
-            }
+            RefreshAvatar(car);
             cars.Add(id, car);
         }
         public void RegisterPeer(string id, Drive424PairClient peer, Drive424TrafficDriver driver) {
@@ -153,6 +158,7 @@ namespace Perrinn.Drive424
             }
             car.PeerEpoch=peer.ReferenceEpoch;
             car.Peer=peer;car.Driver=driver??new Drive424TrafficDriver{displayName="Driver"};
+            RefreshAvatar(car);
             car.Fresh=()=>peer.Running && peer.HasFreshSnapshot;
         }
         public void BindClone(string id, Transform pose) {
@@ -177,6 +183,11 @@ namespace Perrinn.Drive424
         }
         void Update() {
             if (!canvas || !owner) return;
+            if (!ReferenceEquals(avatarAccess, Drive424RecordingAccess.Current)) {
+                if (avatarRequest != null) avatarRequest.Abort();
+                ClearAvatars(); avatarAccess = Drive424RecordingAccess.Current; nextRefresh = 0;
+            }
+            if (avatarRequest != null && avatarAccess != null && !avatarAccess.Valid) avatarRequest.Abort();
             if(sessionNoticeUntil>0 && Time.unscaledTime>=sessionNoticeUntil){sessionNoticeUntil=0;ShowRace(null,0,false);}
             // Peer presence is independent of clone creation and presentation.
             bool present = false;
@@ -217,9 +228,18 @@ namespace Perrinn.Drive424
                 names[i].text = name;
                 initials[i].text = Initials(name);
                 var car = cars[value.Id];
-                if (!car.AvatarAttempted && avatarRequest == null && CurrentAvatarAttempts.Count < (replayClock!=null?320:MaxCars) && !string.IsNullOrEmpty(car.Driver.accountUid) && SafeAvatar(car.Driver.avatarUrl)) {
-                    car.AvatarAttempted = true; CurrentAvatarAttempts.Add(AvatarKey(car.Driver));
-                    if(replayClock==null || replayAvatarBudget==null || replayAvatarBudget())StartCoroutine(LoadAvatar(value.Id, car));
+                RefreshAvatar(car);
+                var access = Drive424RecordingAccess.Current;
+                bool livePhoto = !string.IsNullOrEmpty(car.Driver.liveLeaseId);
+                bool permitted = access != null && access.Valid && (!livePhoto || access.trackId == car.Driver.liveTrackId);
+                bool hasSource = (access == null || access.Valid) && (livePhoto ? permitted : SafeAvatar(car.Driver.avatarUrl));
+                if (hasSource && !car.Avatar && avatarRequest == null && !CurrentAvatarAttempts.Contains(car.AvatarIdentity)
+                    && CurrentAvatarAttempts.Count < (permitted || replayClock != null ? 320 : MaxCars)) {
+                    // Reserve once per immutable identity, including failures and in-flight downloads.
+                    CurrentAvatarAttempts.Add(car.AvatarIdentity);
+                    bool budget = replayClock != null && replayAvatarBudget != null ? replayAvatarBudget()
+                        : !permitted || access.TakeAvatarRead();
+                    if (budget) StartCoroutine(LoadAvatar(car.Driver, car.AvatarIdentity, permitted ? access : null));
                 }
                 var avatar = car.Avatar;
                 photos[i].texture = avatar; photos[i].enabled = avatar;
@@ -494,27 +514,49 @@ namespace Perrinn.Drive424
         public static bool SafeAvatar(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && url.Length <= 2048
             && uri.Scheme == "https" && uri.IsDefaultPort && string.IsNullOrEmpty(uri.UserInfo)
             && (uri.Host == "firebasestorage.googleapis.com" || uri.Host == "storage.googleapis.com");
-        IEnumerator LoadAvatar(string id, Car car) {
-            bool replay=replayClock!=null;string key=AvatarKey(car.Driver);
-            try { using (var request = new UnityWebRequest(car.Driver.avatarUrl, "GET")) {
+        [Serializable] sealed class AvatarPhotoRequest { public string avatarUrl; }
+        [Serializable] sealed class AvatarSeatRequest { public string sessionId, leaseId; public int slot; }
+        static UnityWebRequest CreateAvatarRequest(Drive424TrafficDriver driver, Drive424RecordingAccess access) {
+            string url = access != null ? "https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424Avatar" : driver.avatarUrl;
+            var request = new UnityWebRequest(url, access != null ? "POST" : "GET");
+            if (access != null) {
+                string body = !string.IsNullOrEmpty(driver.liveLeaseId)
+                    ? JsonUtility.ToJson(new AvatarSeatRequest { sessionId = driver.liveSessionId, leaseId = driver.liveLeaseId, slot = driver.liveSlot })
+                    : JsonUtility.ToJson(new AvatarPhotoRequest { avatarUrl = driver.avatarUrl });
+                request.uploadHandler = new UploadHandlerRaw(System.Text.Encoding.UTF8.GetBytes(body));
+                request.SetRequestHeader("Content-Type", "application/json");
+                request.SetRequestHeader("Authorization", "Replay " + access.token);
+            }
+            request.downloadHandler = new BoundedImage(); request.timeout = 5; request.redirectLimit = 0;
+            return request;
+        }
+        IEnumerator LoadAvatar(Drive424TrafficDriver driver, string key, Drive424RecordingAccess access) {
+            bool replay = replayClock != null;
+            try { using (var request = CreateAvatarRequest(driver, access)) {
                 avatarRequest = request;
-                var download = new BoundedImage(); request.downloadHandler = download; request.timeout = 5; request.redirectLimit = 0;
                 yield return request.SendWebRequest();
-                Car current;
-                if (request.result != UnityWebRequest.Result.Success || !cars.TryGetValue(id, out current) || current != car) yield break;
-                var bytes = download.Bytes();
-                if (!SmallImage(bytes)) yield break;
-                var texture = replay?new Texture2D(2,2,TextureFormat.RGBA32,false):new Texture2D(2,2);
-                if (!texture.LoadImage(bytes) || texture.width > 512 || texture.height > 512) { Destroy(texture); yield break; }
-                car.Avatar = texture;
-                var cache=replay?replayAvatars:avatarCache;
-                if(replay && cache.Count>=32) {
-                    string discard=null;
-                    foreach(var pair in cache)if(!cars.Values.Any(shown=>shown.Avatar==pair.Value)){discard=pair.Key;break;}
-                    if(discard!=null){Destroy(cache[discard]);cache.Remove(discard);}
-                }
-                cache[key] = texture;
+                if (request.result == UnityWebRequest.Result.Success)
+                    StoreAvatar(replay, key, access, ((BoundedImage)request.downloadHandler).Bytes());
             } } finally { avatarRequest = null; }
+        }
+        void StoreAvatar(bool replay, string key, Drive424RecordingAccess access, byte[] bytes) {
+            if (replay != (replayClock != null) || !ReferenceEquals(access, Drive424RecordingAccess.Current)
+                || access != null && !access.Valid || !SmallImage(bytes)) return;
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!texture.LoadImage(bytes) || texture.width > 512 || texture.height > 512) { Destroy(texture); return; }
+            var cache = replay ? replayAvatars : avatarCache;
+            if (avatarCache.Count + replayAvatars.Count >= 32) {
+                foreach (var candidates in new[] { replay ? avatarCache : replayAvatars, cache }) {
+                    string discard = null;
+                    foreach (var pair in candidates) if (!cars.Values.Any(shown => shown.Avatar == pair.Value)) { discard = pair.Key; break; }
+                    if (discard == null) continue;
+                    Destroy(candidates[discard]); candidates.Remove(discard); break;
+                }
+            }
+            // A followed-driver switch may remove its row during the download. Keep
+            // the result for that identity, and never attach it to a reused seat.
+            cache[key] = texture;
+            foreach (var shown in cars.Values) if (AvatarKey(shown.Driver) == key) RefreshAvatar(shown);
         }
         // Validate dimensions before decoding a public thumbnail into a texture.
         public static bool SmallImage(byte[] bytes) {
@@ -558,14 +600,17 @@ namespace Perrinn.Drive424
             StopAllCoroutines(); if (canvas) canvas.enabled = false;
             if (panel) panel.gameObject.SetActive(false);
         }
+        void ClearAvatars() {
+            foreach (var avatar in avatarCache.Values) if (avatar) Destroy(avatar);
+            foreach (var avatar in replayAvatars.Values) if (avatar) Destroy(avatar);
+            replayAvatars.Clear(); replayAvatarAttempts.Clear(); avatarCache.Clear(); avatarAttempts.Clear();
+            foreach (var car in cars.Values) car.Avatar = null;
+        }
         void OnDestroy() {
             raceAudio?.Dispose();
             if (lightSprite) Destroy(lightSprite);
             if (lightTexture) Destroy(lightTexture);
-            foreach (var avatar in avatarCache.Values) if (avatar) Destroy(avatar);
-            foreach(var avatar in replayAvatars.Values)if(avatar)Destroy(avatar);
-            replayAvatars.Clear();replayAvatarAttempts.Clear();
-            avatarCache.Clear(); avatarAttempts.Clear(); cars.Clear();
+            ClearAvatars(); cars.Clear();
             if (Mounted && panel) Destroy(panel.gameObject);
             if (canvas) Destroy(canvas.gameObject);
         }

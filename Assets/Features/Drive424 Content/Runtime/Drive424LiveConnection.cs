@@ -228,6 +228,12 @@ namespace Perrinn.Drive424
                         leases[slot] = new byte[16];
                         Array.Copy(bytes, header, leases[slot], 0, 16);
                         drivers[slot] = ReadDriver(bytes, header);
+                        if (!state.replayBot) {
+                            drivers[slot].liveSessionId = admission.sessionId;
+                            drivers[slot].liveTrackId = admission.trackId;
+                            drivers[slot].liveSlot = slot;
+                            drivers[slot].liveLeaseId = BitConverter.ToString(leases[slot]).Replace("-", "").ToLowerInvariant();
+                        }
                         peers[slot].ResetPeerLease();
                     } else {
                         bool same = true;
