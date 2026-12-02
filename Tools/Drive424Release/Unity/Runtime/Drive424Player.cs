@@ -134,6 +134,10 @@ namespace Perrinn.Drive424
             VehiclePhysics.UI.Drive424DiagnosticCapture.Install(gameObject);
             WriteResult(true, appliedVehicles, sceneName);
             Debug.Log("DRIVE424_" + track.ToUpperInvariant() + "_OPENED vehicles=" + appliedVehicles);
+            if (Argument("-drive424VerifyReplay") == "yes") {
+                yield return Drive424ReplayVerification.Run(Path.Combine(Path.GetDirectoryName(resultPath), "ReplayProof"));
+                Application.Quit(0);
+            }
             if (Argument("-drive424VerifyVisuals") == "yes") {
                 yield return Drive424VisualVerification.Run(Path.Combine(Path.GetDirectoryName(resultPath), "VisualProof"));
                 Application.Quit(0);

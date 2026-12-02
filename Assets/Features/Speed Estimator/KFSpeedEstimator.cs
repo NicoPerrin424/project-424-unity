@@ -23,6 +23,16 @@ namespace Perrinn424.SpeedEstimatorSystem
 
         private readonly SpeedKalmanFilter filter = new SpeedKalmanFilter();
         private Telemetry.ChannelGroupInfo wheelTelemetry;
+        private bool replayInputs;
+
+        // Called on an inactive replay clone, before vehicle registration. The
+        // estimator owns its filter and reads this car, without a scene lap timer
+        // or the optional display's VPTelemetryProvider.
+        internal void ConfigureForReplay()
+        {
+            replayInputs = true;
+            lapTimer = null;
+        }
         private int lastWheelFrame;
         private double lastUpdate = double.NegativeInfinity;
 
@@ -87,6 +97,12 @@ namespace Perrinn424.SpeedEstimatorSystem
 
         public override void FixedUpdateVehicle()
         {
+            if (replayInputs)
+            {
+                UpdateReplayEstimate();
+                return;
+            }
+
             var telemetry = vehicle.telemetry;
             int frame = telemetry.latest.frame;
             if (frame <= 0)
@@ -128,6 +144,60 @@ namespace Perrinn424.SpeedEstimatorSystem
             lastUpdate = Time.fixedTimeAsDouble;
             EstimatedLapDistance += KFSpeed * step;
             KFError = 100f * (KFSpeed - vehicle.speed) / Mathf.Max(10f / 3.6f, vehicle.speed);
+        }
+
+        private void UpdateReplayEstimate()
+        {
+            if (!(vehicle is Perrinn424CarController car) || car.paused)
+                return;
+
+            var telemetry = car.telemetry;
+            int frame = telemetry.latest.frame;
+            if (frame <= 0)
+                return;
+            if (wheelTelemetry == null)
+            {
+                int index = telemetry.GetChannelIndex(WheelChannel);
+                if (index < 0)
+                    return;
+                wheelTelemetry = telemetry.channels[index].group;
+            }
+
+            float step = Time.fixedDeltaTime;
+            // Prediction-only cars do no estimator work. On physics re-entry,
+            // discard the pre-gap filter instead of integrating across silence.
+            if (Time.fixedTimeAsDouble - lastUpdate > 2 * step)
+            {
+                filter.Reset();
+                lastWheelFrame = -1;
+            }
+            double acceleration = car.localAcceleration.z;
+            double throttle = car.throttlePosition / 100.0;
+            double brake = car.brakePosition / 100.0;
+            if (!IsFinite(acceleration) || !IsFinite(throttle) || !IsFinite(brake))
+                return;
+
+            filter.Predict(step, acceleration);
+            int interval = wheelTelemetry.updateInterval;
+            if (interval > 0 && frame % interval == 0 && frame != lastWheelFrame)
+            {
+                lastWheelFrame = frame;
+                int rear = car.GetAxleCount() - 1;
+                double fl = WheelRpm(car, 0, VehicleBase.WheelPos.Left);
+                double fr = WheelRpm(car, 0, VehicleBase.WheelPos.Right);
+                double rl = WheelRpm(car, rear, VehicleBase.WheelPos.Left);
+                double rr = WheelRpm(car, rear, VehicleBase.WheelPos.Right);
+                if (IsFinite(fl) && IsFinite(fr) && IsFinite(rl) && IsFinite(rr))
+                    filter.CorrectFromWheels(fl, fr, rl, rr, acceleration, throttle, brake);
+            }
+            lastUpdate = Time.fixedTimeAsDouble;
+            EstimatedLapDistance += KFSpeed * step;
+            KFError = 100f * (KFSpeed - car.speed) / Mathf.Max(10f / 3.6f, car.speed);
+        }
+
+        private static double WheelRpm(VehicleBase car, int axle, VehicleBase.WheelPos side)
+        {
+            return car.wheelState[car.GetWheelIndex(axle, side)].angularVelocity * (60.0 / (2.0 * System.Math.PI));
         }
 
         private static bool IsFinite(double value)

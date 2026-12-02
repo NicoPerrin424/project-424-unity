@@ -23,6 +23,7 @@ namespace Perrinn.Drive424
         Perrinn424CarController followed;
         VPTelemetryProvider provider;
         BatteryTelemetryProvider battery;
+        Perrinn424.SpeedEstimatorSystem.KFSpeedEstimatorTelemetryProvider estimator;
         bool disposed;
 
         public Drive424ReplayTelemetry(Perrinn424CarController source)
@@ -58,6 +59,7 @@ namespace Perrinn.Drive424
             root.SetActive(false);
             if(provider)Object.DestroyImmediate(provider);
             if(battery)Object.DestroyImmediate(battery);
+            if(estimator)Object.DestroyImmediate(estimator);
             followed=car;
             // Detach before a replay actor is destroyed, including seeks and gaps.
             root.transform.SetParent(car?car.transform:null,false);
@@ -68,6 +70,8 @@ namespace Perrinn.Drive424
             }
             // Resolve the battery on this car; never copy a source component reference.
             if(batteryTelemetry && car.GetComponentInChildren<Battery>(true))battery=root.AddComponent<BatteryTelemetryProvider>();
+            if(car.GetComponentInChildren<Perrinn424.SpeedEstimatorSystem.KFSpeedEstimator>(true))
+                estimator=root.AddComponent<Perrinn424.SpeedEstimatorSystem.KFSpeedEstimatorTelemetryProvider>();
             root.SetActive(true);
         }
 

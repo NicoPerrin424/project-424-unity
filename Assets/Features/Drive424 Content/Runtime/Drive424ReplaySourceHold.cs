@@ -52,7 +52,7 @@ namespace Perrinn.Drive424
             for(int i=0;i<renderers.Length;i++)if(renderers[i])renderers[i].enabled=rendered[i];
             for(int i=0;i<colliders.Length;i++)if(colliders[i])colliders[i].enabled=collided[i];
             for(int i=0;i<audio.Length;i++)if(audio[i])audio[i].mute=muted[i];
-            try {return new Drive424PairClone(source,peer,false);}
+            try {return new Drive424PairClone(source,peer,false,replaySlipControl:true);}
             finally {Hold();foreach(var item in audio)if(item)item.mute=true;}
         }
         public void Dispose()

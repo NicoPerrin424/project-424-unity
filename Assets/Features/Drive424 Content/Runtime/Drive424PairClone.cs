@@ -34,7 +34,7 @@ namespace Perrinn.Drive424
         public Drive424CloneDetail Detail { get; private set; }
         public string DisabledScripts { get; private set; }
         public static bool Keeps(Type type) => Allowed.Contains(type.FullName);
-        public Drive424PairClone(Perrinn424CarController source, Drive424PairClient client, bool physicsAllowed = true)
+        public Drive424PairClone(Perrinn424CarController source, Drive424PairClient client, bool physicsAllowed = true, bool replaySlipControl = false)
         {
             if (source == null || source.GetComponent<Rigidbody>() == null) throw new ArgumentException("Select a 424 car.");
             if (source.GetComponentsInChildren<Collider>(true).Length > 128) throw new ArgumentException("Car collider budget exceeded.");
@@ -117,6 +117,8 @@ namespace Perrinn.Drive424
                 var tires = Root.GetComponentsInChildren<VPTireAudio>(true);
                 Root.AddComponent<Drive424PairAudio>().Initialize(motors, tires, Input);
                 Root.transform.SetParent(source.transform.parent, true);
+                if (replaySlipControl)
+                    Root.AddComponent<Perrinn424.SpeedEstimatorSystem.KFSpeedEstimator>().ConfigureForReplay();
                 Root.SetActive(true);
                 // Give every owned actor the received rigid motion at creation, as on LOD resume.
                 foreach(var actor in Root.GetComponentsInChildren<Rigidbody>(true))if(!actor.isKinematic) {
