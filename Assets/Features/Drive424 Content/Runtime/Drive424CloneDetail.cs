@@ -11,7 +11,9 @@ namespace Perrinn.Drive424
         readonly Drive424ClonePhysicsState physics;
         readonly Drive424PairAudio audio;
         Drive424CloneRendering rendering;
-        readonly Drive424BotOverlap botOverlap;
+        readonly Drive424CarVisibility visibility;
+        float overlapOpacity = 1;
+        internal bool PresentationVisible => input.PresentationVisible;
         readonly Perrinn424Aerodynamics[] aerodynamics;
         readonly bool[] aeroEnabled;
         readonly Perrinn424CollisionWarningLights[] lights;
@@ -46,7 +48,6 @@ namespace Perrinn.Drive424
         public Drive424CloneDetail(Perrinn424CarController car,Drive424PairInput input)
         {
             this.car=car;this.input=input;body=car.GetComponent<Rigidbody>();
-            botOverlap = new Drive424BotOverlap(input.Owner, car);
             physics=new Drive424ClonePhysicsState(car,input);input.PhysicsRecovery=RecoverPhysics;
             audio=car.GetComponent<Drive424PairAudio>();rendering=new Drive424CloneRendering(car.gameObject);
             presentationInterpolation=body.interpolation;
@@ -54,6 +55,7 @@ namespace Perrinn.Drive424
             lights=car.GetComponentsInChildren<Perrinn424CollisionWarningLights>(true);lightsEnabled=new bool[lights.Length];
             probes=car.GetComponentsInChildren<ReflectionProbe>(true);probeEnabled=new bool[probes.Length];
             for(int i=0;i<probes.Length;i++)probeEnabled[i]=probes[i].enabled;
+            visibility = Drive424CarVisibility.Register(input.Owner, car, this);
         }
         bool RecoverPhysics(Drive424TrackingTarget target)
         {
@@ -68,14 +70,17 @@ namespace Perrinn.Drive424
         {
             input.PresentationVisible=RenderEnabled && Level!=Drive424CloneDetailLevel.Hidden
                 && presentationValid;
-            bool fadeBot = input.PresentationVisible && input.Client != null && input.Client.Latest.replayBot && !CameraObserved
-                && input.Owner && !input.Owner.paused;
-            rendering.SetOpacity(fadeBot ? botOverlap.Opacity : 1);
+            rendering.SetOpacity(overlapOpacity);
             rendering.SetEnabled(input.PresentationVisible);
             for (int i = 0; i < probes.Length; i++) if (probes[i]) {
                 bool visible = probeEnabled[i] && input.PresentationVisible;
                 if (probes[i].enabled != visible) probes[i].enabled = visible;
             }
+        }
+        internal void SetOverlapOpacity(float value)
+        {
+            overlapOpacity = value;
+            rendering.SetOpacity(value);
         }
         void SuspendPresentation()
         {
@@ -184,6 +189,6 @@ namespace Perrinn.Drive424
             if(near)return;
             if(Level==Drive424CloneDetailLevel.Hidden && hiddenPoseDue)nextHidden=now+.2; // 5 Hz; accepted-motion history still updates at receipt.
         }
-        public void Dispose() { rendering.Dispose(); botOverlap.Dispose(); }
+        public void Dispose() { if (visibility) visibility.Unregister(this); rendering.Dispose(); }
     }
 }

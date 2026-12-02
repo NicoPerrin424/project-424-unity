@@ -83,9 +83,6 @@ namespace Perrinn.Drive424.Editor
             try {
                 if (!EditorApplication.isPlaying || car == null || !car.isActiveAndEnabled) throw new InvalidOperationException();
                 if (HasDrivingSession()) { status = "Disconnect the existing driving session first."; return; }
-                if (car.GetComponent<Rigidbody>().velocity.magnitude > .1f || car.GetComponent<Rigidbody>().angularVelocity.magnitude > .1f) {
-                    status = "Stop the driving car before connecting."; return;
-                }
                 int track = Drive424InputCloneWindow.DetectTrack(car.gameObject.scene.path);
                 if (track < 0) { status = "Open the session's Nordschleife, Silverstone, Le Mans or Spa scene."; return; }
                 scene = car.gameObject.scene.path;
@@ -110,14 +107,13 @@ namespace Perrinn.Drive424.Editor
                 try {
                     var admission = JsonUtility.FromJson<Drive424PairAdmission>(Encoding.UTF8.GetString(bytes));
                     if (!EditorApplication.isPlaying || EditorApplication.isPaused || car == null || !car.isActiveAndEnabled || admission == null || !admission.Valid
-                        || admission.trackId != bridge.Track || car.gameObject.scene.path != scene || HasDrivingSession()
-                        || car.GetComponent<Rigidbody>().velocity.magnitude > .1f || car.GetComponent<Rigidbody>().angularVelocity.magnitude > .1f)
+                        || admission.trackId != bridge.Track || car.gameObject.scene.path != scene || HasDrivingSession())
                         throw new InvalidOperationException();
                     var presentation = JsonUtility.FromJson<Drive424EditorPairAppearance.Handoff>(Encoding.UTF8.GetString(bytes));
                     appearance = new Drive424EditorPairAppearance(car.gameObject, presentation?.driverAppearance, admission.accountUid);
                     if (admission.LiveSession) {
                         var driver = presentation.driverAppearance;
-                        liveSession = Drive424LiveRuntime.Attach(car, admission, driver.displayName, driver.colourId, null);
+                        liveSession = Drive424LiveRuntime.Attach(car, admission, driver.displayName, driver.colourId, null, repositionOnJoin: false);
                         if (!liveSession.Running) throw new InvalidOperationException();
                         liveFeedback = car.gameObject.AddComponent<Drive424LiveFeedback>();
                         liveFeedback.Session = liveSession;
@@ -127,7 +123,7 @@ namespace Perrinn.Drive424.Editor
                         status = "Recording Live Session receiver timing.";
                     } else {
                         attaching = true;
-                        Drive424PairRuntime.Attach(car, admission);
+                        Drive424PairRuntime.Attach(car, admission, repositionOnJoin: false);
                         session = car.GetComponent<Drive424PairRuntime>();
                         accepted = true;
                         StartCapture();

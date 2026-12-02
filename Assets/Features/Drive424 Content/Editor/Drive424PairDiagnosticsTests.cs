@@ -42,7 +42,7 @@ public class Drive424PairDiagnosticsTests
         } finally { if (File.Exists(path)) File.Delete(path); }
     }
     [Test]
-    public void RecorderSamplesTheSharedRuntimeAndSavesOnDisableWithoutMovingTheCar()
+    public void MovingCarCanJoinPairedDiagnosticsAndSaveCaptureWithoutRepositioning()
     {
         var parent = new GameObject("Inactive diagnostic fixture"); parent.SetActive(false);
         string output = Path.Combine(Path.GetTempPath(), "drive424-recorder-test-" + Guid.NewGuid().ToString("N"));
@@ -50,11 +50,13 @@ public class Drive424PairDiagnosticsTests
         try {
             var source = UnityEngine.Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab"), parent.transform);
             var car = source.GetComponent<Perrinn424CarController>(); var body = car.GetComponent<Rigidbody>();
+            body.velocity = Vector3.forward * 20; body.angularVelocity = Vector3.up * .25f;
             Vector3 position = body.position; Quaternion rotation = body.rotation;
+            var velocity = body.velocity; var angularVelocity = body.angularVelocity;
             Drive424PairRuntime.Attach(car, new Drive424PairAdmission { version = 1, protocol = "D4P1", accountUid = "synthetic",
-                sessionId = new string('a', 32), trackId = "le-mans", host = "34.153.161.55", port = 42486, slot = 0,
+                sessionId = new string('a', 32), trackId = "le-mans", host = "34.153.161.55", port = 42486, slot = 1,
                 expiresAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60000,
-                key = Convert.ToBase64String(new byte[32]), ticket = Convert.ToBase64String(new byte[40]) });
+                key = Convert.ToBase64String(new byte[32]), ticket = Convert.ToBase64String(new byte[40]) }, repositionOnJoin: false);
             var runtime = car.GetComponent<Drive424PairRuntime>();
             // Redirect the disposable fixture's UDP socket before any Update/Dispose; no packets go to London.
             using (var sink = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0))) {
@@ -69,6 +71,7 @@ public class Drive424PairDiagnosticsTests
                 Assert.That(saved, Does.Contain("recorder-disabled")); Assert.That(saved, Does.Not.Contain("accountUid"));
                 Assert.That(saved, Does.Not.Contain("ticket")); Assert.That(saved, Does.Not.Contain("sessionId"));
                 Assert.That(body.position, Is.EqualTo(position)); Assert.That(body.rotation, Is.EqualTo(rotation));
+                Assert.That(body.velocity, Is.EqualTo(velocity)); Assert.That(body.angularVelocity, Is.EqualTo(angularVelocity));
                 UnityEngine.Object.DestroyImmediate(runtime);
             }
         } finally {

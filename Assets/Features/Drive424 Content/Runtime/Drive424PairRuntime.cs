@@ -70,10 +70,10 @@ namespace Perrinn.Drive424
             }
             return bytes;
         }
-        public static void Attach(Perrinn424CarController car, Drive424PairAdmission admission)
+        public static void Attach(Perrinn424CarController car, Drive424PairAdmission admission, bool repositionOnJoin = true)
         {
             if (car == null || !admission.Valid) throw new InvalidOperationException("Driving session unavailable.");
-            Attach(car, admission, null);
+            Attach(car, admission, null, repositionOnJoin);
         }
 
         internal static void AttachAfterReset(Perrinn424CarController car, Drive424PairAdmission admission, Drive424PairClient connection)
@@ -81,7 +81,7 @@ namespace Perrinn.Drive424
             Attach(car, admission, connection);
         }
 
-        static void Attach(Perrinn424CarController car, Drive424PairAdmission admission, Drive424PairClient connection)
+        static void Attach(Perrinn424CarController car, Drive424PairAdmission admission, Drive424PairClient connection, bool repositionOnJoin = true)
         {
             if (car.GetComponent<Drive424PairRuntime>() != null) throw new InvalidOperationException("A paired session already exists on this car.");
             var component = car.gameObject.AddComponent<Drive424PairRuntime>();
@@ -89,7 +89,7 @@ namespace Perrinn.Drive424
             component.owner = car; component.scene = car.gameObject.scene.handle;
             component.previousBackground = Application.runInBackground; Application.runInBackground = true;
             // Separate the two starting cars on the centreline. The host keeps the authored start.
-            if (admission.slot == 1) {
+            if (repositionOnJoin && admission.slot == 1) {
                 var body = car.GetComponent<Rigidbody>(); Vector3 start = body.position - body.rotation * Vector3.forward * 12;
                 if (!Drive424PairClone.ClearSpawn(car, start, body.rotation, true)) throw new InvalidOperationException("The second starting position is blocked.");
                 car.Reposition(start, body.rotation); body.velocity = Vector3.zero; body.angularVelocity = Vector3.zero;

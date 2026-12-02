@@ -24,7 +24,7 @@ public sealed class Drive424BotFadeRenderTests
             bot.AddComponent<Drive424DriverLabel>().Initialize(bot.transform,
                 new Drive424AppearanceData { displayName = "Bot", colourId = "coral" });
             foreach (var child in bot.GetComponentsInChildren<Transform>()) child.gameObject.layer = 31;
-            using var overlap = new Drive424BotOverlap(owner.GetComponentInChildren<Collider>(), bot.GetComponentInChildren<Collider>());
+            using var overlap = new Drive424CarOverlap(owner.GetComponentInChildren<Collider>(), bot.GetComponentInChildren<Collider>());
             float low = 0, high = 5;
             // A fixed sixteen-step search positions the real authored convex hulls at half fade.
             for (int step = 0; step < 16; step++) {

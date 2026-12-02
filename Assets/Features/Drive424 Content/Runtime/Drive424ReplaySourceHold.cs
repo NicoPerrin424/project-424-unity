@@ -18,6 +18,7 @@ namespace Perrinn.Drive424
         readonly bool paused;readonly CollisionDetectionMode[] collisionModes;
         public Drive424ReplaySourceHold(Perrinn424CarController source)
         {
+            Drive424CarVisibility.ReleaseView(source.transform);
             this.source=source;paused=source.paused;
             rendering=new Drive424CloneRendering(source.gameObject);
             renderers=source.GetComponentsInChildren<Renderer>(true);rendered=new bool[renderers.Length];

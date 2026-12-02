@@ -152,6 +152,7 @@ namespace Perrinn.Drive424
         public bool FollowVehicle(Transform target)
         {
             if (!Active || !target) return false;
+            Drive424CarVisibility.PrepareView(owner, target);
             if (!replayOutput) { replayOutput=controller.mainCamera.gameObject.AddComponent<Drive424ReplayCameraOutput>();replayOutput.Bind(controller,owner); }
             replayOutput.Followed=target;
             foreach(var director in directors)if(director.Value)director.Value.EvaluationClock=()=>Time.unscaledTime;
@@ -182,6 +183,7 @@ namespace Perrinn.Drive424
         }
         public void ReleaseVehicle()
         {
+            Drive424CarVisibility.ReleaseView(owner);
             if (replayPhysics) { replayPhysics.enabled = false; Object.DestroyImmediate(replayPhysics); }
             if (proxy) proxy.transform.SetParent(null, true);
             if (replayOutput) replayOutput.Followed=null;
@@ -199,6 +201,7 @@ namespace Perrinn.Drive424
         public bool FollowPose(Transform target,Vector3 position,Quaternion rotation)
         {
             if (!Active || !target || !target.gameObject.activeInHierarchy || !proxy || !controller || !rig) return false;
+            Drive424CarVisibility.PrepareView(owner, target);
             proxy.transform.SetPositionAndRotation(position,rotation);
             proxy.transform.localScale = target.lossyScale;
             if (followed != target) { followed = target; rig.ResetCamera(); }
@@ -208,6 +211,7 @@ namespace Perrinn.Drive424
         public void Dispose()
         {
             if (disposed) return; disposed = true;
+            Drive424CarVisibility.ReleaseView(owner);
             if (bound) {
                 if (controller) controller.SetMode(CameraController.Mode.Driver);
                 foreach (var shot in shots) if (shot.Camera) { shot.Camera.LookAt = shot.LookAt; shot.Camera.Follow = shot.Follow; }
