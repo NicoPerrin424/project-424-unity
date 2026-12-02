@@ -55,6 +55,7 @@ def main():
     output.mkdir(parents=True)
     command = [sys.executable, '-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir', '--windowed',
                '--target-arch', 'universal2', '--argv-emulation', '--name', 'Drive424Launcher', '--osx-bundle-identifier', 'com.perrinn.drive424.launcher',
+               '--add-data', str(tool / 'setup_defaults_catalogue.json') + ':.',
                '--distpath', str(output / 'dist'), '--workpath', str(output / 'work'), '--specpath', str(output),
                str(tool / 'mac_launcher.py')]
     subprocess.run(command, check=True, timeout=180)
