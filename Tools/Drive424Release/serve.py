@@ -84,7 +84,7 @@ class Connection(ThreadingHTTPServer):
         self.pair_api=locals().get('base',{}).get('pairSessionApi')==1
         self.recording_replay_api=locals().get('base',{}).get('recordingReplayApi')==1
         self.car_setup_api=locals().get('base',{}).get('carSetupApi',0)
-        if type(self.car_setup_api) is not int or self.car_setup_api not in (1,2,3,4,5):self.car_setup_api=0
+        if type(self.car_setup_api) is not int or self.car_setup_api not in (1,2,3,4,5,6):self.car_setup_api=0
         self.setup_menu_api=locals().get('base',{}).get('carSetupMenuApi')==1
         self.game_radio_api=locals().get('base',{}).get('gameRadioApi')==1
         self.pair_appearance_api=self.pair_api and locals().get('base',{}).get('pairAppearanceApi')==1
@@ -93,7 +93,7 @@ class Connection(ThreadingHTTPServer):
         except (OSError,ValueError):self.launcher_id=None
         self.process_watch=None;self.drive_expires_at=0;self.lap_watch=None
         self.process_lock=threading.Lock()
-        self.setup_lock=threading.Lock();self.lock=threading.Lock();self.closing=threading.Event()
+        self.defaults_lock=threading.Lock();self.setup_lock=threading.Lock();self.lock=threading.Lock();self.closing=threading.Event()
         self.token=None;self.origin=None;self.expires=0;self.approvals=[];self.app=None;self.pending=None;self.get_slots=threading.BoundedSemaphore(2);self.base_stamp=None
         self.browser_approval=BrowserApproval(self.store.root)
         self.approved_browser=None
@@ -320,6 +320,8 @@ class Connection(ThreadingHTTPServer):
             if ('carSetup' in appearance and getattr(self,'car_setup_api',0)<3
                     and any(appearance['carSetup'].get(k,d)!=d for k,d in [('brakingSlipTarget',10),('brakingStrength',100)])):
                 raise ValueError('Update Drive 424 before applying braking slip control settings.')
+            if appearance.get('carSetup',{}).get('defaults') is not None and getattr(self,'car_setup_api',0)<6:
+                raise ValueError('Update the base for PERRINN defaults.')
             if 'carSetup' in appearance and not getattr(self,'car_setup_api',False):
                 raise ValueError('Update Drive 424 to apply car setups.')
             if ('carSetup' in appearance and getattr(self,'car_setup_api',0)<5
@@ -453,8 +455,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header('X-Drive424-Mac-Installer','1')
             self.send_header('Cache-Control','no-store');self.end_headers();return
         url=urlsplit(self.path)
-        if url.path not in ('/api/releases','/api/approve','/api/status','/api/process','/api/drive-laps','/api/action','/api/content','/api/launcher','/api/launcher-content','/api/laps','/api/lap-package','/api/reference','/api/setup','/api/radio','/api/radio-wait'):return self.respond(404,{'error':'Unknown operation.'},origin)
-        operation_lock=server.radio_wait_lock if url.path=='/api/radio-wait' else server.radio_lock if url.path=='/api/radio' else server.setup_lock if url.path=='/api/setup' else server.process_lock if url.path=='/api/process' else server.lap_lock if url.path in ('/api/laps','/api/lap-package','/api/drive-laps') else server.lock
+        if url.path not in ('/api/releases','/api/approve','/api/status','/api/process','/api/drive-laps','/api/action','/api/content','/api/launcher','/api/launcher-content','/api/laps','/api/lap-package','/api/reference','/api/setup','/api/setup-defaults','/api/radio','/api/radio-wait'):return self.respond(404,{'error':'Unknown operation.'},origin)
+        operation_lock=server.defaults_lock if url.path=='/api/setup-defaults' else server.radio_wait_lock if url.path=='/api/radio-wait' else server.radio_lock if url.path=='/api/radio' else server.setup_lock if url.path=='/api/setup' else server.process_lock if url.path=='/api/process' else server.lap_lock if url.path in ('/api/laps','/api/lap-package','/api/drive-laps') else server.lock
         if not operation_lock.acquire(blocking=False):return self.respond(409,{'error':'Wait for the current operation to finish.'},origin)
         try:
             if server.closing.is_set():return self.respond(409,{'error':'The launcher is updating.'},origin)
@@ -470,7 +472,7 @@ class Handler(BaseHTTPRequestHandler):
                 if server.approved_browser and not server.browser_approval.accepts(server.approved_browser):
                     return self.respond(401,{'error':'Connect to approve this computer again.'},origin)
             length=int(self.headers.get('Content-Length','0'))
-            if self.headers.get('Transfer-Encoding') or not 0<length<=(MAX_REFERENCE if url.path=='/api/reference' and self.headers.get('Content-Type')=='application/octet-stream' else CHUNK if url.path in ('/api/content','/api/launcher-content') else MAX_SELECTION if url.path=='/api/releases' else MAX_APPEARANCE+1024 if url.path=='/api/action' else 2048 if url.path=='/api/launcher' else 512):raise ValueError('Invalid request size.')
+            if self.headers.get('Transfer-Encoding') or not 0<length<=(MAX_REFERENCE if url.path=='/api/reference' and self.headers.get('Content-Type')=='application/octet-stream' else CHUNK if url.path in ('/api/content','/api/launcher-content') else MAX_SELECTION if url.path=='/api/releases' else MAX_APPEARANCE+1024 if url.path=='/api/action' else 2048 if url.path=='/api/launcher' else 8192 if url.path=='/api/setup-defaults' else 512):raise ValueError('Invalid request size.')
             if url.path=='/api/reference' and self.headers.get('Content-Type')=='application/octet-stream':
                 if server.running():raise ValueError('Close the simulation before changing its reference.')
                 query=parse_qs(url.query,strict_parsing=True)
@@ -531,6 +533,12 @@ class Handler(BaseHTTPRequestHandler):
                         token=server.token
                         result=radio.wait(body['session'],lambda:server.running() and server.game_radio is radio and server.token==token and time.monotonic()<server.expires and not server.closing.is_set(),self.cancelled)
                     else:raise ValueError('Invalid game radio operation.')
+                elif url.path=='/api/setup-defaults':
+                    mailbox=server.setup_mailbox
+                    if (not server.running() or not mailbox or server.car_setup_api<6
+                            or set(body)!={'accountUid','defaults'} or body['accountUid']!=mailbox.owner):
+                        raise ValueError('PERRINN defaults connection unavailable.')
+                    mailbox.defaults(body['defaults']);result={'updated':True}
                 elif url.path=='/api/setup':
                     mailbox=server.setup_mailbox
                     if not server.running() or not mailbox or body.get('accountUid')!=mailbox.owner:raise ValueError('Setup connection unavailable.')
@@ -570,7 +578,7 @@ class Handler(BaseHTTPRequestHandler):
                         threading.Thread(target=server.shutdown,daemon=True).start()
                         return
                     else:raise ValueError('Unknown launcher operation.')
-                elif url.path in ('/api/laps','/api/lap-package','/api/reference','/api/setup','/api/radio','/api/radio-wait'):
+                elif url.path in ('/api/laps','/api/lap-package','/api/reference','/api/setup','/api/setup-defaults','/api/radio','/api/radio-wait'):
                     fields = {'accountUid','lapId','competitionId'}
                     if set(body) not in (fields, fields | {'recordedLocalDate'}) or ('recordedLocalDate' in body and not isinstance(body['recordedLocalDate'],str)):
                         raise ValueError('Invalid lap request.')

@@ -44,6 +44,12 @@ def appearance_arguments(root, value, owner):
 
 
 def validate_car_setup(value):
+    defaults = value.get('defaults') if isinstance(value, dict) else None
+    if isinstance(value, dict) and 'defaults' in value:
+        value = {k: v for k, v in value.items() if k != 'defaults'}
+        if defaults is not None:
+            from setup_defaults import validate_defaults
+            validate_defaults(defaults)
     bounds = {'flap': (-10, 10), 'brake': (0, 100), 'drive': (0, 100), 'regen': (0, 100),
               'throttle': (1, 2), 'pedal': (1, 2), 'overrunTorque': (-1000, 0),
               'overrunBalance': (0, 100), 'hydraulicGain': (0, 200)}
@@ -74,4 +80,4 @@ def validate_car_setup(value):
         if key in value and value[key] % 1:raise ValueError('Invalid slip target increment.')
     for key in ('tcStrength', 'brakingStrength'):
         if key in value and value[key] % 25:raise ValueError('Invalid slip authority increment.')
-    return dict(value)
+    return dict(value, **({'defaults': defaults} if defaults is not None else {}))

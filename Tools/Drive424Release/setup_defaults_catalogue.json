@@ -1,0 +1,939 @@
+{
+  "schemaVersion": 1,
+  "modelRevision": 1,
+  "parameters": [
+    {
+      "id": "carColour",
+      "value": "white",
+      "options": [
+        "white",
+        "silver",
+        "blue",
+        "teal",
+        "sage",
+        "gold",
+        "sand",
+        "coral",
+        "lilac",
+        "graphite",
+        "midnight-blue",
+        "racing-green",
+        "deep-teal",
+        "burnt-copper",
+        "petrol-blue"
+      ]
+    },
+    {
+      "id": "simulationVolume",
+      "value": 100,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "tcSlipTarget",
+      "value": 10,
+      "min": 5,
+      "max": 20,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "brakingSlipTarget",
+      "value": 10,
+      "min": 5,
+      "max": 20,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "brakingStrength",
+      "value": 100,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "tcStrength",
+      "value": 100,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "flap",
+      "value": 3.5,
+      "min": -10,
+      "max": 10,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "brake",
+      "value": 67,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "drive",
+      "value": 50,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "regen",
+      "value": 67,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "throttle",
+      "value": 1.6,
+      "min": 1,
+      "max": 2,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "pedal",
+      "value": 1,
+      "min": 1,
+      "max": 2,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "overrunTorque",
+      "value": -350,
+      "min": -1000,
+      "max": 0,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "overrunPower",
+      "value": -50,
+      "min": -200,
+      "max": 0,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "overrunBalance",
+      "value": 12,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "hydraulicGain",
+      "value": 100,
+      "min": 0,
+      "max": 200,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "regenGain",
+      "value": 33,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "regenShape",
+      "value": 0.75,
+      "min": 0.1,
+      "max": 4,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "driveShape",
+      "value": 2,
+      "min": 0.1,
+      "max": 4,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "packPower",
+      "value": 800,
+      "min": 0,
+      "max": 1200,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "packRegen",
+      "value": 500,
+      "min": 0,
+      "max": 1000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "motorFrontPower",
+      "value": 400,
+      "min": 0,
+      "max": 800,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "motorRearPower",
+      "value": 400,
+      "min": 0,
+      "max": 800,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "motorFrontSpeed",
+      "value": 2800,
+      "min": 0,
+      "max": 5000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "motorRearSpeed",
+      "value": 2800,
+      "min": 0,
+      "max": 5000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "clutch",
+      "value": 10,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "speedLimiter",
+      "value": 100,
+      "min": 0,
+      "max": 150,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "limiterRamp",
+      "value": 3,
+      "min": 0,
+      "max": 50,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "powerRampStart",
+      "value": 100,
+      "min": 0,
+      "max": 300,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "powerRampEnd",
+      "value": 200,
+      "min": 0,
+      "max": 300,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "batteryCapacity",
+      "value": 55,
+      "min": 0,
+      "max": 200,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "thermalEfficiency",
+      "value": 90,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "radiatorAirFlow",
+      "value": 2.1,
+      "min": 0,
+      "max": 20,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "airFlowExponent",
+      "value": 1.17,
+      "min": 0,
+      "max": 5,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "heatDissipation",
+      "value": 1692,
+      "min": 0,
+      "max": 10000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "ambientTemperature",
+      "value": 25,
+      "min": -50,
+      "max": 70,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "moduleFluidExchange",
+      "value": 5,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "moduleHeatCapacity",
+      "value": 24700,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "numberOfModules",
+      "value": 10,
+      "min": 1,
+      "max": 100,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "inertiaFront",
+      "value": 1,
+      "min": 0,
+      "max": 5,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "muFront",
+      "value": 1,
+      "min": 0,
+      "max": 5,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "efficiencyZeroFront",
+      "value": 85,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "efficiencyPeakFront",
+      "value": 96,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "efficiencySpeedFront",
+      "value": 2000,
+      "min": 0,
+      "max": 5000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "torqueCapPowerFront",
+      "value": 900,
+      "min": 0,
+      "max": 1500,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "inertiaRear",
+      "value": 1,
+      "min": 0,
+      "max": 5,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "muRear",
+      "value": 1,
+      "min": 0,
+      "max": 5,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "efficiencyZeroRear",
+      "value": 85,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "efficiencyPeakRear",
+      "value": 96,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "efficiencySpeedRear",
+      "value": 2000,
+      "min": 0,
+      "max": 5000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "torqueCapPowerRear",
+      "value": 900,
+      "min": 0,
+      "max": 1500,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "totalMass",
+      "value": 900,
+      "min": 0,
+      "max": 10000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "weightDistribution",
+      "value": 48.02666666666667,
+      "min": 0,
+      "max": 100,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "unsprungFront",
+      "value": 40,
+      "min": 0,
+      "max": 10000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "unsprungRear",
+      "value": 40,
+      "min": 0,
+      "max": 10000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "comVertical",
+      "value": 300,
+      "min": 0,
+      "max": 10000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "pitchInertia",
+      "value": 1182,
+      "min": 0,
+      "max": 10000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "yawInertia",
+      "value": 1280,
+      "min": 0,
+      "max": 10000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "rollInertia",
+      "value": 131,
+      "min": 0,
+      "max": 10000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "pushrodFront",
+      "value": 40,
+      "min": 25,
+      "max": 55,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "pushrodRear",
+      "value": 55,
+      "min": 40,
+      "max": 70,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "springFront",
+      "value": 230,
+      "min": 100,
+      "max": 400,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "springRear",
+      "value": 200,
+      "min": 100,
+      "max": 400,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlongitudinalPeakSlip",
+      "value": 8,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlongitudinalPeakFriction",
+      "value": 1.55,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlongitudinalLimitSlip",
+      "value": 100,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlongitudinalLimitFriction",
+      "value": 1.2,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlongitudinalA",
+      "value": 1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlongitudinalB",
+      "value": 1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlongitudinalC",
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlateralPeakSlip",
+      "value": 6,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlateralPeakFriction",
+      "value": 1.46,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlateralLimitSlip",
+      "value": 90,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlateralLimitFriction",
+      "value": 1.2,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlateralA",
+      "value": 1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlateralB",
+      "value": 1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlateralC",
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontcombinationShapeFactor",
+      "value": 2,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontnominalLoad",
+      "value": 6000,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlongitudinalLoadSensMax",
+      "value": 1.367,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlongitudinalLoadSensMin",
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlongitudinalZeroLoadPeak",
+      "value": 1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlongitudinalLoadSensOnly",
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "boolean": true,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlateralLoadSensMax",
+      "value": 1.367,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlateralLoadSensMin",
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontlateralZeroLoadPeak",
+      "value": 1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontmaxAdherentVelocity",
+      "value": 0.1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontzeroVSlipVelocity",
+      "value": 0.2,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreFrontrollingResistance",
+      "value": 0.02,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlongitudinalPeakSlip",
+      "value": 8,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlongitudinalPeakFriction",
+      "value": 1.6,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlongitudinalLimitSlip",
+      "value": 100,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlongitudinalLimitFriction",
+      "value": 1.2,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlongitudinalA",
+      "value": 1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlongitudinalB",
+      "value": 1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlongitudinalC",
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlateralPeakSlip",
+      "value": 6,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlateralPeakFriction",
+      "value": 1.51,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlateralLimitSlip",
+      "value": 90,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlateralLimitFriction",
+      "value": 1.2,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlateralA",
+      "value": 1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlateralB",
+      "value": 1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlateralC",
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearcombinationShapeFactor",
+      "value": 2,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearnominalLoad",
+      "value": 6000,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlongitudinalLoadSensMax",
+      "value": 1.367,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlongitudinalLoadSensMin",
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlongitudinalZeroLoadPeak",
+      "value": 1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlongitudinalLoadSensOnly",
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "boolean": true,
+      "live": false
+    },
+    {
+      "id": "tyreRearlateralLoadSensMax",
+      "value": 1.367,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlateralLoadSensMin",
+      "value": 0,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearlateralZeroLoadPeak",
+      "value": 1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearmaxAdherentVelocity",
+      "value": 0.1,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearzeroVSlipVelocity",
+      "value": 0.2,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    },
+    {
+      "id": "tyreRearrollingResistance",
+      "value": 0.02,
+      "min": 0,
+      "max": 100000,
+      "boolean": false,
+      "live": false
+    }
+  ]
+}

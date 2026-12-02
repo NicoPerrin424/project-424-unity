@@ -20,7 +20,7 @@ namespace Perrinn424.UI
         public Transform Page=>assignments.Listening?assignments.Page:Root;
         readonly Dictionary<string,Button> areaButtons=new Dictionary<string,Button>();
         readonly List<Action> refresh=new List<Action>();readonly List<CarSetupPlot> plots=new List<CarSetupPlot>();
-        string area="overview";bool wasPending,appliedForSave;Transform lastSelection;
+        string defaultRevision;string area="overview";bool wasPending,appliedForSave;Transform lastSelection;
         Drive424SetupMailbox Mailbox=>model.Car?model.Car.GetComponent<Drive424SetupMailbox>():null;
         bool Busy=>Mailbox && Mailbox.Pending;
         Button[] pageButtons=new Button[0],visibleButtons=new Button[0];
@@ -79,7 +79,7 @@ namespace Perrinn424.UI
             var car=Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
             assignments.Bind(car);
             if(!model.Load(car)){Root.gameObject.SetActive(true);Build(area);status.text=model.Error;return;}
-            Root.gameObject.SetActive(true);Build(area);
+            defaultRevision=model.DefaultRevision;Root.gameObject.SetActive(true);Build(area);
             status.text=Mailbox?Mailbox.Status:"Connect from Drive 424 to save your setup.";
         }
         void Move(float amount) {float y=Mathf.Clamp(content.anchoredPosition.y+amount,0,Mathf.Max(0,content.sizeDelta.y-viewport.rect.height));content.anchoredPosition=new Vector2(0,y);}
@@ -134,6 +134,9 @@ namespace Perrinn424.UI
         }
         public void Tick() {
             if(!IsOpen)return;
+            if(defaultRevision!=model.DefaultRevision && !Busy && model.RefreshRunning()) {
+                defaultRevision=model.DefaultRevision;foreach(var action in refresh)action();foreach(var plot in plots)plot.SetVerticesDirty();
+            }
             assignments.Tick();
             if(material==null && EventSystem.current) {
                 var selected=EventSystem.current.currentSelectedGameObject?.transform;
@@ -151,7 +154,7 @@ namespace Perrinn424.UI
             foreach(var button in areaButtons.Values)button.interactable=!assignments.Listening;
             Back.interactable=!assignments.Listening;
             if(wasPending!=Busy){wasPending=Busy;foreach(var action in refresh)action();}
-            revert.interactable=!Busy && !assignments.Mode && (area=="overview"?model.Colour!="white":SetupMenuDefinition.Shared.parameters.Any(p=>p.area==area && p.live && Math.Abs(model.Values[p.id]-p.value)>.0001));
+            revert.interactable=!Busy && !assignments.Mode && (area=="overview"?model.Colour!=model.DefaultColour:SetupMenuDefinition.Shared.parameters.Any(p=>p.area==area && p.live && Math.Abs(model.Values[p.id]-model.Default(p))>.0001));
             var mailbox=model.Car?model.Car.GetComponent<Drive424SetupMailbox>():null;
             save.interactable=model.CanApply && mailbox && !mailbox.Pending && !assignments.Mode;RefreshPresentation();
             if(assignments.Mode)status.text=assignments.Error??"Select + or − to assign a button.";
@@ -187,7 +190,7 @@ namespace Perrinn424.UI
             else {for(int i=0;i<graphs.Length;i++)Graph(graphs[i],i%2*378,(i/2)*260,366);y=((graphs.Length+1)/2)*260;}
             if(area=="overview") {
                 var label=style.Label(content,"Car colour",0,y,700,36,20,Color.white);
-                refresh.Add(()=>label.text="Car colour  "+(definition.colours.FirstOrDefault(c=>c.id==model.Colour)?.name??model.Colour)+(model.Colour=="white"?"":" (White)"));y+=48;
+                refresh.Add(()=>label.text="Car colour  "+(definition.colours.FirstOrDefault(c=>c.id==model.Colour)?.name??model.Colour)+(model.Colour==model.DefaultColour?"":" ("+(definition.colours.FirstOrDefault(c=>c.id==model.DefaultColour)?.name??model.DefaultColour)+")"));y+=48;
                 var less=style.Button(content,"−",310,y-48,36,44,()=>Colour(-1));
                 var more=style.Button(content,"+",502,y-48,36,44,()=>Colour(1));
                 Binding(less,"carColour",-1);Binding(more,"carColour",1);
@@ -245,8 +248,8 @@ namespace Perrinn424.UI
             string controlName=string.IsNullOrEmpty(d.accessibleName)?(string.IsNullOrEmpty(d.axle)?d.name:d.axle+" "+d.name):d.accessibleName;
             minus.gameObject.name="Decrease "+controlName;plus.gameObject.name="Increase "+controlName;
             if(d.live){Binding(minus,d.id,-1);Binding(plus,d.id,1);}
-            refresh.Add(()=>{float current=model.Values[d.id];bool changed=Math.Abs(current-d.value)>.0001;
-                value.text=d.Format(current)+d.unit+(changed?" ("+d.Format(d.value)+")":"");value.color=changed?SetupMenuDefinition.Shared.Accent:Color.white;
+            refresh.Add(()=>{float current=model.Values[d.id];bool changed=Math.Abs(current-model.Default(d))>.0001;
+                value.text=d.Format(current)+d.unit+(changed?" ("+d.Format(model.Default(d))+")":"");value.color=changed?SetupMenuDefinition.Shared.Accent:Color.white;
                 minus.interactable=!Busy && !assignments.Listening && d.live && (assignments.Mode || current>d.min);plus.interactable=!Busy && !assignments.Listening && d.live && (assignments.Mode || current<d.max);});
         }
         void Colour(int direction) {

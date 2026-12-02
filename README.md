@@ -89,6 +89,8 @@ Open `Assets/Scenes/424 Silverstone Scene.unity` and press Play. Use **Q** for a
 
 Drive 424 packages Nordschleife and Silverstone as downloadable content for a shared Mac/Windows base. [Release builds, setup and validation](Tools/Drive424Release/README.md).
 
+Shared PERRINN car setup defaults are loaded through the paired browser with protocol 6 and can update the running car. Personal overrides and in-game adjustments are preserved; owned settings restore on disconnect. An interactive Play Mode entry attempts browser pairing once by default. **PERRINN 424 → Simulation → Connect on Play** disables it locally; sign-in and browser connection approval remain explicit. Batch tests do not open a browser. The [shared-defaults contract](https://github.com/PERRINN/client-web/blob/master/data-model.md#perrinn-car-setup-defaults) owns persistence, permissions, live-update bounds and competition compatibility.
+
 ## How to drive the 424
 
 1. Open one of the scenes in the Scenes folder and Play it.

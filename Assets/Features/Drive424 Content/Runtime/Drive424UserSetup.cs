@@ -15,9 +15,11 @@ namespace Perrinn.Drive424
         public float brakingSlipTarget = 10f, brakingStrength = 100f;
         public float simulationVolume = 100f;
         public float pushrodFront = 40f, pushrodRear = 55f;
+        public Drive424DefaultSetupData defaults;
         public void Validate()
         {
             if (schemaVersion != 1 || modelRevision != 1) throw new InvalidDataException("Unsupported car setup.");
+            defaults?.Validate();
             Range(flap, -10, 10); Range(brake, 0, 100); Range(drive, 0, 100); Range(regen, 0, 100);
             Range(throttle, 1, 2); Range(pedal, 1, 2); Range(overrunTorque, -1000, 0);
             Slip(tcSlipTarget,tcStrength); Slip(brakingSlipTarget,brakingStrength);
@@ -60,6 +62,7 @@ namespace Perrinn.Drive424
         VPKinematicWheelCollider[] wheels;
         float[] originalShims;
         float originalFlap, originalTcSlip, originalTcStrength, originalBrakingSlip, originalBrakingStrength;
+        Drive424DefaultSetup baseline;
         public static Drive424UserSetup Apply(GameObject target, Drive424UserSetupData data)
         {
             if (data == null) return null;
@@ -85,6 +88,8 @@ namespace Perrinn.Drive424
                 for (int i = 0; i < 4; i++) result.originalShims[i] = result.wheels[i].suspensionTravel.offset;
                 if (result.fileSetup) result.fileSetup.enabled = false;
                 result.owned = Instantiate(original); result.owned.hideFlags = HideFlags.DontSave;
+                car.SetTorqueMap(result.owned);
+                if (data.defaults != null) result.baseline = Drive424DefaultSetup.Attach(car, data.defaults);
                 var map = result.owned.settings;
                 map.hydraulicBrakeBalance = data.brake / 100f; map.powerBalanceDrive = data.drive / 100f;
                 map.powerBalanceRegen = data.regen / 100f; map.powerBalanceOverrun = data.overrunBalance / 100f;
@@ -151,6 +156,7 @@ namespace Perrinn.Drive424
         void OnDestroy() => Restore();
         void Restore()
         {
+            if (baseline) baseline.Dispose(); baseline = null;
             if(volumeOwned){AudioListener.volume=originalVolume;volumeOwned=false;}
             if (originalShims != null && wheels != null)
                 for (int i = 0; i < 4; i++) if (wheels[i]) wheels[i].suspensionTravel.offset = originalShims[i];

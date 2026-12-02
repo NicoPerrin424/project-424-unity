@@ -47,6 +47,34 @@ class CircuitTests(unittest.TestCase):
             (self.root/'release.json').write_text(json.dumps(dict(self.config,**patch_value)))
             with self.assertRaises(ValueError):ReleaseStore(self.root/'release.json',self.root/'Other')
 
+    def test_live_defaults_do_not_wait_for_the_save_mailbox_and_require_full_owner_permission(self):
+        from unittest.mock import Mock
+        from setup_defaults import NUMBERS
+        from setup_mailbox import SetupMailbox
+        server=Connection(self.root,data=self.root/'DefaultsApi',confirm=lambda *_:True,port=0)
+        server.token='synthetic';server.origin='http://localhost:4200';server.expires=10**20;server.car_setup_api=6
+        player=Mock();player.poll.return_value=None;server.app=player
+        server.setup_mailbox=SetupMailbox(server.store.root,'alice')
+        value=dict(schemaVersion=1,modelRevision=1,revision='a'*64,colourId='white',values=[d['value'] for d in NUMBERS],overrideIds=[])
+        body={'accountUid':'alice','defaults':value}
+        self.assertGreater(len(json.dumps(body)),512)
+        thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
+        def call(data,token='synthetic',origin='http://localhost:4200'):
+            client=http.client.HTTPConnection('127.0.0.1',server.server_address[1],timeout=3)
+            try:
+                client.request('POST','/api/setup-defaults',json.dumps(data),{'Origin':origin,'Authorization':'Bearer '+token,'Content-Type':'application/json'})
+                response=client.getresponse();response.read();return response.status
+            finally:client.close()
+        try:
+            server.setup_lock.acquire()
+            self.assertEqual(call(body),200,'a pending save wait cannot block a defaults update')
+            self.assertEqual(call(body,token='read-only'),401)
+            self.assertEqual(call(body,origin='https://other.example'),403)
+            self.assertEqual(call(dict(body,accountUid='bob')),400)
+            player.poll.return_value=0;self.assertEqual(call(body),400)
+        finally:
+            server.setup_lock.release();server.shutdown();server.server_close();thread.join(timeout=3)
+
     def test_game_radio_requires_origin_account_approval_and_the_owned_running_player(self):
         import socket,time
         from game_radio import GameRadio

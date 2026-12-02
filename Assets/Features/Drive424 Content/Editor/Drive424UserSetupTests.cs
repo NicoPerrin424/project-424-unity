@@ -11,6 +11,78 @@ namespace Perrinn.Drive424.EditorTools
 {
     public class Drive424UserSetupTests
     {
+        [Serializable] sealed class TestRelease {public Drive424Competition competition;}
+        [Test] public void SharedDefaultsApplyLivePreservePersonalValuesAndRestoreOwnedAssets() {
+            var root=PrefabUtility.LoadPrefabContents("Assets/424 Setups/PERRINN 424 base.prefab");
+            float volume=AudioListener.volume;AudioListener.volume=1;
+            Drive424UserSetup owned=null;int applying=0;
+            Action<Perrinn424CarController> watch=c=>applying++;
+            Drive424CarSetupModel.Applying+=watch;
+            try {
+                var car=root.GetComponent<Perrinn424CarController>();
+                var reader=new Drive424SetupReader(car);Assert.That(reader.Capture(),Is.True,reader.Error);
+                var original=(float[])reader.Values.Clone();var map=car.torqueMap;var tyres=car.frontTires;var com=car.centerOfMass.localPosition;var mass=car.GetComponent<Rigidbody>().mass;
+                var model=new Drive424CarSetupModel();Assert.That(model.Load(car),Is.True,model.Error);
+                var data=model.Data();data.brake=63;
+                data.defaults=new Drive424DefaultSetupData {revision=new string('a',64),colourId="white",overrideIds=new[]{"brake"},
+                    values=Array.ConvertAll(Drive424DefaultCatalogue.All,d=>d.Default)};
+                owned=Drive424UserSetup.Apply(root,data);
+                Assert.That(car.frontTires,Is.Not.SameAs(tyres));Assert.That(car.torqueMap,Is.Not.SameAs(map));
+                var defaults=car.GetComponent<Drive424DefaultSetup>();Assert.That(defaults,Is.Not.Null);
+                Assert.That(reader.Capture(),Is.True);Assert.That(reader.FrozenMatches,Is.True);
+                var official=JsonUtility.FromJson<Drive424OfficialSetup>(JsonUtility.FromJson<TestRelease>(System.IO.File.ReadAllText("Tools/Drive424Release/release.json")).competition.setupJson);
+                var actual=new Perrinn424RuntimeSetup.Setup();Assert.That(Perrinn424RuntimeSetup.CaptureSetup(car,actual),Is.True);
+                Assert.That(Drive424LapSetup.Permitted(official,actual,car.reverseGearLimiter),Is.True,"Applying unchanged cloud defaults must retain competition compatibility");
+                Assert.That(model.Load(car),Is.True);model.Values["throttle"]=1.9f;
+                var next=JsonUtility.FromJson<Drive424DefaultSetupData>(JsonUtility.ToJson(data.defaults));next.revision=new string('b',64);
+                next.values[Drive424DefaultCatalogue.Index("brake")]=60;
+                next.values[Drive424DefaultCatalogue.Index("drive")]=55;
+                next.values[Drive424DefaultCatalogue.Index("packPower")]=825;
+                next.values[Drive424DefaultCatalogue.Index("tyreFrontlongitudinalPeakFriction")]=1.65f;
+                defaults.UpdateDefaults(next);
+                Assert.That(reader.Capture(),Is.True,reader.Error);
+                Assert.That(model.RefreshRunning(),Is.True);Assert.That(model.Values["drive"],Is.EqualTo(55));Assert.That(model.Values["throttle"],Is.EqualTo(1.9f),"An open setup draft survives a live defaults update");
+                Assert.That(reader.Map.hydraulicBrakeBalance,Is.EqualTo(.63f));
+                Assert.That(reader.Map.powerBalanceDrive,Is.EqualTo(.55f));Assert.That(reader.Map.packPowerMax,Is.EqualTo(825));
+                Assert.That(reader.FrontTyres.longitudinalPeakFriction,Is.EqualTo(1.65f));
+                Assert.That(reader.FrozenMatches,Is.False,"Changed frozen physics cannot post against the published competition");
+                Assert.That(applying,Is.EqualTo(1));
+                var audio=JsonUtility.FromJson<Drive424DefaultSetupData>(JsonUtility.ToJson(next));audio.revision=new string('c',64);
+                audio.values[Drive424DefaultCatalogue.Index("simulationVolume")]=50;defaults.UpdateDefaults(audio);
+                Assert.That(AudioListener.volume,Is.EqualTo(.5f));Assert.That(applying,Is.EqualTo(1));
+                var invalid=JsonUtility.FromJson<Drive424DefaultSetupData>(JsonUtility.ToJson(next));invalid.values[0]=float.NaN;
+                Assert.Throws<System.IO.InvalidDataException>(()=>defaults.UpdateDefaults(invalid));
+                owned.Dispose();owned=null;
+                Assert.That(car.frontTires,Is.SameAs(tyres));Assert.That(car.torqueMap,Is.SameAs(map));
+                Assert.That(car.centerOfMass.localPosition,Is.EqualTo(com));Assert.That(car.GetComponent<Rigidbody>().mass,Is.EqualTo(mass));
+                Assert.That(reader.Capture(),Is.True,reader.Error);
+                for(int i=0;i<original.Length;i++)Assert.That(reader.Values[i],Is.EqualTo(original[i]).Within(.001),Drive424SetupCatalogue.All[i].Id);
+            } finally {
+                Drive424CarSetupModel.Applying-=watch;if(owned)owned.Dispose();AudioListener.volume=volume;
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+        [UnityTest] public IEnumerator SharedDefaultsKeepTheRunningPhysicsAndPersonalChanges() {
+            EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+            yield return new EnterPlayMode();
+            yield return null;
+            var car=UnityEngine.Object.FindObjectOfType<Perrinn424CarController>();
+            var model=new Drive424CarSetupModel();Assert.That(model.Load(car),Is.True,model.Error);
+            var data=model.Data();data.defaults=new Drive424DefaultSetupData {revision=new string('a',64),colourId="white",overrideIds=new string[0],values=Array.ConvertAll(Drive424DefaultCatalogue.All,d=>d.Default)};
+            var map=car.torqueMap;var tyre=car.frontTires;var bus=car.data;var wheel=car.wheelState[0];
+            var owned=Drive424UserSetup.Apply(car.gameObject,data);
+            var next=JsonUtility.FromJson<Drive424DefaultSetupData>(JsonUtility.ToJson(data.defaults));next.revision=new string('b',64);
+            next.values[Drive424DefaultCatalogue.Index("packPower")]=825;
+            next.values[Drive424DefaultCatalogue.Index("tyreFrontlongitudinalPeakFriction")]=1.65f;
+            car.GetComponent<Drive424DefaultSetup>().UpdateDefaults(next);
+            Assert.That(car.data,Is.SameAs(bus));Assert.That(car.wheelState[0],Is.SameAs(wheel));
+            yield return ObservePhysics(.5f);
+            Assert.That(float.IsNaN(car.GetComponent<Rigidbody>().velocity.magnitude),Is.False);
+            var reader=new Drive424SetupReader(car);Assert.That(reader.Capture(),Is.True,reader.Error);Assert.That(reader.Map.packPowerMax,Is.EqualTo(825));
+            owned.Dispose();Assert.That(car.torqueMap,Is.SameAs(map));Assert.That(car.frontTires,Is.SameAs(tyre));
+            yield return ObservePhysics(.5f);
+            yield return new ExitPlayMode();
+        }
         [Test] public void LegacyJsonKeepsTractionDefaults() {
             var data=JsonUtility.FromJson<Drive424UserSetupData>("{\"schemaVersion\":1,\"modelRevision\":1,\"throttle\":1.6,\"pedal\":1}");
             Assert.That(data.simulationVolume,Is.EqualTo(100));

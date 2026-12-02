@@ -36,6 +36,8 @@ namespace Perrinn.Drive424.EditorTools
         [Test] public void AppliedSnapshotMatchesServerHashAndRejectsChanges()
         {
             var baseline=ReadOfficial();
+            // The cross-language historical fingerprint vector is independent of the current published baseline.
+            baseline.runtimeSetup.frontFlapAngleStatic=2.5f;
             baseline.runtimeSetup.hydraulicBrakeBalance=.63f;baseline.runtimeSetup.throttlePedalShape=1.9f;
             var applied=new Drive424LapSetup {colourId="sage",runtimeSetup=baseline.runtimeSetup,reverseGearLimiter=baseline.reverseGearLimiter};
             Assert.That(applied.Fingerprint(),Is.EqualTo("d51746a9c9f910a936b3896e6495cd4b751be922a395911bf8bd8fd9b47cb230"));

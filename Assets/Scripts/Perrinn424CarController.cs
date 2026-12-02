@@ -495,6 +495,17 @@ public class Perrinn424CarController : VehicleBase
 		}
 
 
+	// Replace runtime tyre friction without resetting drivetrain, lap or input state.
+	public void SetSetupTyres(TireDataContainerBase front, TireDataContainerBase rear)
+		{
+		if (front == null || rear == null) throw new System.ArgumentNullException();
+		var frontFriction = front.GetTireFriction(); var rearFriction = rear.GetTireFriction();
+		frontTires = front; rearTires = rear;
+		if (wheels == null || wheels.Length < 4) return;
+		wheels[0].tireFriction = wheels[1].tireFriction = frontFriction;
+		wheels[2].tireFriction = wheels[3].tireFriction = rearFriction;
+		}
+
 	void ConfigureAxle (VPAxle axle, int leftWheelIndex, int rightWheelIndex, TireFrictionBase tireFriction)
 		{
 		WheelState leftWheelState = wheelState[leftWheelIndex];

@@ -43,6 +43,24 @@ public class Drive424GhostEditorBridgeTests
         Assert.That(task.IsCompleted, Is.True, "A browser status request must not wait for Unity focus or an idle socket.");
         if (task.IsFaulted) throw task.Exception;
     }
+    [UnityTest] public IEnumerator AcceptedEditorConnectionRetainsOnlyTheBoundedDefaultsChannel() {
+        using(var bridge=new Drive424GhostEditorBridge("http://localhost:4200","le-mans",0,paired:true,replay:true,defaults:true)) {
+            var status=Post(bridge,"/status","{\"trackId\":\"le-mans\",\"mode\":\"pair\"}");
+            yield return Wait(status);Assert.That(status.Result,Does.Contain("X-Drive424-Car-Setup: 6"));
+            var admission=Post(bridge,"/admission","{}");byte[] bytes=null;
+            double until=UnityEditor.EditorApplication.timeSinceStartup+2;
+            while(!bridge.TryTake(out bytes) && UnityEditor.EditorApplication.timeSinceStartup<until)yield return null;
+            Assert.That(bytes,Is.Not.Null);bridge.Complete(true);yield return Wait(admission);
+            Assert.That(bridge.Accepted,Is.True);Assert.That(bridge.Nonce,Is.Not.Empty);
+            for(int n=0;n<64;n++) {
+                var update=Post(bridge,"/defaults","{\"revision\":"+n+"}");bytes=null;until=UnityEditor.EditorApplication.timeSinceStartup+2;
+                while(!bridge.TryTakeDefaults(out bytes) && UnityEditor.EditorApplication.timeSinceStartup<until)yield return null;
+                Assert.That(bytes,Is.Not.Null);bridge.Complete(true);yield return Wait(update);Assert.That(update.Result,Does.Contain("204"));
+            }
+            var excess=Post(bridge,"/defaults","{}");yield return Wait(excess);Assert.That(excess.Result,Does.Contain("409"));
+            var wrong=Post(bridge,"/defaults","{}",nonce:new string('b',64));yield return Wait(wrong);Assert.That(wrong.Result,Does.Contain("401"));
+        }
+    }
     [Test]
     public void BackgroundSettingIsTemporaryAndRestoredOnDisconnect()
     {

@@ -21,17 +21,26 @@ namespace Perrinn.Drive424.Editor
         static Drive424LiveRuntime live;
         static Drive424EditorPairAppearance appearance;
         static Drive424RecordingAccess access;
-        static string scene;
+        static string scene, accountUid;
+        static bool autoPending;
+        static double autoUntil;
         static bool ownsBackground, previousBackground;
         static Drive424EditorDrivingConnection()
         {
             Drive424EditorConnection.Toggle = Toggle;
             EditorApplication.update += Tick;
             EditorApplication.playModeStateChanged += state => {
-                if (state == PlayModeStateChange.ExitingPlayMode) Disconnect();
+                if (state == PlayModeStateChange.ExitingPlayMode) { autoPending=false; Disconnect(); }
+                if (state == PlayModeStateChange.EnteredPlayMode && !Application.isBatchMode && EditorPrefs.GetBool("PERRINN424.AutoConnect",true)) {
+                    autoPending=true;autoUntil=EditorApplication.timeSinceStartup+10;
+                }
             };
             AssemblyReloadEvents.beforeAssemblyReload += Disconnect;
         }
+        [MenuItem("PERRINN 424/Simulation/Connect on Play")]
+        static void ToggleAutomatic() => EditorPrefs.SetBool("PERRINN424.AutoConnect",!EditorPrefs.GetBool("PERRINN424.AutoConnect",true));
+        [MenuItem("PERRINN 424/Simulation/Connect on Play",true)]
+        static bool AutomaticState() {Menu.SetChecked("PERRINN 424/Simulation/Connect on Play",EditorPrefs.GetBool("PERRINN424.AutoConnect",true));return true;}
         static void Label(string value, bool failed = false)
         {
             Drive424EditorConnection.Label = value;
@@ -58,7 +67,7 @@ namespace Perrinn.Drive424.Editor
                 scene = car.gameObject.scene.path;
                 previousBackground = Application.runInBackground; ownsBackground = true;
                 Application.runInBackground = true;
-                bridge = new Drive424GhostEditorBridge("https://perrinn.com", Tracks[track], paired: true, replay: true);
+                bridge = new Drive424GhostEditorBridge("https://perrinn.com", Tracks[track], paired: true, replay: true, defaults: true);
                 Application.OpenURL(bridge.Origin + "/drive-424#editorPair=" + bridge.Nonce + "&track=" + bridge.Track);
                 Label("Connecting to PERRINN… (cancel)");
             } catch { Fail(); }
@@ -66,12 +75,31 @@ namespace Perrinn.Drive424.Editor
         static readonly string[] Tracks = { "nordschleife", "silverstone", "le-mans", "spa-francorchamps" };
         static void Tick()
         {
+            if(autoPending) {
+                if(EditorApplication.timeSinceStartup>=autoUntil || !EditorApplication.isPlaying)autoPending=false;
+                else if(!EditorApplication.isPaused) {
+                    var target=Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
+                    if(target && target.isActiveAndEnabled && Drive424InputCloneWindow.DetectTrack(target.gameObject.scene.path)>=0) {
+                        autoPending=false;if(!target.GetComponent<Drive424LiveRuntime>() && !target.GetComponent<Drive424PairRuntime>())Toggle();
+                    }
+                }
+            }
             if (!car) { if (bridge != null || live != null || access != null) Disconnect(); return; }
             if (!EditorApplication.isPlaying || car.gameObject.scene.path != scene || SceneManager.GetActiveScene().path != scene) {
                 Disconnect(); return;
             }
             if (access != null && !access.Valid) { Disconnect(); Label("PERRINN connection expired", true); return; }
             if (bridge == null) return;
+            if (bridge.TryTakeDefaults(out var update)) {
+                bool applied=false;
+                try {
+                    var request=JsonUtility.FromJson<DefaultsUpdate>(Encoding.UTF8.GetString(update));
+                    if(request==null || request.accountUid!=accountUid || request.defaults==null)throw new InvalidOperationException();
+                    var baseline=car.GetComponent<Drive424DefaultSetup>();if(!baseline)throw new InvalidOperationException();
+                    baseline.UpdateDefaults(request.defaults);applied=true;
+                } catch { Label("PERRINN defaults unavailable",true); }
+                finally { Array.Clear(update,0,update.Length);bridge.Complete(applied); }
+            }
             if (bridge.TryTake(out var bytes)) {
                 bool accepted = false;
                 try {
@@ -81,12 +109,13 @@ namespace Perrinn.Drive424.Editor
                 } catch { CleanupSession(); Label("PERRINN connection failed", true); }
                 finally { Array.Clear(bytes, 0, bytes.Length); bridge.Complete(accepted); }
             }
-            if (!bridge.Waiting) {
+            if (!bridge.Waiting && !bridge.Accepted) {
                 bool accepted = bridge.Accepted;
                 bridge.Dispose(); bridge = null;
                 if (!accepted) Fail();
             }
         }
+        [Serializable] sealed class DefaultsUpdate { public string accountUid; public Drive424DefaultSetupData defaults; }
         static void Accept(byte[] bytes)
         {
             if (!EditorApplication.isPlaying || EditorApplication.isPaused || !car || !car.isActiveAndEnabled || !Stopped(car)
@@ -103,6 +132,7 @@ namespace Perrinn.Drive424.Editor
             appearance = new Drive424EditorPairAppearance(car.gameObject, handoff.driverAppearance, admission.accountUid);
             live = Drive424LiveRuntime.Attach(car, admission, handoff.driverAppearance.displayName, handoff.driverAppearance.colourId, null);
             if (!live.Running) throw new InvalidOperationException();
+            accountUid=admission.accountUid;
             access = handoff.replayAccess;
             Drive424RecordingAccess.SetEditorAccess(access, admission.accountUid, admission.trackId);
         }
@@ -118,7 +148,7 @@ namespace Perrinn.Drive424.Editor
         {
             bridge?.Dispose(); bridge = null;
             CleanupSession();
-            car = null; scene = null;
+            car = null; scene = null; accountUid=null;
             if (ownsBackground) Application.runInBackground = previousBackground;
             ownsBackground = false;
             Label("Connect to PERRINN");

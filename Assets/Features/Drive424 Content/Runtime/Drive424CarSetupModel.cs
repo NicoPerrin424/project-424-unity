@@ -27,25 +27,45 @@ namespace Perrinn.Drive424
     public sealed class Drive424CarSetupModel
     {
         public readonly Dictionary<string,float> Values=new Dictionary<string,float>();
+        readonly Dictionary<string,float> loaded=new Dictionary<string,float>();
+        string loadedColour;
         public Perrinn424CarController Car {get;private set;}
         public string Colour {get;private set;}="white";
         public string Error {get;private set;}
         public static event Action<Perrinn424CarController> Applying;
+        public static void NotifyApplying(Perrinn424CarController car) => Applying?.Invoke(car);
         public bool Load(Perrinn424CarController car) {
             Values.Clear();Car=car;var reader=new Drive424SetupReader(car);
             if(!reader.Capture()){Error="Car setup unavailable.";return false;}
             Values.Clear();foreach(var d in SetupMenuDefinition.Shared.parameters)Values[d.id]=d.value;
             for(int i=0;i<Drive424SetupCatalogue.All.Length;i++)if(Values.ContainsKey(Drive424SetupCatalogue.All[i].Id))Values[Drive424SetupCatalogue.All[i].Id]=reader.Values[i];
-            Colour=reader.ColourId;Error=null;return true;
+            Colour=reader.ColourId;SnapshotLoaded();Error=null;return true;
         }
+        void SnapshotLoaded() {loaded.Clear();foreach(var pair in Values)loaded[pair.Key]=pair.Value;loadedColour=Colour;}
+        public bool RefreshRunning() {
+            if(!Car)return false;var reader=new Drive424SetupReader(Car);if(!reader.Capture())return false;
+            foreach(var d in SetupMenuDefinition.Shared.parameters) {
+                int i=Array.FindIndex(Drive424SetupCatalogue.All,p=>p.Id==d.id);if(i<0)continue;
+                if(!loaded.ContainsKey(d.id) || Math.Abs(Values[d.id]-loaded[d.id])<.0001f)Values[d.id]=reader.Values[i];
+                loaded[d.id]=reader.Values[i];
+            }
+            if(Colour==loadedColour)Colour=reader.ColourId;loadedColour=reader.ColourId;return true;
+        }
+        public string DefaultRevision {get {var d=Car?Car.GetComponent<Drive424DefaultSetup>():null;return d && d.Data!=null?d.Data.revision:null;}}
         public void Step(SetupMenuParameter d,int direction) {
             if(!d.live || Math.Abs(direction)!=1)return;
             Values[d.id]=(float)Math.Round(Mathf.Clamp(Values[d.id]+d.step*direction,d.min,d.max),6);
         }
         public void SetColour(string id) {if(SetupMenuDefinition.Shared.colours.Any(c=>c.id==id))Colour=id;}
+        public float Default(SetupMenuParameter d) {
+            var defaults=Car?Car.GetComponent<Drive424DefaultSetup>():null;
+            return defaults?defaults.Default(d.id,d.value):d.value;
+        }
+        public string DefaultColour {get {var defaults=Car?Car.GetComponent<Drive424DefaultSetup>():null;return defaults && defaults.Data!=null?defaults.Data.colourId:"white";}}
         public void Reset(string area) {
-            foreach(var d in SetupMenuDefinition.Shared.parameters)if(d.area==area && d.live)Values[d.id]=d.value;
-            if(area=="overview")Colour="white";
+            var defaults=Car?Car.GetComponent<Drive424DefaultSetup>():null;
+            foreach(var d in SetupMenuDefinition.Shared.parameters)if(d.area==area && d.live)Values[d.id]=defaults?defaults.Default(d.id,d.value):d.value;
+            if(area=="overview")Colour=defaults && defaults.Data!=null?defaults.Data.colourId:"white";
         }
         public bool CanApply=>Car && Car.isActiveAndEnabled;
         public Drive424UserSetupData Data() => new Drive424UserSetupData {schemaVersion=1,modelRevision=1,
@@ -61,7 +81,7 @@ namespace Perrinn.Drive424
                 if(carChanged)Applying?.Invoke(Car);
                 Drive424UserSetup.UpdateLive(Car.gameObject,Data());
                 if(Drive424CarPaint.Apply(Car.gameObject,Colour)==0)throw new InvalidOperationException("Car colour unavailable.");
-                Error=null;return true;
+                SnapshotLoaded();Error=null;return true;
             } catch(Exception e) {Error=e.Message;return false;}
         }
         public float Sample(SetupMenuGraph graph,int series,float x) {

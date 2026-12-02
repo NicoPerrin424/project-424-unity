@@ -10,6 +10,7 @@ namespace Perrinn.Drive424
         [Serializable] sealed class Request {public int version=1;public string accountUid,sessionId,id,colourId;public Drive424UserSetupData carSetup;}
         [Serializable] sealed class Result {public string id,state,error;}
         Context context;string directory,id;float nextRead,requestedAt;int saves;
+        string lastDefaults; int defaultUpdates;
         public bool Pending=>id!=null;
         public string Status {get;private set;}
         public static void Attach(GameObject car,string path,string hash,string owner) {
@@ -38,6 +39,7 @@ namespace Perrinn.Drive424
             } catch(Exception){Status="Couldn’t request a setup save. Try again.";}
         }
         void Update() {
+            ReadDefaults();
             if(!Pending||Time.unscaledTime<nextRead)return;nextRead=Time.unscaledTime+1;
             if(context.expiresAt<=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()){id=null;Status="Save not confirmed. Reconnect Drive 424.";return;}
             if(Time.unscaledTime-requestedAt>10)Status="Waiting for Drive 424 browser connection.";
@@ -48,6 +50,21 @@ namespace Perrinn.Drive424
                 if(result.state!="saved"&&result.state!="failed")return;
                 id=null;Status=result.state=="saved"?"Setup saved":string.IsNullOrEmpty(result.error)?"Couldn’t save setup. Try again.":result.error;
             } catch(IOException){}catch(ArgumentException){}
+        }
+        float nextDefaultRead;
+        void ReadDefaults() {
+            if(context==null || defaultUpdates>=64 || Time.unscaledTime<nextDefaultRead || context.expiresAt<=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())return;
+            nextDefaultRead=Time.unscaledTime+1;
+            try {
+                string file=Path.Combine(directory,"defaults.json");
+                if(!File.Exists(file) || new FileInfo(file).Length>8192)return;
+                string raw=File.ReadAllText(file);if(raw==lastDefaults)return;
+                lastDefaults=raw;defaultUpdates++;
+                var defaults=GetComponent<Drive424DefaultSetup>();if(!defaults)return;
+                defaults.UpdateDefaults(JsonUtility.FromJson<Drive424DefaultSetupData>(raw));
+            } catch(Exception error) when(error is IOException || error is ArgumentException || error is InvalidOperationException) {
+                Status="PERRINN defaults unavailable.";
+            }
         }
     }
 }

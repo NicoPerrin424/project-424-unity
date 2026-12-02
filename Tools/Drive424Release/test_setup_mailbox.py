@@ -47,3 +47,15 @@ class SetupMailboxTests(unittest.TestCase):
         self.assertEqual(self.mailbox.wait(lambda:False,lambda:False,lambda:True),dict(request=None,ended=True))
         self.assertEqual(self.mailbox.wait(lambda:False,lambda:True,lambda:False),dict(request=None,ended=True))
         self.write();self.assertEqual(self.mailbox.wait(lambda:False,lambda:True,lambda:True)['request'],self.data)
+
+    def test_default_updates_are_validated_atomic_idempotent_and_bounded(self):
+        from setup_defaults import NUMBERS, validate_defaults
+        value=dict(schemaVersion=1,modelRevision=1,revision='a'*64,colourId='white',values=[d['value'] for d in NUMBERS],overrideIds=[])
+        self.mailbox.defaults(value)
+        path=self.mailbox.directory/'defaults.json'
+        self.assertEqual(json.loads(path.read_text()),value)
+        self.mailbox.defaults(value);self.assertEqual(self.mailbox.default_updates,1)
+        for patch in ({'overrideIds':['packPower']},{'overrideIds':['brake','brake']},{'revision':'wrong'},{'values':[1]},{'colourId':'neon'}):
+            with self.assertRaises(ValueError):validate_defaults(dict(value,**patch))
+        for index in range(2,65):self.mailbox.defaults(dict(value,revision=format(index,'064x')))
+        with self.assertRaises(ValueError):self.mailbox.defaults(dict(value,revision='f'*64))

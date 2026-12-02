@@ -6,7 +6,7 @@ from pathlib import Path
 
 SOURCES = ('serve.py', 'start_connection.py', 'release_store.py', 'native_consent.py', 'browser_approval.py',
            'native_window.py', 'diagnostic_upload.py', 'diagnostic_schema.json', 'launcher_version.py', 'installer_update.py', 'mac_launcher.py',
-           'content_selection.py', 'release_build.py', 'launcher_update.py', 'update_signature.py', 'mac_update.py', 'lap_store.py', 'setup_mailbox.py', 'game_radio.py', 'lap_setup.py', 'lap_package.py', 'reference_store.py', 'reference_fallback.py', 'driver_appearance.py', 'pair_session.py')
+           'content_selection.py', 'release_build.py', 'launcher_update.py', 'update_signature.py', 'mac_update.py', 'lap_store.py', 'setup_mailbox.py', 'setup_defaults.py', 'setup_defaults_catalogue.json', 'game_radio.py', 'lap_setup.py', 'lap_package.py', 'reference_store.py', 'reference_fallback.py', 'driver_appearance.py', 'pair_session.py')
 
 
 def launcher_id(root, platform, marker):
