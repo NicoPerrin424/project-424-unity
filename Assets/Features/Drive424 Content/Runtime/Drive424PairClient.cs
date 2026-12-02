@@ -90,7 +90,7 @@ namespace Perrinn.Drive424
                 var stateToSend = Capture(car); stateToSend.sequence = sequence;
                 stateToSend.timed = true; stateToSend.ackSequence = HasSnapshot ? Latest.sequence : 0;
                 stateToSend.ackReceivedAt = HasSnapshot ? ReceivedAt : 0;
-                stateToSend.poseAge = Math.Max(0, Math.Min(.25, (Time.timeAsDouble - Time.fixedTimeAsDouble) / Time.timeScale));
+                stateToSend.poseAge = Math.Max(0, Math.Min(.25, (Drive424LiveFrameClock.AtPoll(now,Time.timeAsDouble) - Time.fixedTimeAsDouble) / Time.timeScale));
                 stateToSend.simulationRate = Mathf.Clamp(Time.timeScale, .001f, 2);
                 stateToSend.sentAt = now; stateToSend.sourceTime = Time.fixedTimeAsDouble; stateToSend.slot = admission.slot;
                 byte[] packet = Drive424PairProtocol.Encode(stateToSend, ticket, key);
@@ -148,7 +148,7 @@ namespace Perrinn.Drive424
             if (now > lastReceive) LastReceiveGap = remoteSequence == 0 ? 0 : now - lastReceive;
             if (HasSnapshot && state.sourceTime < lastSourceTime) ResetRemoteReference();
             Clock.Observe(state, now);
-            LatestTimeAnchor = Drive424PairPredictionTime.Capture(Clock, state, now, Time.fixedTimeAsDouble, Time.timeScale,Time.timeAsDouble);
+            LatestTimeAnchor = Drive424PairPredictionTime.Capture(Clock, state, now, Time.fixedTimeAsDouble, Time.timeScale,Drive424LiveFrameClock.AtPoll(now,Time.timeAsDouble));
             if (Tracking.Push(Drive424TrackingReference.FromPair(state), state.sourceTime, state.simulationRate)) {
                 // A confirmed source relocation needs fresh physical height/suspension state.
                 // Recreate through the existing epoch path; never revive the removed PID recovery.

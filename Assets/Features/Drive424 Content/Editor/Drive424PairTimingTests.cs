@@ -20,7 +20,7 @@ public sealed class Drive424PairTimingTests
     {
         var clock = new Drive424PairClock();
         Drive424PairProtocol.State state = default;
-        for (uint i = 1; i <= 3; i++) state = Exchange(clock, i, 100 + i * .05, offset, .025, .025, .04);
+        for (uint i = 1; i <= 3; i++) state = Exchange(clock, i, 100 + (i - 3d) * .3 + .15, offset, .025, .025, .04);
         Assert.That(clock.Ready, Is.True);
         Assert.That(clock.Offset, Is.EqualTo(offset).Within(1e-8));
         Assert.That(clock.RoundTrip, Is.EqualTo(.05).Within(1e-8));
@@ -32,7 +32,7 @@ public sealed class Drive424PairTimingTests
     public void QueueJitterDoesNotReplaceTheBestClockSampleAndSilenceExpiresIt()
     {
         var clock = new Drive424PairClock();
-        for (uint i = 1; i <= 3; i++) Exchange(clock, i, 20 + i * .05, 500, .02, .02);
+        for (uint i = 1; i <= 3; i++) Exchange(clock, i, 20 + (i - 3d) * .3 + .15, 500, .02, .02);
         var delayed = Exchange(clock, 4, 20.2, 500, .02, .08);
         Assert.That(clock.Offset, Is.EqualTo(500).Within(1e-8));
         Assert.That(clock.TryAge(delayed, 20.32, out var age), Is.True);
@@ -105,7 +105,7 @@ public sealed class Drive424PairTimingTests
                 state.position = Vector3.forward * (60 * t - 2 * t * t + client * 12);
                 state.velocity = Vector3.forward * (60 - 4 * t);
                 predictors[client].Push(state);
-                if (i < 4) continue;
+                if (!clocks[client].Ready) continue;
                 Assert.That(clocks[client].TryAge(state, sourceInstant + inbound, out var age), Is.True);
                 predictors[client].Predict(age, out var position, out var rotation, out var velocity, out var omega);
                 float now = t + (float)inbound;
@@ -120,7 +120,7 @@ public sealed class Drive424PairTimingTests
     {
         var clock = new Drive424PairClock();
         Drive424PairProtocol.State state = default;
-        for (uint i = 1; i <= 3; i++) state = Exchange(clock, i, 10 + i * .05, 1000, .02, .02);
+        for (uint i = 1; i <= 3; i++) state = Exchange(clock, i, 10 + (i - 3d) * .3 + .15, 1000, .02, .02);
         state.simulationRate = .5f; state.poseAge = .004;
         Assert.That(clock.TryAge(state, 10.21, out var age), Is.True);
         Assert.That(age, Is.EqualTo(.012).Within(.000001));
@@ -138,7 +138,7 @@ public sealed class Drive424PairTimingTests
     public void ReplacingBestTimingSampleCannotJumpPublishedClockOffset()
     {
         var clock = new Drive424PairClock();
-        for (uint n = 1; n <= 3; n++) Exchange(clock, n, 100 + n * .05, 0, .02, .02);
+        for (uint n = 1; n <= 3; n++) Exchange(clock, n, 100 + (n - 3d) * .3 + .15, 0, .02, .02);
         double previous = clock.Offset, previousTime = 100 + 3 * .05 + .06;
         bool rawChanged = false;
         for (uint n = 4; n <= 80; n++) {
@@ -159,7 +159,7 @@ public sealed class Drive424PairTimingTests
     {
         var clock = new Drive424PairClock();
         Drive424PairProtocol.State state = default;
-        for (uint n = 1; n <= 3; n++) state = Exchange(clock, n, 10 + n * .05, 500, .02, .02);
+        for (uint n = 1; n <= 3; n++) state = Exchange(clock, n, 10 + (n - 3d) * .3 + .15, 500, .02, .02);
         Assert.That(clock.TryAge(state, 10.5, out _, out var failure), Is.False);
         Assert.That(failure, Is.EqualTo(Drive424PairPredictionFailure.AgeTooOld));
         state.sentAt += 1;
@@ -230,7 +230,7 @@ public sealed class Drive424PairTimingTests
     {
         var clock = new Drive424PairClock();
         Drive424PairProtocol.State state = default;
-        for (uint n = 1; n <= 3; n++) state = Exchange(clock, n, 10 + n * .05, 500, .02, .02);
+        for (uint n = 1; n <= 3; n++) state = Exchange(clock, n, 10 + (n - 3d) * .3 + .15, 500, .02, .02);
         state.sequence = 3; state.simulationRate = rate;
         double localSent = state.sentAt - clock.Offset;
         double before = Drive424PairPredictionTime.MaximumAgeSeconds - .001;
@@ -275,6 +275,24 @@ public sealed class Drive424PairTimingTests
             "Anchoring never permits physics-clock rewind");
         Assert.That(Drive424PairPredictionTime.TryAge(Drive424PairClockMode.PhysicsStepTime,null,state,0,1.152,anchor,out _),Is.False,
             "Original prediction-age ceiling remains enforced");
+    }
+
+    [Test] public void AcquisitionSelectsLowerTransitSamplesBeforeExposingTheClock()
+    {
+        var clock=new Drive424PairClock();
+        for(uint seq=1;seq<=15;seq++) {
+            double sent=100+seq*.05;
+            Exchange(clock,seq,sent,17,.05,seq<=3?.09:.05,.005);
+            if(seq<=10)Assert.That(clock.Ready,Is.False,"Do not expose a startup queue bias");
+        }
+        Assert.That(clock.Ready,Is.True);
+        Assert.That(clock.Offset,Is.EqualTo(17).Within(1e-8));
+        var state=new Drive424PairProtocol.State {timed=true,sentAt=117.9,simulationRate=1};
+        Assert.That(clock.TryAge(state,104,out _),Is.False);
+        for(uint seq=16;seq<=18;seq++)Exchange(clock,seq,104+(seq-16)*.05,17,.05,.05);
+        Assert.That(clock.Ready,Is.False,"Reacquisition needs a new observation window");
+        for(uint seq=19;seq<=29;seq++)Exchange(clock,seq,104+(seq-16)*.05,17,.05,.05);
+        Assert.That(clock.Ready,Is.True);
     }
 
 }

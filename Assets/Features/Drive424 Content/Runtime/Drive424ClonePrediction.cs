@@ -29,7 +29,22 @@ namespace Perrinn.Drive424
             if (!client.UsesRecordingClock && now-client.TrackingReceivedAt>.25) { failure = Drive424PairPredictionFailure.AcceptedReferenceStale; return false; }
             var state = client.TrackingState;
             if (!Drive424PairPredictionTime.TryAge(clock,client.Clock,state,now,simulationTime,
-                client.TrackingTimeAnchor,out seconds,out failure)) return false;
+                client.TrackingTimeAnchor,out seconds,out failure)) {
+                // A packet polled after a long frame may be newer than its physics time.
+                // Stage its influence through validated history, never negative extrapolation.
+                // Capture must have validated the live clock at receipt; all other failures stay closed.
+                var anchor=client.TrackingTimeAnchor;
+                if(clock!=Drive424PairClockMode.PhysicsStepTime || !anchor.valid
+                    || failure!=Drive424PairPredictionFailure.AgeNegative) return false;
+                double age=anchor.wallAge+(simulationTime-anchor.fixedTime)/anchor.localRate;
+                if(age < -Drive424PairPredictionTime.MaximumAgeSeconds
+                    || !history.TrySample(state.sourceTime+age*state.simulationRate-delay,
+                        out target,out var acceleration,out var angularAcceleration)) return false;
+                Acceleration=acceleration;AngularAcceleration=angularAcceleration;
+                seconds=0;sequence=state.sequence;
+                validUntil=now+Math.Max(0,Drive424PairPredictionTime.MaximumAgeSeconds-(now-client.TrackingReceivedAt));
+                failure=Drive424PairPredictionFailure.None;return true;
+            }
             validUntil = now + Math.Max(0,Drive424PairPredictionTime.MaximumAgeSeconds-seconds/state.simulationRate);
             float requested=seconds-delay;
             if(clock==Drive424PairClockMode.PhysicsStepTime) {

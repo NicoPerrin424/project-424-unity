@@ -13,6 +13,7 @@ namespace Perrinn.Drive424
         uint acknowledged;
         bool offsetInitialized;
         double lastAdjustment;
+        public const double AcquisitionSeconds = .5;
         public const double MaximumOffsetSlew = .002, OffsetSmoothingSeconds = 1;
         public double RawOffset { get; private set; }
         public double RoundTrip { get; private set; }
@@ -35,14 +36,16 @@ namespace Perrinn.Drive424
         }
         void Select(double now)
         {
-            double minimum = double.PositiveInfinity, selectedOffset = 0, selectedRtt = 0; int valid = 0;
+            double minimum = double.PositiveInfinity, selectedOffset = 0, selectedRtt = 0, oldest = now; int valid = 0;
             for (int i = 0; i < count; i++) {
                 var sample = samples[i];
                 if (now - sample.received < 0 || now - sample.received > 2) continue;
-                valid++;
+                valid++; oldest = Math.Min(oldest, sample.received);
                 if (sample.rtt < minimum) { minimum = sample.rtt; selectedOffset = sample.offset; selectedRtt = sample.rtt; }
             }
-            Ready = valid >= 3;
+            // Acquire over existing traffic before exposing an offset; startup queueing must
+            // not become a visible error that the steady-state slew takes seconds to remove.
+            Ready = valid >= 3 && (offsetInitialized || now - oldest >= AcquisitionSeconds - 1e-9);
             if (valid > 0) { RawOffset = selectedOffset; RoundTrip = selectedRtt; }
             if (!Ready) { offsetInitialized = false; lastAdjustment = now; return; }
             if (!offsetInitialized) { Offset = RawOffset; offsetInitialized = true; lastAdjustment = now; return; }

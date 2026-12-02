@@ -278,7 +278,7 @@ namespace Perrinn.Drive424
             state.sequence = sequence; state.slot = admission.slot; state.timed = true;
             state.sentAt = now; state.sourceTime = Time.fixedTimeAsDouble;
             state.simulationRate = Mathf.Clamp(Time.timeScale, .001f, 2);
-            state.poseAge = Math.Max(0, Math.Min(.25, (Time.timeAsDouble - Time.fixedTimeAsDouble) / state.simulationRate));
+            state.poseAge = Math.Max(0, Math.Min(.25, (Drive424LiveFrameClock.AtPoll(now,Time.timeAsDouble) - Time.fixedTimeAsDouble) / state.simulationRate));
             int header = Drive424PairProtocol.TimedHeader;
             int inputHeader = header + Capacity * 12;
             var sample = Drive424PairProtocol.Encode(state, ticket, key, stop ? (byte)2 : (byte)0);

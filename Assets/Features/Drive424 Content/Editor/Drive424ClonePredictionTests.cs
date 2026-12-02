@@ -242,4 +242,45 @@ public sealed class Drive424ClonePredictionTests
             Assert.That(rates.y,Is.EqualTo(.8f*rate).Within(.0001));
         } finally {Object.DestroyImmediate(root);}
     }
+    [TestCase(-.03,true)] [TestCase(-.08,true)] [TestCase(-.16,false)] [TestCase(-.251,false)]
+    public void NewerReceiptUsesOnlyBracketedAcceptedHistory(double wallAge,bool expected)
+    {
+        using var peer=Peer(out double now);
+        var anchor=peer.TrackingTimeAnchor;anchor.wallAge=wallAge;
+        typeof(Drive424PairClient).GetField("<TrackingTimeAnchor>k__BackingField",Hidden).SetValue(peer,anchor);
+        Assert.That(Drive424PairTargetPrediction.TryPredict(peer,Drive424PairClockMode.PhysicsStepTime,
+            now,Time.fixedTimeAsDouble,out var target,out _,out _,out _,out _),Is.EqualTo(expected));
+        if(expected) {
+            Assert.That(target.position.z,Is.EqualTo(1000+(peer.TrackingState.sourceTime+wallAge-10)*60).Within(.001));
+            Assert.That(target.velocity.z,Is.EqualTo(60).Within(.01));
+            anchor.valid=false;anchor.failure=Drive424PairPredictionFailure.AgeNegative;
+            typeof(Drive424PairClient).GetField("<TrackingTimeAnchor>k__BackingField",Hidden).SetValue(peer,anchor);
+            Assert.That(Drive424PairTargetPrediction.TryPredict(peer,Drive424PairClockMode.PhysicsStepTime,
+                now,Time.fixedTimeAsDouble,out _,out _,out _,out _,out _),Is.False,"History cannot repair an invalid clock");
+            anchor.valid=true;
+            typeof(Drive424PairClient).GetField("<TrackingTimeAnchor>k__BackingField",Hidden).SetValue(peer,anchor);
+            Assert.That(Drive424PairTargetPrediction.TryPredict(peer,Drive424PairClockMode.PhysicsStepTime,
+                now+.251,Time.fixedTimeAsDouble,out _,out _,out _,out _,out _),Is.False,"History cannot renew freshness");
+        }
+    }
+
+    [Test] public void CachedTargetExpiresOnSimulationTimeAndForcesOneEarlyRefresh()
+    {
+        using var peer=Peer(out double now);var go=new GameObject("Inactive expiry fixture");go.SetActive(false);
+        try {
+            var body=go.AddComponent<Rigidbody>();var input=go.AddComponent<Drive424PairInput>();input.Client=peer;
+            body.position=Predict(peer,now,Quaternion.identity).position;
+            var step=typeof(Drive424PairInput).GetMethod("StepPositionPin",Hidden);
+            step.Invoke(input,new object[]{now,.002f});
+            Assert.That(input.TryTrackingTarget(now,out _,out _),Is.True);
+            typeof(Drive424PairInput).GetField("validUntilSimulation",Hidden).SetValue(input,Time.fixedTimeAsDouble-.001);
+            Assert.That(input.TryTrackingTarget(now,out _,out _),Is.False,"A future wall deadline cannot extend simulation validity");
+            Assert.That(input.PredictionError,Is.EqualTo(float.PositiveInfinity));
+            step.Invoke(input,new object[]{now+.002,.002f});
+            Assert.That(input.PositionUpdates,Is.EqualTo(2),"Expiry refreshes before the ordinary 100 Hz deadline");
+            step.Invoke(input,new object[]{now+.004,.002f});
+            Assert.That(input.PositionUpdates,Is.EqualTo(2),"A successful early refresh preserves the cadence bound");
+        } finally{Object.DestroyImmediate(go);}
+    }
+
 }

@@ -36,8 +36,8 @@ namespace Perrinn.Drive424
         public Vector3 LastCollisionImpulse {get;private set;}
         public bool Fresh => Client!=null && Client.Running && Client.HasFreshSnapshot;
         public Drive424PairPredictionFailure PredictionFailure => !Fresh?Drive424PairPredictionFailure.NoFreshSnapshot
-            :hasTarget && Drive424PairClient.Now>validUntil?Drive424PairPredictionFailure.CachedTargetExpired:failure;
-        public float PredictionError => hasTarget && Fresh && Drive424PairClient.Now<=validUntil?lastError:float.PositiveInfinity;
+            :hasTarget && TargetExpired(Drive424PairClient.Now)?Drive424PairPredictionFailure.CachedTargetExpired:failure;
+        public float PredictionError => hasTarget && Fresh && !TargetExpired(Drive424PairClient.Now)?lastError:float.PositiveInfinity;
 
         VehicleBase physicsVehicle;
         Rigidbody body;
@@ -48,7 +48,8 @@ namespace Perrinn.Drive424
         Drive424TrackingTarget target;
         bool hasTarget;
         float targetAge,lastError=float.PositiveInfinity;
-        double validUntil;
+        double validUntil,validUntilSimulation;
+        bool TargetExpired(double now)=>now>validUntil || Time.fixedTimeAsDouble>validUntilSimulation;
         Drive424PairPredictionFailure failure=Drive424PairPredictionFailure.ControllerReset;
         void ResetPrediction(Drive424PairCollisions.Blocker blocker=Drive424PairCollisions.Blocker.ControllerReset)
         {
@@ -81,12 +82,19 @@ namespace Perrinn.Drive424
         {
             if(!PhysicsActive)return;
             ApplyVehicleInput();
-            if(!Fresh){hasTarget=false;lastError=float.PositiveInfinity;failure=Drive424PairPredictionFailure.NoFreshSnapshot;Collisions?.Evaluate(false,Drive424PairClient.Now,lastError,failure);}
+            double now=Drive424PairClient.Now;
+            if(!Fresh){hasTarget=false;lastError=float.PositiveInfinity;failure=Drive424PairPredictionFailure.NoFreshSnapshot;Collisions?.Evaluate(false,now,lastError,failure);}
+            else if(hasTarget && TargetExpired(now)) {
+                // Engine catch-up can exhaust a sample before its wall deadline.
+                // Disable contact before this native solve; the correction tick refreshes once.
+                lastError=float.PositiveInfinity;failure=Drive424PairPredictionFailure.CachedTargetExpired;
+                Collisions?.Evaluate(true,now,lastError,failure);
+            }
         }
         void StepPositionPin(double now,float physicsStep)
         {
             if(!cadence.Tick(Time.fixedTimeAsDouble,physicsStep,out physicsStep,
-                hasTarget && (now>validUntil || !Mathf.Approximately(targetRateRatio,SourceRateRatio))))return;
+                hasTarget && (TargetExpired(now) || !Mathf.Approximately(targetRateRatio,SourceRateRatio))))return;
 #if UNITY_EDITOR
             using(Drive424CloneProfile.Constraint.Measure()) {
 #endif
@@ -97,6 +105,8 @@ namespace Perrinn.Drive424
             if(!body){failure=Drive424PairPredictionFailure.NoBody;sequence=0;}
             hasTarget=valid;
             if(!valid){lastError=float.PositiveInfinity;Collisions?.Evaluate(Fresh,now,lastError,failure);return;}
+            validUntilSimulation=Time.fixedTimeAsDouble+System.Math.Max(0,
+                Drive424PairPredictionTime.MaximumAgeSeconds-targetAge/Client.TrackingState.simulationRate)*Client.TrackingTimeAnchor.localRate;
             var collisionTarget=target;
             target=SmoothTarget(target,sequence);
             TargetSequence=sequence;PositionUpdates++;ControlStep=physicsStep;
@@ -175,7 +185,7 @@ namespace Perrinn.Drive424
 
         public bool TryTrackingTarget(double now,out Drive424TrackingTarget value,out float age)
         {
-            value=target;age=targetAge;return hasTarget && Fresh && now<=validUntil;
+            value=target;age=targetAge;return hasTarget && Fresh && !TargetExpired(now);
         }
         // Bound the constrained chassis motion; heave and tilt belong to physics.
         public static float PlanarPredictionError(Vector3 current,Quaternion currentRotation,float height,Vector3 scale,Vector3 predicted,Quaternion predictedRotation)
