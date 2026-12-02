@@ -19,6 +19,7 @@ namespace Perrinn.Drive424.Editor
         public string Origin { get; }
         public string Track { get; }
         public bool Paired { get; }
+        public string EditorLink { get; }
         readonly bool replay, liveDefaults;
         bool pendingDefaults;
         int defaultUpdates;
@@ -32,10 +33,13 @@ namespace Perrinn.Drive424.Editor
         TaskCompletionSource<bool> decision;
         readonly HashSet<TcpClient> clients = new HashSet<TcpClient>();
         readonly SemaphoreSlim slots = new SemaphoreSlim(2, 2);
-        public Drive424GhostEditorBridge(string origin, string track, int port = Port, bool paired = false, bool replay = false, bool defaults = false)
+        public Drive424GhostEditorBridge(string origin, string track, int port = Port, bool paired = false, bool replay = false, bool defaults = false, string editorLink = null)
         {
             if (origin != "https://perrinn.com" && origin != "http://localhost:4200") throw new ArgumentException("Unsupported website.");
             if (track != "nordschleife" && track != "silverstone" && track != "le-mans" && track != "spa-francorchamps") throw new ArgumentException("Unsupported track.");
+            if (editorLink != null && (!paired || !System.Text.RegularExpressions.Regex.IsMatch(editorLink, "^[a-f0-9]{64}$")))
+                throw new ArgumentException("Invalid editor link.");
+            EditorLink = editorLink;
             Origin = origin; Track = track; Paired = paired; this.replay = paired && replay; liveDefaults = paired && defaults;
             var bytes = new byte[32]; using (var random = RandomNumberGenerator.Create()) random.GetBytes(bytes);
             Nonce = BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
@@ -171,7 +175,8 @@ namespace Perrinn.Drive424.Editor
         async Task Reply(NetworkStream stream, int status, bool cors, CancellationToken cancel)
         {
             string response = "HTTP/1.1 " + status + " Result\r\nContent-Length: 0\r\nConnection: close\r\nCache-Control: no-store\r\n";
-            if (cors) response += "Access-Control-Allow-Origin: " + Origin + "\r\nVary: Origin\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nAccess-Control-Expose-Headers: X-Drive424-Appearance, X-Drive424-Live-Session, X-Drive424-Car-Setup, X-Drive424-Replay\r\nX-Drive424-Appearance: 1\r\nX-Drive424-Car-Setup: " + (liveDefaults ? "6" : "5") + "\r\nAccess-Control-Allow-Private-Network: true\r\n";
+            if (cors) response += "Access-Control-Allow-Origin: " + Origin + "\r\nVary: Origin\r\nAccess-Control-Allow-Methods: POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization\r\nAccess-Control-Expose-Headers: X-Drive424-Appearance, X-Drive424-Live-Session, X-Drive424-Car-Setup, X-Drive424-Replay, X-Drive424-Editor-Link\r\nX-Drive424-Appearance: 1\r\nX-Drive424-Car-Setup: " + (liveDefaults ? "6" : "5") + "\r\nAccess-Control-Allow-Private-Network: true\r\n";
+            if (cors && EditorLink != null) response += "X-Drive424-Editor-Link: " + EditorLink + "\r\n";
             if (cors && replay) response += "X-Drive424-Replay: 1\r\n";
             if (cors && Paired) response += "X-Drive424-Live-Session: 1\r\n";
             var bytes = Encoding.ASCII.GetBytes(response + "\r\n"); await stream.WriteAsync(bytes, 0, bytes.Length, cancel);

@@ -6,6 +6,38 @@ using Perrinn.Drive424.Editor;
 
 public class Drive424EditorDrivingConnectionTests
 {
+    [Test]
+    public void AutomaticConnectionAttemptsAsSoonAsTheCarIsReadyAndOnlyOnce()
+    {
+        var attempt = new Drive424EditorDrivingConnection.AutomaticConnection();
+        attempt.Start(10);
+        Assert.That(attempt.TryTake(10.1, true, false), Is.False, "Wait only for a usable car and circuit");
+        Assert.That(attempt.Pending, Is.True);
+        Assert.That(attempt.TryTake(10.2, true, true), Is.True, "There is no stopped-car or settling delay");
+        Assert.That(attempt.TryTake(10.3, true, true), Is.False);
+    }
+    [Test]
+    public void WaitingForAUsableCarDoesNotExtendTheDeadline()
+    {
+        var attempt = new Drive424EditorDrivingConnection.AutomaticConnection();
+        attempt.Start(0);
+        Assert.That(attempt.TryTake(1, true, false), Is.False);
+        Assert.That(attempt.TryTake(9, true, false), Is.False);
+        Assert.That(attempt.TryTake(10, true, true), Is.False);
+        Assert.That(attempt.Pending, Is.False);
+    }
+    [Test]
+    public void ExitAndManualCancellationEndTheAutomaticAttempt()
+    {
+        var attempt = new Drive424EditorDrivingConnection.AutomaticConnection();
+        attempt.Start(0);
+        Assert.That(attempt.TryTake(1, false, true), Is.False);
+        Assert.That(attempt.Pending, Is.False);
+        attempt.Start(2); attempt.Cancel();
+        Assert.That(attempt.TryTake(3, true, true), Is.False);
+        attempt.Start(4);
+        Assert.That(attempt.TryTake(4, true, true), Is.True);
+    }
     static Drive424RecordingAccess Access() => new Drive424RecordingAccess {
         version = 1, accountUid = "editor-test", trackId = "le-mans", token = "scoped.test",
         expiresAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60000,

@@ -96,7 +96,7 @@ namespace Perrinn.Drive424
         static string Key(int slot) => "live-" + slot;
 
         public static Drive424LiveRuntime Attach(Perrinn424CarController car, Drive424PairAdmission admission,
-            string name, string colour, Drive424LiveConnection existing)
+            string name, string colour, Drive424LiveConnection existing, bool repositionOnJoin = true)
         {
             var runtime = car.gameObject.AddComponent<Drive424LiveRuntime>();
             runtime.owner = car;
@@ -112,7 +112,7 @@ namespace Perrinn.Drive424
                 if (!runtime.connection.IsEditorEcho)
 #endif
                     if (!runtime.connection.Suspended) runtime.race = new Drive424RaceStart(car, runtime.connection, runtime.traffic);
-                if (existing == null && admission.slot > 0) {
+                if (repositionOnJoin && existing == null && admission.slot > 0) {
                     var body = car.GetComponent<Rigidbody>();
                     var start = body.position - body.rotation * Vector3.forward * (12 * admission.slot);
                     if (Drive424PairClone.ClearSpawn(car, start, body.rotation, true)) {
