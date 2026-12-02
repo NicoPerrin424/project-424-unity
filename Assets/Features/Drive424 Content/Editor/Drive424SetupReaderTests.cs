@@ -33,6 +33,61 @@ namespace Perrinn.Drive424.EditorTools
                 Assert.That(panel.anchoredPosition.y,Is.EqualTo(-400));
             } finally {UnityEngine.Object.DestroyImmediate(ui);PrefabUtility.UnloadPrefabContents(root);if(owned)UnityEngine.Object.DestroyImmediate(owned);}
         }
+        [Test] public void DisplayUsesSharedDefaultsAndRefreshesComparisonsAfterLiveUpdates()
+        {
+            var root=PrefabUtility.LoadPrefabContents(Prefab);
+            var ui=new GameObject("Shared default HUD test",typeof(RectTransform));Drive424UserSetup owned=null;
+            try {
+                var car=root.GetComponent<Perrinn424CarController>();
+                var model=new Drive424CarSetupModel();Assert.That(model.Load(car),Is.True,model.Error);
+                var data=model.Data();data.tcSlipTarget=7;
+                data.defaults=new Drive424DefaultSetupData {revision=new string('a',64),colourId="sage",overrideIds=new string[0],
+                    values=Array.ConvertAll(Drive424DefaultCatalogue.All,d=>d.Default)};
+                data.defaults.values[Drive424DefaultCatalogue.Index("tcSlipTarget")]=7;
+                data.defaults.values[Drive424DefaultCatalogue.Index("packPower")]=825;
+                owned=Drive424UserSetup.Apply(root,data);Drive424CarPaint.Apply(root,"sage");
+                var display=new Drive424SetupDisplay(ui.transform,car);display.Refresh();
+                CaptureDisplay(ui,"at-default");
+                Assert.That(ui.GetComponentsInChildren<UnityEngine.UI.Text>()[0].text,Is.EqualTo("Default setup"),
+                    "Inherited personal, frozen and paint defaults are not setup differences");
+                car.tractionSlipTarget=8;display.Refresh();
+                string Text()=>string.Join("|",Array.ConvertAll(ui.GetComponentsInChildren<UnityEngine.UI.Text>(),t=>t.text));
+                CaptureDisplay(ui,"personal");
+                Assert.That(Text(),Does.Contain("8%").And.Contain("(7)").And.Not.Contain("(10)"));
+                var next=JsonUtility.FromJson<Drive424DefaultSetupData>(JsonUtility.ToJson(data.defaults));
+                next.revision=new string('b',64);next.values[Drive424DefaultCatalogue.Index("tcSlipTarget")]=6;
+                car.GetComponent<Drive424DefaultSetup>().UpdateDefaults(next);display.Refresh();
+                Assert.That(car.tractionSlipTarget,Is.EqualTo(8),"A personal adjustment survives the live baseline update");
+                Assert.That(Text(),Does.Contain("8%").And.Contain("(6)").And.Not.Contain("(7)"));
+                car.tractionSlipTarget=6;display.Refresh();
+                Assert.That(Text(),Is.EqualTo("Default setup"),"Previously pooled difference rows must disappear");
+                Drive424CarPaint.Apply(root,"white");display.Refresh();
+                Assert.That(Text(),Does.Contain("White").And.Contain("(Sage)"));
+                owned.Dispose();owned=null;car.tractionSlipTarget=7;Drive424CarPaint.Apply(root,"white");display.Refresh();
+                Assert.That(Text(),Does.Contain("7%").And.Contain("(10)"),"Without shared defaults, retain the built-in baseline");
+            } finally {if(owned)owned.Dispose();UnityEngine.Object.DestroyImmediate(ui);PrefabUtility.UnloadPrefabContents(root);}
+        }
+        static void CaptureDisplay(GameObject ui,string state)
+        {
+            string output=Environment.GetEnvironmentVariable("DRIVE424_SETUP_HUD_PROOF");
+            if(string.IsNullOrEmpty(output))return;
+            System.IO.Directory.CreateDirectory(output);
+            var cameraObject=new GameObject("Setup HUD capture",typeof(Camera));var camera=cameraObject.GetComponent<Camera>();
+            var canvas=ui.AddComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=camera;canvas.planeDistance=1;
+            camera.clearFlags=CameraClearFlags.SolidColor;camera.backgroundColor=new Color32(14,20,25,255);camera.cullingMask=1<<31;
+            try {
+                foreach(var t in ui.GetComponentsInChildren<Transform>(true))t.gameObject.layer=31;
+                foreach(int width in new[]{1600,390}) {
+                    int height=width==1600?900:844;var texture=new RenderTexture(width,height,24);
+                    var pixels=new Texture2D(width,height,TextureFormat.RGB24,false);var previous=RenderTexture.active;
+                    try {
+                        camera.targetTexture=texture;Canvas.ForceUpdateCanvases();camera.Render();RenderTexture.active=texture;
+                        pixels.ReadPixels(new Rect(0,0,width,height),0,0);pixels.Apply();
+                        System.IO.File.WriteAllBytes(System.IO.Path.Combine(output,state+"-"+width+".png"),pixels.EncodeToPNG());
+                    } finally {camera.targetTexture=null;RenderTexture.active=previous;UnityEngine.Object.DestroyImmediate(texture);UnityEngine.Object.DestroyImmediate(pixels);}
+                }
+            } finally {UnityEngine.Object.DestroyImmediate(canvas);UnityEngine.Object.DestroyImmediate(cameraObject);}
+        }
         [Test] public void AppliedSnapshotMatchesServerHashAndRejectsChanges()
         {
             var baseline=ReadOfficial();

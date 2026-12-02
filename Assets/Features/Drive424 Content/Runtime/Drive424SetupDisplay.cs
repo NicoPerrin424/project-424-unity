@@ -25,20 +25,23 @@ namespace Perrinn.Drive424
         public void Refresh() {
             int count=0;float y=32;
             if (!reader.Capture()) { title.text="Setup unavailable";HideFrom(0);Height=34;root.sizeDelta=new Vector2(root.sizeDelta.x,Height);return; }
-            if(reader.ColourId!="white") {
-                string name=reader.ColourId.StartsWith("#")?reader.ColourId:char.ToUpperInvariant(reader.ColourId[0])+reader.ColourId.Substring(1);
-                y+=Set(count++,"Car colour",name,"White",y);
+            var defaults=reader.Car.GetComponent<Drive424DefaultSetup>();
+            string defaultColour=defaults && defaults.Data!=null?defaults.Data.colourId:"white";
+            if(reader.ColourId!=defaultColour) {
+                y+=Set(count++,"Car colour",ColourName(reader.ColourId),ColourName(defaultColour),y);
             }
             for(int i=0;i<Drive424SetupCatalogue.All.Length;i++) {
                 var entry=Drive424SetupCatalogue.All[i];float value=reader.Values[i];
-                if(entry.Matches(value))continue;
-                y+=Set(count++,entry.Name,entry.Format(value)+entry.Unit,entry.Format(entry.Default),y);
+                float baseline=defaults?defaults.Default(entry.Id,entry.Default):entry.Default;
+                if(!float.IsNaN(value) && !float.IsInfinity(value) && Math.Abs(value-baseline)<=Math.Max(.0001f,Math.Abs(baseline)*.000001f))continue;
+                y+=Set(count++,entry.Name,entry.Format(value)+entry.Unit,entry.Format(baseline),y);
             }
             HideFrom(count);
             title.text=count==0?"Default setup":"Car setup · "+count;
             Height=count==0?34:y+8;
             root.sizeDelta=new Vector2(root.sizeDelta.x,Height);
         }
+        static string ColourName(string id)=>id.StartsWith("#")?id:char.ToUpperInvariant(id[0])+id.Substring(1);
         float Set(int index,string name,string value,string baseline,float y) {
             while(pool.Count<=index) {
                 var rowRoot=Rect(root,"Setup parameter",12,0,Drive424TrafficDisplay.PanelWidth-24,26);
