@@ -80,9 +80,9 @@ namespace Perrinn.Drive424
                         if(a.enabled && b.enabled)Physics.IgnoreCollision(a,b,true);
             }
         }
-        public void Rebase(long time)
+        public void Rebase(double time)
         {
-            at=time;
+            at=(long)time;
             foreach(var actor in actors.Values) {
                 if(actor.Clone==null)continue;
                 double age=(actor.SourceAligned?0:actor.Latest.poseAge)+Math.Max(0,time-actor.At)/1000d;
@@ -100,7 +100,7 @@ namespace Perrinn.Drive424
             if(slots.Length==0)return;
             selected=slots[(Array.IndexOf(slots,selected)+1)%slots.Length];nextPhysicsSelection=0;preferred=actors[selected].Driver.id;
         }
-        public void Tick(long time,bool paused)
+        public void Tick(double time,bool paused)
         {
             // Wall-time packet silence is irrelevant to loaded playback. Renew only while
             // the last recorded pose remains within the existing 250 ms replay-time bound.

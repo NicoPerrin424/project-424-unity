@@ -76,7 +76,7 @@ namespace Perrinn.Drive424
         {
             playbackScale=value;
             if(value>0)resumeScale=value;
-            if(playing && value>0)actors?.Rebase((long)at);
+            if(playing && value>0)actors?.Rebase(at);
             ApplyPlaybackScale();
         }
         void ApplyPlaybackScale()=>Time.timeScale=playing && loading==null && !seeking && !pendingSeek.HasValue?playbackScale:0;
@@ -89,7 +89,7 @@ namespace Perrinn.Drive424
             }
             if(!playing && actors.Count==0 && cursor<data.Motion.Frames.Length){loading=StartCoroutine(LoadAt(data.Motion.Frames[cursor].at,true));return;}
             playing=!playing || playbackScale<=0;
-            if(playing){if(playbackScale<=0)playbackScale=resumeScale;actors.Rebase((long)at);}
+            if(playing){if(playbackScale<=0)playbackScale=resumeScale;actors.Rebase(at);}
             ApplyPlaybackScale();
         }
         void Seek(long target)
@@ -182,13 +182,15 @@ namespace Perrinn.Drive424
             }
             indexing=null;
         }
-        IEnumerator LoadAt(long target,bool resume,bool fromPlayback=false)
+        IEnumerator LoadAt(long requestedAt,bool resume,bool fromPlayback=false)
         {
+            double target=fromPlayback?Math.Max(at,requestedAt):requestedAt;
+            Time.timeScale=0; // Pause before yielding so physics cannot outrun a loading playhead.
             yield return null; // Let the owner retain the coroutine before a cached seek can complete.
             Time.timeScale=0;at=target;seeking=true;data=null;part=null;
             while(prefetch!=null)yield return null;
             if(index==null || target<hour || target>=hour+86400000){loading=null;seeking=false;yield break;}
-            long selectedHour=target/3600000*3600000;
+            long selectedHour=(long)target/3600000*3600000;
             if(!hours.ContainsKey(selectedHour)) {
                 view.Status("Loading recording…");yield return ReadHour(selectedHour,true);
                 if(!hours.ContainsKey(selectedHour)){view.Status("Recording unavailable.");playing=false;loading=null;seeking=false;StartMetadata();yield break;}
@@ -271,6 +273,14 @@ namespace Perrinn.Drive424
                 complete(download.downloadHandler.data);
             }
         }
+        void FeedFrames(ref int work)
+        {
+            var motion=data.Motion;
+            while(cursor<motion.Frames.Length && motion.Frames[cursor].at<=at && work<200) {
+                int frameIndex=cursor++;var frame=motion.Frames[frameIndex];work++;
+                actors.Feed(frame,data.Header.drivers[frame.car],at,motion.Next(frameIndex),true);
+            }
+        }
         void Update()
         {
             if(closed)return;
@@ -280,12 +290,17 @@ namespace Perrinn.Drive424
             if(playing && loading==null && !seeking && !pendingSeek.HasValue && data!=null) {
                 at+=Time.deltaTime*1000; // Same bounded simulation clock as the clone physics.
                 int work=0;
-                while(cursor<data.Motion.Frames.Length && data.Motion.Frames[cursor].at<=at && work++<200) {
-                    int frameIndex=cursor++;var frame=data.Motion.Frames[frameIndex];actors.Feed(frame,data.Header.drivers[frame.car],at,data.Motion.Next(frameIndex),true);
-                }
+                FeedFrames(ref work);
                 if(at>part.endedAt) {
                     var next=index.parts.FirstOrDefault(item=>item.startedAt>part.startedAt);
-                    if(next!=null)loading=StartCoroutine(LoadAt(next.startedAt,true,true));
+                    if(next!=null) {
+                        if(next.startedAt<=at && cache.TryGetValue(next.id,out var following)) {
+                            // A verified cached minute continues in this frame, preserving the playhead and clones.
+                            data=following;part=next;cursor=0;
+                            at=Math.Max(at,data.Motion.Frames[0].at);
+                            FeedFrames(ref work);
+                        } else loading=StartCoroutine(LoadAt(next.startedAt,true,true));
+                    }
                     else {playing=false;Time.timeScale=0;view.Status("");}
                 }
             }
@@ -293,7 +308,7 @@ namespace Perrinn.Drive424
                 var next=index.parts.FirstOrDefault(item=>item.startedAt>part.startedAt);
                 if(next!=null && !cache.ContainsKey(next.id) && prefetchTried.Add(next.id))prefetch=StartCoroutine(Prefetch(next));
             }
-            if(loading==null && !seeking && !pendingSeek.HasValue)actors.Tick((long)at,!playing || Time.timeScale<=0);
+            if(loading==null && !seeking && !pendingSeek.HasValue)actors.Tick(at,!playing || Time.timeScale<=0);
             view.Tick(pendingSeek??(long)at,playing && playbackScale>0,actors.SelectedName,actors.Count);
         }
 #if UNITY_EDITOR

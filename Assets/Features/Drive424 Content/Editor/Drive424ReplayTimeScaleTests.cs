@@ -198,6 +198,81 @@ public sealed class Drive424ReplayTimeScaleTests
         }
         yield return new ExitPlayMode();
     }
+    [UnityTest,Timeout(90000)] public IEnumerator CachedMinutesPreservePlayheadPrecisionClonesAndWorkBounds()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+        foreach(var behaviour in Object.FindObjectsOfType<MonoBehaviour>())
+            if(behaviour.GetType().Name=="MotionSystemsPlatform" || behaviour.GetType().Name=="TelemetryLapWriter" || behaviour.GetType().Name=="DynismaInputProvider")behaviour.enabled=false;
+        yield return new EnterPlayMode();
+        for(int frame=0;frame<3;frame++)yield return null;
+        var source=Object.FindObjectOfType<Perrinn424CarController>();
+        int oldCapture=Time.captureFramerate;
+        try {
+            foreach(int fps in new[]{60,120}) {
+                Time.captureFramerate=fps;
+                var canvas=new GameObject("Replay continuity test canvas",typeof(RectTransform),typeof(Canvas),typeof(GraphicRaycaster));
+                var host=new GameObject("Replay continuity test runtime");var runtime=host.AddComponent<Drive424ReplayRuntime>();
+                long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),start=now/60000*60000-60000;
+                var access=new Drive424RecordingAccess {version=1,accountUid="continuity-test",trackId="silverstone",token="test.scoped",expiresAt=now+600000,
+                    indexUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex",
+                    chunkUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk"};
+                Drive424RecordingAccess.SetEditorAccess(access,"continuity-test","silverstone");
+                int requests=0;
+                IEnumerator NoNetwork(string url,string body,int maximum,Action<byte[]> complete){requests++;while(true)yield return null;}
+                Set(runtime,"recordingDownloadForTests",(Func<string,string,int,Action<byte[]>,IEnumerator>)NoNetwork);
+                try {
+                    Time.timeScale=0;Set(runtime,"oldTime",0f);Call(runtime,"Begin",source,canvas.transform);Call(runtime,"CancelLoad");
+                    Set(runtime,"indexDeadline",0d);Call(runtime,"SetPlaybackScale",1f);requests=0;
+                    var data=Recording(start,source.transform.position,source.transform.rotation);
+                    var next=Recording(start+60000,source.transform.position,source.transform.rotation,1200);next.Header.id="continuity-next";
+                    var parts=new[]{new Drive424RecordingPart {id=data.Header.id,startedAt=start,endedAt=start+60000},
+                        new Drive424RecordingPart {id=next.Header.id,startedAt=start+60000,endedAt=start+120000}};
+                    var index=new Drive424RecordingIndex {version=1,trackId="silverstone",parts=parts};
+                    Set(runtime,"hour",start/86400000*86400000);Set(runtime,"index",index);
+                    var hours=Get<Dictionary<long,Drive424RecordingIndex>>(runtime,"hours");hours[start/3600000*3600000]=index;hours[(start+60000)/3600000*3600000]=index;
+                    var cache=Get<Dictionary<string,Drive424RecordingData>>(runtime,"cache");cache[data.Header.id]=data;cache[next.Header.id]=next;
+                    Set(runtime,"loading",runtime.StartCoroutine((IEnumerator)Call(runtime,"LoadAt",start+59950,true,false)));
+                    for(int frame=0;frame<30 && Get<Coroutine>(runtime,"loading")!=null;frame++)yield return null;
+                    Assert.That(Get<Coroutine>(runtime,"loading"),Is.Null);
+                    var actors=Get<Drive424ReplayActors>(runtime,"actors");int clone=actors.SelectedCar.GetInstanceID();
+                    double initial=Get<double>(runtime,"at"),previous=initial,simulation=Time.timeAsDouble;
+                    int frames=0;
+                    while(Get<Drive424RecordingPart>(runtime,"part").id!=next.Header.id && frames++<30) {
+                        yield return null;
+                        double current=Get<double>(runtime,"at");
+                        Assert.That(current,Is.GreaterThanOrEqualTo(previous-.001),"A cached minute cannot rewind playback");
+                        Assert.That(Get<Coroutine>(runtime,"loading"),Is.Null,"A cached minute must continue in the same Update");
+                        Assert.That(current-initial,Is.EqualTo((Time.timeAsDouble-simulation)*1000).Within(.2));previous=current;
+                    }
+                    Assert.That(Get<Drive424RecordingPart>(runtime,"part").id,Is.EqualTo(next.Header.id));
+                    Assert.That(actors.SelectedCar.GetInstanceID(),Is.EqualTo(clone));Assert.That(requests,Is.Zero);
+                    Set(runtime,"playing",false);Time.timeScale=0;
+                    double precise=start+60000+10.625;Set(runtime,"at",precise);Call(runtime,"Update");
+                    var entries=Get<System.Collections.IDictionary>(actors,"actors");
+                    var peer=(Drive424PairClient)entries[0].GetType().GetField("Peer").GetValue(entries[0]);
+                    double expectedAge=(precise-(long)entries[0].GetType().GetField("At").GetValue(entries[0]))/1000;
+                    double actualAge=peer.LatestTimeAnchor.wallAge+Time.timeAsDouble-Time.fixedTimeAsDouble;
+                    Assert.That(actualAge,Is.EqualTo(expectedAge).Within(.0000001),"Rebasing retains fractional milliseconds");
+                    cache.Remove(next.Header.id);Time.timeScale=1;
+                    Set(runtime,"loading",runtime.StartCoroutine((IEnumerator)Call(runtime,"LoadAt",start+60000,true,true)));
+                    Assert.That(Time.timeScale,Is.Zero,"A cache miss pauses physics before its first yield");
+                    for(int frame=0;frame<3 && requests==0;frame++)yield return null;
+                    Assert.That(Get<double>(runtime,"at"),Is.EqualTo(precise).Within(.001),"Loading retains the fractional playback continuation");
+                    Assert.That(requests,Is.EqualTo(1));Call(runtime,"CancelLoad");
+                    var dense=Recording(start+60000,source.transform.position,source.transform.rotation,1200);
+                    foreach(int i in Enumerable.Range(0,dense.Motion.Frames.Length))dense.Motion.Frames[i].at=start+60000;
+                    Set(runtime,"data",dense);Set(runtime,"part",parts[1]);Set(runtime,"cursor",0);Set(runtime,"seeking",false);Set(runtime,"playing",true);
+                    Call(runtime,"Update");
+                    Assert.That(Get<int>(runtime,"cursor"),Is.EqualTo(200),"Dense verified history cannot exceed the existing per-Update frame budget");
+                } finally {
+                    if(runtime)runtime.Close();Drive424RecordingAccess.ClearEditorAccess(access);Object.Destroy(canvas);Object.Destroy(host);Time.timeScale=0;
+                }
+                yield return null;yield return null;
+            }
+        } finally {Time.captureFramerate=oldCapture;Time.timeScale=1;}
+        yield return new ExitPlayMode();
+    }
+
     [UnityTearDown] public IEnumerator LeavePlayMode(){Time.timeScale=1;if(Application.isPlaying)yield return new ExitPlayMode();}
 }
 #endif
