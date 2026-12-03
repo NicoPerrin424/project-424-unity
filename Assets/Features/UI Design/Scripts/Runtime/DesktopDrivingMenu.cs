@@ -25,8 +25,11 @@ namespace Perrinn424.UI
         readonly Button cancelExit;
         readonly DrivingMenu menuActions;
         VRDrivingActions actions;
-        readonly Text settingsStatus;
-        readonly float menuHeight;
+        readonly DrivingMenuBackdrop backdrop;
+        readonly DrivingKeycap launcherKey;
+        readonly DrivingKeycap controlsBackKey;
+        readonly System.Collections.Generic.Dictionary<RectTransform, DrivingMenuBackButton[]> backButtons =
+            new System.Collections.Generic.Dictionary<RectTransform, DrivingMenuBackButton[]>();
         readonly DrivingGuideView guide;
         readonly CarSetupView carSetup;
         readonly DrivingDisplayView display;
@@ -52,51 +55,49 @@ namespace Perrinn424.UI
             var launcherRect = (RectTransform)launcher.transform;
             launcherRect.anchorMin = launcherRect.anchorMax = launcherRect.pivot = Vector2.one;
             launcherRect.anchoredPosition = new Vector2(-20, -24);
-            style.Fill(DrivingMenuStyle.Rect(launcherRect, "Accent", 0, 0, 4, 58), DrivingMenuStyle.Accent);
+            launcherKey = DrivingKeycap.Beside(style, launcher);
+            launcherKey.Set(DrivingMenuShortcuts.OpenKey);
 
             var timer = UnityEngine.Object.FindObjectOfType<LapTimer>();
-            menu = DrivingMenuStyle.Rect(overlay.transform, "Desktop driving menu", 0, 0, 560, 0);
+            menu = DrivingMenuStyle.Rect(overlay.transform, "Desktop driving menu", 0, 0, 400, 0);
             Center(menu);
-            style.Fill(menu, DrivingMenuStyle.Background, true);
-            style.Label(menu, DrivingMenu.Title, 24, 16, 512, 42, 34, Color.white, FontStyle.Bold);
-            style.Fill(DrivingMenuStyle.Rect(menu, "Header rule", 24, 69, 512, 2), DrivingMenuStyle.Line);
-            menuActions = new DrivingMenu(style, menu, new Rect(24, 92, 512, 0), 58, 12, 12,
+            style.Fill(menu, DrivingMenu.Background, true);
+            menuActions = new DrivingMenu(style, menu, new Rect(22, 64, 356, 0), 52, 10, 12,
                 Close, ToggleAutopilot, ToggleHatch, ResetSimulation, OpenSettings, OpenGuide,
                 timer ? (UnityEngine.Events.UnityAction)OpenLapTimes : null, OpenExitConfirmation, setup: OpenSetup, display: OpenDisplay, session: OpenSession,
 #if UNITY_EDITOR
                 connect: () => Drive424EditorConnection.Toggle?.Invoke(),
 #endif
                 replay: () => {
-                    if(Drive424RecordingAccess.Current?.Valid!=true){settingsStatus.text="Start a new drive from the website to enable replay.";return;}
+                    if(Drive424RecordingAccess.Current?.Valid!=true){menuActions.SetReplayUnavailable(true);return;}
+                    menuActions.SetReplayUnavailable(false);
                     Close();var car=Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;Drive424ReplayRuntime.Open(car,overlay.transform);
                 });
             if (timer)
             {
-                lapTimes = new DrivingLapTimingView(style, launcherParent, overlay.transform, DrivingLapTiming.GetOrCreate(timer), OpenMenu);
+                lapTimes = new DrivingLapTimingView(style, launcherParent, overlay.transform, DrivingLapTiming.GetOrCreate(timer), ReturnToMenu);
                 Center(lapTimes.Root);
                 lapTimes.Root.gameObject.SetActive(false);
             }
-            menuHeight = menuActions.Bottom + 24;
-            menu.sizeDelta = new Vector2(menu.sizeDelta.x, menuHeight);
-            settingsStatus = style.Label(menu, "", 24, menuActions.Bottom + 8, 512, 58, 19, DrivingMenuStyle.Muted);
+            menu.sizeDelta = new Vector2(menu.sizeDelta.x, menuActions.Bottom + 22);
             menu.gameObject.SetActive(false);
 
             exitConfirmation = DrivingMenuStyle.Rect(overlay.transform, "Desktop exit confirmation", 0, 0, 560, 220);
             Center(exitConfirmation);
             style.Fill(exitConfirmation, DrivingMenuStyle.Background, true);
-            style.Label(exitConfirmation, VRDrivingActions.ExitTitle, 24, 16, 512, 42, 34, Color.white, FontStyle.Bold);
+            style.Label(exitConfirmation, VRDrivingActions.ExitTitle, 24, 24, 292, 52, 30, Color.white, FontStyle.Bold);
             style.Label(exitConfirmation, VRDrivingActions.ExitMessage, 24, 69, 512, 44, 21, DrivingMenuStyle.Muted);
             cancelExit = style.Button(exitConfirmation, DrivingMenu.BackLabel, 24, 136, 248, 58, OpenMenu);
             style.Button(exitConfirmation, DrivingMenu.ExitLabel, 288, 136, 248, 58, ExitDriving);
             exitConfirmation.gameObject.SetActive(false);
 
-            guide = new DrivingGuideView(style, overlay.transform, 0, 0, OpenMenu);
+            guide = new DrivingGuideView(style, overlay.transform, 0, 0, ReturnToMenu);
             Center(guide.Root);
             guide.Root.gameObject.SetActive(false);
-            carSetup=new CarSetupView(style,overlay.transform,OpenMenu);Center(carSetup.Root);
-            display = new DrivingDisplayView(style, overlay.transform, OpenMenu);
+            carSetup=new CarSetupView(style,overlay.transform,ReturnToMenu);Center(carSetup.Root);
+            display = new DrivingDisplayView(style, overlay.transform, ReturnToMenu);
             Center(display.Root);
-            session = new DrivingSessionView(style, overlay.transform, OpenMenu);
+            session = new DrivingSessionView(style, overlay.transform, ReturnToMenu);
             Center(session.Root);
 
             if (inputSettings.inputSetupDialog)
@@ -104,6 +105,18 @@ namespace Perrinn424.UI
                 settingsView = new InputSetupView(inputSettings.inputSetupDialog, overlay.transform, fontDensity: PreferredPanelScale);
                 inputSettings.desktopPresentation = settingsView.dialog;
             }
+            DrivingMenuBackButton.Place(style, cancelExit);
+            if (settingsView != null) controlsBackKey = settingsView.BackKey;
+            var background = DrivingMenuStyle.Rect(overlay.transform, "Menu outside area", 0, 0, 0, 0);
+            background.anchorMin = Vector2.zero; background.anchorMax = Vector2.one;
+            background.offsetMin = background.offsetMax = Vector2.zero;
+            style.Fill(background, Color.clear, true);
+            background.SetSiblingIndex(menu.GetSiblingIndex());
+            backdrop = background.gameObject.AddComponent<DrivingMenuBackdrop>();
+            backdrop.Context = () => CanDismiss ? menu.gameObject.activeSelf ? menuActions.Page : ActivePage : null;
+            backdrop.Bounds = () => ActivePage;
+            backdrop.Close = CloseFromOutside;
+            background.gameObject.SetActive(false);
         }
 
         public bool BindTraffic(Drive424TrafficDisplay display)
@@ -120,9 +133,7 @@ namespace Perrinn424.UI
         {
 #if UNITY_EDITOR
             if (menuActions.Connection) {
-                var label = menuActions.Connection.GetComponentInChildren<Text>();
-                label.text = Drive424EditorConnection.Label;
-                label.color = Drive424EditorConnection.Failed ? new Color(.85f, .48f, .48f) : DrivingMenuStyle.Muted;
+                menuActions.SetConnectionState(Drive424EditorConnection.Label, Drive424EditorConnection.Failed);
             }
 #endif
             bool desktop = !VRCamera.IsVRActive();
@@ -148,19 +159,23 @@ namespace Perrinn424.UI
             if (launcher && launcher.gameObject.activeSelf != available)
                 launcher.gameObject.SetActive(available);
             lapTimes?.Update(LapTimesOpen);
+            guide.Tick();
             carSetup.Tick();
             session.Tick();
             if (settingsOpen)
             {
                 settingsView.Refresh();
+                controlsBackKey.Set(settingsView.dialog.closeKey);
                 Fit(settingsView.root, ((RectTransform)overlay.transform).rect);
             }
-            if (!available) return;
-            if (returnFromSettings) OpenMenu();
+            launcherKey.Set(DrivingMenuShortcuts.OpenKey);
+            if (!available) { backdrop.gameObject.SetActive(settingsOpen); return; }
+            if (returnFromSettings) ReturnToMenu();
+            backdrop.gameObject.SetActive(ActivePage != null);
 
-            if (DrivingMenu.TakeBackKey(UnityKey.Escape)) NavigateBack();
+            if (DrivingMenu.TakeBackKey(DrivingMenuShortcuts.BackKey)) NavigateBack();
 
-            if (UnityInput.GetKeyDown(UnityKey.M))
+            if (UnityInput.GetKeyDown(DrivingMenuShortcuts.OpenKey))
             {
                 if (exitConfirmation.gameObject.activeSelf) OpenMenu();
                 else if (menu.gameObject.activeSelf || guide.Root.gameObject.activeSelf || LapTimesOpen || carSetup.IsOpen || display.IsOpen || session.IsOpen) Close();
@@ -184,9 +199,9 @@ namespace Perrinn424.UI
         internal void NavigateBack()
         {
             if (carSetup.IsOpen && carSetup.BackFromAssignment()) return;
-            if (exitConfirmation.gameObject.activeSelf || guide.Root.gameObject.activeSelf || LapTimesOpen
-                || carSetup.IsOpen || display.IsOpen || session.IsOpen) OpenMenu();
-            else if (menu.gameObject.activeSelf) Close();
+            if (exitConfirmation.gameObject.activeSelf) OpenMenu();
+            else if (guide.Root.gameObject.activeSelf || LapTimesOpen || carSetup.IsOpen || display.IsOpen || session.IsOpen) ReturnToMenu();
+            else if (menu.gameObject.activeSelf && !menuActions.NavigateBack()) Close();
         }
 
         bool LapTimesOpen => lapTimes != null && lapTimes.Root && lapTimes.Root.gameObject.activeSelf;
@@ -194,22 +209,41 @@ namespace Perrinn424.UI
         void OpenMenu()
         {
             if (actions == null || !actions.CarAvailable) actions = new VRDrivingActions(Camera.main);
-            RefreshActions();
-            SetStatus(inputSettings.saveError ?? "");
-            Show(menu, menuActions.Resume);
+            menuActions.ShowHome();
+            ReturnToMenu();
         }
 
         void RefreshActions() => menuActions.Refresh(actions);
 
-        void SetStatus(string message)
+        void ReturnToMenu()
         {
-            settingsStatus.text = message;
-            menu.sizeDelta = new Vector2(menu.sizeDelta.x, menuHeight + (message.Length > 0 ? 58 : 0));
+            if (actions == null || !actions.CarAvailable) actions = new VRDrivingActions(Camera.main);
+            RefreshActions();
+            menuActions.SetControlsUnavailable(inputSettings.saveError != null);
+            Show(menu, menuActions.Selected);
+        }
+
+        RectTransform ActivePage => inputSettings.isSetupOpen && settingsView != null ? settingsView.root
+            : menu.gameObject.activeSelf ? menu : exitConfirmation.gameObject.activeSelf ? exitConfirmation
+            : guide.Root.gameObject.activeSelf ? guide.Root : LapTimesOpen ? lapTimes.Root
+            : carSetup.IsOpen ? carSetup.Root : display.IsOpen ? display.Root : session.IsOpen ? session.Root : null;
+        bool CanDismiss => (!carSetup.IsOpen || carSetup.CanDismiss) && !(inputSettings.isSetupOpen &&
+            (settingsView.dialog.wheelDetectDialog.gameObject.activeSelf || settingsView.dialog.pedalDetectDialog.gameObject.activeSelf
+             || settingsView.dialog.buttonDetectDialog.gameObject.activeSelf));
+        void CloseFromOutside()
+        {
+            if (!CanDismiss) return;
+            if (inputSettings.isSetupOpen)
+            {
+                inputSettings.CloseInputSetup(); settingsWereOpen = false;
+                if (inputSettings.saveError != null) { ReturnToMenu(); return; }
+            }
+            Close();
         }
 
         void ToggleAutopilot()
         {
-            SetStatus(actions.ToggleAutopilot() ? "" : VRDrivingActions.AutopilotUnavailableMessage);
+            menuActions.SetAutopilotResult(actions.ToggleAutopilot());
             RefreshActions();
         }
 
@@ -248,6 +282,7 @@ namespace Perrinn424.UI
             HidePages();
             Fit(current, ((RectTransform)overlay.transform).rect);
             current.gameObject.SetActive(true);
+            if (backdrop) backdrop.gameObject.SetActive(true);
             Select(selected);
         }
 
@@ -260,6 +295,7 @@ namespace Perrinn424.UI
         void Close()
         {
             HidePages();
+            backdrop.gameObject.SetActive(false);
             Select(launcher);
         }
 
@@ -298,14 +334,21 @@ namespace Perrinn424.UI
             rect.anchoredPosition = Vector2.zero;
         }
 
-        static void Fit(RectTransform page, Rect bounds)
+        void Fit(RectTransform page, Rect bounds)
         {
-            float scale = Mathf.Min(PreferredPanelScale, Mathf.Min(bounds.width * .92f / page.rect.width, bounds.height * .92f / page.rect.height));
+            float maximumScale = page == guide.Root ? 1f : PreferredPanelScale;
+            float scale = Mathf.Min(maximumScale, bounds.width * .92f / page.rect.width, bounds.height * .92f / page.rect.height);
             page.localScale = Vector3.one * scale;
+            if (page == menu) menuActions.FitHeader(overlay.transform.lossyScale.x);
+            if (!backButtons.TryGetValue(page, out var buttons))
+                backButtons[page] = buttons = page.GetComponentsInChildren<DrivingMenuBackButton>(true);
+            float width = Mathf.Clamp(bounds.width * .92f - 160, 128, DrivingMenuBackButton.Width);
+            foreach (var button in buttons) button.Fit(overlay.transform.lossyScale.x, width);
         }
 
         public void Dispose()
         {
+            if (backdrop) UnityEngine.Object.Destroy(backdrop.gameObject);
             if (steeringNotice) UnityEngine.Object.Destroy(steeringNotice.gameObject);
             HidePages();
             if (settingsView != null)

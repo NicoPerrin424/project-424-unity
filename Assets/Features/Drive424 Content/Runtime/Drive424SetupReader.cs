@@ -90,7 +90,11 @@ namespace Perrinn.Drive424
         }
         static bool SameAxle(VPKinematicWheelCollider left, VPKinematicWheelCollider right) => left.unsprungMass==right.unsprungMass
             && left.suspensionDamper.springRate==right.suspensionDamper.springRate
-            && left.suspensionTravel.offset==right.suspensionTravel.offset;
+            && left.suspensionTravel.offset==right.suspensionTravel.offset
+            && left.suspensionTravel.distance==right.suspensionTravel.distance
+            && left.suspensionTravel.bumpStop==right.suspensionTravel.bumpStop
+            && left.suspensionDamper.bumpStopRate==right.suspensionDamper.bumpStopRate
+            && left.suspensionDamper.preloadDistance==0 && right.suspensionDamper.preloadDistance==0;
         bool Fail(string reason="value") { Error="Setup unavailable: "+reason; FrozenMatches=false; return false; }
         string ReadPaint() {
             if (!paintResolved) {

@@ -28,7 +28,7 @@ namespace VehiclePhysics.UI
             panel = DrivingMenuStyle.Rect(section, "Race starts", 0, 0, 820, Height);
             style.Fill(panel, DrivingMenuStyle.Background);
             style.Label(panel, "Race starts", 32, 24, 350, 46, 32, Color.white);
-            currentTime = style.Label(panel, "Current local time", 398, 24, 390, 46, 23, DrivingMenuStyle.Muted,
+            currentTime = style.Label(panel, "Current local time", 32, 76, 360, 24, 21, DrivingMenuStyle.Muted,
                 alignment: TextAnchor.MiddleRight);
             earlier = style.Button(panel, "Earlier start", 32, 112, 56, 48, () => Move(-1));
             earlier.GetComponentInChildren<Text>().text = "−";
@@ -51,7 +51,7 @@ namespace VehiclePhysics.UI
             pageLabel = style.Label(panel, "", 244, 552, 332, 44, 21, DrivingMenuStyle.Muted, alignment: TextAnchor.MiddleCenter);
             next = style.Button(panel, "Next starts", 592, 552, 196, 44, () => { page++; Refresh(); });
             next.GetComponentInChildren<Text>().text = "Next";
-            back = style.Button(panel, "Back to special tests", 32, Height - 74, 350, 46, Hide);
+            back = DrivingMenuBackButton.Create(style, panel, () => Hide(), "Back to special tests");
             panel.gameObject.SetActive(false);
         }
         internal void Open()

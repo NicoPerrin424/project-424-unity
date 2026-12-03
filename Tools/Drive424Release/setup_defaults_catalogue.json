@@ -509,7 +509,7 @@
       "min": 100,
       "max": 400,
       "boolean": false,
-      "live": false
+      "live": true
     },
     {
       "id": "springRear",
@@ -517,7 +517,7 @@
       "min": 100,
       "max": 400,
       "boolean": false,
-      "live": false
+      "live": true
     },
     {
       "id": "tyreFrontlongitudinalPeakSlip",
@@ -934,6 +934,78 @@
       "max": 100000,
       "boolean": false,
       "live": false
+    },
+    {
+      "id": "travelFront",
+      "value": 65,
+      "min": 55,
+      "max": 150,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "travelRear",
+      "value": 90,
+      "min": 70,
+      "max": 150,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "bumpStopFront",
+      "value": 40,
+      "min": 0,
+      "max": 55,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "bumpStopRear",
+      "value": 40,
+      "min": 0,
+      "max": 70,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "bumpRateFront",
+      "value": 2,
+      "min": 0,
+      "max": 10,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "bumpRateRear",
+      "value": 2,
+      "min": 0,
+      "max": 10,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "flapPreload",
+      "value": 456,
+      "min": 0,
+      "max": 3000,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "flapStiffness",
+      "value": 0.01,
+      "min": 0,
+      "max": 0.05,
+      "boolean": false,
+      "live": true
+    },
+    {
+      "id": "flapDeflectionLimit",
+      "value": 7,
+      "min": 0,
+      "max": 15,
+      "boolean": false,
+      "live": true
     }
   ]
 }

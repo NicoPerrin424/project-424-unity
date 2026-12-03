@@ -46,7 +46,7 @@ public class Drive424GhostEditorBridgeTests
     [UnityTest] public IEnumerator AcceptedEditorConnectionRetainsOnlyTheBoundedDefaultsChannel() {
         using(var bridge=new Drive424GhostEditorBridge("http://localhost:4200","le-mans",0,paired:true,replay:true,defaults:true)) {
             var status=Post(bridge,"/status","{\"trackId\":\"le-mans\",\"mode\":\"pair\"}");
-            yield return Wait(status);Assert.That(status.Result,Does.Contain("X-Drive424-Car-Setup: 6"));
+            yield return Wait(status);Assert.That(status.Result,Does.Contain("X-Drive424-Car-Setup: 8"));
             var admission=Post(bridge,"/admission","{}");byte[] bytes=null;
             double until=UnityEditor.EditorApplication.timeSinceStartup+2;
             while(!bridge.TryTake(out bytes) && UnityEditor.EditorApplication.timeSinceStartup<until)yield return null;

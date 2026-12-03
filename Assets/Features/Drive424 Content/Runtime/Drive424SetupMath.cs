@@ -47,11 +47,14 @@ double r = ((input <= 0.0) ? Math.Max(0.0,-rear) : rear);
 double sum = (f + r);
 return ((((f >= 0.0) && (r >= 0.0)) && (sum > 1e-8)) ? (((((axle == 0.0) ? f : r)) / sum) * 100.0) : double.NaN);
 }
-public static double suspensionValue(double x,double rate,bool force) {
-double over = Math.Max(0.0,(x - 50.0));
-return (force ? ((rate * x) + ((10.0 * over) * over)) : (rate + (20.0 * over)));
+public static double suspensionValue(double x,double rate,bool force,double travel,double bumpStop,double bumpRate,double preload) {
+double over = Math.Max(0.0,(x - ((travel - bumpStop))));
+return (((x < 0.0) || (x > travel)) ? double.NaN : (force ? ((rate * ((x + preload))) + ((bumpRate * over) * x)) : (rate + (((over > 0.0) ? (bumpRate * ((x + over))) : 0.0)))));
 }
 public static double flapAngle(double x,IDictionary<string,float> c) {
 return Math.Max(-15.0,Math.Min(15.0,(read(c,"flap",3.5) - ((10.0 * x) / 100.0))));
+}
+public static double flapDeflection(double load,double preload,double flexibility,double limit) {
+return (0.0 - Math.Min(limit,(Math.Max(0.0,(load - preload)) * flexibility)));
 }
 } }

@@ -23,7 +23,7 @@ namespace Perrinn424.UI
         {
             Root = DrivingMenuStyle.Rect(parent, "Session", 0, 0, 820, Height);
             style.Fill(Root, DrivingMenuStyle.Background, true);
-            style.Label(Root, "Session", 32, 24, 756, 48, 34, Color.white, FontStyle.Bold);
+            style.Label(Root, "Session", 32, 24, 500, 48, 34, Color.white, FontStyle.Bold);
             state = style.Label(Root, "", 32, 88, 756, 40, 25, Color.white);
             toggle = style.Button(Root, "Leave session", 32, 144, 756, 64, Toggle);
             actionLabel = toggle.GetComponentInChildren<Text>();
@@ -34,7 +34,7 @@ namespace Perrinn424.UI
                     alignment: TextAnchor.MiddleRight);
             }
             availability = style.Label(Root, "", 32, 416, 756, 64, 22, DrivingMenuStyle.Muted);
-            Back = style.Button(Root, DrivingMenu.BackLabel, 32, 484, 756, 52, back);
+            Back = DrivingMenuBackButton.Create(style, Root, back);
             Buttons = Root.GetComponentsInChildren<Button>(true);
             Root.gameObject.SetActive(false);
         }

@@ -8,6 +8,7 @@ using UnityEngine.EventSystems;
 using VehiclePhysics.InputManagement;
 using VehiclePhysics.UI;
 using VersionCompatibility;
+using VehiclePhysics;
 namespace Perrinn.Drive424
 {
     // Local input inventory only: no file scan, network access or changes to the mapping shape.
@@ -39,15 +40,17 @@ namespace Perrinn.Drive424
             UnityInput.keyDownSuppressed=Capturing;
         }
         public Drive424InputBindings() {
-            foreach(var entry in new[]{"E:Steering wheel","Backspace:Reset simulation","M:Open menu","T:Cycle telemetry","Q:Autopilot","K:Hatch & headrest","P:PERRINN Radio",
-                "H:Recenter VR","C:Cycle camera","V:Onboard camera",
+            foreach(var entry in new[]{"E:Steering wheel","T:Cycle telemetry","P:PERRINN Radio",
+                "C:Cycle camera","V:Onboard camera",
 
-                "Space:Confirm selection","Enter:UI confirm","NumpadEnter:UI confirm","Escape:UI cancel",
+                "Space:Confirm selection","Enter:UI confirm","NumpadEnter:UI confirm",
                 "LeftArrow:Steer left / menu left","RightArrow:Steer right / menu right","UpArrow:Accelerate / menu up","DownArrow:Brake / menu down",
                 "LeftShift:Time scale ↑ / ↓","RightShift:Time scale ↑ / ↓","LeftCtrl:Shortcut modifier","RightCtrl:Shortcut modifier",
                 "LeftAlt:Shortcut modifier","RightAlt:Shortcut modifier","Mouse0:UI pointer","Mouse1:Camera pointer","Mouse2:Camera pointer"}) {
                 var parts=entry.Split(':');if(Enum.TryParse(parts[0],out UnityKey key))reserved[key]=parts[1];
             }
+            foreach(var shortcut in Perrinn424.UI.DrivingMenuShortcuts.Reservations())
+                if(shortcut.Key!=UnityKey.None)reserved[shortcut.Key]=shortcut.Value;
             #if ENABLE_INPUT_SYSTEM
             // UI action assets are independent of VPP mappings. Inventory their resolved local controls too.
             var modules=UnityEngine.Object.FindObjectsOfType<UnityEngine.InputSystem.UI.InputSystemUIInputModule>(true);
@@ -89,6 +92,7 @@ namespace Perrinn.Drive424
             }
         }
         static string KeyboardLabel(MonoBehaviour component,FieldInfo field) {
+            if(component is VRCamera && field.Name=="recenterKey")return "Recenter VR";
             if(component is Perrinn424.Utilities.DriverCameraSettingsController) {
                 switch(field.Name) {
                     case "increaseHeight":return "View height +";case "decreaseHeight":return "View height −";

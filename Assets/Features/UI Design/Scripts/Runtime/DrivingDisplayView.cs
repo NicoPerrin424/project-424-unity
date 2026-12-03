@@ -20,7 +20,7 @@ namespace Perrinn424.UI
         {
             Root = DrivingMenuStyle.Rect(parent, "Display settings", 0, 0, 820, Height);
             style.Fill(Root, DrivingMenuStyle.Background, true);
-            style.Label(Root, "Display", 32, 24, 756, 48, 34, Color.white, FontStyle.Bold);
+            style.Label(Root, "Display", 32, 24, 500, 48, 34, Color.white, FontStyle.Bold);
             string[] labels = { "Auto", "Monitor", "VR" };
             for (int i = 0; i < choices.Length; i++)
             {
@@ -30,7 +30,7 @@ namespace Perrinn424.UI
             choices[2].interactable = Application.platform != RuntimePlatform.OSXPlayer;
             description = style.Label(Root, "", 32, 184, 756, 48, 23, DrivingMenuStyle.Muted);
             status = style.Label(Root, "", 32, 240, 756, 64, 23, DrivingMenuStyle.Muted);
-            Back = style.Button(Root, DrivingMenu.BackLabel, 32, 324, 756, 52, back);
+            Back = DrivingMenuBackButton.Create(style, Root, back);
             Buttons = Root.GetComponentsInChildren<Button>(true);
             Root.gameObject.SetActive(false);
         }

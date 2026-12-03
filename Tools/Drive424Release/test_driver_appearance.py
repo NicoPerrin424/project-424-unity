@@ -157,3 +157,47 @@ class PushrodShimsTests(unittest.TestCase):
         value=dict(version=1,accountUid='driver',displayName='Driver',colourId='white',carSetup=setup)
         with self.assertRaisesRegex(ValueError,'pushrod shims'):
             connection.launch(None,owner='driver',appearance=value)
+
+
+class SuspensionSetupTests(unittest.TestCase):
+    def value(self):
+        return dict(SimulationVolumeTests().value(),pushrodFront=40,pushrodRear=55,
+                    travelFront=65,travelRear=90,springFront=230,springRear=200,
+                    bumpStopFront=40,bumpStopRear=40,bumpRateFront=2,bumpRateRear=2)
+
+    def test_complete_suspension_envelope_and_bounds(self):
+        from driver_appearance import validate_car_setup
+        from lap_setup import SUSPENSION
+        value=self.value()
+        self.assertEqual(validate_car_setup(value),value)
+        for key,(low,high,integer) in SUSPENSION.items():
+            for n in (low,high):validate_car_setup(dict(value,**{key:n}))
+            for n in (low-1,high+1,True,'1',float('nan'),float('inf')):
+                with self.assertRaises(ValueError):validate_car_setup(dict(value,**{key:n}))
+            if integer:
+                with self.assertRaises(ValueError):validate_car_setup(dict(value,**{key:low+.5}))
+            partial=dict(value);del partial[key]
+            with self.assertRaises(ValueError):validate_car_setup(partial)
+
+    def test_old_base_rejects_suspension_changes_before_launch(self):
+        connection=object.__new__(Connection)
+        connection.selected=lambda _:None;connection.appearance_api=True;connection.car_setup_api=6
+        value=dict(version=1,accountUid='driver',displayName='Driver',colourId='white',carSetup=dict(self.value(),travelFront=70))
+        with self.assertRaisesRegex(ValueError,'suspension settings'):connection.launch(None,owner='driver',appearance=value)
+
+
+class FlexibleFlapTests(unittest.TestCase):
+    def value(self):return dict(SuspensionSetupTests().value(),flapPreload=456,flapStiffness=.01,flapDeflectionLimit=7)
+    def test_bounds_and_complete_envelope(self):
+        from driver_appearance import validate_car_setup
+        for key,low,high in [('flapPreload',0,3000),('flapStiffness',0,.05),('flapDeflectionLimit',0,15)]:
+            for n in [low,high]:validate_car_setup(dict(self.value(),**{key:n}))
+            for n in [low-1,high+1,float('nan'),float('inf'),True,'1']:
+                with self.assertRaises(ValueError):validate_car_setup(dict(self.value(),**{key:n}))
+            missing=self.value();del missing[key]
+            with self.assertRaises(ValueError):validate_car_setup(missing)
+        self.assertEqual(validate_car_setup(dict(self.value(),flapStiffness=.05000000074505806))['flapStiffness'],.05)
+    def test_old_player_refuses_changed_flex(self):
+        connection=object.__new__(Connection);connection.selected=lambda _:None;connection.appearance_api=True;connection.car_setup_api=7
+        value=dict(version=1,accountUid='driver',displayName='Driver',colourId='white',carSetup=dict(self.value(),flapPreload=600))
+        with self.assertRaisesRegex(ValueError,'flap settings'):connection.launch(None,owner='driver',appearance=value)

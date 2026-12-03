@@ -54,7 +54,7 @@ namespace Perrinn424.UI
             Root = DrivingMenuStyle.Rect(overlay, "Lap times", 0, 0, TableWidth, 570);
             style.Fill(Root, DrivingMenuStyle.Background, true);
             style.Label(Root, "Lap times", 32, 18, 650, 52, 34, Color.white, FontStyle.Bold);
-            Back = style.Button(Root, "Back to menu", TableWidth - 220, 20, 188, 48, back);
+            Back = DrivingMenuBackButton.Create(style, Root, back);
             style.Fill(DrivingMenuStyle.Rect(Root, "Header divider", 32, 82, TableWidth - 64, 2), DrivingMenuStyle.Line);
             var header = Row(style, 94, DrivingMenuStyle.Muted);
             header[0].text = "Lap";

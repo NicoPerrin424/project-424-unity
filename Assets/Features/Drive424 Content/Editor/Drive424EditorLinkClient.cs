@@ -41,6 +41,7 @@ namespace Perrinn.Drive424.Editor
             var request = (HttpWebRequest)WebRequest.Create(Endpoint);
             request.Method = "POST"; request.ContentType = "application/json";
             request.Headers[HttpRequestHeader.Authorization] = "Drive424-Editor " + token;
+            request.Headers["X-Drive424-Car-Setup"] = "8";
             request.AllowAutoRedirect = false; request.Timeout = 60000; request.ReadWriteTimeout = 15000;
             var bytes = Encoding.UTF8.GetBytes(body); request.ContentLength = bytes.Length;
             using (cancel.Register(request.Abort)) {

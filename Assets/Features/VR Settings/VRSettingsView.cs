@@ -23,8 +23,10 @@ namespace VehiclePhysics.UI
         public readonly GameObject launcher, home, firstUse, exitConfirmation, cameraChoices;
         public readonly InputSetupDialog dialog;
         public readonly VRSettingsCursor cursor;
-        public readonly Text status;
         readonly DrivingMenu menuActions;
+        readonly DrivingKeycap launcherKey;
+        readonly DrivingKeycap controlsBackKey;
+        readonly DrivingMenuBackButton[] backButtons;
         readonly Dictionary<CameraController.Mode, Button> cameraButtons = new Dictionary<CameraController.Mode, Button>();
         public readonly Canvas canvas;
         readonly InputSetupView inputSetup;
@@ -93,7 +95,9 @@ namespace VehiclePhysics.UI
             var launchRect = (RectTransform)launcher.transform;
             launchRect.anchorMin = launchRect.anchorMax = new Vector2(.5f, .5f);
             launchRect.anchoredPosition = new Vector2(LauncherLeft, -190);
-            Button(launcher.transform, DrivingMenu.Title, 0, 0, LauncherWidth, 64, open);
+            var launch = Button(launcher.transform, DrivingMenu.Title, 0, 0, LauncherWidth, 64, open);
+            launcherKey = DrivingKeycap.Beside(new DrivingMenuStyle(material), launch);
+            launcherKey.Set(DrivingMenuShortcuts.OpenKey);
             cameraChoices = Rect(launcher.transform, "Autopilot cameras", 0, -CameraChoicesTop, LauncherWidth, 372).gameObject;
             int cameraIndex = 0;
             foreach (var mode in CameraController.SelectableModes)
@@ -110,21 +114,23 @@ namespace VehiclePhysics.UI
             Button(firstUse.transform, "Dismiss", 140, 82, 150, 34, () => firstUse.SetActive(false));
 
             home = Rect(ui.transform, "Driving menu", 0, 50, 820, 750).gameObject;
-            Label(home.transform, DrivingMenu.Title, 48, 22, 724, 48, 34);
             var timer = UnityEngine.Object.FindObjectOfType<VehiclePhysics.Timing.LapTimer>();
             var timing = timer ? DrivingLapTiming.GetOrCreate(timer) : null;
             var menuStyle = new DrivingMenuStyle(material);
-            menuActions = new DrivingMenu(menuStyle, home.transform, new Rect(48, 80, 724, 0), 64, 30, 26,
+            menuActions = new DrivingMenu(menuStyle, home.transform, new Rect(48, 80, 724, 0), 64, 20, 26,
                 close, toggleAutopilot, toggleHatch, reset, controls, () => ShowGuide(true),
                 timing ? (UnityAction)OpenLapTimes : null, () => ShowExitConfirmation(true), recenter, () => ShowSetup(true), () => ShowDisplay(true), () => ShowSession(true));
-            float panelHeight = menuActions.Bottom + 136;
+            float panelHeight = menuActions.Bottom + 48;
             ((RectTransform)home.transform).sizeDelta = new Vector2(820, panelHeight);
             ((RectTransform)home.transform).anchoredPosition=new Vector2(0,-(850-panelHeight)/2);
             Panel(home.transform, 820, panelHeight);
-            status = Label(home.transform, "", 48, menuActions.Bottom + 60, 724, 60, 21);
+            home.transform.GetChild(0).GetComponent<Image>().color = DrivingMenu.Background;
             home.SetActive(false);
 
             guide = new DrivingGuideView(menuStyle, ui.transform, 0, (850 - DrivingGuideView.Height) / 2f, () => ShowGuide(false));
+            guide.Root.localScale = Vector3.one * (FitScale(camera, DrivingGuideView.Height, DrivingGuideView.Width) / worldScale);
+            guide.Root.anchoredPosition = new Vector2((820 - DrivingGuideView.Width * guide.Root.localScale.x) / 2,
+                -(850 - DrivingGuideView.Height * guide.Root.localScale.y) / 2);
             guide.Root.gameObject.SetActive(false);
             carSetup=new CarSetupView(menuStyle,ui.transform,()=>ShowSetup(false),material);
             carSetup.Root.anchoredPosition=new Vector2(0,-25);
@@ -147,6 +153,7 @@ namespace VehiclePhysics.UI
             {
                 lapTimes = new DrivingLapTimingView(menuStyle, pillarStack, ui.transform, timing, () => ShowLapTimes(false), 0);
                 trafficMount = lapTimes.TrafficMount;
+
                 const float detailScale = .84f;
                 lapTimes.Root.localScale = Vector3.one * detailScale;
                 lapTimes.Root.anchoredPosition = new Vector2((820 - lapTimes.Root.rect.width * detailScale) * .5f,
@@ -162,7 +169,7 @@ namespace VehiclePhysics.UI
 
             exitConfirmation = Rect(ui.transform, "Exit confirmation", 0, 240, 820, 370).gameObject;
             Panel(exitConfirmation.transform, 820, 370);
-            Label(exitConfirmation.transform, VRDrivingActions.ExitTitle, 48, 36, 724, 48, 34);
+            Label(exitConfirmation.transform, VRDrivingActions.ExitTitle, 32, 24, 500, 52, 30);
             Label(exitConfirmation.transform, VRDrivingActions.ExitMessage, 48, 108, 724, 60, 24);
             Button(exitConfirmation.transform, DrivingMenu.BackLabel, 48, 240, 350, 64, () => ShowExitConfirmation(false));
             Button(exitConfirmation.transform, DrivingMenu.ExitLabel, 422, 240, 350, 64, exit);
@@ -170,6 +177,9 @@ namespace VehiclePhysics.UI
 
             inputSetup = new InputSetupView(source, anchor, camera, material, FitScale(camera, InputSetupView.InputsHeight));
             dialog = inputSetup.dialog;
+            controlsBackKey = inputSetup.BackKey;
+            DrivingMenuBackButton.Place(menuStyle, exitConfirmation.GetComponentsInChildren<Button>()[0]);
+            backButtons = anchor.GetComponentsInChildren<DrivingMenuBackButton>(true);
             foreach (var page in new[] { launcher.transform, home.transform, exitConfirmation.transform, guide.Root, dialog.transform,
                 dialog.wheelDetectDialog.transform, dialog.pedalDetectDialog.transform, dialog.buttonDetectDialog.transform })
                 pages.Add(page, page.GetComponentsInChildren<Button>(true));
@@ -235,7 +245,7 @@ namespace VehiclePhysics.UI
                 pillarRig ? pillarRig.rotation * pillarRotation : pillarRotation);
         }
 
-        static float FitScale(Camera camera, float panelHeight = 850)
+        static float FitScale(Camera camera, float panelHeight = 850, float panelWidth = 820)
         {
             const float distance = 1.35f;
             float height = 2 * distance * Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f);
@@ -249,7 +259,7 @@ namespace VehiclePhysics.UI
                 width = 2 * distance / Mathf.Max(Mathf.Abs(left.m00), Mathf.Abs(right.m00));
             }
             float launcherFit = width * .95f / (2 * (LauncherLeft + LauncherWidth));
-            return Mathf.Min(.0013f, height * .8f / panelHeight, launcherFit);
+            return Mathf.Min(.0013f, height * .8f / panelHeight, width * .9f / panelWidth, launcherFit);
         }
 
         public Transform Page
@@ -280,6 +290,7 @@ namespace VehiclePhysics.UI
                 PositionNotice();
             }
             inputSetup.Refresh();
+            controlsBackKey.Set(dialog.closeKey);
             if (!settings || inputs)
             {
                 carSetup.Root.gameObject.SetActive(false);
@@ -300,6 +311,7 @@ namespace VehiclePhysics.UI
         internal void NavigateBack()
         {
             if (carSetup.IsOpen && carSetup.BackFromAssignment()) return;
+            if (home.activeSelf && menuActions.NavigateBack()) return;
             if (exitConfirmation.activeSelf) ShowExitConfirmation(false);
             else if (carSetup.IsOpen) ShowSetup(false);
             else if (display.IsOpen) ShowDisplay(false);
@@ -308,6 +320,16 @@ namespace VehiclePhysics.UI
             else if (guide.Root.gameObject.activeSelf) ShowGuide(false);
             else closeSettings();
         }
+
+        public void OpenHome() => menuActions.ShowHome();
+        public void SetControlsUnavailable(bool unavailable) => menuActions.SetControlsUnavailable(unavailable);
+        public void SetAutopilotResult(bool succeeded) => menuActions.SetAutopilotResult(succeeded);
+        public Transform DismissalBounds => Page;
+        public Transform DismissalContext => home.activeSelf ? menuActions.Page : Page;
+        public bool CanDismiss => (home.activeSelf || exitConfirmation.activeSelf || guide.Root.gameObject.activeSelf
+            || LapTimesOpen || display.IsOpen || session.IsOpen || (carSetup.IsOpen && carSetup.CanDismiss)
+            || dialog.gameObject.activeSelf) && !dialog.wheelDetectDialog.gameObject.activeSelf
+            && !dialog.pedalDetectDialog.gameObject.activeSelf && !dialog.buttonDetectDialog.gameObject.activeSelf;
 
         void ShowSession(bool show)
         {
@@ -366,6 +388,8 @@ namespace VehiclePhysics.UI
         public void RefreshActions(VRDrivingActions actions, Button hovered)
         {
             menuActions.Refresh(actions);
+            launcherKey.Set(DrivingMenuShortcuts.OpenKey);
+            guide.Tick();
             carSetup.Tick();
             session.Tick();
             cameraChoices.SetActive(actions.CameraViewsAvailable);
@@ -396,6 +420,8 @@ namespace VehiclePhysics.UI
 
         public void RefreshButtons(Button hovered)
         {
+            menuActions.FitHeader(guide.Root.lossyScale.x);
+            foreach (var back in backButtons) back.Fit(guide.Root.lossyScale.x);
             foreach (var button in Buttons)
                 if (button != null && button.targetGraphic != null)
                 {
@@ -406,6 +432,7 @@ namespace VehiclePhysics.UI
                 }
             if(carSetup.IsOpen)carSetup.RefreshPresentation(hovered);
             if (display.IsOpen) display.RefreshPresentation(hovered);
+            if (home.activeSelf) menuActions.RefreshPresentation(hovered);
         }
 
         void Panel(Transform parent, float width, float height)

@@ -16,6 +16,7 @@ namespace Perrinn.Drive424
         public static Func<IEnumerator> ReloadCircuit;
         public static Func<bool> CanRestart;
         public static bool InProgress => instance && instance.busy;
+        public static UnityKey ShortcutKey => instance ? instance.ownedShortcut ? instance.ownedShortcut.hotkey : instance.hotkey : UnityKey.Backspace;
         bool busy, ownsPause;
         UnityKey hotkey;
         SceneReload ownedShortcut;
@@ -65,7 +66,7 @@ namespace Perrinn.Drive424
         }
         void Update()
         {
-            if (!busy && hotkey != UnityKey.None && UnityInput.GetKeyDown(hotkey)) Request();
+            if (!busy && ShortcutKey != UnityKey.None && UnityInput.GetKeyDown(ShortcutKey)) Request();
         }
         static Perrinn424CarController ResolveDriver() => Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
         public static bool Request()

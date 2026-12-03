@@ -38,7 +38,7 @@ public class Perrinn424VrDrivingMenuTests
         var launcher = Object.FindObjectsOfType<Button>().Single(b => b.name == "Menu");
         var menu = launcher.transform.parent.Find("Desktop driving menu");
         launcher.onClick.Invoke();
-        foreach (string page in new[] { "Session", "Display", "Car setup", "Driving guide", "Lap times", "Exit driving" })
+        foreach (string page in new[] { "Online session", "Display", "Car setup", "Keyboard", "Lap times", "Exit driving" })
         {
             Find(menu, page).onClick.Invoke();
             Assert.That(menu.gameObject.activeSelf, Is.False, page);
@@ -54,7 +54,7 @@ public class Perrinn424VrDrivingMenuTests
             yield return Escape(keyboard);
             Assert.That(menu.gameObject.activeSelf, Is.True, page + " returns to menu");
         }
-        Find(menu, "Settings").onClick.Invoke();
+        Find(menu, "Controls & inputs").onClick.Invoke();
         yield return null;
         var dialog = handler.activeDialog;
         Find(dialog.transform, "Special tests  ›").onClick.Invoke();
@@ -80,6 +80,8 @@ public class Perrinn424VrDrivingMenuTests
         Assert.That(handler.isSetupOpen, Is.False);
         Assert.That(menu.gameObject.activeSelf, Is.True, "Closing controls must not skip menu");
         yield return Escape(keyboard);
+        Assert.That(menu.gameObject.activeSelf, Is.True, "Return through the Settings group");
+        yield return Escape(keyboard);
         Assert.That(menu.gameObject.activeSelf, Is.False, "Back to driving");
         yield return Escape(keyboard);
         Assert.That(menu.gameObject.activeSelf, Is.False, "Escape while driving stays in driving");
@@ -91,8 +93,8 @@ public class Perrinn424VrDrivingMenuTests
         try {
             Invoke(vr, "OpenSettings");
             var view = typeof(VRInputSettings).GetField("view", Private).GetValue(vr);
-            var home = Find(GameObject.Find("VR Menu Anchor").transform, "Back to driving").transform.parent;
-            foreach (string page in new[] { "Session", "Display", "Car setup", "Driving guide", "Lap times", "Exit driving" }) {
+            var home = Find(GameObject.Find("VR Menu Anchor").transform, "Back to driving").transform.parent.parent;
+            foreach (string page in new[] { "Online session", "Display", "Car setup", "Keyboard", "Lap times", "Exit driving" }) {
                 Find(home, page).onClick.Invoke();
                 Assert.That(home.gameObject.activeSelf, Is.False);
                 Invoke(view, "NavigateBack");
@@ -395,7 +397,7 @@ public class Perrinn424VrDrivingMenuTests
 
             Click(vr, camera, menu);
             Assert.That(list.gameObject.activeInHierarchy, Is.False);
-            var home = Find(anchor, "Back to driving").transform.parent;
+            var home = Find(anchor, "Back to driving").transform.parent.parent;
             Click(vr, camera, Find(home, "Autopilot: Off"));
             Assert.That(autopilot.IsOn, Is.True);
             Assert.That(shortcuts.gameObject.activeInHierarchy, Is.False, "The full menu owns interaction while open.");
@@ -509,6 +511,31 @@ public class Perrinn424VrDrivingMenuTests
         yield return null;
         Assert.That(AudioListener.pause, Is.False, "Opening the desktop menu must keep simulation audio playing.");
 
+        Assert.That(menu.GetComponentsInChildren<Button>().Length, Is.EqualTo(7));
+        var outerFrame = (RectTransform)menu.parent;
+        var outside = Object.FindObjectOfType<Perrinn424.UI.DrivingMenuBackdrop>();
+        var gesture = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current) {
+            button = UnityEngine.EventSystems.PointerEventData.InputButton.Left, position = Vector2.one };
+        outside.OnPointerDown(gesture); outside.OnPointerUp(gesture);
+        Assert.That(menu.gameObject.activeSelf, Is.False, "Outside click closes without exiting driving");
+        Assert.That(UnityEditor.EditorApplication.isPlaying, Is.True);
+        button.onClick.Invoke();
+        var center = RectTransformUtility.WorldToScreenPoint(null, menu.TransformPoint(((RectTransform)menu).rect.center));
+        gesture.position = center; outside.OnPointerDown(gesture); gesture.position = Vector2.one; outside.OnPointerUp(gesture);
+        Assert.That(menu.gameObject.activeSelf, Is.True, "Dragging out must not dismiss");
+        Find(menu, "Car setup").onClick.Invoke();
+        var setupPage = outerFrame.Find("Car setup");
+        var draftColour = SetupMenuDefinition.Shared.colours.First(c => c.id != "white");
+        Find(setupPage, draftColour.name).onClick.Invoke();
+        Find(setupPage, "Assign buttons").onClick.Invoke();
+        gesture.position = Vector2.one; outside.OnPointerDown(gesture); outside.OnPointerUp(gesture);
+        Assert.That(setupPage.gameObject.activeSelf, Is.True, "Outside click cannot interrupt assignment");
+        Find(setupPage, "Assign buttons").onClick.Invoke();
+        outside.OnPointerDown(gesture); outside.OnPointerUp(gesture);
+        Assert.That(setupPage.gameObject.activeSelf, Is.False);
+        button.onClick.Invoke(); Find(menu, "Car setup").onClick.Invoke();
+        Assert.That(Find(setupPage, draftColour.name).transform.Find("Selected colour").GetComponent<Image>().enabled, Is.True, "Reopening preserves an unapplied draft");
+        Find(setupPage, "Back to menu").onClick.Invoke();
         Find(menu, "Autopilot: Off").onClick.Invoke();
         Assert.That(autopilot.IsOn, Is.True);
         Find(menu, "Autopilot: Off").onClick.Invoke();
@@ -519,7 +546,7 @@ public class Perrinn424VrDrivingMenuTests
         hatchButton.onClick.Invoke();
         Assert.That(hatch.Fitted && hatch.HeadrestFitted, Is.True);
 
-        Find(menu, "Session").onClick.Invoke();
+        Find(menu, "Online session").onClick.Invoke();
         var sessionPage = menu.parent.Find("Session");
         yield return null;
         Assert.That(sessionPage.gameObject.activeSelf, Is.True);
@@ -535,6 +562,11 @@ public class Perrinn424VrDrivingMenuTests
         Assert.That(sessionPage.GetComponentsInChildren<Text>().Any(t => t.text == "2 cars"), Is.True);
         Assert.That(sessionPage.GetComponentsInChildren<Text>().Any(t => t.text == "1 car"), Is.True);
         Assert.That(join.interactable, Is.True);
+        Find(sessionPage, "Back to menu").onClick.Invoke();
+        Find(menu, "Back to driving");
+        yield return null;
+        Assert.That(Find(menu, "Autopilot: Off").GetComponentInChildren<Text>().text, Is.EqualTo("Autopilot · solo only"));
+        Find(menu, "Online session").onClick.Invoke();
         CaptureSessionPage(sessionPage, "session-desktop-connected");
         join.onClick.Invoke();
         Assert.That(join.GetComponentInChildren<Text>().text, Is.EqualTo("Join session"));
@@ -571,15 +603,22 @@ public class Perrinn424VrDrivingMenuTests
         {
             var anchor = GameObject.Find("VR Menu Anchor").transform;
             Click(vr, headsetCamera, Find(anchor, "Menu"));
-            var vrMenu = Find(anchor, "Back to driving").transform.parent;
-            var desktopActions = menu.GetComponentsInChildren<Button>().Select(item => item.name).ToArray();
+            var vrMenu = Find(anchor, "Back to driving").transform.parent.parent;
+            var vrFrame = (RectTransform)vrMenu;
+            var outsidePoint = vrFrame.TransformPoint(vrFrame.rect.center + Vector2.right * (vrFrame.rect.width * .6f));
+            var outsideRay = new Ray(headsetCamera.transform.position, outsidePoint - headsetCamera.transform.position);
+            Invoke(vr, "ProcessPointer", outsideRay, true, false);
+            Invoke(vr, "ProcessPointer", outsideRay, false, true);
+            Assert.That(vrMenu.gameObject.activeSelf, Is.False, "Outside trigger closes the VR menu");
+            Click(vr, headsetCamera, Find(anchor, "Menu"));
+            var desktopActions = menu.GetComponentsInChildren<Button>(true).Select(item => item.name).ToArray();
             Assert.That(desktopActions, Does.Contain("Connect to PERRINN"));
             Assert.That(desktopActions, Does.Contain("Replay"));
             var displayActions = desktopActions.Where(name => name != "Connect to PERRINN" && name != "Replay");
-            var vrActions = vrMenu.GetComponentsInChildren<Button>().Select(item => item.name).ToArray();
-            Assert.That(vrActions, Does.Contain("Re-center VR headset position"));
-            Assert.That(vrActions.Where(name => name != "Re-center VR headset position"), Is.EqualTo(displayActions));
-            Click(vr, headsetCamera, Find(vrMenu, "Session"));
+            var vrActions = vrMenu.GetComponentsInChildren<Button>(true).Select(item => item.name).ToArray();
+            Assert.That(vrActions, Does.Contain("Recenter view"));
+            Assert.That(vrActions.Where(name => name != "Recenter view"), Is.EqualTo(displayActions));
+            Click(vr, headsetCamera, Find(vrMenu, "Online session"));
             var vrSession = anchor.Find("VR Menu/Session");
             Assert.That(vrSession.gameObject.activeSelf, Is.True);
             AssertSessionPage(vrSession);
@@ -644,7 +683,7 @@ public class Perrinn424VrDrivingMenuTests
                 Assert.That(Quaternion.Angle(anchor.rotation, menuRotation), Is.LessThan(.01f), "Head turns must not move the menu.");
                 Assert.That(Vector3.Distance(anchor.position, menuPosition), Is.LessThan(.0001f), "Head movement must not move the menu.");
                 camera.transform.localRotation = cockpitRotation;
-                Click(vr, camera, Find(anchor, "Settings"));
+                Click(vr, camera, Find(anchor, "Controls & inputs"));
                 Assert.That(handler.isSetupOpen, Is.True, "The settings action must work through a rollover.");
                 Assert.That(Quaternion.Angle(handler.activeDialog.transform.rotation, expected), Is.LessThan(.01f), "Input settings must share the cockpit orientation.");
                 handler.CloseInputSetup();
@@ -707,7 +746,7 @@ public class Perrinn424VrDrivingMenuTests
             Click(vr, camera, Find(anchor, "Back to driving"));
             Click(vr, camera, Find(anchor, "Menu"));
             Assert.That(Time.timeScale, Is.EqualTo(oldTime));
-            var home = Find(anchor, "Back to driving").transform.parent;
+            var home = Find(anchor, "Back to driving").transform.parent.parent;
             Assert.That(Find(home, "Back to driving").GetComponentInChildren<Text>().fontStyle, Is.EqualTo(FontStyle.Bold));
             Assert.That(Find(home, "Back to driving").colors.normalColor, Is.Not.EqualTo(Find(home, "Settings").colors.normalColor));
             foreach (var button in home.GetComponentsInChildren<Button>())
@@ -722,11 +761,11 @@ public class Perrinn424VrDrivingMenuTests
                 }
             }
             Capture(camera, "menu-" + Path.GetFileNameWithoutExtension(scene));
-            Click(vr, camera, Find(home, "Driving guide"));
+            Click(vr, camera, Find(home, "Keyboard"));
             Invoke(vr, "UpdatePresentation");
             Assert.That(home.gameObject.activeSelf, Is.False);
             Assert.That(Time.timeScale, Is.EqualTo(oldTime), "Reading the guide must preserve the running speed.");
-            var guide = anchor.Find("VR Menu/Driving guide");
+            var guide = anchor.Find("VR Menu/Keyboard list");
             Assert.That(guide.gameObject.activeInHierarchy, Is.True);
             Click(vr, camera, Find(guide, "Back to menu"));
             Assert.That(guide.gameObject.activeSelf, Is.False);
@@ -758,7 +797,7 @@ public class Perrinn424VrDrivingMenuTests
             Assert.That(autopilot.IsOn, Is.False);
             Click(vr, camera, Find(home, "Autopilot: Off"));
             Assert.That(autopilot.IsOn, Is.True, "The menu must control the real scene autopilot.");
-            Assert.That(Find(home, "Autopilot: Off").GetComponentInChildren<Text>().text, Is.EqualTo("Autopilot: On"));
+            Assert.That(Find(home, "Autopilot: Off").GetComponentInChildren<Text>().text, Is.EqualTo("Autopilot"));
             Click(vr, camera, Find(home, "Back to driving"));
             Assert.That(Time.timeScale, Is.EqualTo(oldTime));
             Assert.That(InputManager.instance.runtime.disableForceFeedback, Is.True, "Watching autopilot must leave wheel FFB disabled.");
@@ -817,7 +856,7 @@ public class Perrinn424VrDrivingMenuTests
             LogAssert.Expect(LogType.Warning, "Autopilot can't operate from these conditions");
             Click(vr, camera, Find(home, "Autopilot: Off"));
             Assert.That(autopilot.IsOn, Is.False);
-            Assert.That(home.GetComponentsInChildren<Text>().Any(t => t.text.Contains("cannot engage")), Is.True);
+            Assert.That(home.GetComponentsInChildren<Text>().Any(t => t.text.Contains("Autopilot unavailable")), Is.True);
             car.transform.rotation = rotation;
             Physics.SyncTransforms();
             Click(vr, camera, Find(home, "Autopilot: Off"));
@@ -831,7 +870,7 @@ public class Perrinn424VrDrivingMenuTests
             Click(vr, camera, back);
             Assert.That(home.gameObject.activeSelf, Is.True);
             Assert.That(Time.timeScale, Is.EqualTo(oldTime));
-            Click(vr, camera, Find(home, "Settings"));
+            Click(vr, camera, Find(home, "Controls & inputs"));
             Assert.That(handler.isSetupOpen, Is.True);
             Assert.That(handler.activeDialog.GetComponentsInChildren<Text>().Any(t => t.text == "Controls & Inputs"), Is.True);
             Click(vr, camera, handler.activeDialog.closeButton);
@@ -866,7 +905,23 @@ public class Perrinn424VrDrivingMenuTests
         yield return new ExitPlayMode();
     }
 
-    static Button Find(Transform root, string name) => root.GetComponentsInChildren<Button>().Single(b => b.name == name);
+    static Button Find(Transform root, string name)
+    {
+        var visible = root.GetComponentsInChildren<Button>().Where(b => b.name == name).ToArray();
+        if (visible.Length == 1) return visible[0];
+        var all = root.GetComponentsInChildren<Button>(true);
+        var target = all.Single(b => b.name == name);
+        string group = target.transform.parent.name;
+        if (group.EndsWith(" choices"))
+            all.Single(b => b.name == group.Replace(" choices", "")).onClick.Invoke();
+        else if (group == "Focused home")
+        {
+            var back = root.GetComponentsInChildren<Button>().SingleOrDefault(b => b.name == "Back to menu");
+            if (back) back.onClick.Invoke();
+        }
+        Assert.That(target.IsActive(), Is.True, name + " is reachable through its group");
+        return target;
+    }
 
     static object Invoke(object target, string method, params object[] args) => target.GetType().GetMethod(method, Private).Invoke(target, args);
 
@@ -919,7 +974,7 @@ public class Perrinn424VrDrivingMenuTests
         Assert.That(buttons.Length, Is.EqualTo(2));
         foreach (var button in buttons) {
             var bounds = LocalBounds(page, (RectTransform)button.transform);
-            Assert.That(bounds.height, Is.GreaterThanOrEqualTo(44));
+            Assert.That(button.GetComponent<Perrinn424.UI.DrivingMenuBackButton>() ? ((RectTransform)button.transform).rect.height : bounds.height, Is.GreaterThanOrEqualTo(44));
             foreach (var text in page.GetComponentsInChildren<Text>()) {
                 if (text.transform.IsChildOf(button.transform)) continue;
                 Assert.That(bounds.Overlaps(LocalBounds(page, (RectTransform)text.transform)), Is.False,

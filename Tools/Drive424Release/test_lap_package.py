@@ -38,7 +38,8 @@ class LapPackageTests(unittest.TestCase):
         from lap_setup import fingerprint
         official = json.loads(json.loads((Path(__file__).parent/'release.json').read_text())['competition']['setupJson'])
         value = dict(schemaVersion=1, modelRevision=1, colourId='sage', **official)
-        value['runtimeSetup'].update(hydraulicBrakeBalance=.63, throttlePedalShape=1.9)
+        # Historical cross-language hash vectors retain their original flap baseline.
+        value['runtimeSetup'].update(frontFlapAngleStatic=2.5, hydraulicBrakeBalance=.63, throttlePedalShape=1.9)
         return dict(setupSnapshot=value, appliedSetupFingerprint=fingerprint(value), permittedSetupOnly=True)
 
     def test_tc_evidence_is_bounded_versioned_and_preserves_old_baselines(self):
@@ -264,3 +265,20 @@ class LapPackageTests(unittest.TestCase):
 
 
 if __name__=='__main__':unittest.main()
+
+
+class SuspensionEvidenceTests(unittest.TestCase):
+    applied_setup = LapPackageTests.applied_setup
+    def test_suspension_evidence_roundtrip(self):
+        from lap_setup import fingerprint, snapshot
+        legacy=dict(self.applied_setup()['setupSnapshot'],schemaVersion=4,tcSlipTarget=10,tcStrength=100,
+                    brakingSlipTarget=10,brakingStrength=100,pushrodFront=40,pushrodRear=55)
+        current=dict(legacy,schemaVersion=5,travelFront=65,travelRear=90,springFront=230,springRear=200,
+                     bumpStopFront=40,bumpStopRear=40,bumpRateFront=2,bumpRateRear=2)
+        digest=fingerprint(current)
+        self.assertEqual(snapshot(current)['travelFront'],65)
+        for key in ('travelFront','travelRear','springFront','springRear','bumpStopFront','bumpStopRear','bumpRateFront','bumpRateRear'):
+            self.assertNotEqual(fingerprint(dict(current,**{key:current[key]+1})),digest)
+            for n in (-1,1000,float('nan'),'1',True):
+                with self.assertRaises(ValueError):snapshot(dict(current,**{key:n}))
+        self.assertNotEqual(fingerprint(legacy),digest)

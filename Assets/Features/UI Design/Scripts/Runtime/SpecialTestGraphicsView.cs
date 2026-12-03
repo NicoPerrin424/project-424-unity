@@ -25,7 +25,7 @@ namespace VehiclePhysics.UI
         {
             panel = DrivingMenuStyle.Rect(section, "Graphics tests", 0, 0, 820, Height);
             style.Fill(panel, DrivingMenuStyle.Background);
-            style.Label(panel, "Graphics tests", 32, 20, 756, 46, 32, Color.white);
+            style.Label(panel, "Graphics tests", 32, 24, 500, 46, 32, Color.white);
             style.Label(panel, "Applies immediately · This session only", 32, 76, 756, 32, 20, DrivingMenuStyle.Muted);
             string[] names = { "Anti-aliasing", "Shadows", "Shadow resolution", "Shadow distance", "Shadow cascades" };
             for (int i = 0; i < names.Length; i++) {
@@ -56,7 +56,7 @@ namespace VehiclePhysics.UI
                     Application.OpenURL(new Uri(Drive424PerformanceCapture.DirectoryPath).AbsoluteUri);
             });
             captureStatus = style.Label(panel, "", 32, 674, 756, 56, 20, DrivingMenuStyle.Muted);
-            back = style.Button(panel, "Back to special tests", 32, Height - 74, 350, 46, Hide);
+            back = DrivingMenuBackButton.Create(style, panel, () => Hide(), "Back to special tests");
             panel.gameObject.SetActive(false);
         }
 

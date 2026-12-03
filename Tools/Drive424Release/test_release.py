@@ -52,7 +52,7 @@ class CircuitTests(unittest.TestCase):
         from setup_defaults import NUMBERS
         from setup_mailbox import SetupMailbox
         server=Connection(self.root,data=self.root/'DefaultsApi',confirm=lambda *_:True,port=0)
-        server.token='synthetic';server.origin='http://localhost:4200';server.expires=10**20;server.car_setup_api=6
+        server.token='synthetic';server.origin='http://localhost:4200';server.expires=10**20;server.car_setup_api=8
         player=Mock();player.poll.return_value=None;server.app=player
         server.setup_mailbox=SetupMailbox(server.store.root,'alice')
         value=dict(schemaVersion=1,modelRevision=1,revision='a'*64,colourId='white',values=[d['value'] for d in NUMBERS],overrideIds=[])

@@ -71,14 +71,13 @@ namespace VehiclePhysics.UI
             picker = DrivingMenuStyle.Rect(section, "Lap model options", 157, 111, 506, 342);
             style.Fill(picker, DrivingMenuStyle.Background, !isVr);
             style.Fill(DrivingMenuStyle.Rect(picker, "Accent", 0, 0, 506, 4), DrivingMenuStyle.Accent);
-            pickerTitle = style.Label(picker, "", 22, 14, 462, 38, 23, Color.white, FontStyle.Bold);
+            pickerTitle = style.Label(picker, "", 22, 24, 248, 52, 23, Color.white, FontStyle.Bold);
             for (int i = 0; i < choices.Length; i++)
             {
                 int option = i;
                 choices[i] = style.Button(picker, "", 22, 57, 462, 42, () => SelectOption(option));
             }
-            cancel = style.Button(picker, "Cancel model selection", 22, 65, 462, 42, ClosePicker);
-            cancel.GetComponentInChildren<Text>().text = "Cancel";
+            cancel = DrivingMenuBackButton.Create(style, picker, ClosePicker, "Cancel model selection");
             Bind(null, null, Drive424TestKind.Steering);
         }
 
@@ -116,7 +115,7 @@ namespace VehiclePhysics.UI
                 if (i >= count) continue;
                 var rect = (RectTransform)choice.transform;
                 rect.anchoredPosition = new Vector2(22 + (columns ? i % 2 * 236 : 0),
-                    -(57 + (columns ? i / 2 : i) * 48));
+                    -(96 + (columns ? i / 2 : i) * 48));
                 float width = columns ? 226 : 462;
                 rect.sizeDelta = new Vector2(width, 42);
                 string label = choosingTest ? Drive424TestPlan.Name((Drive424TestKind)i) : plan.Label(i);
@@ -125,9 +124,7 @@ namespace VehiclePhysics.UI
                 text.text = label;
                 FitText(text, width, 21);
             }
-            int cancelY = 65 + (columns ? (count + 1) / 2 : count) * 48;
-            ((RectTransform)cancel.transform).anchoredPosition = new Vector2(22, -cancelY);
-            picker.sizeDelta = new Vector2(picker.sizeDelta.x, cancelY + 62);
+            picker.sizeDelta = new Vector2(picker.sizeDelta.x, 104 + (columns ? (count + 1) / 2 : count) * 48);
             main.interactable = false;
             picker.gameObject.SetActive(true);
             int current = choosingTest ? (int)plan.Kind : plan[row];

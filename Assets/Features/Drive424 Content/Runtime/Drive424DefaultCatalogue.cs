@@ -69,8 +69,8 @@ namespace Perrinn.Drive424
             new Field("rollInertia", 0f, 10000f, 131f, false, false),
             new Field("pushrodFront", 25f, 55f, 40f, false, true),
             new Field("pushrodRear", 40f, 70f, 55f, false, true),
-            new Field("springFront", 100f, 400f, 230f, false, false),
-            new Field("springRear", 100f, 400f, 200f, false, false),
+            new Field("springFront", 100f, 400f, 230f, false, true),
+            new Field("springRear", 100f, 400f, 200f, false, true),
             new Field("tyreFrontlongitudinalPeakSlip", 0f, 100000f, 8f, false, false),
             new Field("tyreFrontlongitudinalPeakFriction", 0f, 100000f, 1.55f, false, false),
             new Field("tyreFrontlongitudinalLimitSlip", 0f, 100000f, 100f, false, false),
@@ -123,6 +123,15 @@ namespace Perrinn.Drive424
             new Field("tyreRearmaxAdherentVelocity", 0f, 100000f, 0.1f, false, false),
             new Field("tyreRearzeroVSlipVelocity", 0f, 100000f, 0.2f, false, false),
             new Field("tyreRearrollingResistance", 0f, 100000f, 0.02f, false, false),
+            new Field("travelFront", 55f, 150f, 65f, false, true),
+            new Field("travelRear", 70f, 150f, 90f, false, true),
+            new Field("bumpStopFront", 0f, 55f, 40f, false, true),
+            new Field("bumpStopRear", 0f, 70f, 40f, false, true),
+            new Field("bumpRateFront", 0f, 10f, 2f, false, true),
+            new Field("bumpRateRear", 0f, 10f, 2f, false, true),
+            new Field("flapPreload", 0f, 3000f, 456f, false, true),
+            new Field("flapStiffness", 0f, 0.05f, 0.01f, false, true),
+            new Field("flapDeflectionLimit", 0f, 15f, 7f, false, true),
         };
         public static int Index(string id) => Array.FindIndex(All,d=>d.Id==id);
         public static void Write(Drive424SetupReader c,float[] v) {
@@ -232,9 +241,18 @@ namespace Perrinn.Drive424
             c.RearTyres.lowSpeedLongitudinalPeakSlip = v[111];
             c.RearTyres.lowSpeedLateralPeakSlip = v[112];
             c.RearTyres.rollingResistance = v[113];
+            c.Aero.frontFlapDeflectionPreload = v[120];
+            c.Aero.frontFlapDeflectionStiffness = v[121] / -1f;
+            c.Aero.frontFlapDeflectionMax = v[122] / -1f;
             Drive424DefaultSetup.WriteChassis(c,v[50],v[51],v[52],v[53]);
             c.FrontLeft.suspensionDamper.springRate = c.FrontRight.suspensionDamper.springRate = v[60] * 1000f;
             c.RearLeft.suspensionDamper.springRate = c.RearRight.suspensionDamper.springRate = v[61] * 1000f;
+            c.FrontLeft.suspensionTravel.distance = c.FrontRight.suspensionTravel.distance = v[114] / 1000f;
+            c.RearLeft.suspensionTravel.distance = c.RearRight.suspensionTravel.distance = v[115] / 1000f;
+            c.FrontLeft.suspensionTravel.bumpStop = c.FrontRight.suspensionTravel.bumpStop = v[116] / 1000f;
+            c.RearLeft.suspensionTravel.bumpStop = c.RearRight.suspensionTravel.bumpStop = v[117] / 1000f;
+            c.FrontLeft.suspensionDamper.bumpStopRate = c.FrontRight.suspensionDamper.bumpStopRate = v[118] * 1000000f;
+            c.RearLeft.suspensionDamper.bumpStopRate = c.RearRight.suspensionDamper.bumpStopRate = v[119] * 1000000f;
             c.FrontLeft.suspensionTravel.offset = c.FrontRight.suspensionTravel.offset = v[58] / 1000f;
             c.RearLeft.suspensionTravel.offset = c.RearRight.suspensionTravel.offset = v[59] / 1000f;
         }

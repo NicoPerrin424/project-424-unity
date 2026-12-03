@@ -69,8 +69,11 @@ namespace Perrinn.Drive424
         }
         public bool CanApply=>Car && Car.isActiveAndEnabled;
         public Drive424UserSetupData Data() => new Drive424UserSetupData {schemaVersion=1,modelRevision=1,
+            flapPreload=Values["flapPreload"],flapStiffness=Values["flapStiffness"],flapDeflectionLimit=Values["flapDeflectionLimit"],
             flap=Values["flap"],brake=Values["brake"],drive=Values["drive"],regen=Values["regen"],throttle=Values["throttle"],pedal=Values["pedal"],
-            overrunTorque=Values["overrunTorque"],overrunBalance=Values["overrunBalance"],hydraulicGain=Values["hydraulicGain"],tcSlipTarget=Values["tcSlipTarget"],tcStrength=Values["tcStrength"],brakingSlipTarget=Values["brakingSlipTarget"],brakingStrength=Values["brakingStrength"],simulationVolume=Values["simulationVolume"],pushrodFront=Values["pushrodFront"],pushrodRear=Values["pushrodRear"]};
+            overrunTorque=Values["overrunTorque"],overrunBalance=Values["overrunBalance"],hydraulicGain=Values["hydraulicGain"],tcSlipTarget=Values["tcSlipTarget"],tcStrength=Values["tcStrength"],brakingSlipTarget=Values["brakingSlipTarget"],brakingStrength=Values["brakingStrength"],simulationVolume=Values["simulationVolume"],pushrodFront=Values["pushrodFront"],pushrodRear=Values["pushrodRear"],
+            travelFront=Values["travelFront"],travelRear=Values["travelRear"],springFront=Values["springFront"],springRear=Values["springRear"],
+            bumpStopFront=Values["bumpStopFront"],bumpStopRear=Values["bumpStopRear"],bumpRateFront=Values["bumpRateFront"],bumpRateRear=Values["bumpRateRear"]};
         public bool Apply() {
             if(!CanApply){Error="Car setup unavailable.";return false;}
             try {
@@ -84,12 +87,36 @@ namespace Perrinn.Drive424
                 SnapshotLoaded();Error=null;return true;
             } catch(Exception e) {Error=e.Message;return false;}
         }
+        public float SuspensionParameter(string key,bool baseline) {
+            var d=SetupMenuDefinition.Shared.parameters.First(p=>p.id==key);
+            return baseline?Default(d):Values[key];
+        }
+        public float SuspensionTravel(int series,bool baseline)=>SuspensionParameter(series==0?"travelFront":"travelRear",baseline);
+        public float SuspensionSample(SetupMenuGraph graph,int series,float x,bool baseline) {
+            string axle=series==0?"Front":"Rear";
+            return (float)Drive424SetupMath.suspensionValue(x,SuspensionParameter("spring"+axle,baseline),graph.kind=="suspension-force",
+                SuspensionTravel(series,baseline),SuspensionParameter("bumpStop"+axle,baseline),SuspensionParameter("bumpRate"+axle,baseline),0);
+        }
+        public float GraphXMax(SetupMenuGraph graph)=>graph.kind.StartsWith("suspension-")
+            ?Mathf.Max(SuspensionTravel(0,false),SuspensionTravel(1,false),SuspensionTravel(0,true),SuspensionTravel(1,true)):graph.xMax;
+        public float GraphYMax(SetupMenuGraph graph) {
+            if(!graph.kind.StartsWith("suspension-"))return graph.yMax;
+            float maximum=0,tick=graph.kind=="suspension-force"?5000:100;
+            for(int s=0;s<2;s++)for(int b=0;b<2;b++)maximum=Mathf.Max(maximum,SuspensionSample(graph,s,SuspensionTravel(s,b==1),b==1));
+            return Mathf.Max(tick,Mathf.Ceil(maximum/tick)*tick);
+        }
+        public float FlapParameter(string id,bool baseline) {
+            var d=SetupMenuDefinition.Shared.parameters.First(p=>p.id==id);return baseline?Default(d):Values[id];
+        }
+        public float FlapDeflection(float load,bool baseline)=>(float)Drive424SetupMath.flapDeflection(load,
+            FlapParameter("flapPreload",baseline),FlapParameter("flapStiffness",baseline),FlapParameter("flapDeflectionLimit",baseline));
         public float Sample(SetupMenuGraph graph,int series,float x) {
             switch(graph.kind) {
                 case "driver-response":return (float)Math.Abs(Drive424SetupMath.shaped(x/100,Values))*100;
                 case "driver-balance":return (float)Drive424SetupMath.balance(x/100,Values,0);
+                case "aero-flex":return FlapDeflection(x,false);
                 case "aero":return (float)Drive424SetupMath.flapAngle(x,Values);
-                case "suspension-rate":case "suspension-force":return (float)Drive424SetupMath.suspensionValue(x,Values[series==0?"springFront":"springRear"],graph.kind=="suspension-force");
+                case "suspension-rate":case "suspension-force":return SuspensionSample(graph,series,x,false);
                 default:return graph.series[series].points.OrderBy(p=>Math.Abs(p.x-x)).First().y;
             }
         }

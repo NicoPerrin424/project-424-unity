@@ -16,6 +16,7 @@ namespace VehiclePhysics.UI
         VRDrivingActions actions;
         bool returnToMenu, autopilotAtPause;
         readonly VRSettingsPointer pointer = new VRSettingsPointer();
+        readonly DrivingMenuDismissal dismissal = new DrivingMenuDismissal();
         readonly VRSettingsControllers controllers = new VRSettingsControllers();
         VPInputManager inputDriver;
         VPInputManager.UpdateMethod previousInputUpdate;
@@ -51,7 +52,13 @@ namespace VehiclePhysics.UI
             }
             if (view == null) return;
             UpdatePresentation();
-            if (settingsOpen && !handler.isSetupOpen && DrivingMenu.TakeBackKey(UnityKey.Escape))
+            if (!handler.isSetupOpen && UnityInput.GetKeyDown(DrivingMenuShortcuts.OpenKey))
+            {
+                if (view.exitConfirmation.activeSelf) view.ShowExitConfirmation(false);
+                else if (settingsOpen) CloseSettings();
+                else OpenSettings();
+            }
+            if (settingsOpen && !handler.isSetupOpen && DrivingMenu.TakeBackKey(DrivingMenuShortcuts.BackKey))
                 view.NavigateBack();
         }
 
@@ -68,12 +75,12 @@ namespace VehiclePhysics.UI
                 if (handler.saveError != null)
                 {
                     settingsOpen = true;
-                    view.status.text = handler.saveError;
+                    view.SetControlsUnavailable(true);
                 }
                 else if (returnToMenu)
                 {
                     returnToMenu = false;
-                    view.status.text = "";
+                    view.SetControlsUnavailable(false);
                     settingsOpen = true;
                 }
                 else EndMenu();
@@ -122,12 +129,12 @@ namespace VehiclePhysics.UI
             int source = mouse ? 1 : controller ? 2 : 0;
             if (source != pointerSource || (source == 2 && controllers.Changed))
             {
-                pointer.Reset();
+                pointer.Reset(); dismissal.Reset();
             }
             pointerSource = source;
             if (source == 0)
             {
-                pointer.Reset();
+                pointer.Reset(); dismissal.Reset();
                 view.RefreshButtons(null);
                 view.cursor.gameObject.SetActive(false);
                 controllers.ShowRay(false, default, default);
@@ -174,7 +181,11 @@ namespace VehiclePhysics.UI
             view.RefreshButtons(pointer.Hovered);
             var target = VRSettingsPointer.Pick(view.Page, view.Buttons, ray, out Vector3 point,
                 view.cursor.mouse ? null : pointer.Hovered, view.cursor.mouse ? 0 : 6);
+            Transform context = view.CanDismiss ? view.DismissalContext : null;
+            bool dismiss = dismissal.Step(context, VRSettingsPointerOutside(ray), down, up);
             bool clicked = pointer.Step(target, down, up);
+            if (dismiss) { CloseFromOutside(); pointer.Reset(); dismissal.Reset(); return; }
+            view.RefreshButtons(pointer.Hovered);
             string source = view.cursor.mouse ? "mouse" : "controller";
             if (down) RecordInputDiagnostic(source + (target != null ? "-down-target" : "-down-empty"));
             if (up) RecordInputDiagnostic(source + (clicked ? "-click" : "-cancel"));
@@ -185,12 +196,29 @@ namespace VehiclePhysics.UI
             if (!view.firstUse.activeSelf) dismissedPrompt = true;
         }
 
+        bool VRSettingsPointerOutside(Ray ray) => DrivingMenuDismissal.Outside(view.DismissalBounds, ray);
+
+        void CloseFromOutside()
+        {
+            if (!view.CanDismiss) return;
+            if (handler.isSetupOpen)
+            {
+                handler.CloseInputSetup();
+                if (handler.saveError != null)
+                {
+                    returnToMenu = false; settingsOpen = true;
+                    view.SetControlsUnavailable(true); view.Show(true, false, false); return;
+                }
+            }
+            CloseSettings();
+        }
+
         void RecenterView()
         {
             var camera = vrCamera.GetComponent<VRCamera>();
             if (camera == null || !camera.isActiveAndEnabled) return;
             camera.Recenter();
-            pointer.Reset();
+            pointer.Reset(); dismissal.Reset();
         }
 
         Camera FindCamera()
@@ -218,7 +246,7 @@ namespace VehiclePhysics.UI
             handler.presentationOverride = view.dialog;
             view.firstUse.SetActive(!handler.hasSavedSetup && !dismissedPrompt);
             CaptureCursor();
-            pointer.Reset();
+            pointer.Reset(); dismissal.Reset();
             diagnostics = VRInputDiagnostics.Begin();
             RecordInputDiagnostic("activated");
         }
@@ -226,10 +254,12 @@ namespace VehiclePhysics.UI
         void OpenSettings()
         {
             VRWindowFocus.TryFocus();
+            pointer.Reset(); dismissal.Reset();
             dismissedPrompt = true;
             settingsOpen = true;
             BeginMenu();
-            view.status.text = handler.saveError ?? "";
+            view.OpenHome();
+            view.SetControlsUnavailable(handler.saveError != null);
             view.Show(true, false, false);
         }
 
@@ -237,7 +267,7 @@ namespace VehiclePhysics.UI
         {
             if (handler.OpenInputSetup())
             {
-                view.status.text = "";
+                view.SetControlsUnavailable(false);
                 returnToMenu = true;
                 settingsOpen = false;
                 view.Show(false, true, false);
@@ -246,6 +276,7 @@ namespace VehiclePhysics.UI
 
         void CloseSettings()
         {
+            pointer.Reset(); dismissal.Reset();
             settingsOpen = false;
             returnToMenu = false;
             handler.CloseInputSetup();
@@ -255,7 +286,7 @@ namespace VehiclePhysics.UI
 
         void ToggleAutopilot()
         {
-            view.status.text = actions.ToggleAutopilot() ? "" : VRDrivingActions.AutopilotUnavailableMessage;
+            view.SetAutopilotResult(actions.ToggleAutopilot());
             actions.RefreshCameraAccess();
             view.RefreshActions(actions, pointer.Hovered);
         }
@@ -263,7 +294,7 @@ namespace VehiclePhysics.UI
         void SelectCamera(CameraController.Mode mode)
         {
             if (!actions.SelectCamera(mode)) return;
-            pointer.Reset();
+            pointer.Reset(); dismissal.Reset();
             view.RefreshActions(actions, pointer.Hovered);
         }
 
@@ -352,7 +383,7 @@ namespace VehiclePhysics.UI
             vrCamera = null;
             settingsOpen = false;
             returnToMenu = false;
-            pointer.Reset();
+            pointer.Reset(); dismissal.Reset();
             controllers.Dispose();
             pointerSource = 0;
             EndMenu();
@@ -381,7 +412,7 @@ namespace VehiclePhysics.UI
         void OnApplicationFocus(bool focused)
         {
             RecordInputDiagnostic(focused ? "focus-gained" : "focus-lost");
-            pointer.Reset();
+            pointer.Reset(); dismissal.Reset();
             controllers.Reset();
             pointerSource = 0;
             lastMouseTime = float.NegativeInfinity;

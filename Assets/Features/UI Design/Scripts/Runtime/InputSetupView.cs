@@ -12,6 +12,7 @@ namespace VehiclePhysics.UI
         internal const float InputsHeight=1024;
         public readonly InputSetupDialog dialog;
         public readonly RectTransform root;
+        internal DrivingKeycap BackKey { get; private set; }
         readonly Canvas inputCanvas;
         readonly DrivingMenuStyle style;
         readonly Sprite white;
@@ -88,7 +89,7 @@ namespace VehiclePhysics.UI
         void BuildInputs()
         {
             Prepare(dialog.transform, 820, InputsHeight);
-            Label(dialog.transform, "Settings", 32, 20, 650, 46, 34);
+            Label(dialog.transform, "Settings", 32, 24, 500, 46, 34);
             Label(dialog.transform, "Controls & Inputs", 32, 76, 650, 32, 25).color = DrivingMenuStyle.Accent;
             dialog.steeringSetup = Binding("Steering", 126);
             dialog.throttleSetup = Binding("Throttle", 184);
@@ -118,6 +119,7 @@ namespace VehiclePhysics.UI
                     : "Select Assign, then move your wheel, pedal or button.", 32, 898, 756, 46, 19);
             }
             dialog.closeButton = Button(dialog.transform, "Save & back to menu", 180, 962, 460, 46, null);
+            BackKey = DrivingMenuBackButton.Place(style, dialog.closeButton, dialog.closeKey);
             BuildSpecialTests();
         }
 
@@ -125,7 +127,7 @@ namespace VehiclePhysics.UI
         {
             bool unityFeedback = false;
             bool windows = Drive424WheelFeedback.Enabled;
-            float height = windows ? 850 : 548;
+            float height = windows ? 930 : 612;
             float footer = height - 74;
             var parent = (RectTransform)dialog.transform;
             var open = Button(parent, "Special tests  ›", 538, 70, 250, 44, null);
@@ -135,18 +137,17 @@ namespace VehiclePhysics.UI
 
             var section = Rect(parent, "Special tests section", 0, 0, 820, height);
             style.Fill(section, DrivingMenuStyle.Background);
-            Label(section, "Settings", 32, 20, 650, 46, 34);
-            Label(section, "Special tests", 32, 76, 330, 32, 25).color = DrivingMenuStyle.Accent;
-            var testStatus = Label(section, "", 552, 76, 236, 32, 19);
+            Label(section, "Special tests", 32, 24, 300, 46, 30);
+            var testStatus = Label(section, "", 350, 28, 230, 40, 19);
             testStatus.alignment = TextAnchor.MiddleRight;
             testStatus.color = DrivingMenuStyle.Muted;
-            var content = Rect(section, "Lap plan", 0, 0, 820, height);
+            var content = Rect(section, "Lap plan", 0, 64, 820, height - 64);
             SpecialTestReplayView replayView = null;
             SpecialTestRaceView raceView = null;
             SpecialTestGraphicsView graphicsView = null;
-            var replayButton = Button(section, "Replay bots  ›", 422, 20, 174, 44, () => replayView?.Open());
-            var graphicsButton = Button(section, "Graphics tests  ›", 230, 20, 174, 44, () => graphicsView?.Open());
-            var raceButton = Button(section, "Race starts  ›", 614, 20, 174, 44, () => raceView?.Open());
+            var replayButton = Button(section, "Replay bots  ›", 288, 120, 244, 44, () => replayView?.Open());
+            var graphicsButton = Button(section, "Graphics tests  ›", 32, 120, 244, 44, () => graphicsView?.Open());
+            var raceButton = Button(section, "Race starts  ›", 544, 120, 244, 44, () => raceView?.Open());
             foreach (var button in new[] { replayButton, graphicsButton, raceButton })
                 button.GetComponentInChildren<Text>().fontSize = 20;
             Perrinn424Input input = null;
@@ -190,8 +191,8 @@ namespace VehiclePhysics.UI
                 unity.onClick.AddListener(() => ChooseFeedback(true));
                 chooseFeedback = ChooseFeedback;
             }
-            Button(content, "Back to controls", 32, footer, 286, 46, () => Show(false));
-            style.Button(content, "Save & back to menu", 448, footer, 340, 46, () =>
+            var sectionBack = DrivingMenuBackButton.Create(style, section, () => { if (lapPlan.PickerOpen) lapPlan.ClosePicker(); else Show(false); }, "Back to controls");
+            var saveControls = style.Button(section, "Save controls", 448, footer, 340, 46, () =>
             {
                 Show(false);
                 dialog.closeButton.onClick.Invoke();
@@ -253,6 +254,7 @@ namespace VehiclePhysics.UI
             replayView.VisibilityChanged = visible => {
                 if (visible) lapPlan.ClosePicker();
                 content.gameObject.SetActive(!visible);
+                sectionBack.gameObject.SetActive(!visible); saveControls.gameObject.SetActive(!visible);
                 replayButton.gameObject.SetActive(!visible);
                 graphicsButton.gameObject.SetActive(!visible);
                 raceButton.gameObject.SetActive(!visible);
@@ -263,6 +265,7 @@ namespace VehiclePhysics.UI
             graphicsView.VisibilityChanged = visible => {
                 if (visible) lapPlan.ClosePicker();
                 content.gameObject.SetActive(!visible);
+                sectionBack.gameObject.SetActive(!visible); saveControls.gameObject.SetActive(!visible);
                 replayButton.gameObject.SetActive(!visible);
                 graphicsButton.gameObject.SetActive(!visible);
                 raceButton.gameObject.SetActive(!visible);
@@ -275,6 +278,7 @@ namespace VehiclePhysics.UI
             raceView.VisibilityChanged = visible => {
                 if (visible) lapPlan.ClosePicker();
                 content.gameObject.SetActive(!visible);
+                sectionBack.gameObject.SetActive(!visible); saveControls.gameObject.SetActive(!visible);
                 replayButton.gameObject.SetActive(!visible);
                 graphicsButton.gameObject.SetActive(!visible);
                 raceButton.gameObject.SetActive(!visible);
@@ -405,8 +409,8 @@ namespace VehiclePhysics.UI
 
         void BuildWheel(WheelDetectDialog detection)
         {
-            Prepare(detection.transform, 820, 560);
-            Label(detection.transform, "Assign steering", 32, 22, 756, 44, 32);
+            Prepare(detection.transform, 820, 584);
+            Label(detection.transform, "Assign steering", 32, 24, 500, 44, 30);
             detection.calibrationInstruction = Drive424WheelFeedback.Enabled
                 ? "Turn the wheel 180° right, then 180° left."
                 : "Turn the wheel fully right, then fully left.";
@@ -427,14 +431,16 @@ namespace VehiclePhysics.UI
             detection.reverseButton = Button(detection.transform, "Reverse direction", 420, 394, 368, 52, null);
             detection.reverseButton.gameObject.SetActive(false);
             detection.cancelButton = Button(detection.transform, "Cancel", 32, 472, 230, 58, null);
+            DrivingMenuBackButton.Place(style, detection.cancelButton);
             detection.restartButton = Button(detection.transform, "Restart", 294, 472, 230, 58, null);
             detection.okButton = Button(detection.transform, "Save steering", 556, 472, 230, 58, null);
+            ReserveHeader(detection.transform);
         }
 
         void BuildPedal(PedalDetectDialog detection)
         {
-            Prepare(detection.transform, 820, 570);
-            Label(detection.transform, "Assign pedal", 32, 22, 756, 44, 32);
+            Prepare(detection.transform, 820, 594);
+            Label(detection.transform, "Assign pedal", 32, 24, 500, 44, 30);
             Label(detection.transform, "Press fully, then release.\nEmpty when released; full when pressed.", 32, 86, 756, 64, 23);
             detection.deviceText = Label(detection.transform, "", 32, 168, 756, 40, 21);
             detection.controlText = Label(detection.transform, "", 32, 214, 756, 40, 21);
@@ -445,14 +451,16 @@ namespace VehiclePhysics.UI
             detection.lessDeadZoneButton = Button(detection.transform, "−", 550, 404, 96, 48, null);
             detection.moreDeadZoneButton = Button(detection.transform, "+", 662, 404, 104, 48, null);
             detection.cancelButton = Button(detection.transform, "Cancel", 32, 472, 230, 58, null);
+            DrivingMenuBackButton.Place(style, detection.cancelButton);
             detection.restartButton = Button(detection.transform, "Restart", 294, 472, 230, 58, null);
             detection.okButton = Button(detection.transform, "Confirm", 556, 472, 230, 58, null);
+            ReserveHeader(detection.transform);
         }
 
         void BuildButton(ButtonDetectDialog detection)
         {
-            Prepare(detection.transform, 820, 570);
-            Label(detection.transform, "Assign button", 32, 22, 756, 44, 32);
+            Prepare(detection.transform, 820, 594);
+            Label(detection.transform, "Assign button", 32, 24, 500, 44, 30);
             Label(detection.transform, "Press the button you want to use.\nCheck the response, then select Confirm.", 32, 86, 756, 64, 23);
             detection.deviceText = Label(detection.transform, "", 32, 168, 756, 40, 21);
             detection.controlText = Label(detection.transform, "", 32, 214, 756, 40, 21);
@@ -460,8 +468,21 @@ namespace VehiclePhysics.UI
             detection.conflictText = Label(detection.transform, "", 32, 334, 756, 70, 20);
             detection.conflictText.color = new Color32(239,172,150,255);
             detection.cancelButton = Button(detection.transform, "Cancel", 32, 452, 230, 58, null);
+            DrivingMenuBackButton.Place(style, detection.cancelButton);
             detection.restartButton = Button(detection.transform, "Restart", 294, 452, 230, 58, null);
             detection.okButton = Button(detection.transform, "Confirm", 556, 452, 230, 58, null);
+            ReserveHeader(detection.transform);
+        }
+
+        static void ReserveHeader(Transform page)
+        {
+            foreach (Transform child in page)
+            {
+                if (child.name == "Panel" || child.name == "Assign steering" || child.name == "Assign pedal"
+                    || child.name == "Assign button" || child.GetComponent<DrivingMenuBackButton>()) continue;
+                var rect = child as RectTransform;
+                if (rect) rect.anchoredPosition -= new Vector2(0, 24);
+            }
         }
 
         void Prepare(Transform target, float width, float height)

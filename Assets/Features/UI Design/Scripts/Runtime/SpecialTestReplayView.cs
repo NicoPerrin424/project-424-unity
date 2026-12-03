@@ -22,7 +22,7 @@ namespace VehiclePhysics.UI
         {
             panel = DrivingMenuStyle.Rect(section, "Replay bots", 0, 0, 820, height);
             style.Fill(panel, DrivingMenuStyle.Background);
-            style.Label(panel, "Replay bots", 32, 24, 756, 46, 32, Color.white);
+            style.Label(panel, "Replay bots", 32, 24, 500, 46, 32, Color.white);
             style.Label(panel, "Opponents", 32, 110, 320, 48, 23, Color.white);
             less = style.Button(panel, "−", 400, 110, 64, 48, () => { count--; Refresh(); });
             countLabel = style.Label(panel, "1", 474, 110, 160, 48, 25, Color.white);
@@ -38,7 +38,7 @@ namespace VehiclePhysics.UI
             style.Button(panel, "Refresh", 548, 354, 240, 48, () => {
                 connection?.Replay?.Refresh(); Refresh();
             });
-            back = style.Button(panel, "Back to special tests", 32, height - 74, 350, 46, () => Hide());
+            back = DrivingMenuBackButton.Create(style, panel, () => Hide(), "Back to special tests");
             panel.gameObject.SetActive(false);
         }
 

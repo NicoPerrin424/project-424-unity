@@ -1,0 +1,215 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using NUnit.Framework;
+using Perrinn424.UI;
+using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+using VehiclePhysics;
+using Perrinn.Drive424;
+using VehiclePhysics.UI;
+using VersionCompatibility;
+using Object = UnityEngine.Object;
+
+public class Perrinn424FocusedMenuTests
+{
+    [TestCase(false, 7)]
+    [TestCase(true, 8)]
+    public void HomeGroupsEveryExistingActionAndBackReturnsToItsOpener(bool vr, int count)
+    {
+        using (var fixture = new MenuFixture(vr))
+        {
+            var root = fixture.Root;
+            Assert.That(root.GetComponentsInChildren<Button>().Length, Is.EqualTo(count));
+            Assert.That(root.GetComponentsInChildren<Button>().Select(b => b.name),
+                Does.Not.Contain("Car setup").And.Not.Contain("Display"));
+            var homeActions = root.GetComponentsInChildren<Button>().Select(b => b.name).ToArray();
+            Assert.That(homeActions.Skip(homeActions.Length - 2), Is.EqualTo(new[] { "Reset simulation", "Exit driving" }));
+            foreach (var expected in new[] {
+                new[] { "Car", "Car setup", "Hatch & headrest off" },
+                new[] { "Session", "Online session", "Lap times" },
+                new[] { "Settings", "Controls & inputs", "Display", "Keyboard" } })
+            {
+                var opener = Find(root, expected[0]); opener.onClick.Invoke();
+                Assert.That(root.GetComponentsInChildren<Button>().Select(b => b.name),
+                    Is.SupersetOf(expected.Skip(1)));
+                foreach (var button in root.GetComponentsInChildren<Button>())
+                    foreach (var other in root.GetComponentsInChildren<Button>().Where(b => b != button))
+                        Assert.That(Bounds(root, button).Overlaps(Bounds(root, other)), Is.False, button.name + " and " + other.name);
+                Find(root, "Back to menu").onClick.Invoke();
+                Assert.That(fixture.Property<Button>("Selected"), Is.SameAs(opener));
+                Assert.That(root.GetComponentsInChildren<Button>().Length, Is.EqualTo(count));
+            }
+            Find(root, "Exit driving").onClick.Invoke();
+            Assert.That(fixture.LastAction, Is.EqualTo("confirm-exit"), "Opening exit must use the existing confirmation callback");
+        }
+    }
+
+    [Test]
+    public void ActionFeedbackKeepsTheButtonFootprintAndFocus()
+    {
+        using (var fixture = new MenuFixture(false))
+        {
+            Find(fixture.Root, "Session").onClick.Invoke();
+            var replay = Find(fixture.Root, "Replay");
+            var rect = ((RectTransform)replay.transform).rect;
+            fixture.Call("SetReplayUnavailable", true);
+            Assert.That(replay.GetComponentInChildren<Text>().text, Is.EqualTo("Replay unavailable"));
+            Assert.That(((RectTransform)replay.transform).rect, Is.EqualTo(rect));
+            Assert.That(fixture.Root.GetComponentsInChildren<Button>().Select(b => b.name), Does.Not.Contain("Retry"));
+            fixture.Call("SetReplayUnavailable", false);
+            Assert.That(replay.GetComponentInChildren<Text>().text, Is.EqualTo("Replay"));
+        }
+    }
+
+    [Test]
+    public void OutsideGestureRequiresTheSamePageAndCompleteOutsidePress()
+    {
+        var page = new GameObject("Page", typeof(RectTransform));
+        var second = new GameObject("Other page", typeof(RectTransform));
+        try
+        {
+            var gesture = new DrivingMenuDismissal();
+            Assert.That(gesture.Step(page.transform, true, false, true), Is.False, "Opening release is harmless");
+            gesture.Step(page.transform, false, true, false);
+            Assert.That(gesture.Step(page.transform, true, false, true), Is.False, "Dragging out is harmless");
+            gesture.Step(page.transform, true, true, false);
+            Assert.That(gesture.Step(page.transform, false, false, true), Is.False, "Releasing inside is harmless");
+            gesture.Step(page.transform, true, true, false);
+            Assert.That(gesture.Step(second.transform, true, false, true), Is.False, "Changing page cancels");
+            gesture.Step(page.transform, true, true, false); gesture.Reset();
+            Assert.That(gesture.Step(page.transform, true, false, true), Is.False, "Focus/source loss cancels");
+            gesture.Step(page.transform, true, true, false);
+            Assert.That(gesture.Step(page.transform, true, false, true), Is.True);
+        }
+        finally { Object.DestroyImmediate(page); Object.DestroyImmediate(second); }
+    }
+
+    [Test]
+    public void CockpitRayChecksThePanelNotTheSpacesBetweenButtons()
+    {
+        var page = new GameObject("Panel", typeof(RectTransform));
+        try
+        {
+            var rect = (RectTransform)page.transform;
+            rect.sizeDelta = new Vector2(4, 4); rect.position = new Vector3(0, 0, 5);
+            Assert.That(DrivingMenuDismissal.Outside(rect, new Ray(Vector3.zero, Vector3.forward)), Is.False);
+            Assert.That(DrivingMenuDismissal.Outside(rect, new Ray(Vector3.zero, new Vector3(3, 0, 5))), Is.True);
+            Assert.That(DrivingMenuDismissal.Outside(rect, new Ray(Vector3.zero, Vector3.back)), Is.False, "Looking away never closes the menu");
+        }
+        finally { Object.DestroyImmediate(page); }
+    }
+
+    [Test]
+    public void BadgesFollowTheActualHeadsetBindingAndKeyboardInventory()
+    {
+        var host = new GameObject("Shortcut source", typeof(Camera)); host.SetActive(false);
+        var headset = host.AddComponent<VRCamera>(); headset.autoInitializeVR = false;
+        try
+        {
+            using (var fixture = new MenuFixture(true))
+            {
+                var actionsType = typeof(UserInterfaceController).Assembly.GetType("VehiclePhysics.UI.VRDrivingActions");
+                var actions = Activator.CreateInstance(actionsType, new object[] { host.GetComponent<Camera>() });
+                foreach (var key in new[] { UnityKey.H, UnityKey.Digit8, UnityKey.None })
+                {
+                    headset.recenterKey = key;
+                    fixture.Call("Refresh", actions);
+                    var recenter = Find(fixture.Root, "Recenter view");
+                    var cap = recenter.GetComponentsInChildren<Transform>().SingleOrDefault(t => t.name.StartsWith("Keycap ·"));
+                    Assert.That(cap != null, Is.EqualTo(key != UnityKey.None));
+                    if (key != UnityKey.None)
+                    {
+                        Assert.That(cap.name, Is.EqualTo("Keycap · " + Drive424KeyboardInventory.KeyName(key)));
+                        Assert.That(new Drive424KeyboardInventory().Entries.Any(e => e.Key == key && e.Action == "Recenter VR"), Is.True);
+                    }
+                }
+                Assert.That(Find(fixture.Root, "Autopilot: Off").GetComponentsInChildren<Transform>()
+                    .Any(t => t.name == "Keycap · " + Drive424KeyboardInventory.KeyName(Perrinn424.AutopilotSystem.AutopilotInputController.ToggleKey)), Is.True);
+            }
+        }
+        finally { Object.DestroyImmediate(host); }
+    }
+
+    [Test]
+    public void BackButtonsKeepTheSameVisibleSizeAndInsetsAcrossPanelScales()
+    {
+        var assembly = typeof(UserInterfaceController).Assembly;
+        var style = Activator.CreateInstance(assembly.GetType("Perrinn424.UI.DrivingMenuStyle"), new object[] { null, 1f });
+        foreach (float scale in new[] { .75f, 1f, 1.25f })
+        {
+            var page = new GameObject("Page", typeof(RectTransform));
+            try
+            {
+                var rect = (RectTransform)page.transform; rect.sizeDelta = new Vector2(820, 800); rect.localScale = Vector3.one * scale;
+                int returned = 0;
+                var button = (Button)typeof(DrivingMenuBackButton).GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic)
+                    .Invoke(null, new object[] { style, rect, (UnityAction)(() => returned++), "Back to menu", 32f, 24f });
+                button.GetComponent<DrivingMenuBackButton>().Fit(1f);
+                var corners = new Vector3[4]; ((RectTransform)button.transform).GetWorldCorners(corners);
+                var outer = new Vector3[4]; rect.GetWorldCorners(outer);
+                Assert.That(corners[3].x - corners[0].x, Is.EqualTo(188).Within(.001));
+                Assert.That(corners[1].y - corners[0].y, Is.EqualTo(52).Within(.001));
+                Assert.That(outer[2].x - corners[2].x, Is.EqualTo(32).Within(.001));
+                Assert.That(outer[2].y - corners[2].y, Is.EqualTo(24).Within(.001));
+                Assert.That(button.GetComponentInChildren<Text>().text, Is.EqualTo("Back"));
+                Assert.That(button.GetComponentsInChildren<Transform>().Any(t => t.name == "Keycap · Esc"), Is.True);
+                button.onClick.Invoke(); Assert.That(returned, Is.EqualTo(1));
+            }
+            finally { Object.DestroyImmediate(page); }
+        }
+    }
+
+    [Test]
+    public void CategoryActionsStayClearOfBackInNarrowWindows()
+    {
+        using (var fixture = new MenuFixture(false))
+        {
+            fixture.Root.localScale = Vector3.one * .75f;
+            fixture.Call("FitHeader", 1f);
+            foreach (string group in new[] { "Car", "Session", "Settings" })
+            {
+                fixture.Call("ShowGroup", group);
+                foreach (var back in fixture.Root.GetComponentsInChildren<DrivingMenuBackButton>()) back.Fit(1f);
+                var buttons = fixture.Root.GetComponentsInChildren<Button>();
+                for (int i = 0; i < buttons.Length; i++) for (int j = i + 1; j < buttons.Length; j++)
+                    Assert.That(Bounds(fixture.Root, buttons[i]).Overlaps(Bounds(fixture.Root, buttons[j])), Is.False,
+                        buttons[i].name + " overlaps " + buttons[j].name);
+            }
+        }
+    }
+
+    static Button Find(Transform root, string name) => root.GetComponentsInChildren<Button>().Single(b => b.name == name);
+    static Rect Bounds(Transform root, Button button)
+    {
+        var corners = new Vector3[4]; ((RectTransform)button.transform).GetWorldCorners(corners);
+        var points = corners.Select(root.InverseTransformPoint).ToArray();
+        return Rect.MinMaxRect(points.Min(p => p.x), points.Min(p => p.y), points.Max(p => p.x), points.Max(p => p.y));
+    }
+    sealed class MenuFixture : IDisposable
+    {
+        readonly object menu;
+        public readonly Transform Root;
+        public string LastAction;
+        readonly Material material;
+        public MenuFixture(bool vr)
+        {
+            Root = new GameObject("Focused menu", typeof(RectTransform)).transform;
+            var assembly = typeof(UserInterfaceController).Assembly;
+            material = vr ? new Material(Resources.Load<Shader>("VRRecenterGuide")) : null;
+            var style = Activator.CreateInstance(assembly.GetType("Perrinn424.UI.DrivingMenuStyle"), new object[] { material, 1f });
+            Func<string, UnityAction> action = name => () => LastAction = name;
+            menu = Activator.CreateInstance(assembly.GetType("Perrinn424.UI.DrivingMenu"), new object[] {
+                style, Root, new Rect(0, 80, 512, 0), 64f, 20f, 26f,
+                action("resume"), action("autopilot"), action("hatch"), action("reset"), action("controls"),
+                action("guide"), action("laps"), action("confirm-exit"), vr ? action("recenter") : null,
+                action("setup"), action("display"), action("online"), vr ? null : action("replay"), vr ? null : action("connect")
+            });
+        }
+        public T Property<T>(string name) => (T)menu.GetType().GetProperty(name).GetValue(menu);
+        public void Call(string name, params object[] args) => menu.GetType().GetMethod(name).Invoke(menu, args);
+        public void Dispose() { Object.DestroyImmediate(Root.gameObject); if (material) Object.DestroyImmediate(material); }
+    }
+}

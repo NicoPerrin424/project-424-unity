@@ -73,14 +73,14 @@ public class Drive424KeyboardTests
         } finally { Object.DestroyImmediate(host); }
     }
 
-    [Test] public void GuideShowsOneListAndLockIconsAndRendersAtTwoWindowSizes()
+    [Test] public void GuideScrollsTheCompleteReadableKeyboardList()
     {
         var assembly = typeof(Perrinn424.Perrinn424Input).Assembly;
         var cameraObject = new GameObject("Keyboard review camera", typeof(Camera));
         var host = new GameObject("Keyboard review canvas", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
         var camera = cameraObject.GetComponent<Camera>(); camera.clearFlags = CameraClearFlags.SolidColor; camera.backgroundColor = new Color32(14,20,25,255);
         var canvas = host.GetComponent<Canvas>(); canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = camera; canvas.planeDistance = 1;
-        var scaler = host.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(880,720); scaler.matchWidthOrHeight = 1;
+        var scaler = host.GetComponent<CanvasScaler>(); scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; scaler.referenceResolution = new Vector2(984,784); scaler.matchWidthOrHeight = 1;
         var style = Activator.CreateInstance(assembly.GetType("Perrinn424.UI.DrivingMenuStyle"), new object[] { null, 1f });
         try
         {
@@ -93,24 +93,34 @@ public class Drive424KeyboardTests
                 var root = (RectTransform)type.GetField("Root").GetValue(view);
                 root.anchorMin = root.anchorMax = root.pivot = Vector2.one * .5f; root.anchoredPosition = Vector2.zero;
                 if (name == "DrivingGuideView") {
-                    Assert.That(root.GetComponentsInChildren<Text>().Any(t => t.text == "Keyboard"), Is.True);
-                    Assert.That(root.GetComponentsInChildren<ScrollRect>().Length, Is.EqualTo(1));
+                    Assert.That(root.GetComponentsInChildren<Text>().Any(t => t.text == "Keyboard list"), Is.True);
+                    Assert.That(root.GetComponentsInChildren<Text>().Any(t => t.text.Contains("Tap to toggle") || t.text.Contains("Hold to talk")), Is.False);
+                    var scrolling = root.GetComponentsInChildren<ScrollRect>().Single();
                     var assigned = root.Find("All keyboard controls/Assigned keys");
                     var inventory = new Drive424KeyboardInventory();
-                    foreach (var key in new[] { UnityKey.A, UnityKey.D, UnityKey.S, UnityKey.W, UnityKey.F7 })
-                        Assert.That(inventory.Entries.Any(entry => entry.Key == key), Is.False, key + " should be available");
                     var caps = assigned.GetComponentsInChildren<Transform>().Where(child => child.name.StartsWith("Keycap ·")).ToArray();
-                    foreach (var cap in caps) {
+                    var seen = new System.Collections.Generic.HashSet<string>();
+                    foreach (var cap in caps)
+                    {
                         var rect = (RectTransform)cap;
+                        Assert.That(rect.rect.width, Is.EqualTo(44));
                         Assert.That(rect.rect.width, Is.EqualTo(rect.rect.height));
                         Assert.That(cap.GetComponent<Image>(), Is.Not.Null);
                         Assert.That(cap.GetComponent<Shadow>(), Is.Not.Null);
+                        seen.Add(cap.name.Substring("Keycap · ".Length));
                     }
-                    foreach (Transform row in assigned) {
-                        if (!row.name.EndsWith(" · Available")) continue;
-                        Assert.That(row.GetComponentsInChildren<Shadow>(), Is.Empty);
-                        Assert.That(row.GetComponentsInChildren<Image>().Length, Is.EqualTo(1), "Only the row divider is filled for available keys");
-                    }
+                    foreach (var label in assigned.GetComponentsInChildren<Text>().Where(t => t.name == "Action"))
+                        Assert.That(label.fontSize, Is.GreaterThanOrEqualTo(22), "No shrinking text to fit the list");
+                    foreach (var key in inventory.Rows().Where(r => !r.Available).SelectMany(r => r.Keycaps))
+                        Assert.That(seen, Does.Contain(key), "The complete keyboard list remains mounted");
+                    var oldHeight = scrolling.content.rect.height;
+                    root.GetComponentsInChildren<Button>().Single(b => b.name == "↓").onClick.Invoke();
+                    Assert.That(scrolling.content.anchoredPosition.y, Is.GreaterThan(0), "Controller scrolling uses the same full list");
+                    Assert.That(scrolling.content.rect.height, Is.EqualTo(oldHeight));
+                    Assert.That(assigned.GetComponentsInChildren<Transform>().Count(t => t.name.StartsWith("Keycap ·")), Is.EqualTo(caps.Length));
+                    root.GetComponentsInChildren<Button>().Single(b => b.name == "↑").onClick.Invoke();
+                    Assert.That(scrolling.content.anchoredPosition.y, Is.EqualTo(0));
+                    Assert.That(root.GetComponentsInChildren<Button>().Select(b => b.name), Does.Not.Contain("Next").And.Not.Contain("Previous"));
                     Assert.That(root.GetComponentsInChildren<Transform>().Any(t => t.name == "Cannot be reassigned"), Is.True);
                     Assert.That(root.GetComponentsInChildren<Text>().Any(t => t.text.Contains("Fixed shortcut")), Is.False);
                 }
@@ -120,12 +130,12 @@ public class Drive424KeyboardTests
                     foreach (var label in root.GetComponentsInChildren<Text>().Where(t => t.name == "Action")) {
                         Canvas.ForceUpdateCanvases();
                         label.cachedTextGenerator.Populate(label.text, label.GetGenerationSettings(label.rectTransform.rect.size));
-                        Assert.That(label.cachedTextGenerator.lineCount, Is.EqualTo(1), label.text + " must stay on one line at " + size);
+                        Assert.That(label.cachedTextGenerator.lineCount, Is.LessThanOrEqualTo(3), label.text + " must fit at " + size);
                         var settings = label.GetGenerationSettings(label.rectTransform.rect.size);
                         settings.resizeTextForBestFit = false;
-                        settings.fontSize = label.cachedTextGenerator.fontSizeUsedForBestFit;
-                        Assert.That(label.cachedTextGenerator.GetPreferredWidth(label.text, settings) / label.pixelsPerUnit,
-                            Is.LessThanOrEqualTo(label.rectTransform.rect.width + 1), label.text + " must fit without clipping");
+                        settings.fontSize = label.fontSize;
+                        Assert.That(label.cachedTextGenerator.GetPreferredHeight(label.text, settings) / label.pixelsPerUnit,
+                            Is.LessThanOrEqualTo(label.rectTransform.rect.height + 1), label.text + " must fit without clipping");
                     }
                 }
                 Object.DestroyImmediate(root.gameObject);

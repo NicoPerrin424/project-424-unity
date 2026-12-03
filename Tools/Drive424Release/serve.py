@@ -84,7 +84,7 @@ class Connection(ThreadingHTTPServer):
         self.pair_api=locals().get('base',{}).get('pairSessionApi')==1
         self.recording_replay_api=locals().get('base',{}).get('recordingReplayApi')==1
         self.car_setup_api=locals().get('base',{}).get('carSetupApi',0)
-        if type(self.car_setup_api) is not int or self.car_setup_api not in (1,2,3,4,5,6):self.car_setup_api=0
+        if type(self.car_setup_api) is not int or self.car_setup_api not in (1,2,3,4,5,6,7,8):self.car_setup_api=0
         self.setup_menu_api=locals().get('base',{}).get('carSetupMenuApi')==1
         self.game_radio_api=locals().get('base',{}).get('gameRadioApi')==1
         self.pair_appearance_api=self.pair_api and locals().get('base',{}).get('pairAppearanceApi')==1
@@ -320,8 +320,16 @@ class Connection(ThreadingHTTPServer):
             if ('carSetup' in appearance and getattr(self,'car_setup_api',0)<3
                     and any(appearance['carSetup'].get(k,d)!=d for k,d in [('brakingSlipTarget',10),('brakingStrength',100)])):
                 raise ValueError('Update Drive 424 before applying braking slip control settings.')
-            if appearance.get('carSetup',{}).get('defaults') is not None and getattr(self,'car_setup_api',0)<6:
+            if appearance.get('carSetup',{}).get('defaults') is not None and getattr(self,'car_setup_api',0)<8:
                 raise ValueError('Update the base for PERRINN defaults.')
+            if ('carSetup' in appearance and getattr(self,'car_setup_api',0)<8
+                    and any(appearance['carSetup'].get(k,d)!=d for k,d in [('flapPreload',456),('flapStiffness',.01),('flapDeflectionLimit',7)])):
+                raise ValueError('Update Drive 424 before applying flap settings.')
+            if ('carSetup' in appearance and getattr(self,'car_setup_api',0)<7
+                    and any(appearance['carSetup'].get(k,d)!=d for k,d in
+                            [('travelFront',65),('travelRear',90),('springFront',230),('springRear',200),
+                             ('bumpStopFront',40),('bumpStopRear',40),('bumpRateFront',2),('bumpRateRear',2)])):
+                raise ValueError('Update Drive 424 before applying suspension settings.')
             if 'carSetup' in appearance and not getattr(self,'car_setup_api',False):
                 raise ValueError('Update Drive 424 to apply car setups.')
             if ('carSetup' in appearance and getattr(self,'car_setup_api',0)<5
@@ -535,7 +543,7 @@ class Handler(BaseHTTPRequestHandler):
                     else:raise ValueError('Invalid game radio operation.')
                 elif url.path=='/api/setup-defaults':
                     mailbox=server.setup_mailbox
-                    if (not server.running() or not mailbox or server.car_setup_api<6
+                    if (not server.running() or not mailbox or server.car_setup_api<8
                             or set(body)!={'accountUid','defaults'} or body['accountUid']!=mailbox.owner):
                         raise ValueError('PERRINN defaults connection unavailable.')
                     mailbox.defaults(body['defaults']);result={'updated':True}

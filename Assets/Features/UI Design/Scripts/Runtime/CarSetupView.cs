@@ -26,6 +26,7 @@ namespace Perrinn424.UI
         Button[] pageButtons=new Button[0],visibleButtons=new Button[0];
         Graphic[] pageGraphics=new Graphic[0];float lastScroll=float.NaN;
         public bool IsOpen=>Root.gameObject.activeSelf;
+        public bool CanDismiss=>!Busy && !assignments.Mode;
         internal bool BackFromAssignment()
         {
             // Capture dialogs handle Escape themselves and suppress shortcuts for the closing frame.
@@ -36,21 +37,21 @@ namespace Perrinn424.UI
         public CarSetupView(DrivingMenuStyle style,Transform parent,UnityAction back,Material material=null) {
             this.style=style;this.material=material;
             Root=DrivingMenuStyle.Rect(parent,"Car setup",0,0,820,800);style.Fill(Root,DrivingMenuStyle.Background,true);
-            Back=style.Button(Root,DrivingMenu.BackLabel,20,12,175,42,back);
-            style.Label(Root,"Car setup",220,12,560,42,28,Color.white);
+            Back=DrivingMenuBackButton.Create(style,Root,back);
+            style.Label(Root,"Car setup",32,24,500,52,28,Color.white);
             var areas=SetupMenuDefinition.Shared.areas;
             float extraRows=Math.Max(0,(areas.Length+3)/4-2)*48;
             for(int i=0;i<areas.Length;i++) {string id=areas[i].id;
-                var button=style.Button(Root,areas[i].name,20+i%4*195,66+i/4*48,187,44,()=>Build(id));
+                var button=style.Button(Root,areas[i].name,20+i%4*195,112+i/4*48,187,44,()=>Build(id));
                 areaButtons.Add(id,button);Compact(button,17);}
-            apply=style.Button(Root,"Apply",20,170+extraRows,165,44,Apply,true);
-            save=style.Button(Root,"Apply & Save",197,170+extraRows,175,44,Save,true);
-            revert=style.Button(Root,"Revert to default",384,170+extraRows,180,44,()=>Edit(()=>model.Reset(area)));
-            assign=style.Button(Root,"Assign buttons",576,170+extraRows,224,44,()=>assignments.Toggle());
-            Compact(Back,18);Compact(apply,18);Compact(save,18);Compact(revert,18);Compact(assign,18);
+            apply=style.Button(Root,"Apply",20,216+extraRows,165,44,Apply,true);
+            save=style.Button(Root,"Apply & Save",197,216+extraRows,175,44,Save,true);
+            revert=style.Button(Root,"Revert to default",384,216+extraRows,180,44,()=>Edit(()=>model.Reset(area)));
+            assign=style.Button(Root,"Assign buttons",576,216+extraRows,224,44,()=>assignments.Toggle());
+            Compact(apply,18);Compact(save,18);Compact(revert,18);Compact(assign,18);
             assignments=Root.gameObject.AddComponent<CarSetupAssignments>();assignments.Initialize(style,Refresh);
-            status=style.Label(Root,"",20,217+extraRows,730,40,17,DrivingMenuStyle.Muted);
-            viewport=DrivingMenuStyle.Rect(Root,"Setup viewport",20,260+extraRows,744,512-extraRows);
+            status=style.Label(Root,"",20,263+extraRows,730,40,17,DrivingMenuStyle.Muted);
+            viewport=DrivingMenuStyle.Rect(Root,"Setup viewport",20,306+extraRows,744,466-extraRows);
             style.Fill(viewport,DrivingMenuStyle.Background,true);
             // VR graphics are clipped below in menu-local coordinates. The desktop
             // screen-space mask must not also cull a moving world-space canvas.
@@ -60,7 +61,7 @@ namespace Perrinn424.UI
                 var scroll=viewport.gameObject.AddComponent<ScrollRect>();scroll.viewport=viewport;scroll.content=content;
                 scroll.horizontal=false;scroll.movementType=ScrollRect.MovementType.Clamped;scroll.scrollSensitivity=40;
             }
-            style.Button(Root,"↑",774,260+extraRows,36,56,()=>Move(-260));style.Button(Root,"↓",774,716,36,56,()=>Move(260));
+            style.Button(Root,"↑",774,306+extraRows,36,56,()=>Move(-260));style.Button(Root,"↓",774,716,36,56,()=>Move(260));
             var saveColors=save.colors;
             saveColors.normalColor=SetupMenuDefinition.Shared.Accent;
             saveColors.highlightedColor=saveColors.selectedColor=Color.Lerp(saveColors.normalColor,Color.white,.14f);
@@ -78,7 +79,8 @@ namespace Perrinn424.UI
             appliedForSave=false;
             var car=Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
             assignments.Bind(car);
-            if(!model.Load(car)){Root.gameObject.SetActive(true);Build(area);status.text=model.Error;return;}
+            bool loaded=model.Car==car && model.Values.Count>0?model.RefreshRunning():model.Load(car);
+            if(!loaded){Root.gameObject.SetActive(true);Build(area);status.text=model.Error;return;}
             defaultRevision=model.DefaultRevision;Root.gameObject.SetActive(true);Build(area);
             status.text=Mailbox?Mailbox.Status:"Connect from Drive 424 to save your setup.";
         }
@@ -277,9 +279,13 @@ namespace Perrinn424.UI
             style.Label(content,d.yLabel,x,y+24,width,24,16,DrivingMenuStyle.Muted);
             var rect=DrivingMenuStyle.Rect(content,d.kind,x+35,y+55,width-45,120);
             var plot=rect.gameObject.AddComponent<CarSetupPlot>();plot.Definition=d;plot.Model=model;plot.raycastTarget=false;plot.material=material;plots.Add(plot);
-            style.Label(content,Axis(d.yMax),x,y+45,34,24,13,DrivingMenuStyle.Muted);
+            var maximum=style.Label(content,"",x,y+45,34,24,13,DrivingMenuStyle.Muted);
+            refresh.Add(()=>maximum.text=Axis(model.GraphYMax(d)));
             style.Label(content,Axis(d.yMin),x,y+158,34,24,13,DrivingMenuStyle.Muted);
-            for(int i=0;i<=4;i++)style.Label(content,Axis(Mathf.Lerp(d.xMin,d.xMax,i/4f)),x+22+i*(width-45)/4,y+177,50,20,13,DrivingMenuStyle.Muted);
+            for(int i=0;i<=4;i++) {
+                int tick=i;var label=style.Label(content,"",x+22+i*(width-45)/4,y+177,50,20,13,DrivingMenuStyle.Muted);
+                refresh.Add(()=>label.text=Axis(Mathf.Lerp(d.xMin,model.GraphXMax(d),tick/4f)));
+            }
             style.Label(content,d.xLabel,x+35,y+197,width-35,24,15,DrivingMenuStyle.Muted);
             for(int series=0;series<d.series.Length;series++) {
                 if(d.kind!="driver-balance" && d.kind!="tyre-longitudinal" && d.kind!="tyre-lateral")continue;

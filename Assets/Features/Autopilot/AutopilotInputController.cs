@@ -11,6 +11,7 @@ namespace Perrinn424.AutopilotSystem
     {
         [SerializeField]
         private BaseAutopilot autopilot;
+        public const UnityKey ToggleKey = UnityKey.Q;
 
 
         void OnEnable()
@@ -26,7 +27,7 @@ namespace Perrinn424.AutopilotSystem
 
         void Update()
         {
-            if (UnityInput.GetKeyDown(UnityKey.Q)) autopilot.ToggleStatus();
+            if (UnityInput.GetKeyDown(ToggleKey)) autopilot.ToggleStatus();
         }
 
         private static void UpdateForceFeedback(bool autopilotOn)

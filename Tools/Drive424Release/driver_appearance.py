@@ -2,6 +2,7 @@
 import hashlib
 import json
 import math
+import struct
 import unicodedata
 
 COLOURS = ('white', 'silver', 'blue', 'teal', 'sage', 'gold', 'sand', 'coral', 'lilac', 'graphite', 'midnight-blue', 'racing-green', 'deep-teal', 'burnt-copper', 'petrol-blue')
@@ -49,13 +50,23 @@ def validate_car_setup(value):
         value = {k: v for k, v in value.items() if k != 'defaults'}
         if defaults is not None:
             from setup_defaults import validate_defaults
-            validate_defaults(defaults)
+            defaults = validate_defaults(defaults)
     bounds = {'flap': (-10, 10), 'brake': (0, 100), 'drive': (0, 100), 'regen': (0, 100),
               'throttle': (1, 2), 'pedal': (1, 2), 'overrunTorque': (-1000, 0),
               'overrunBalance': (0, 100), 'hydraulicGain': (0, 200)}
     tc_bounds = {'tcSlipTarget': (5, 20), 'tcStrength': (0, 100)}
     braking_bounds = {'brakingSlipTarget': (5, 20), 'brakingStrength': (0, 100)}
-    if isinstance(value, dict) and set(value) & {'pushrodFront', 'pushrodRear'}:
+    from setup_defaults import NUMBERS
+    flap = {d['id']: (d['min'], d['max']) for d in NUMBERS if d['id'] in ('flapPreload','flapStiffness','flapDeflectionLimit')}
+    suspension = {d['id']: (d['min'], d['max']) for d in NUMBERS if d['id'] in
+                  ('travelFront','travelRear','springFront','springRear','bumpStopFront','bumpStopRear','bumpRateFront','bumpRateRear')}
+    if isinstance(value, dict) and set(value) & set(flap):bounds.update(flap);bounds.update(suspension)
+    if isinstance(value, dict) and set(value) & (set(suspension) | set(flap)):
+        bounds.update(suspension)
+        bounds.update(pushrodFront=(25, 55), pushrodRear=(40, 70), simulationVolume=(0, 100))
+        bounds.update(braking_bounds)
+        bounds.update(tc_bounds)
+    if isinstance(value, dict) and set(value) & {'pushrodFront', 'pushrodRear', 'travelFront', 'travelRear', 'bumpStopFront', 'bumpStopRear'}:
         bounds.update(pushrodFront=(25, 55), pushrodRear=(40, 70), simulationVolume=(0, 100))
         bounds.update(braking_bounds)
         bounds.update(tc_bounds)
@@ -68,6 +79,8 @@ def validate_car_setup(value):
         bounds.update(tc_bounds)
     if isinstance(value, dict) and set(value) & set(tc_bounds):
         bounds.update(tc_bounds)
+    if isinstance(value,dict) and value.get('flapStiffness') == struct.unpack('<f',struct.pack('<f',.05))[0]:
+        value=dict(value,flapStiffness=.05)
     if not isinstance(value, dict) or set(value) != set(bounds) | {'schemaVersion', 'modelRevision'}:
         raise ValueError('Unsupported car setup fields.')
     if any(type(value[k]) is not int or value[k] != 1 for k in ('schemaVersion', 'modelRevision')):
@@ -76,7 +89,7 @@ def validate_car_setup(value):
         n = value[key]
         if type(n) not in (int, float) or not math.isfinite(n) or not low <= n <= high:
             raise ValueError('Car setup is outside its permitted range.')
-    for key in ('tcSlipTarget', 'brakingSlipTarget', 'pushrodFront', 'pushrodRear'):
+    for key in ('tcSlipTarget', 'brakingSlipTarget', 'pushrodFront', 'pushrodRear', 'travelFront', 'travelRear', 'bumpStopFront', 'bumpStopRear'):
         if key in value and value[key] % 1:raise ValueError('Invalid slip target increment.')
     for key in ('tcStrength', 'brakingStrength'):
         if key in value and value[key] % 25:raise ValueError('Invalid slip authority increment.')

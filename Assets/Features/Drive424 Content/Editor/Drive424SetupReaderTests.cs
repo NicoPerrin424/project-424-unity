@@ -111,6 +111,9 @@ namespace Perrinn.Drive424.EditorTools
             Assert.That(applied.Fingerprint(),Is.EqualTo("42cdfb8f7a310d9364d0c31bc674901edc3a120ae8803ccef1a91e2d64e4daba"));
             Assert.That(applied.Matches(applied.runtimeSetup,applied.reverseGearLimiter,"sage",15,25,7,75,41,54),Is.True);
             Assert.That(applied.Matches(applied.runtimeSetup,applied.reverseGearLimiter,"sage",15,25,7,75,42,54),Is.False);
+            applied.schemaVersion=5;
+            Assert.That(applied.Fingerprint(),Is.EqualTo("41621cfe9f06e6336d1b8d28669097bf4dfbe71feb599cd974159c67fcf65b1b"));
+            applied.schemaVersion=4;
             applied.pushrodFront=40.5f;Assert.That(applied.Fingerprint(),Is.Null);applied.pushrodFront=41;
             applied.brakingStrength=95;Assert.That(applied.Fingerprint(),Is.Null);applied.brakingStrength=75;
             applied.tcSlipTarget=21;Assert.That(applied.Fingerprint(),Is.Null);

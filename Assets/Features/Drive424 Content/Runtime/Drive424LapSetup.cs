@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Perrinn.Drive424
 {
     [Serializable]
-    public sealed class Drive424LapSetup
+    public sealed class Drive424LapSetup : Drive424SuspensionSetup
     {
         public int schemaVersion=1, modelRevision=1;
         public string colourId;
@@ -19,12 +19,13 @@ namespace Perrinn.Drive424
         public static Drive424LapSetup Capture(Perrinn424CarController car,Drive424SetupReader reader) {
             var values=new Perrinn424RuntimeSetup.Setup();
             if (!Perrinn424RuntimeSetup.CaptureSetup(car,reader.Aero,values)) return null;
-            return new Drive424LapSetup {schemaVersion=4,pushrodFront=Drive424SetupReader.PushrodShims(reader.FrontLeft),pushrodRear=Drive424SetupReader.PushrodShims(reader.RearLeft),brakingSlipTarget=car.brakingSlipTarget,brakingStrength=car.brakingStrength,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,colourId=reader.ColourId,runtimeSetup=values,reverseGearLimiter=car.reverseGearLimiter};
+            var result = new Drive424LapSetup {schemaVersion=5,pushrodFront=Drive424SetupReader.PushrodShims(reader.FrontLeft),pushrodRear=Drive424SetupReader.PushrodShims(reader.RearLeft),brakingSlipTarget=car.brakingSlipTarget,brakingStrength=car.brakingStrength,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,colourId=reader.ColourId,runtimeSetup=values,reverseGearLimiter=car.reverseGearLimiter};
+            result.CaptureSuspension(reader);return result;
         }
-        public bool Matches(Perrinn424RuntimeSetup.Setup current,float reverse,string colour,float slipTarget=10f,float strength=100f,float brakingTarget=10f,float brakingAuthority=100f, float frontShims=40f,float rearShims=55f) =>
-            (schemaVersion < 4 || pushrodFront==frontShims && pushrodRear==rearShims) && tcSlipTarget==slipTarget && tcStrength==strength && brakingSlipTarget==brakingTarget && brakingStrength==brakingAuthority && runtimeSetup!=null && runtimeSetup.Matches(current) && reverseGearLimiter==reverse && colourId==colour;
+        public bool Matches(Perrinn424RuntimeSetup.Setup current,float reverse,string colour,float slipTarget=10f,float strength=100f,float brakingTarget=10f,float brakingAuthority=100f, float frontShims=40f,float rearShims=55f, Perrinn424CarController car=null) =>
+            (schemaVersion < 5 || SuspensionMatches(car)) && (schemaVersion < 4 || pushrodFront==frontShims && pushrodRear==rearShims) && tcSlipTarget==slipTarget && tcStrength==strength && brakingSlipTarget==brakingTarget && brakingStrength==brakingAuthority && runtimeSetup!=null && runtimeSetup.Matches(current) && reverseGearLimiter==reverse && colourId==colour;
         public string Fingerprint() {
-            if ((schemaVersion!=1 && schemaVersion!=2 && schemaVersion!=3 && schemaVersion!=4) || modelRevision!=1 || runtimeSetup==null) return null;
+            if ((schemaVersion!=1 && schemaVersion!=2 && schemaVersion!=3 && schemaVersion!=4 && schemaVersion!=5) || modelRevision!=1 || runtimeSetup==null) return null;
             int colour=Array.IndexOf(Drive424AppearanceData.ColourIds,colourId);if(colour<0)return null;
             var s=runtimeSetup;
             var values=new[] {s.comZLocation,s.packTorqueOverrun,s.powerBalanceDrive,s.powerBalanceOverrun,s.powerBalanceRegen,
@@ -37,9 +38,13 @@ namespace Perrinn.Drive424
                 if(!Slip(tcSlipTarget,tcStrength) || !Slip(brakingSlipTarget,brakingStrength))return null;
                 Array.Resize(ref values,values.Length+2);values[values.Length-2]=brakingSlipTarget;values[values.Length-1]=brakingStrength;
             }
-            if(schemaVersion==4) {
+            if(schemaVersion>=4) {
                 if(!Shims(pushrodFront,pushrodRear))return null;
                 Array.Resize(ref values,values.Length+2);values[values.Length-2]=pushrodFront;values[values.Length-1]=pushrodRear;
+            }
+            if(schemaVersion==5) {
+                try {ValidateSuspension();} catch(InvalidDataException) {return null;}
+                var extra=SuspensionValues();int length=values.Length;Array.Resize(ref values,length+extra.Length);Array.Copy(extra,0,values,length,extra.Length);
             }
             using(var bytes=new MemoryStream(128)) using(var writer=new BinaryWriter(bytes)) {
                 writer.Write(Encoding.ASCII.GetBytes("Drive424AppliedSetup/v"+schemaVersion+"\n"));writer.Write(modelRevision);writer.Write((byte)colour);
@@ -56,8 +61,8 @@ namespace Perrinn.Drive424
             var d=baseline.runtimeSetup;var s=observed;
             return (schemaVersion<4 || Shims(frontShims,rearShims)) && (schemaVersion<3 ? Range(slipTarget,1,30) && Range(strength,0,200) : Slip(slipTarget,strength) && Slip(brakingTarget,brakingAuthority)) && s.comZLocation==d.comZLocation && s.frontFlapAngleDRS==d.frontFlapAngleDRS
                 && s.frontFlapSczAtZeroDeg==d.frontFlapSczAtZeroDeg && s.frontFlapSczPerDeg==d.frontFlapSczPerDeg
-                && s.frontFlapDeflectionPreload==d.frontFlapDeflectionPreload
-                && s.frontFlapDeflectionStiffness==d.frontFlapDeflectionStiffness && s.frontFlapDeflectionMax==d.frontFlapDeflectionMax
+                && (schemaVersion>=5 ? Range(s.frontFlapDeflectionPreload,0,3000) && Range(s.frontFlapDeflectionStiffness,-.05f,0) && Range(s.frontFlapDeflectionMax,-15,0)
+                    : s.frontFlapDeflectionPreload==d.frontFlapDeflectionPreload && s.frontFlapDeflectionStiffness==d.frontFlapDeflectionStiffness && s.frontFlapDeflectionMax==d.frontFlapDeflectionMax)
                 && Range(s.frontFlapAngleStatic,-10,10) && Range(s.hydraulicBrakeBalance,0,1)
                 && Range(s.powerBalanceDrive,0,1) && Range(s.powerBalanceOverrun,0,1) && Range(s.powerBalanceRegen,0,1)
                 && Range(s.throttlePedalShape,1,2) && Range(s.brakePedalShape,1,2)

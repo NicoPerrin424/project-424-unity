@@ -23,6 +23,7 @@ namespace VehiclePhysics.UI
 
         public VRDrivingActions(Camera camera)
         {
+            Headset = camera ? camera.GetComponent<VRCamera>() : null;
             car = Drive424DrivingVehicle.Resolve(camera);
             if (car == null) return;
             autopilot = car.GetComponentInChildren<BaseAutopilot>();
@@ -37,6 +38,8 @@ namespace VehiclePhysics.UI
         public bool CarAvailable => car != null && car.isActiveAndEnabled;
         public Drive424TrafficDisplay TrafficDisplay => CarAvailable && car.TryGetComponent<Drive424TrafficDisplay>(out var display)
             && display.isActiveAndEnabled ? display : null;
+        public VRCamera Headset { get; private set; }
+        public bool AutopilotSoloOnly => CarAvailable && !Drive424AutopilotPermission.Allowed(car);
         public bool AutopilotAvailable => CarAvailable && autopilot != null && autopilot.isActiveAndEnabled && autopilot.HasReference && autopilot.CanActivate;
         public bool AutopilotOn => AutopilotAvailable && autopilot.IsOn;
         public bool HatchAvailable => CarAvailable && hatch != null && hatch.isActiveAndEnabled;

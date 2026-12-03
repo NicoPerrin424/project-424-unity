@@ -15,6 +15,10 @@ namespace Perrinn.Drive424
         public string[] overrideIds;
         public void Validate()
         {
+            if(values!=null && (values.Length==Drive424DefaultCatalogue.All.Length-9 || values.Length==Drive424DefaultCatalogue.All.Length-3)) {
+                int old=values.Length;Array.Resize(ref values,Drive424DefaultCatalogue.All.Length);
+                for(int i=old;i<values.Length;i++)values[i]=Drive424DefaultCatalogue.All[i].Default;
+            }
             if (schemaVersion != 1 || modelRevision != 1 || revision == null || revision.Length != 64
                 || revision.Any(c => !"0123456789abcdef".Contains(c)) || values == null || values.Length != Drive424DefaultCatalogue.All.Length
                 || Array.IndexOf(Drive424AppearanceData.ColourIds, colourId) < 0 || overrideIds == null || overrideIds.Length > 32
@@ -25,7 +29,7 @@ namespace Perrinn.Drive424
             for (int i = 0; i < values.Length; i++) {
                 var d = Drive424DefaultCatalogue.All[i]; float v = values[i];
                 if (float.IsNaN(v) || float.IsInfinity(v) || v < d.Min || v > d.Max || d.Boolean && v != 0 && v != 1
-                    || new[] {"tcSlipTarget","brakingSlipTarget","pushrodFront","pushrodRear","numberOfModules"}.Contains(d.Id) && v % 1 != 0
+                    || new[] {"tcSlipTarget","brakingSlipTarget","pushrodFront","pushrodRear","travelFront","travelRear","bumpStopFront","bumpStopRear","numberOfModules"}.Contains(d.Id) && v % 1 != 0
                     || new[] {"tcStrength","brakingStrength"}.Contains(d.Id) && v % 25 != 0)
                     throw new InvalidDataException("Invalid PERRINN default.");
             }
@@ -53,15 +57,18 @@ namespace Perrinn.Drive424
         {
             readonly Vector3 position, center, tensor;
             readonly float mass;
+            readonly Drive424SuspensionSetup.State suspension;
             readonly float[] unsprung, springs;
             public PhysicalState(Drive424SetupReader r) {
                 var body=r.Car.GetComponent<Rigidbody>();position=r.Car.centerOfMass.localPosition;
                 center=body.centerOfMass;tensor=body.inertiaTensor;mass=body.mass;
                 var wheels=new[]{r.FrontLeft,r.FrontRight,r.RearLeft,r.RearRight};
+                suspension=new Drive424SuspensionSetup.State(wheels);
                 unsprung=Array.ConvertAll(wheels,w=>w.unsprungMass);springs=Array.ConvertAll(wheels,w=>w.suspensionDamper.springRate);
             }
             public void Restore(Drive424SetupReader r) {
                 r.Car.centerOfMass.localPosition=position;var body=r.Car.GetComponent<Rigidbody>();
+                suspension.Restore();
                 body.mass=mass;body.centerOfMass=center;body.inertiaTensor=tensor;
                 var wheels=new[]{r.FrontLeft,r.FrontRight,r.RearLeft,r.RearRight};
                 for(int i=0;i<4;i++){wheels[i].unsprungMass=unsprung[i];wheels[i].suspensionDamper.springRate=springs[i];}
