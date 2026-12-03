@@ -16,6 +16,112 @@ public class Perrinn424MiniDashTests
     const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [Test]
+    public void RenderRacePresentationWhenEvidenceIsRequested()
+    {
+        string output = Environment.GetEnvironmentVariable("DRIVE424_MINI_DASH_PROOF");
+        if (string.IsNullOrEmpty(output)) return;
+        Directory.CreateDirectory(output);
+        WithDash(original => {
+            original.enabled = false;
+            var copy = Object.Instantiate(original.gameObject);
+            var dash = copy.GetComponent<DashboardDisplay>();
+            foreach (var child in copy.GetComponentsInChildren<Transform>(true)) child.gameObject.layer = 31;
+            var canvas = dash.GetComponentInChildren<Canvas>();
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            if (scaler) scaler.enabled = false;
+            canvas.renderMode = RenderMode.WorldSpace;
+            var canvasRect = (RectTransform)canvas.transform;
+            canvasRect.sizeDelta = new Vector2(1256, 554);
+            canvasRect.position = Vector3.zero;
+            canvasRect.rotation = Quaternion.identity;
+            canvasRect.localScale = Vector3.one;
+            var panel = (RectTransform)dash.transform.Find("Canvas/Display");
+            panel.localScale = Vector3.one;
+            var cameraObject = new GameObject("Dash evidence camera", typeof(Camera));
+            var camera = cameraObject.GetComponent<Camera>();
+            camera.cullingMask = 1 << 31;
+            camera.transform.position = new Vector3(0, 0, -1000);
+            camera.orthographic = true; camera.orthographicSize = 277;
+            camera.nearClipPlane = .1f; camera.farClipPlane = 2000;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color32(8, 24, 40, 255);
+            canvas.worldCamera = camera;
+            try {
+                foreach (int width in new[] { 1440, 390 }) {
+                    int height = Mathf.RoundToInt(width * 554f / 1256);
+                    var target = new RenderTexture(width, height, 24);
+                    var pixels = new Texture2D(width, height, TextureFormat.RGB24, false);
+                    camera.targetTexture = target;
+                    try {
+                        foreach (string state in new[] { "before", "driving", "grid", "waiting", "start", "go", "next-grid", "cancelled" }) {
+                            dash.ShowRace(state == "driving" ? "Grid in 6 s" : state == "grid" ? "Grid in 5 s"
+                                : state == "waiting" ? "Lights in 5 s" : state == "go" ? "Go"
+                                : state == "next-grid" ? "Lights in 20 s · Next grid" : "Start", state == "grid" || state == "start" ? 5 : 0, state == "go", state == "waiting" || state == "next-grid");
+                            if (state == "cancelled") { dash.ShowRace("Start", 5, false); dash.ShowRace("Start cancelled · Connection lost", 0, false); }
+                            if (state == "before") {
+                                dash.ShowRaceLights(3, false);
+                                for (int i = 0; i < 5; i++) {
+                                    dash.raceLights[i].rectTransform.anchoredPosition = new Vector2(100 + i * 240, -16);
+                                    dash.raceLights[i].rectTransform.sizeDelta = new Vector2(96, 96);
+                                }
+                            } else {
+                                for (int i = 0; i < 5; i++) {
+                                    dash.raceLights[i].rectTransform.anchoredPosition = new Vector2(680 + i * 116, -20);
+                                    dash.raceLights[i].rectTransform.sizeDelta = new Vector2(88, 88);
+                                }
+                            }
+                            Canvas.ForceUpdateCanvases(); camera.Render();
+                            var previous = RenderTexture.active;
+                            RenderTexture.active = target;
+                            pixels.ReadPixels(new Rect(0, 0, width, height), 0, 0); pixels.Apply();
+                            RenderTexture.active = previous;
+                            File.WriteAllBytes(Path.Combine(output, state + "-" + width + ".png"), pixels.EncodeToPNG());
+                        }
+                    } finally { camera.targetTexture = null; target.Release(); Object.DestroyImmediate(target); Object.DestroyImmediate(pixels); }
+                }
+            } finally { Object.DestroyImmediate(cameraObject); Object.DestroyImmediate(copy); }
+        });
+    }
+
+    [Test]
+    public void RaceMessagesStartWithTheGridWarningStayOnOneLineAndNeverMoveTheLights()
+    {
+        WithDash(dash => {
+            dash.ShowRace("Grid in 6 s", 0, false);
+            Assert.That(dash.raceMessage, Is.Not.Null, "Published car bundles gain the new label at runtime.");
+            Assert.That(dash.raceMessage.enabled, Is.False);
+            Assert.That(dash.drivingIndicators.activeSelf, Is.True);
+            var positions = dash.raceLights.Select(light => light.rectTransform.anchoredPosition).ToArray();
+            for (int i = 0; i < 5; i++) {
+                Assert.That(positions[i], Is.EqualTo(new Vector2(680 + 116 * i, -20)));
+                Assert.That(dash.raceLights[i].rectTransform.sizeDelta, Is.EqualTo(new Vector2(88, 88)));
+            }
+            foreach (var message in new[] { "Grid in 5 s", "Lights in 30 s", "Lights in 5 s", "Start", "Go",
+                "Lights in 20 s · Next grid", "Start cancelled · Grid unavailable", "Start cancelled · Connection lost", "Start cancelled" }) {
+                dash.ShowRace("Start", 5, false);
+                bool cancelled = message.StartsWith("Start cancelled");
+                dash.ShowRace(message, 0, message == "Go", !cancelled);
+                Assert.That(dash.raceMessage.enabled, Is.True);
+                Assert.That(dash.drivingIndicators.activeSelf, Is.False);
+                Assert.That(dash.raceLights.Select(light => light.rectTransform.anchoredPosition), Is.EqualTo(positions));
+                var generator = new TextGenerator();
+                Assert.That(generator.Populate(dash.raceMessage.text, dash.raceMessage.GetGenerationSettings(dash.raceMessage.rectTransform.rect.size)), Is.True);
+                Assert.That(generator.lineCount, Is.EqualTo(1));
+                float textWidth = generator.GetPreferredWidth(dash.raceMessage.text, dash.raceMessage.GetGenerationSettings(Vector2.zero)) / dash.raceMessage.pixelsPerUnit;
+                Assert.That(textWidth, Is.LessThanOrEqualTo(620));
+            }
+            dash.ShowRace("Lights in 20 s · Next grid", 0, false, true);
+            Assert.That(dash.raceMessage.text, Is.EqualTo("Next grid"));
+            dash.ShowRace(null, 0, false);
+            Assert.That(dash.raceMessage.enabled, Is.False);
+            Assert.That(dash.raceLights.All(light => !light.enabled), Is.True);
+            Assert.That(dash.drivingIndicators.activeSelf, Is.True);
+            dash.ShowRace("Next race in 4 min", 0, false);
+            Assert.That(dash.raceMessage.enabled, Is.False);
+        });
+    }
+
+    [Test]
     public void RaceLightsReplaceTheIndicatorStripWithoutMovingSpeedGearOrPenaltyReadouts()
     {
         WithDash(dash => {

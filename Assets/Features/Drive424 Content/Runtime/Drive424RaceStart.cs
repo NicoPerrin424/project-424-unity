@@ -69,7 +69,7 @@ namespace Perrinn.Drive424
                 }
             }
             if (Held && autopilot && autopilot.IsOn) autopilot.ToggleStatus();
-            var phase = Drive424RacePhase.At(start, utc, clock.FinalRedAt);
+            var phase = Drive424RacePhase.At(start, utc, clock.FinalRedAt, clock.FirstRedAt);
             string label = phase.Label;
             if (missed == start && utc < start && utc >= scheduled - 30000) label += " · Next grid";
             display.ShowRace(label, phase.Reds, phase.Green, phase.Cue, phase.LightsVisible);

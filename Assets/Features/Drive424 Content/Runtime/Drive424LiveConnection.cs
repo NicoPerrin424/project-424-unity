@@ -202,7 +202,7 @@ namespace Perrinn.Drive424
                     }
                     if (bytes.Length > 4 && bytes[4] == 16) { RaceMenu?.Observe(bytes); continue; }
                     if (bytes.Length > 4 && bytes[4] == 9) { Replay?.Observe(bytes); continue; }
-                    if ((bytes.Length == 78 && bytes[4] == 6) || (bytes.Length == 86 && bytes[4] == 14)) {
+                    if ((bytes.Length == 78 && bytes[4] == 6) || (bytes.Length == 86 && (bytes[4] == 14 || bytes[4] == 18))) {
                         uint ack = BitConverter.ToUInt32(bytes, 5);
                         if (ack <= sequence) Race.Observe(bytes, key, raceSends[ack % 128], now);
                         continue;
@@ -263,7 +263,7 @@ namespace Perrinn.Drive424
                 if (now >= nextRaceHello) {
                     nextRaceHello = now + 5;
                     var hello = new byte[8 + ticket.Length + Mac];
-                    hello[0] = 68; hello[1] = 52; hello[2] = 83; hello[3] = 49; hello[4] = 13;
+                    hello[0] = 68; hello[1] = 52; hello[2] = 83; hello[3] = 49; hello[4] = 17;
                     hello[5] = (byte)admission.slot;
                     BitConverter.GetBytes((ushort)ticket.Length).CopyTo(hello, 6);
                     ticket.CopyTo(hello, 8); Drive424PairProtocol.Sign(hello, key);

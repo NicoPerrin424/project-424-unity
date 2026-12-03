@@ -11,14 +11,16 @@ namespace Perrinn.Drive424
         double offset, receivedAt, authorityUntil;
         public double StartAt { get; private set; }
         public double FinalRedAt { get; private set; }
-        public double ScheduledAt => FinalRedAt > 0 ? FinalRedAt : StartAt;
+        public double FirstRedAt { get; private set; }
+        public double ScheduledAt => FirstRedAt > 0 ? FirstRedAt : FinalRedAt > 0 ? FinalRedAt : StartAt;
         public int Rank { get; private set; }
         public bool Ready => samples >= 3;
         public double Utc(double now) => now * 1000 + offset;
         public bool Fresh(double now) => Ready && now >= receivedAt && now - receivedAt <= 2.5 && Utc(now) < authorityUntil;
         public bool Observe(byte[] bytes, byte[] key, double sent, double received)
         {
-            bool random = bytes != null && bytes.Length == 86 && bytes[4] == 14;
+            bool firstRed = bytes != null && bytes.Length == 86 && bytes[4] == 18;
+            bool random = firstRed || bytes != null && bytes.Length == 86 && bytes[4] == 14;
             if (bytes == null || (!random && (bytes.Length != 78 || bytes[4] != 6)) || bytes[0] != 68 || bytes[1] != 52 || bytes[2] != 83
                 || bytes[3] != 49 || !Drive424PairProtocol.Verify(bytes, key)) return false;
             uint ack = BitConverter.ToUInt32(bytes, 5), version = BitConverter.ToUInt32(bytes, 9);
@@ -30,7 +32,7 @@ namespace Perrinn.Drive424
             double hold = start - finalRed;
             if (ack <= sequence || version < revision || sent <= 0 || echo != sent || received < sent || received - sent > .5
                 || !Finite(server) || !Finite(start) || !Finite(until) || !Finite(scheduled) || server < 0 || start < 0 || scheduled < 0 || scheduled % 300000 != 0
-                || (random && (start <= 0 || hold < 200 || hold > 3000 || hold != Math.Floor(hold)))
+                || (random && (start <= 0 || hold < (firstRed ? 4200 : 200) || hold > (firstRed ? 7000 : 3000) || hold != Math.Floor(hold)))
                 || (start != 0 && (start < server - 5000 || start > server + Drive424PairAdmission.Lifetime))
                 || until <= server || until > server + 10000 || rank > Drive424LiveConnection.Capacity || (rank > 0 && start == 0)) return false;
             int index = samples % offsets.Length;
@@ -40,7 +42,8 @@ namespace Perrinn.Drive424
             for (int i = 0; i < Math.Min(samples, offsets.Length); i++)
                 if (delays[i] < best) { best = delays[i]; offset = offsets[i]; }
             sequence = ack; revision = version; receivedAt = received; authorityUntil = until;
-            StartAt = start; FinalRedAt = finalRed; Rank = rank;
+            StartAt = start; FirstRedAt = firstRed ? finalRed : 0;
+            FinalRedAt = firstRed ? finalRed + 4000 : finalRed; Rank = rank;
             return true;
         }
         static bool Finite(double value) => !double.IsNaN(value) && !double.IsInfinity(value);

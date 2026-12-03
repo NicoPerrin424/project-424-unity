@@ -313,7 +313,7 @@ namespace Perrinn.Drive424
         string raceStatus;
         Drive424RaceAudio raceAudio;
         public void ShowRace(string label, int reds, bool green, string cue = null, bool showUnlitLights = false) {
-            if (raceDashboard) raceDashboard.ShowRaceLights(label != null ? reds : 0, label != null && green, label != null && showUnlitLights);
+            if (raceDashboard) raceDashboard.ShowRace(label, reds, green, showUnlitLights);
             sessionNoticeUntil=0;
             bool relayout = (raceStatus == null) != (label == null);
             raceStatus = label;

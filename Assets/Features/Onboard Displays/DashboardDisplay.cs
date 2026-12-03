@@ -49,15 +49,81 @@ namespace Perrinn424
         [Header("Race start")]
         public Image[] raceLights = new Image[0];
         public GameObject drivingIndicators;
+        public Text raceMessage;
+        bool m_raceLayoutConfigured;
+        bool m_racePresentationActive;
+
+        // Adapt already published car bundles as well as newly authored prefabs.
+        void EnsureRacePresentation()
+        {
+            if (m_raceLayoutConfigured || raceLights.Length != 5 || !raceLights[0] || !speedMps || !speedMps.font) return;
+            var panel = raceLights[0].transform.parent as RectTransform;
+            if (!panel) return;
+            for (int i = 0; i < raceLights.Length; i++)
+            {
+                if (!raceLights[i]) continue;
+                var rect = raceLights[i].rectTransform;
+                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0, 1);
+                rect.anchoredPosition = new Vector2(680 + i * 116, -20);
+                rect.sizeDelta = new Vector2(88, 88);
+            }
+            if (!raceMessage)
+            {
+                var existing = panel.Find("Race message");
+                raceMessage = existing ? existing.GetComponent<Text>() : null;
+                if (!raceMessage)
+                {
+                    var label = new GameObject("Race message", typeof(RectTransform), typeof(Text));
+                    label.layer = panel.gameObject.layer;
+                    label.transform.SetParent(panel, false);
+                    raceMessage = label.GetComponent<Text>();
+                }
+            }
+            var messageRect = raceMessage.rectTransform;
+            messageRect.anchorMin = messageRect.anchorMax = messageRect.pivot = new Vector2(0, 1);
+            messageRect.anchoredPosition = new Vector2(24, -16);
+            messageRect.sizeDelta = new Vector2(620, 96);
+            raceMessage.font = speedMps.font;
+            raceMessage.fontSize = 56;
+            raceMessage.fontStyle = FontStyle.Normal;
+            raceMessage.alignment = TextAnchor.MiddleLeft;
+            raceMessage.resizeTextForBestFit = false;
+            raceMessage.horizontalOverflow = HorizontalWrapMode.Overflow;
+            raceMessage.verticalOverflow = VerticalWrapMode.Truncate;
+            raceMessage.supportRichText = false;
+            raceMessage.raycastTarget = false;
+            raceMessage.enabled = false;
+            m_raceLayoutConfigured = true;
+        }
+
+        public void ShowRace(string label, int reds, bool green, bool showUnlit = false)
+        {
+            bool cancellation = m_racePresentationActive && label != null && label.StartsWith("Start cancelled", System.StringComparison.Ordinal);
+            bool visible = label != null && (showUnlit || reds > 0 || green);
+            ShowRaceLights(label != null ? reds : 0, label != null && green, label != null && showUnlit, cancellation);
+            m_racePresentationActive = visible || cancellation;
+            if (!raceMessage) return;
+            string message = label ?? "";
+            if (message.EndsWith(" · Next grid", System.StringComparison.Ordinal)) message = "Next grid";
+            else if (message == "Start cancelled · Grid unavailable") message = "Grid unavailable";
+            else if (message == "Start cancelled · Connection lost") message = "Connection lost";
+            if (raceMessage.text != message) raceMessage.text = message;
+            raceMessage.color = cancellation ? new Color32(252, 165, 165, 255) : new Color32(244, 246, 248, 255);
+            raceMessage.enabled = m_racePresentationActive;
+        }
 
         // Updated by the same presentation call as the race HUD, without the
         // numeric readouts' refresh interval or a second countdown clock.
-        public void ShowRaceLights(int reds, bool green, bool showUnlit = false)
+        public void ShowRaceLights(int reds, bool green, bool showUnlit = false, bool messageOnly = false)
         {
+            EnsureRacePresentation();
+            m_racePresentationActive = false;
+            if (raceMessage) raceMessage.enabled = false;
             bool visible = showUnlit || reds > 0 || green;
-            if (drivingIndicators && drivingIndicators.activeSelf == visible)
+            bool raceStripVisible = visible || messageOnly;
+            if (drivingIndicators && drivingIndicators.activeSelf == raceStripVisible)
             {
-                drivingIndicators.SetActive(!visible);
+                drivingIndicators.SetActive(!raceStripVisible);
                 m_elapsed = float.MaxValue;
             }
             for (int i = 0; i < raceLights.Length; i++)

@@ -21,12 +21,19 @@ public sealed class Drive424TrafficTests
                     var lamp = new GameObject("Light " + i, typeof(RectTransform), typeof(Image));
                     lamp.transform.SetParent(child.transform); return lamp.GetComponent<Image>();
                 }).ToArray();
+                var message = new GameObject("Race message", typeof(RectTransform), typeof(Text));
+                message.transform.SetParent(child.transform); dash.raceMessage = message.GetComponent<Text>();
                 dash.ShowRaceLights(0, false); return dash;
             }
             var ownDash = Dash(owner); var otherDash = Dash(other);
             var display = owner.AddComponent<Drive424TrafficDisplay>(); display.Initialize(owner.transform);
             var hudLights = Field<Image[]>(display, "raceLights");
+            display.ShowRace("Grid in 6 s", 0, false);
+            Assert.That(ownDash.raceMessage.enabled, Is.False);
             display.ShowRace("Lights in 20 s", 0, false, null, true);
+            Assert.That(ownDash.raceMessage.enabled, Is.True);
+            Assert.That(ownDash.raceMessage.text, Is.EqualTo("Lights in 20 s"));
+            Assert.That(otherDash.raceMessage.enabled, Is.False);
             Assert.That(ownDash.raceLights.All(light => light.enabled && light.color == (Color)new Color32(52, 69, 82, 255)), Is.True);
             Assert.That(otherDash.raceLights.All(light => !light.enabled), Is.True);
             for (int reds = 1; reds <= 5; reds++) {
@@ -40,12 +47,15 @@ public sealed class Drive424TrafficTests
             display.ShowRace("Go", 0, true);
             Assert.That(ownDash.raceLights.All(light => light.enabled && light.color.g > light.color.r), Is.True);
             display.EndSession(true);
+            Assert.That(ownDash.raceMessage.enabled, Is.False);
             Assert.That(ownDash.raceLights.All(light => !light.enabled), Is.True);
             display.ShowRace("Start", 5, false);
             display.ShowRace("Start cancelled", 0, false);
+            Assert.That(ownDash.raceMessage.enabled, Is.True);
             Assert.That(ownDash.raceLights.All(light => !light.enabled), Is.True);
             display.ShowRace("Go", 0, true);
             typeof(Drive424TrafficDisplay).GetMethod("OnDisable", Hidden).Invoke(display, null);
+            Assert.That(ownDash.raceMessage.enabled, Is.False);
             Assert.That(ownDash.raceLights.All(light => !light.enabled), Is.True);
             display.ShowRace(null, 0, false, null, true);
             Assert.That(ownDash.raceLights.All(light => !light.enabled), Is.True, "Clearing the race must also clear unlit lamps.");

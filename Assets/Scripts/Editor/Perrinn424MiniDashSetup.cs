@@ -82,11 +82,14 @@ namespace Perrinn424.EditorTools
                 dash.raceLights = new Image[5];
                 for (int i = 0; i < dash.raceLights.Length; i++)
                 {
-                    var light = Image(panel, "Race start light " + (i + 1), 100 + i * 240, 16, 96, 96, Track);
+                    var light = Image(panel, "Race start light " + (i + 1), 680 + i * 116, 20, 88, 88, Track);
                     light.sprite = circle;
                     light.preserveAspect = true;
                     dash.raceLights[i] = light;
                 }
+                dash.raceMessage = Label(panel, labels, "Race message", "", 24, 16, 620, 96, 56, White);
+                dash.raceMessage.alignment = TextAnchor.MiddleLeft;
+                dash.raceMessage.verticalOverflow = VerticalWrapMode.Truncate;
                 dash.ShowRaceLights(0, false);
 
                 var normal = (RectTransform)dash.normalDisplay.transform;

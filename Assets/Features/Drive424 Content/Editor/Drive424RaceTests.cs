@@ -15,7 +15,7 @@ namespace Perrinn.Drive424.EditorTools
         static readonly byte[] Key = new byte[32];
         static byte[] Control(uint sequence, uint revision, double sent, double server, double start, int rank = 1, double finalRed = 0)
         {
-            var bytes = new byte[finalRed > 0 ? 86 : 78]; bytes[0]=68; bytes[1]=52; bytes[2]=83; bytes[3]=49; bytes[4]=(byte)(finalRed > 0 ? 14 : 6);
+            var bytes = new byte[finalRed > 0 ? 86 : 78]; bytes[0]=68; bytes[1]=52; bytes[2]=83; bytes[3]=49; bytes[4]=(byte)(finalRed > 0 ? start - finalRed >= 4200 ? 18 : 14 : 6);
             BitConverter.GetBytes(sequence).CopyTo(bytes,5); BitConverter.GetBytes(revision).CopyTo(bytes,9);
             BitConverter.GetBytes(server).CopyTo(bytes,13); BitConverter.GetBytes(sent).CopyTo(bytes,21);
             BitConverter.GetBytes(start).CopyTo(bytes,29); bytes[37]=(byte)rank;
@@ -64,6 +64,37 @@ namespace Perrinn.Drive424.EditorTools
                 var phase = Drive424RacePhase.At(scheduled + delay, scheduled - 5000 + light * 1000, scheduled);
                 Assert.That(phase.Reds, Is.EqualTo(light)); Assert.That(phase.Label, Is.EqualTo("Start"));
             }
+        }
+        [TestCase(200)] [TestCase(3000)]
+        public void NewSchedulesMeanFirstRedWhileGreenAndFifthRedRemainDistinct(int hold)
+        {
+            const double scheduled = 1800000300000, epoch = 1800000000000;
+            double green = scheduled + 4000 + hold;
+            var clock = new Drive424RaceClock();
+            for (uint i = 1; i <= 3; i++)
+                Assert.That(clock.Observe(Control(i, 1, i, epoch + i * 1000 + 25, green, finalRed: scheduled), Key, i, i + .05), Is.True);
+            Assert.That(clock.ScheduledAt, Is.EqualTo(scheduled));
+            Assert.That(clock.FirstRedAt, Is.EqualTo(scheduled));
+            Assert.That(clock.FinalRedAt, Is.EqualTo(scheduled + 4000));
+            Assert.That(clock.StartAt, Is.EqualTo(green));
+            Drive424RacePhase At(double utc) => Drive424RacePhase.At(green, utc, clock.FinalRedAt, clock.FirstRedAt);
+            Assert.That(At(scheduled - 35001).LightsVisible, Is.False);
+            Assert.That(At(scheduled - 35000).Label, Is.EqualTo("Grid in 5 s"));
+            Assert.That(At(scheduled - 30000).Label, Is.EqualTo("Lights in 30 s"));
+            foreach (int seconds in new[] { 10, 5, 4, 3, 2, 1 }) {
+                Assert.That(At(scheduled - seconds * 1000).Label, Is.EqualTo("Lights in " + seconds + " s"));
+                Assert.That(At(scheduled - seconds * 1000).Reds, Is.Zero);
+            }
+            for (int i = 0; i < 5; i++) {
+                Assert.That(At(scheduled + i * 1000).Reds, Is.EqualTo(i + 1));
+                Assert.That(At(scheduled + i * 1000).Label, Is.EqualTo("Start"));
+            }
+            Assert.That(At(green - .001).Reds, Is.EqualTo(5));
+            Assert.That(At(green).Green, Is.True);
+            Assert.That(At(green + 1000).Label, Is.Null);
+            var invalid = Control(4, 1, 4, epoch + 4025, scheduled + 4199, finalRed: scheduled);
+            invalid[4] = 18; Drive424PairProtocol.Sign(invalid, Key);
+            Assert.That(clock.Observe(invalid, Key, 4, 4.05), Is.False);
         }
         [Test] public void TenthRacePlaceIsAcceptedButAnEleventhIsRejected()
         {
@@ -185,7 +216,7 @@ namespace Perrinn.Drive424.EditorTools
             race.Release();Assert.That(car.RaceGridHold,Is.Null);Object.DestroyImmediate(hud);
         }
         [UnityTest, Timeout(120000)]
-        public IEnumerator GridStaysPinnedUntilFifthRedThenAllowsFalseStart([Values(0, 200, 3000)] int delay)
+        public IEnumerator GridStaysPinnedUntilFifthRedThenAllowsFalseStart([Values(0, 200, 3000, 4200, 7000)] int delay)
         {
             EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
             foreach (var output in Object.FindObjectsOfType<Perrinn424.MotionSystemsPlatform>(true)) output.enabled = false;
@@ -203,7 +234,7 @@ namespace Perrinn.Drive424.EditorTools
             var live = Drive424LiveConnection.CreateEditorEcho();
             var race = new Drive424RaceStart(car, live, hud);
             const double scheduled = 1800000300000;
-            double green = scheduled + delay, finalRed = delay > 0 ? scheduled : scheduled - 1000;
+            double green = scheduled + delay, finalRed = delay >= 4200 ? scheduled + 4000 : delay > 0 ? scheduled : scheduled - 1000;
             double anchor = Drive424PairClient.Now, utcAnchor = scheduled - 20000;
             uint sequence = 0;
             float throttle = 0;

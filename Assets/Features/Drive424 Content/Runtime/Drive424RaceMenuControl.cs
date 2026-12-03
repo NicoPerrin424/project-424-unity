@@ -56,7 +56,7 @@ namespace Perrinn.Drive424
         public bool Change(long startAt, bool remove)
         {
             if (!Admin || Busy || startAt % 300000 != 0 || (remove ? Array.IndexOf(Starts, startAt) < 0 || startAt <= Now
-                : startAt < Now + 90000 || startAt + 3000 >= ExpiresAt || Starts.Length >= 96 || Array.IndexOf(Starts, startAt) >= 0)) return false;
+                : startAt < Now + 90000 || startAt + 7000 >= ExpiresAt || Starts.Length >= 96 || Array.IndexOf(Starts, startAt) >= 0)) return false;
             if (!Begin()) return false;
             changing = true;
             Action = remove ? "remove" : "add"; ActionStart = startAt; Result = 0;
