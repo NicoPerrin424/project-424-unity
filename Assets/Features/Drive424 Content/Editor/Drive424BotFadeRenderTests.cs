@@ -24,12 +24,12 @@ public sealed class Drive424BotFadeRenderTests
             bot.AddComponent<Drive424DriverLabel>().Initialize(bot.transform,
                 new Drive424AppearanceData { displayName = "Bot", colourId = "coral" });
             foreach (var child in bot.GetComponentsInChildren<Transform>()) child.gameObject.layer = 31;
-            using var overlap = new Drive424CarOverlap(owner.GetComponentInChildren<Collider>(), bot.GetComponentInChildren<Collider>());
             float low = 0, high = 5;
             // A fixed sixteen-step search positions the real authored convex hulls at half fade.
             for (int step = 0; step < 16; step++) {
                 float middle = (low + high) / 2; bot.transform.position = Vector3.right * middle;
-                if (overlap.Opacity < .5f) low = middle; else high = middle;
+                using var probe = new Drive424CarOverlap(owner.GetComponentInChildren<Collider>(), bot.GetComponentInChildren<Collider>());
+                if (probe.Opacity < .5f) low = middle; else high = middle;
             }
             var shallowOverlap = Vector3.right * ((low + high) / 2);
             foreach (var renderer in bot.GetComponentsInChildren<Renderer>())
@@ -49,6 +49,7 @@ public sealed class Drive424BotFadeRenderTests
             camera.transform.LookAt(new Vector3(1, .5f, -1.5f));
             using var rendering = new Drive424CloneRendering(bot);
             foreach (var portrait in new[] { false, true }) {
+                using var overlap = new Drive424CarOverlap(owner.GetComponentInChildren<Collider>(), bot.GetComponentInChildren<Collider>());
                 int width = portrait ? 390 : 1280, height = portrait ? 844 : 720;
                 string format = portrait ? "portrait" : "desktop";
                 camera.fieldOfView = portrait ? 65 : 42;
@@ -72,6 +73,16 @@ public sealed class Drive424BotFadeRenderTests
                 bot.SetActive(false); var absent = Capture(camera, width, height); textures.Add(absent);
                 Assert.That(Difference(overlapAfter, absent), Is.LessThan(.00001), "A fully faded bot leaves no visual output");
                 bot.SetActive(true);
+                foreach (float gap in new[] { .5f, 1f, 1.1f, 1.3f }) {
+                    bot.transform.position = shallowOverlap + Vector3.right * (.1f + gap);
+                    float opacity = overlap.Opacity;
+                    bool baseline = Environment.GetEnvironmentVariable("DRIVE424_CLEARANCE_PHASE") == "before";
+                    Assert.That(opacity, Is.EqualTo(baseline ? 1 : Mathf.SmoothStep(0, 1, (gap - 1) / .2f)).Within(.01f),
+                        "Authored convex body clearance=" + gap);
+                    rendering.SetOpacity(opacity);
+                    var clear = Capture(camera, width, height); textures.Add(clear);
+                    Save(clear, format + "-clearance-" + gap.ToString("F1", System.Globalization.CultureInfo.InvariantCulture) + ".png");
+                }
             }
             foreach (var renderer in bot.GetComponentsInChildren<Renderer>())
                 foreach (var material in renderer.sharedMaterials)

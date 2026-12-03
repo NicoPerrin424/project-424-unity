@@ -7,9 +7,12 @@ namespace Perrinn.Drive424
     public sealed class Drive424CarOverlap : System.IDisposable
     {
         public const float InvisiblePenetration = .2f;
+        public const float ReappearClearance = 1f;
+        const int MaximumClearanceSteps = 16;
         readonly Collider owner, remote;
         readonly Bounds ownerBounds, remoteBounds;
         readonly bool hasBounds;
+        bool hidden;
         GameObject queries;
         Collider ownerQuery, remoteQuery;
         public Drive424CarOverlap(Perrinn424CarController owner, Perrinn424CarController remote)
@@ -33,7 +36,15 @@ namespace Perrinn.Drive424
         {
             get {
                 if (!owner || !remote) return 1;
-                if (hasBounds && !WorldBounds(owner.transform, ownerBounds).Intersects(WorldBounds(remote.transform, remoteBounds))) return 1;
+                bool boundsOverlap = true;
+                if (hasBounds) {
+                    var aBounds = WorldBounds(owner.transform, ownerBounds); var bBounds = WorldBounds(remote.transform, remoteBounds);
+                    boundsOverlap = aBounds.Intersects(bBounds);
+                    var gap = Vector3.Max(Vector3.zero, Vector3.Max(aBounds.min - bBounds.max, bBounds.min - aBounds.max));
+                    if (!boundsOverlap && (!hidden || gap.magnitude >= ReappearClearance + InvisiblePenetration)) {
+                        hidden = false; return 1;
+                    }
+                }
                 // Unlike bounding boxes, the real convex body volumes do not report
                 // false overlap alongside a rotated car or around a chamfered corner.
                 if (!owner.enabled || !remote.enabled || !owner.gameObject.activeInHierarchy || !remote.gameObject.activeInHierarchy)
@@ -41,10 +52,47 @@ namespace Perrinn.Drive424
                 var a = ownerQuery ? ownerQuery : owner; var b = remoteQuery ? remoteQuery : remote;
                 if (ownerQuery) ownerQuery.transform.localScale = owner.transform.lossyScale;
                 if (remoteQuery) remoteQuery.transform.localScale = remote.transform.lossyScale;
-                bool overlap = Physics.ComputePenetration(a, owner.transform.position, owner.transform.rotation,
-                    b, remote.transform.position, remote.transform.rotation, out _, out float depth);
-                return overlap ? FromPenetration(depth) : 1;
+                float depth = 0;
+                bool overlap = boundsOverlap && Physics.ComputePenetration(a, owner.transform.position, owner.transform.rotation,
+                    b, remote.transform.position, remote.transform.rotation, out _, out depth);
+                if (overlap) {
+                    float opacity = FromPenetration(depth);
+                    hidden |= opacity == 0;
+                    return hidden ? 0 : opacity;
+                }
+                if (!hidden) return 1;
+                float restored = Mathf.SmoothStep(0, 1, (Clearance(a, b) - ReappearClearance) / InvisiblePenetration);
+                if (restored == 1) hidden = false;
+                return restored;
             }
+        }
+        float Clearance(Collider a, Collider b)
+        {
+            // Alternating closest points finds the separating direction for convex hulls.
+            // Supporting planes give a conservative lower bound: an unfinished search
+            // can delay a reveal, but can never reveal a car inside the one-metre gap.
+            // At most 32 closest-point queries, only for a previously hidden nearby pair.
+            var point = remote.transform.TransformPoint(remoteBounds.center);
+            float clearance = 0;
+            for (int step = 0; step < MaximumClearanceSteps; step++) {
+                var first = Physics.ClosestPoint(point, a, owner.transform.position, owner.transform.rotation);
+                var normal = (point - first).normalized;
+                point = Physics.ClosestPoint(first, b, remote.transform.position, remote.transform.rotation);
+                var separation = point - first; float distance = separation.magnitude;
+                if (distance < .0001f) return 0;
+                var direction = separation / distance;
+                // first supports the owner along normal; point supports the remote
+                // against direction. Bound the change of direction by the owner's
+                // containing box, without reading mesh vertices in a built player.
+                var change = direction - normal;
+                var local = owner.transform.localToWorldMatrix.transpose.MultiplyVector(change);
+                float excess = Vector3.Dot(owner.transform.TransformPoint(ownerBounds.center) - first, change)
+                    + Vector3.Dot(ownerBounds.extents, new Vector3(Mathf.Abs(local.x), Mathf.Abs(local.y), Mathf.Abs(local.z)));
+                float lower = distance - excess;
+                clearance = Mathf.Max(clearance, lower);
+                if (distance - clearance <= .001f || clearance >= ReappearClearance + InvisiblePenetration) break;
+            }
+            return clearance;
         }
         void EnsureQueries()
         {

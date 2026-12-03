@@ -54,7 +54,24 @@ public sealed class Drive424CarVisibilityTests
         Assert.That(other.Root.GetComponent<AudioSource>().enabled, Is.True);
         Assert.That(other.Root.GetComponent<BoxCollider>().enabled, Is.False);
         other.Root.transform.position = Vector3.right * 3; visibility.Refresh();
+        Assert.That(other.Mesh.forceRenderingOff, Is.True);
+        AssertAudio(other, 0);
+        other.Root.transform.position = Vector3.right * 3.1f; visibility.Refresh();
+        other.Mesh.GetPropertyBlock(block, 0);
+        Assert.That(block.GetColor("_Color").a, Is.EqualTo(.5f).Within(.0001));
+        AssertAudio(other, .5f);
+        other.Root.transform.position = Vector3.right * 3.21f; visibility.Refresh();
         Assert.That(other.Mesh.forceRenderingOff, Is.False);
+        AssertAudio(other, 1);
+    }
+    static void AssertAudio(Car car, float gain)
+    {
+        var filter = car.Root.GetComponent<Drive424CarAudioFilter>(); Assert.That(filter, Is.Not.Null);
+        var samples = new[] { 1f, -1f };
+        typeof(Drive424CarAudioFilter).GetMethod("OnAudioFilterRead", BindingFlags.Instance | BindingFlags.NonPublic)
+            .Invoke(filter, new object[] { samples, 2 });
+        Assert.That(samples[0], Is.EqualTo(gain).Within(.0001f));
+        Assert.That(samples[1], Is.EqualTo(-gain).Within(.0001f));
     }
     [Test] public void PausedReplayUsesTheViewedCarAndSwitchesTheSolidCarImmediately()
     {
