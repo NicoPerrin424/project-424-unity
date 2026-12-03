@@ -29,15 +29,15 @@ public sealed class Drive424CarOverlapTests
                 Assert.That(opacity, Is.LessThanOrEqualTo(previous + .0001f)); previous = opacity;
                 if (depth >= Drive424CarOverlap.InvisiblePenetration) Assert.That(opacity, Is.Zero.Within(.0001f));
             }
-            foreach (float gap in new[] { -.1f, 0f, .01f, .5f, .999f, 1f }) {
+            foreach (float gap in new[] { -.1f, 0f, .01f, .5f, 1f, 1.3f, 1.499f, 1.5f }) {
                 bot.transform.position = direction * (2 + gap);
-                Assert.That(overlap.Opacity, Is.Zero.Within(.0001f), "A hidden car needs a full metre of body clearance");
+                Assert.That(overlap.Opacity, Is.Zero.Within(.0001f), "A hidden car needs 1.5 metres of body clearance");
             }
-            bot.transform.position = direction * 3.1f;
-            Assert.That(overlap.Opacity, Is.EqualTo(.5f).Within(.0001f), "The existing 20 cm easing starts after one metre");
-            bot.transform.position = direction * 2.5f;
+            bot.transform.position = direction * 3.6f;
+            Assert.That(overlap.Opacity, Is.EqualTo(.5f).Within(.0001f), "The existing 20 cm easing starts after 1.5 metres");
+            bot.transform.position = direction * 3.4f;
             Assert.That(overlap.Opacity, Is.Zero, "Returning inside the clearance during fade-in hides the car again");
-            bot.transform.position = direction * 3.21f;
+            bot.transform.position = direction * 3.71f;
             Assert.That(overlap.Opacity, Is.EqualTo(1));
             bot.transform.position = direction * 2.01f;
             Assert.That(overlap.Opacity, Is.EqualTo(1), "A fully restored car stays solid until another overlap");
@@ -61,9 +61,9 @@ public sealed class Drive424CarOverlapTests
             Assert.That(overlap.Opacity, Is.Zero);
             var diagonal = (owner.transform.right + owner.transform.forward).normalized;
             var corner = owner.transform.right * 3 + owner.transform.forward * 4;
-            foreach (float gap in new[] { .1f, .7f, 1f, 1.05f, 1.1f, 1.15f, 1.21f }) {
+            foreach (float gap in new[] { .1f, .7f, 1.3f, 1.5f, 1.55f, 1.6f, 1.65f, 1.71f }) {
                 other.transform.position = owner.transform.position + corner + diagonal * gap;
-                float expected = Mathf.SmoothStep(0, 1, (gap - 1) / .2f);
+                float expected = Mathf.SmoothStep(0, 1, (gap - 1.5f) / .2f);
                 Assert.That(overlap.Opacity, Is.EqualTo(expected).Within(.002f), "Corner clearance=" + gap);
             }
         } finally { Object.DestroyImmediate(other); Object.DestroyImmediate(owner); }
@@ -94,9 +94,9 @@ public sealed class Drive424CarOverlapTests
             using var overlap = new Drive424CarOverlap(a, b);
             Assert.That(overlap.Opacity, Is.Zero);
             float extent = Mathf.Abs(other.transform.right.x) + Mathf.Abs(other.transform.forward.x);
-            foreach (float gap in new[] { .5f, 1f, 1.1f, 1.21f }) {
+            foreach (float gap in new[] { .5f, 1.3f, 1.5f, 1.6f, 1.71f }) {
                 other.transform.position = new Vector3(1 + extent + gap, 0, .1f);
-                Assert.That(overlap.Opacity, Is.EqualTo(Mathf.SmoothStep(0, 1, (gap - 1) / .2f)).Within(.002f));
+                Assert.That(overlap.Opacity, Is.EqualTo(Mathf.SmoothStep(0, 1, (gap - 1.5f) / .2f)).Within(.002f));
             }
         } finally { Object.DestroyImmediate(other); Object.DestroyImmediate(owner); }
     }

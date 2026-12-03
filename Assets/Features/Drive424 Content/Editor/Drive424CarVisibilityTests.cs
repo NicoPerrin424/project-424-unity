@@ -53,14 +53,14 @@ public sealed class Drive424CarVisibilityTests
         Assert.That(other.Mesh.forceRenderingOff, Is.True); Assert.That(owner.Mesh.forceRenderingOff, Is.False);
         Assert.That(other.Root.GetComponent<AudioSource>().enabled, Is.True);
         Assert.That(other.Root.GetComponent<BoxCollider>().enabled, Is.False);
-        other.Root.transform.position = Vector3.right * 3; visibility.Refresh();
+        other.Root.transform.position = Vector3.right * 3.5f; visibility.Refresh();
         Assert.That(other.Mesh.forceRenderingOff, Is.True);
         AssertAudio(other, 0);
-        other.Root.transform.position = Vector3.right * 3.1f; visibility.Refresh();
+        other.Root.transform.position = Vector3.right * 3.6f; visibility.Refresh();
         other.Mesh.GetPropertyBlock(block, 0);
         Assert.That(block.GetColor("_Color").a, Is.EqualTo(.5f).Within(.0001));
         AssertAudio(other, .5f);
-        other.Root.transform.position = Vector3.right * 3.21f; visibility.Refresh();
+        other.Root.transform.position = Vector3.right * 3.71f; visibility.Refresh();
         Assert.That(other.Mesh.forceRenderingOff, Is.False);
         AssertAudio(other, 1);
     }
