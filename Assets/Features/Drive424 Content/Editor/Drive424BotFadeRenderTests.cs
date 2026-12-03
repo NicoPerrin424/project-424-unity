@@ -52,7 +52,7 @@ public sealed class Drive424BotFadeRenderTests
                 using var overlap = new Drive424CarOverlap(owner.GetComponentInChildren<Collider>(), bot.GetComponentInChildren<Collider>());
                 int width = portrait ? 390 : 1280, height = portrait ? 844 : 720;
                 string format = portrait ? "portrait" : "desktop";
-                camera.fieldOfView = portrait ? 65 : 42;
+                camera.fieldOfView = portrait ? 75 : 42;
                 bot.transform.position = Vector3.right * 2.01f;
                 Assert.That(overlap.Opacity, Is.EqualTo(1), "Close following/alongside traffic stays solid");
                 rendering.SetOpacity(1); var closeBefore = Capture(camera, width, height); textures.Add(closeBefore);
@@ -73,11 +73,11 @@ public sealed class Drive424BotFadeRenderTests
                 bot.SetActive(false); var absent = Capture(camera, width, height); textures.Add(absent);
                 Assert.That(Difference(overlapAfter, absent), Is.LessThan(.00001), "A fully faded bot leaves no visual output");
                 bot.SetActive(true);
-                foreach (float gap in new[] { 1.3f, 1.5f, 1.6f, 1.8f }) {
+                foreach (float gap in new[] { 2.3f, 2.5f, 2.6f, 2.8f }) {
                     bot.transform.position = shallowOverlap + Vector3.right * (.1f + gap);
                     float opacity = overlap.Opacity;
                     bool baseline = Environment.GetEnvironmentVariable("DRIVE424_CLEARANCE_PHASE") == "before";
-                    Assert.That(opacity, Is.EqualTo(baseline ? 1 : Mathf.SmoothStep(0, 1, (gap - 1.5f) / .2f)).Within(.01f),
+                    Assert.That(opacity, Is.EqualTo(baseline ? 1 : Mathf.SmoothStep(0, 1, (gap - 2.5f) / .2f)).Within(.01f),
                         "Authored convex body clearance=" + gap);
                     rendering.SetOpacity(opacity);
                     var clear = Capture(camera, width, height); textures.Add(clear);

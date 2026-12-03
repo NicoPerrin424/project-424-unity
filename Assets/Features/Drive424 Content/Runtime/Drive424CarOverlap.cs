@@ -7,7 +7,7 @@ namespace Perrinn.Drive424
     public sealed class Drive424CarOverlap : System.IDisposable
     {
         public const float InvisiblePenetration = .2f;
-        public const float ReappearClearance = 1.5f;
+        public const float ReappearClearance = 2.5f;
         const int MaximumClearanceSteps = 16;
         readonly Collider owner, remote;
         readonly Bounds ownerBounds, remoteBounds;
@@ -70,7 +70,7 @@ namespace Perrinn.Drive424
         {
             // Alternating closest points finds the separating direction for convex hulls.
             // Supporting planes give a conservative lower bound: an unfinished search
-            // can delay a reveal, but can never reveal a car inside the 1.5-metre gap.
+            // can delay a reveal, but can never reveal a car inside the 2.5-metre gap.
             // At most 32 closest-point queries, only for a previously hidden nearby pair.
             var point = remote.transform.TransformPoint(remoteBounds.center);
             float clearance = 0;
