@@ -10,7 +10,7 @@ MAX_APPEARANCE = 68 * 1024
 
 
 def validate_appearance(value, owner):
-    if not isinstance(value, dict) or set(value) - {'version', 'accountUid', 'displayName', 'colourId', 'avatarPng', 'carSetup'}:
+    if not isinstance(value, dict) or set(value) != {'version', 'accountUid', 'displayName', 'colourId', 'carSetup'}:
         raise ValueError('Invalid driver appearance.')
     if type(value.get('version')) is not int or value['version'] != 1 or not owner or value.get('accountUid') != owner:
         raise ValueError('Driver appearance does not match this account.')
@@ -20,12 +20,7 @@ def validate_appearance(value, owner):
     if value.get('colourId') not in COLOURS:
         raise ValueError('Invalid car colour.')
     result = {key: value[key] for key in ('version', 'accountUid', 'displayName', 'colourId')}
-    if 'carSetup' in value:
-        result['carSetup'] = validate_car_setup(value['carSetup'])
-    # Compatibility with the previously deployed browser: discard its optional photo.
-    # Never decode, persist or pass image bytes into the player.
-    if 'avatarPng' in value and (not isinstance(value['avatarPng'], str) or len(value['avatarPng']) > 65536):
-        raise ValueError('Invalid legacy driver presentation.')
+    result['carSetup'] = validate_car_setup(value['carSetup'])
     if len(json.dumps(result, ensure_ascii=False).encode('utf-8')) > MAX_APPEARANCE:
         raise ValueError('Driver appearance exceeds its limit.')
     return result
@@ -44,7 +39,23 @@ def appearance_arguments(root, value, owner):
     return ['-drive424Appearance', str(path), '-drive424AppearanceSha256', hashlib.sha256(raw).hexdigest()]
 
 
+CURRENT_SETUP_FIELDS = {
+    'schemaVersion', 'modelRevision', 'flap', 'brake', 'drive', 'regen', 'throttle', 'pedal',
+    'overrunTorque', 'overrunBalance', 'hydraulicGain', 'tcSlipTarget', 'tcStrength',
+    'brakingSlipTarget', 'brakingStrength', 'simulationVolume', 'pushrodFront', 'pushrodRear',
+    'travelFront', 'travelRear', 'springFront', 'springRear', 'bumpStopFront', 'bumpStopRear',
+    'bumpRateFront', 'bumpRateRear', 'flapPreload', 'flapStiffness', 'flapDeflectionLimit'
+}
+
 def validate_car_setup(value):
+    # New handoffs use the complete current desktop contract. Defaults are absent
+    # on setup-save messages and present on launch handoffs.
+    if not isinstance(value, dict) or set(value) - {'defaults'} != CURRENT_SETUP_FIELDS:
+        raise ValueError('Unsupported car setup fields.')
+    return read_queued_car_setup(value)
+
+
+def read_queued_car_setup(value):
     defaults = value.get('defaults') if isinstance(value, dict) else None
     if isinstance(value, dict) and 'defaults' in value:
         value = {k: v for k, v in value.items() if k != 'defaults'}

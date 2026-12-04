@@ -42,7 +42,7 @@ public sealed class Drive424SingleCarCloneTests
         using var client=new Drive424InputClient(Admission(relay));Assert.That(client.Start(),Is.True);
         var original=Motion();var controls=Drive424InputMotion.Controls(original);client.Step(controls,false,original);
         IPEndPoint peer=null;var request=relay.Receive(ref peer);
-        Assert.That(request.Length,Is.EqualTo(Drive424InputProtocol.VelocityHeader+Ticket.Length+Drive424InputProtocol.Mac),"No wire fields were added");
+        Assert.That(request.Length,Is.EqualTo(Drive424InputProtocol.Header+Ticket.Length+Drive424InputProtocol.Mac),"No wire fields were added");
         Assert.That(client.HasReturnedMotion,Is.False);
         var altered=(byte[])request.Clone();altered[28]^=1;Reply(relay,altered,peer);Thread.Sleep(5);
         var current=Motion();current.position+=Vector3.one*100;client.Step(Drive424InputMotion.Controls(current),true,current);

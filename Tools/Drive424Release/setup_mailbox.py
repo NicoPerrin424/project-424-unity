@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import secrets
 import time
-from driver_appearance import validate_car_setup, COLOURS
+from driver_appearance import read_queued_car_setup, COLOURS
 from lap_package import open_regular
 from setup_defaults import validate_defaults
 
@@ -51,7 +51,7 @@ class SetupMailbox:
                 or type(value['version']) is not int or value['version']!=1 or value['accountUid']!=self.owner
                 or value['sessionId']!=self.session or not isinstance(value['id'],str) or not re.fullmatch('[a-f0-9]{32}',value['id'])
                 or value['colourId'] not in COLOURS):raise ValueError('Invalid setup-save request.')
-        value['carSetup'] = validate_car_setup(value['carSetup'])
+        value['carSetup'] = read_queued_car_setup(value['carSetup'])
         if value['id'] in self.seen:return None
         if len(self.seen)>=32:raise ValueError('Setup save limit reached. Reconnect Drive 424.')
         self.stamp=stamp;self.cached=value

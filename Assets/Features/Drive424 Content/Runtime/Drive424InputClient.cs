@@ -14,13 +14,10 @@ namespace Perrinn.Drive424.Editor
         readonly byte[] ticket, key;
         readonly Drive424EchoAdmission admission;
         UdpClient socket;
-        readonly bool negotiateHorizontalVelocity;
-        bool useHorizontalVelocity, formatConfirmed;
-        int probePackets;
         uint sequence;
         Drive424InputProtocol.State lastSent;
         int confirmed, lost, tripCount, receiveWindow, uploadWindow, downloadWindow;
-        double started, lastReceive, nextSend, windowAt, probeDeadline;
+        double started, lastReceive, nextSend, windowAt;
         float previousTrip;
         public bool Running => socket != null;
         public bool HasSnapshot { get; private set; }
@@ -39,8 +36,7 @@ namespace Perrinn.Drive424.Editor
         public int Frequency => 20;
         public float Loss => confirmed + lost == 0 ? 0 : 100f * lost / (confirmed + lost);
         public static double Now => (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
-        public Drive424InputClient(Drive424EchoAdmission data, bool negotiateHorizontalVelocity = true) {
-            this.negotiateHorizontalVelocity = negotiateHorizontalVelocity;
+        public Drive424InputClient(Drive424EchoAdmission data) {
             admission = data; ticket = Convert.FromBase64String(data.ticket); key = Convert.FromBase64String(data.key); }
         public bool Start()
         {
@@ -53,7 +49,6 @@ namespace Perrinn.Drive424.Editor
                 Array.Clear(pending, 0, pending.Length); Array.Clear(roundTrips, 0, roundTrips.Length);
                 confirmed = lost = tripCount = receiveWindow = uploadWindow = downloadWindow = 0;
                 Rtt = P95 = Jitter = ReceiveHz = Upload = Download = previousTrip = 0;
-                useHorizontalVelocity = negotiateHorizontalVelocity; formatConfirmed = !negotiateHorizontalVelocity; probePackets = 0; probeDeadline = 0;
                 started = lastReceive = nextSend = windowAt = Now; HasSnapshot = HasReturnedMotion = false; LatestMotion = default; LatestSimulationTime = 0; Status = "Connecting…";
                 return true;
             } catch (SocketException) { Stop("Connection unavailable"); return false; }
@@ -62,9 +57,6 @@ namespace Perrinn.Drive424.Editor
         {
             if (!Running) return;
             double now = Now;
-            if (!formatConfirmed && probeDeadline > 0 && now >= probeDeadline) {
-                useHorizontalVelocity = false; formatConfirmed = true;
-            }
             if (!admission.Valid || now - started >= 600 || sequence >= 12000) { Stop("Expired — reconnect from Input clone test"); return; }
             try {
                 for (int i = 0; i < 8 && socket.Available > 0; i++) {
@@ -84,24 +76,15 @@ namespace Perrinn.Drive424.Editor
                     Jitter = tripCount == 1 ? 0 : Mathf.Lerp(Jitter, Mathf.Abs(trip - previousTrip), .1f);
                     previousTrip = trip; Rtt = tripCount == 1 ? trip : Mathf.Lerp(Rtt, trip, .1f);
                     if (!HasSnapshot || state.sequence > Latest.sequence) {
-                        if (!formatConfirmed && now - state.sentAt <= .25) { useHorizontalVelocity = state.hasHorizontalVelocity; formatConfirmed = true; }
                         Latest = state; LatestSimulationTime = original.simulationTime; HasSnapshot = true;
                         HasReturnedMotion = original.hasMotion; LatestMotion = original.hasMotion ? original.motion : default;
                         lastReceive = now; Status = "Live"; }
                 }
                 if (paused) lastReceive = now;
                 if (now - lastReceive > 5) { Stop("No echo — try again"); return; }
-                // At most four ordinary-cadence probes, with a 250 ms startup deadline.
-                // Legacy fallback uses the existing sample budget, never extra requests.
-                bool waitingForProbe = !formatConfirmed && probePackets >= 4 && now < probeDeadline;
-                if (!paused && now >= nextSend && !waitingForProbe) {
-                    if (!formatConfirmed && probePackets >= 4) { useHorizontalVelocity = false; formatConfirmed = true; }
+                if (!paused && now >= nextSend) {
                     nextSend = now + 1d / Frequency; // Never catch up or queue stale frames after a stall.
-                    var state = controls; state.hasHorizontalVelocity = useHorizontalVelocity;
-                    if (!formatConfirmed) {
-                        if (probeDeadline == 0) probeDeadline = now + .25;
-                        probePackets++;
-                    }
+                    var state = controls; state.hasHorizontalVelocity = true;
                     state.sequence = ++sequence; state.sentAt = now;
                     int index = (int)(sequence % pending.Length);
                     if (pending[index].state.sequence > 0 && !pending[index].echoed) lost++;

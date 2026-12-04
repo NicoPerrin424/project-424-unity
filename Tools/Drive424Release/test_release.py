@@ -655,7 +655,11 @@ class MultiCircuitTests(unittest.TestCase):
                     server.launch(None, 'goodwood', owner)
             self.assertEqual(server.launch(None, 'goodwood', 'admin-account')['state'], 'not-installed')
 
-            appearance = {'version': 1, 'accountUid': 'admin-account', 'displayName': 'Driver', 'colourId': 'white'}
+            from driver_appearance import CURRENT_SETUP_FIELDS
+            from setup_defaults import NUMBERS
+            setup = dict(schemaVersion=1, modelRevision=1, **{d['id']:d['value'] for d in NUMBERS if d['id'] in CURRENT_SETUP_FIELDS})
+            appearance = {'version': 1, 'accountUid': 'admin-account', 'displayName': 'Driver', 'colourId': 'white', 'carSetup': setup}
+            server.car_setup_api = 8
             server.recording_session_api = server.appearance_api = True
             server.player = self.root/'fixture-player'
             server.player.touch()

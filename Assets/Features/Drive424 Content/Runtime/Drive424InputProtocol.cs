@@ -5,10 +5,10 @@ using UnityEngine;
 
 namespace Perrinn.Drive424.Editor
 {
-    // D4I2 preserves pose-only compatibility; D4I3 adds world X/Z velocity only.
+    // Current D4I3 controls include world X/Z velocity.
     public static class Drive424InputProtocol
     {
-        public const int Header = 44, VelocityHeader = 52, Mac = 32;
+        public const int Header = 52, Mac = 32;
         public enum Gear : short { Reverse = 0, Neutral = 1, Drive = 2 }
         public struct State
         {
@@ -27,16 +27,16 @@ namespace Perrinn.Drive424.Editor
         {
             if (!BitConverter.IsLittleEndian || ticket.Length < 40 || ticket.Length > 768 || key.Length != 32
                 || !Valid(state) || direction > 2) throw new ArgumentException("Invalid input packet.");
-            int header = state.hasHorizontalVelocity ? VelocityHeader : Header;
+            const int header = Header;
             var packet = new byte[header + ticket.Length + Mac];
-            packet[0] = 68; packet[1] = 52; packet[2] = 73; packet[3] = state.hasHorizontalVelocity ? (byte)51 : (byte)50; packet[4] = direction;
+            packet[0] = 68; packet[1] = 52; packet[2] = 73; packet[3] = 51; packet[4] = direction;
             Put(packet, 5, BitConverter.GetBytes((ushort)ticket.Length)); Put(packet, 7, BitConverter.GetBytes(state.sequence));
             Put(packet, 11, BitConverter.GetBytes(state.sentAt)); Put(packet, 19, BitConverter.GetBytes(state.steer));
             Put(packet, 21, BitConverter.GetBytes(state.throttle)); Put(packet, 23, BitConverter.GetBytes(state.brake));
             Put(packet, 25, BitConverter.GetBytes((short)state.gear)); packet[27] = state.lift ? (byte)1 : (byte)0;
             Put(packet, 28, BitConverter.GetBytes(state.position.x)); Put(packet, 32, BitConverter.GetBytes(state.position.y));
             Put(packet, 36, BitConverter.GetBytes(state.position.z)); Put(packet, 40, BitConverter.GetBytes(state.heading));
-            if (state.hasHorizontalVelocity) {
+            {
                 Put(packet, 44, BitConverter.GetBytes(state.horizontalVelocity.x));
                 Put(packet, 48, BitConverter.GetBytes(state.horizontalVelocity.y));
             }
@@ -48,10 +48,9 @@ namespace Perrinn.Drive424.Editor
         {
             state = default;
             if (packet == null || packet.Length < Header + Mac || key.Length != 32) return false;
-            bool hasVelocity = packet[3] == 51;
-            int header = hasVelocity ? VelocityHeader : Header;
+            const int header = Header;
             if (packet.Length != header + ticket.Length + Mac || packet.Length > 1024
-                || packet[0] != 68 || packet[1] != 52 || packet[2] != 73 || (packet[3] != 50 && packet[3] != 51) || packet[4] != 1
+                || packet[0] != 68 || packet[1] != 52 || packet[2] != 73 || packet[3] != 51 || packet[4] != 1
                 || BitConverter.ToUInt16(packet, 5) != ticket.Length || packet[27] > 1) return false;
             int difference = 0;
             for (int i = 0; i < ticket.Length; i++) difference |= packet[header + i] ^ ticket[i];
@@ -64,8 +63,8 @@ namespace Perrinn.Drive424.Editor
                 steer = BitConverter.ToInt16(packet, 19), throttle = BitConverter.ToUInt16(packet, 21),
                 brake = BitConverter.ToUInt16(packet, 23), gear = (Gear)BitConverter.ToInt16(packet, 25), lift = packet[27] == 1,
                 position = new Vector3(BitConverter.ToSingle(packet, 28), BitConverter.ToSingle(packet, 32), BitConverter.ToSingle(packet, 36)),
-                heading = BitConverter.ToSingle(packet, 40), hasHorizontalVelocity = hasVelocity,
-                horizontalVelocity = hasVelocity ? new Vector2(BitConverter.ToSingle(packet, 44), BitConverter.ToSingle(packet, 48)) : Vector2.zero };
+                heading = BitConverter.ToSingle(packet, 40), hasHorizontalVelocity = true,
+                horizontalVelocity = new Vector2(BitConverter.ToSingle(packet, 44), BitConverter.ToSingle(packet, 48)) };
             return Valid(state);
         }
         static bool Valid(State state) => state.sequence > 0 && !double.IsNaN(state.sentAt) && !double.IsInfinity(state.sentAt)
@@ -73,7 +72,7 @@ namespace Perrinn.Drive424.Editor
             && state.brake <= 10000 && (short)state.gear >= 0 && (short)state.gear <= 2
             && Finite(state.position.x) && Finite(state.position.y) && Finite(state.position.z)
             && Finite(state.heading) && state.heading >= -180 && state.heading <= 180
-            && (!state.hasHorizontalVelocity || ValidHorizontalVelocity(state.horizontalVelocity));
+            && state.hasHorizontalVelocity && ValidHorizontalVelocity(state.horizontalVelocity);
         public static bool ValidHorizontalVelocity(Vector2 velocity) => Finite(velocity.x) && Finite(velocity.y)
             && (double)velocity.x * velocity.x + (double)velocity.y * velocity.y <= 22500d;
         static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);

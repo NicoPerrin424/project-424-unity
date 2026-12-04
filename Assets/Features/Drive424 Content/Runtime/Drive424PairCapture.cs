@@ -63,7 +63,7 @@ namespace Perrinn.Drive424
             public int[] collisionDisableCounts, collisionPredictionDisableCounts;
             public double collisionAgeLimitWithNewerSnapshotSeconds;
             public float collisionConfidence;
-            public bool collisionErrorGrace, collisionAgeGrace, collisionVisualSolid;
+            public bool collisionErrorGrace, collisionAgeGrace;
             public float peakTrackingError, peakFrontForce, peakRearForce;
             public Vector3 predictedPosition, predictedVelocity, predictedAngularVelocity, referenceAngularVelocity;
             public Quaternion predictedRotation;

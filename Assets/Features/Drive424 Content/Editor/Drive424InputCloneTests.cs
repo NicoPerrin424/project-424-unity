@@ -33,11 +33,11 @@ public sealed class Drive424InputCloneTests
     [Test]
     public void ControlsAndPoseRoundTripExactlyAndRejectReflectionTamperingAndBounds()
     {
-        var state = new Drive424InputProtocol.State { sequence = 37, sentAt = 100.25, steer = -1234,
+        var state = new Drive424InputProtocol.State { hasHorizontalVelocity = true, sequence = 37, sentAt = 100.25, steer = -1234,
             throttle = 8765, brake = 4321, gear = Drive424InputProtocol.Gear.Drive, lift = true,
             position = new Vector3(1234.25f, -3.5f, 9999), heading = -179.5f };
         var request = Drive424InputProtocol.Encode(state, Ticket, Key);
-        Assert.That(request.Length, Is.EqualTo(44 + Ticket.Length + 32));
+        Assert.That(request.Length, Is.EqualTo(52 + Ticket.Length + 32));
         Assert.That(Drive424InputProtocol.Decode(request, Ticket, Key, out _), Is.False);
         var reply = Drive424InputProtocol.Encode(state, Ticket, Key, 1);
         Assert.That(Drive424InputProtocol.Decode(reply, Ticket, Key, out var decoded), Is.True);
@@ -62,9 +62,9 @@ public sealed class Drive424InputCloneTests
             var session = new Drive424EchoAdmission { host = "127.0.0.1", port = ((IPEndPoint)relay.Client.LocalEndPoint).Port,
                 expiresAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60000,
                 ticket = Convert.ToBase64String(Ticket), key = Convert.ToBase64String(Key) };
-            using (var client = new Drive424InputClient(session, false)) {
+            using (var client = new Drive424InputClient(session)) {
                 Assert.That(client.Start(), Is.True);
-                var state = new Drive424InputProtocol.State { throttle = 8765, steer = -1234, gear = Drive424InputProtocol.Gear.Drive,
+                var state = new Drive424InputProtocol.State { hasHorizontalVelocity = true, throttle = 8765, steer = -1234, gear = Drive424InputProtocol.Gear.Drive,
                     position = new Vector3(12,3,-5), heading = 179 };
                 client.Step(state, false);
                 Assert.That(client.HasSnapshot, Is.False, "Sending controls alone must never drive the clone");
@@ -104,9 +104,9 @@ public sealed class Drive424InputCloneTests
                 expiresAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60000,
                 ticket = Convert.ToBase64String(Ticket), key = Convert.ToBase64String(Key)
             };
-            using (var client = new Drive424InputClient(session, false)) {
+            using (var client = new Drive424InputClient(session)) {
                 Assert.That(client.Start(), Is.True);
-                var controls = new Drive424InputProtocol.State { throttle = 5000 };
+                var controls = new Drive424InputProtocol.State { hasHorizontalVelocity = true, throttle = 5000 };
                 client.Step(controls, false);
                 IPEndPoint peer = null;
                 byte[] first = relay.Receive(ref peer);
@@ -125,7 +125,7 @@ public sealed class Drive424InputCloneTests
                     while (relay.Available == 0 && Drive424InputClient.Now < until) { client.Step(controls, false); Thread.Sleep(1); }
                     Assert.That(relay.Available, Is.GreaterThan(0));
                     byte[] next = relay.Receive(ref peer);
-                    var sample = new Drive424InputProtocol.State {
+                    var sample = new Drive424InputProtocol.State { hasHorizontalVelocity = true,
                         sequence = BitConverter.ToUInt32(next, 7), sentAt = BitConverter.ToDouble(next, 11)
                     };
                     Assert.That(sample.sequence, Is.EqualTo(previous + 1), "Same session and no catch-up burst");
@@ -149,6 +149,12 @@ public sealed class Drive424InputCloneTests
         Assert.That(decoded.hasHorizontalVelocity, Is.True);
         Assert.That(decoded.horizontalVelocity, Is.EqualTo(state.horizontalVelocity));
         Assert.That(decoded.position, Is.EqualTo(state.position));
+        var obsolete = new byte[44 + Ticket.Length + 32];
+        Array.Copy(bytes, obsolete, 44); obsolete[3] = 50;
+        Array.Copy(Ticket, 0, obsolete, 44, Ticket.Length);
+        using (var mac = new System.Security.Cryptography.HMACSHA256(Key))
+            Array.Copy(mac.ComputeHash(obsolete, 0, obsolete.Length - 32), 0, obsolete, obsolete.Length - 32, 32);
+        Assert.That(Drive424InputProtocol.Decode(obsolete, Ticket, Key, out _), Is.False);
         bytes[44] ^= 1; Assert.That(Drive424InputProtocol.Decode(bytes, Ticket, Key, out _), Is.False);
         state.horizontalVelocity = new Vector2(float.NaN, 0);
         Assert.Throws<ArgumentException>(() => Drive424InputProtocol.Encode(state, Ticket, Key));
@@ -161,13 +167,13 @@ public sealed class Drive424InputCloneTests
         ticket = Convert.ToBase64String(Ticket), key = Convert.ToBase64String(Key)
     };
     [Test]
-    public void NegotiatedVelocityMustMatchTheOriginalAuthenticatedSampleExactly()
+    public void VelocityMustMatchTheOriginalAuthenticatedSampleExactly()
     {
         using (var relay = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0))) {
             relay.Client.ReceiveTimeout = 1000;
             using (var client = new Drive424InputClient(VelocityAdmission(relay))) {
                 Assert.That(client.Start(), Is.True);
-                var state = new Drive424InputProtocol.State { horizontalVelocity = new Vector2(30, -4) };
+                var state = new Drive424InputProtocol.State { hasHorizontalVelocity = true, horizontalVelocity = new Vector2(30, -4) };
                 client.Step(state, false); IPEndPoint peer = null; var request = relay.Receive(ref peer);
                 Assert.That(request[3], Is.EqualTo(51)); state.hasHorizontalVelocity = true;
                 state.sequence = BitConverter.ToUInt32(request, 7); state.sentAt = BitConverter.ToDouble(request, 11);
@@ -183,42 +189,34 @@ public sealed class Drive424InputCloneTests
         }
     }
     [Test]
-    public void OldServerFallbackStopsAfterFourVelocityProbesAndKeepsNormalCadence()
+    public void MissingEchoNeverDowngradesTheCurrentProtocol()
     {
-        using (var relay = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0))) {
-            relay.Client.ReceiveTimeout = 1000;
-            using (var client = new Drive424InputClient(VelocityAdmission(relay))) {
-                Assert.That(client.Start(), Is.True); IPEndPoint peer = null;
-                var state = new Drive424InputProtocol.State { horizontalVelocity = new Vector2(20, 1) };
-                for (int i = 0; i < 4; i++) {
-                    if (i > 0) Thread.Sleep(55);
-                    client.Step(state, false); Assert.That(relay.Receive(ref peer)[3], Is.EqualTo(51));
-                }
-                client.Step(state, false); Assert.That(relay.Available, Is.Zero);
-                Thread.Sleep(120); client.Step(state, false); var legacy = relay.Receive(ref peer);
-                Assert.That(legacy[3], Is.EqualTo(50));
-                state.sequence = BitConverter.ToUInt32(legacy, 7); state.sentAt = BitConverter.ToDouble(legacy, 11);
-                var reply = Drive424InputProtocol.Encode(state, Ticket, Key, 1); relay.Send(reply, reply.Length, peer);
-                double until = Drive424InputClient.Now + 1;
-                while (!client.HasSnapshot && Drive424InputClient.Now < until) { Thread.Sleep(1); client.Step(state, true); }
-                Assert.That(client.HasSnapshot, Is.True); Assert.That(client.Latest.hasHorizontalVelocity, Is.False);
-                Thread.Sleep(55); client.Step(state, false); Assert.That(relay.Receive(ref peer)[3], Is.EqualTo(50));
-            }
+        using var relay = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        relay.Client.ReceiveTimeout = 1000;
+        using var client = new Drive424InputClient(VelocityAdmission(relay));
+        Assert.That(client.Start(), Is.True); IPEndPoint peer = null;
+        for (int i = 0; i < 7; i++) {
+            if (i > 0) Thread.Sleep(55);
+            client.Step(default, false);
+            var packet = relay.Receive(ref peer);
+            Assert.That(packet[3], Is.EqualTo(51));
+            Assert.That(packet.Length, Is.EqualTo(52 + Ticket.Length + 32));
         }
+        Assert.That(client.HasSnapshot, Is.False);
     }
 
     [Test]
-    public void ProbeDeadlineExpiresAfterAStalledFrameAndInvalidVelocityStopsCleanly()
+    public void StalledFramesKeepTheCurrentProtocolAndInvalidVelocityStopsCleanly()
     {
         using (var relay = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0))) {
             relay.Client.ReceiveTimeout = 1000; IPEndPoint peer = null;
             using (var client = new Drive424InputClient(VelocityAdmission(relay))) {
                 client.Start(); client.Step(default, false); Assert.That(relay.Receive(ref peer)[3], Is.EqualTo(51));
-                Thread.Sleep(270); client.Step(default, false); Assert.That(relay.Receive(ref peer)[3], Is.EqualTo(50));
+                Thread.Sleep(270); client.Step(default, false); Assert.That(relay.Receive(ref peer)[3], Is.EqualTo(51));
             }
             while (relay.Available > 0) relay.Receive(ref peer);
             using (var client = new Drive424InputClient(VelocityAdmission(relay))) {
-                client.Start(); var bad = new Drive424InputProtocol.State { horizontalVelocity = new Vector2(float.NaN, 0) };
+                client.Start(); var bad = new Drive424InputProtocol.State { hasHorizontalVelocity = true, horizontalVelocity = new Vector2(float.NaN, 0) };
                 Assert.DoesNotThrow(() => client.Step(bad, false));
                 Assert.That(client.Running, Is.False); Assert.That(client.HasSnapshot, Is.False);
                 Assert.That(relay.Available, Is.Zero);

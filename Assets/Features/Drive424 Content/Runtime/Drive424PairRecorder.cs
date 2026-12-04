@@ -152,8 +152,6 @@ namespace Perrinn.Drive424
                 trackingMode = "PredictedPlanar", clockMode = runtime.ClockMode.ToString(), controlRate = "Hz100",
                 controlUpdates = input?.PositionUpdates ?? 0, controlStep = input?.ControlStep ?? 0,
                 collisionConfidence = collisions == null ? 0 : collisions.Confidence,
-                // Preserve the capture field for older readers. Remote car materials now stay as authored.
-                collisionVisualSolid = cloneBody != null,
                 collisionErrorGrace = collisions != null && collisions.InErrorGrace, collisionAgeGrace = collisions != null && collisions.InAgeGrace,
                 rawClockOffsetMs = client.Clock.RawOffset * 1000,
                 acceptedSequence = client.TrackingState.sequence, targetSequence = input?.TargetSequence ?? 0,

@@ -7,6 +7,16 @@ public sealed class Drive424RecordingTests
 {
     // Produced by the server encoder: two slots, a named driver/avatar and one bot.
     const string Fixture = "RDRSMeQBAAB7InZlcnNpb24iOjEsImlkIjoiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJ0cmFja0lkIjoic2lsdmVyc3RvbmUiLCJzdGFydGVkQXQiOjE4MDAwMDAwMDAwMDAsImVuZGVkQXQiOjE4MDAwMDAwMDEwMDAsImRyaXZlcnMiOlt7ImlkIjoiYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwic2xvdCI6MCwiYWNjb3VudFVpZCI6InRlc3QtZHJpdmVyIiwibmFtZSI6Ik5pY28iLCJhdmF0YXIiOiJodHRwczovL3N0b3JhZ2UuZ29vZ2xlYXBpcy5jb20vZXhhbXBsZS9hdmF0YXIuanBnIiwiY29sb3VySWQiOiJibHVlIiwiYm90IjpmYWxzZX0seyJpZCI6ImNjY2NjY2NjY2NjY2NjY2NjY2NjY2NjYyIsInNsb3QiOjEsImFjY291bnRVaWQiOiIiLCJuYW1lIjoiUmVwbGF5IGJvdCIsImF2YXRhciI6bnVsbCwiY29sb3VySWQiOiJ3aGl0ZSIsImJvdCI6dHJ1ZX1dLCJhY3Rpdml0eSI6W3sic2Vjb25kIjowLCJjYXJzIjoyLCJjbG9zZSI6MS42fV19CgAAAAEAAAAAAAAAAABZQArXIzwAAIA/AAAAAAAAgD8AAAAAAAAAAAAAAAAAAAAAAACAPwAAIEEAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4RAAAAIAAAAAAAAAAAAAAAAACwABAAEAAAAAAAAAAABZQArXIzwAAIA/AAAgQQAAgD8AAAAAAAAAAAAAAAAAAAAAAACAPwAAIEEAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4RAAAAIAAAAAAAAAAAAAAAAA";
+    [Test] public void SavedDiagnosticFieldsRemainReadableWithoutRewritingThemIntoNewSamples()
+    {
+        const string saved = "{\"kind\":\"sample\",\"t\":12.5,\"collisionVisualSolid\":true,\"collisionConfidence\":0.75}";
+        var sample = JsonUtility.FromJson<Drive424PairCapture.Sample>(saved);
+        Assert.That(sample.t, Is.EqualTo(12.5));
+        Assert.That(sample.collisionConfidence, Is.EqualTo(.75f));
+        var current = JsonUtility.ToJson(sample);
+        Assert.That(current, Does.Not.Contain("collisionVisualSolid"));
+        Assert.That(JsonUtility.FromJson<Drive424PairCapture.Sample>(current).t, Is.EqualTo(sample.t));
+    }
     [Test] public void ServerBinaryFormatPreservesIdentityBotPaintControlsAndMotion()
     {
         var data=Drive424RecordingData.Decode(Convert.FromBase64String(Fixture),"silverstone");

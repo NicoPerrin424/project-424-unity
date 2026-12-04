@@ -10,7 +10,7 @@ from driver_appearance import appearance_arguments, validate_appearance, COLOURS
 
 class AppearanceTests(unittest.TestCase):
     def value(self, **patch):
-        return dict(version=1, accountUid='driver', displayName='Nicolas Perrin', colourId='white', **patch)
+        return dict(version=1, accountUid='driver', displayName='Nicolas Perrin', colourId='white', carSetup=CarSetupTests().value(), **patch)
 
     def test_all_colours_and_name_are_carried_without_identity_replacement(self):
         for colour in COLOURS:
@@ -19,22 +19,21 @@ class AppearanceTests(unittest.TestCase):
         for patch in ({'accountUid':'other'}, {'colourId':'neon'}, {'version':True}, {'displayName':'\n'}, {'displayName':'x'*101}, {'displayName':'<b>Driver</b>\x00'}, {'avatarUrl':'https://example.com/private'}):
             value=self.value();value.update(patch)
             with self.assertRaises(ValueError):validate_appearance(value,'driver')
+        partial=self.value();del partial['carSetup']
+        with self.assertRaises(ValueError):validate_appearance(partial,'driver')
 
-    def test_legacy_photo_is_discarded_without_decoding_or_writing_it(self):
-        for photo in ('not-an-image', 'A'*65536):
-            value=self.value(avatarPng=photo)
-            self.assertEqual(validate_appearance(value,'driver'),self.value())
+    def test_retired_photo_field_is_rejected_before_writing(self):
+        for photo in ('not-an-image', 'A'*65536, None):
             with tempfile.TemporaryDirectory() as folder:
-                appearance_arguments(Path(folder),value,'driver')
-                self.assertNotIn('avatarPng',json.loads((Path(folder)/'driver-appearance.json').read_text()))
-        for photo in (None, 'A'*65537):
-            with self.assertRaises(ValueError):validate_appearance(self.value(avatarPng=photo),'driver')
+                with self.assertRaises(ValueError):
+                    appearance_arguments(Path(folder), self.value(avatarPng=photo), 'driver')
+                self.assertFalse((Path(folder)/'driver-appearance.json').exists())
 
     def test_failed_process_start_removes_the_private_snapshot(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);player=root/'player';player.write_bytes(b'')
             store=SimpleNamespace(root=root,content=root,config={'files':{'v1/catalog.json':{'sha256':'a'*64}}},settings=lambda:None)
-            connection=object.__new__(Connection);connection.setup_menu_api=False
+            connection=object.__new__(Connection);connection.setup_menu_api=False;connection.car_setup_api=8
             connection.selected=lambda _:store;connection.appearance_api=True;connection.recording_session_api=True
             connection.running=lambda:False;connection.status=lambda _:dict(state='ready');connection.base_compatible=lambda _:True
             connection.player=player;connection.app=None;connection.pending=None
@@ -45,7 +44,7 @@ class AppearanceTests(unittest.TestCase):
             self.assertFalse((root/'driver-appearance.json').exists())
             self.assertIsNone(connection.pending)
 
-    def test_file_and_hash_match_and_legacy_launch_needs_no_file(self):
+    def test_file_and_hash_match_and_standalone_launch_needs_no_file(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)
             self.assertEqual(appearance_arguments(root,None,None),[])
@@ -60,7 +59,11 @@ if __name__=='__main__':unittest.main()
 class CarSetupTests(unittest.TestCase):
     def value(self):
         return dict(schemaVersion=1, modelRevision=1, flap=2.5, brake=67, drive=50, regen=67,
-                    throttle=1.6, pedal=1, overrunTorque=-350, overrunBalance=12, hydraulicGain=100)
+                    throttle=1.6, pedal=1, overrunTorque=-350, overrunBalance=12, hydraulicGain=100,
+                    tcSlipTarget=10,tcStrength=100,brakingSlipTarget=10,brakingStrength=100,simulationVolume=100,
+                    pushrodFront=40,pushrodRear=55,travelFront=65,travelRear=90,springFront=230,springRear=200,
+                    bumpStopFront=40,bumpStopRear=40,bumpRateFront=2,bumpRateRear=2,
+                    flapPreload=456,flapStiffness=.01,flapDeflectionLimit=7)
 
     def test_hash_verified_envelope_preserves_all_resolved_values(self):
         value=dict(version=1,accountUid='driver',displayName='Driver',colourId='blue',carSetup=self.value())
@@ -84,12 +87,15 @@ class CarSetupTests(unittest.TestCase):
 
 
 class TractionSetupTests(unittest.TestCase):
-    def test_tc_optional_pair_keeps_legacy_and_rejects_partial_or_invalid_values(self):
+    def test_new_handoffs_require_complete_controls_while_queued_saves_remain_readable(self):
         from driver_appearance import validate_car_setup
-        legacy = dict(schemaVersion=1, modelRevision=1, flap=2.5, brake=67, drive=50, regen=67,
-                      throttle=1.6, pedal=1, overrunTorque=-350, overrunBalance=12, hydraulicGain=100)
-        self.assertEqual(validate_car_setup(legacy), legacy)
-        current = dict(legacy, tcSlipTarget=10, tcStrength=100)
+        legacy = {key:value for key,value in CarSetupTests().value().items() if key in
+                  ('schemaVersion','modelRevision','flap','brake','drive','regen','throttle','pedal',
+                   'overrunTorque','overrunBalance','hydraulicGain')}
+        from driver_appearance import read_queued_car_setup
+        with self.assertRaises(ValueError):validate_car_setup(legacy)
+        self.assertEqual(read_queued_car_setup(legacy), legacy)
+        current = dict(CarSetupTests().value(), tcSlipTarget=10, tcStrength=100)
         self.assertEqual(validate_car_setup(current), current)
         for key, value in [('tcSlipTarget',0),('tcSlipTarget',31),('tcStrength',-1),('tcStrength',201),('tcStrength',True)]:
             with self.assertRaises(ValueError):validate_car_setup(dict(current, **{key:value}))
@@ -97,8 +103,7 @@ class TractionSetupTests(unittest.TestCase):
 
     def test_split_controls_accept_only_complete_bounded_choices(self):
         from driver_appearance import validate_car_setup
-        current=dict(schemaVersion=1,modelRevision=1,flap=2.5,brake=67,drive=50,regen=67,throttle=1.6,pedal=1,
-                     overrunTorque=-350,overrunBalance=12,hydraulicGain=100,tcSlipTarget=15,tcStrength=25,brakingSlipTarget=7,brakingStrength=75)
+        current=dict(CarSetupTests().value(),tcSlipTarget=15,tcStrength=25,brakingSlipTarget=7,brakingStrength=75)
         self.assertEqual(validate_car_setup(current),current)
         for key in ('tcSlipTarget','brakingSlipTarget'):
             for value in (4,21,10.5,True):
@@ -117,7 +122,7 @@ class SimulationVolumeTests(unittest.TestCase):
         return dict(CarSetupTests().value(), tcSlipTarget=10, tcStrength=100,
                     brakingSlipTarget=10, brakingStrength=100, simulationVolume=50)
 
-    def test_volume_keeps_legacy_defaults_and_requires_a_complete_bounded_current_envelope(self):
+    def test_volume_requires_a_complete_bounded_current_envelope(self):
         from driver_appearance import validate_car_setup
         for level in (0, 35, 100):
             value=dict(self.value(), simulationVolume=level)
@@ -127,14 +132,12 @@ class SimulationVolumeTests(unittest.TestCase):
         for key in ('tcStrength','brakingStrength','brakingSlipTarget'):
             value=self.value();del value[key]
             with self.assertRaises(ValueError):validate_car_setup(value)
-        legacy=CarSetupTests().value()
-        self.assertEqual(validate_car_setup(legacy),legacy)
 
     def test_old_base_rejects_a_changed_volume_before_launch_or_storage_work(self):
         connection=object.__new__(Connection)
         connection.selected=lambda _:None;connection.appearance_api=True;connection.car_setup_api=3
         value=dict(version=1,accountUid='driver',displayName='Driver',colourId='white',carSetup=self.value())
-        with self.assertRaisesRegex(ValueError,'simulation volume'):
+        with self.assertRaisesRegex(ValueError,'car setups'):
             connection.launch(None,owner='driver',appearance=value)
 
 
@@ -155,7 +158,7 @@ class PushrodShimsTests(unittest.TestCase):
         connection.selected=lambda _:None;connection.appearance_api=True;connection.car_setup_api=4
         setup=dict(SimulationVolumeTests().value(),pushrodFront=41,pushrodRear=54)
         value=dict(version=1,accountUid='driver',displayName='Driver',colourId='white',carSetup=setup)
-        with self.assertRaisesRegex(ValueError,'pushrod shims'):
+        with self.assertRaisesRegex(ValueError,'car setups'):
             connection.launch(None,owner='driver',appearance=value)
 
 
@@ -183,7 +186,7 @@ class SuspensionSetupTests(unittest.TestCase):
         connection=object.__new__(Connection)
         connection.selected=lambda _:None;connection.appearance_api=True;connection.car_setup_api=6
         value=dict(version=1,accountUid='driver',displayName='Driver',colourId='white',carSetup=dict(self.value(),travelFront=70))
-        with self.assertRaisesRegex(ValueError,'suspension settings'):connection.launch(None,owner='driver',appearance=value)
+        with self.assertRaisesRegex(ValueError,'car setups'):connection.launch(None,owner='driver',appearance=value)
 
 
 class FlexibleFlapTests(unittest.TestCase):
@@ -200,4 +203,4 @@ class FlexibleFlapTests(unittest.TestCase):
     def test_old_player_refuses_changed_flex(self):
         connection=object.__new__(Connection);connection.selected=lambda _:None;connection.appearance_api=True;connection.car_setup_api=7
         value=dict(version=1,accountUid='driver',displayName='Driver',colourId='white',carSetup=dict(self.value(),flapPreload=600))
-        with self.assertRaisesRegex(ValueError,'flap settings'):connection.launch(None,owner='driver',appearance=value)
+        with self.assertRaisesRegex(ValueError,'car setups'):connection.launch(None,owner='driver',appearance=value)
