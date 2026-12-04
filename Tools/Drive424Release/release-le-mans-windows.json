@@ -3,11 +3,11 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/le-mans/15b2be5d7d311953ff4d/StandaloneWindows64",
-  "id": "15b2be5d7d311953ff4d",
+  "prefix": "drive-424/releases/le-mans/37eb039438dbaa06e790/StandaloneWindows64",
+  "id": "37eb039438dbaa06e790",
   "track": "le-mans",
   "platform": "windows",
-  "version": 35,
+  "version": 36,
   "files": {
     "v1/catalog.json": {
       "size": 142922,
@@ -53,13 +53,13 @@
   "competition": {
     "schemaVersion": 1,
     "trackId": "le-mans",
-    "physicsRevision": "15",
+    "physicsRevision": "16",
     "setupRevision": "2",
     "geometryRevision": "3",
     "timingRevision": "3",
     "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":3.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
     "setupFingerprint": "8e3bbce45d0db10a37d087c2bad9cbd5fce8639ed584e1ccd394557571d80b51",
-    "id": "ebc3c1cbb743ac168e33a16e6b1fef2aed8cfb72364d7c1acd13b94a6c2d6670"
+    "id": "f951d26d0a981eb049642e144ce4ae25204c26eca00f10f857503e1e824429ab"
   },
   "contentVersions": {
     "circuit": {

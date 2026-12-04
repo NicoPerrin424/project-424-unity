@@ -17,16 +17,15 @@ namespace Perrinn.Drive424
         public VPKinematicWheelCollider FrontLeft, FrontRight, RearLeft, RearRight;
         public static float Axle(float left,float right,float baseline) => Math.Abs(left-baseline)>.00001f?left:right;
         // Normalise only float32 metre/mm roundoff; retain real off-step changes for validation.
-        public static float PushrodShims(VPKinematicWheelCollider wheel) {
+        public static float PushrodShims(VPKinematicWheelCollider wheel,bool front) {
             if (!wheel || wheel.suspensionTravel == null) return float.NaN;
-            float mm = wheel.suspensionTravel.offset * 1000f, whole = Mathf.Round(mm);
-            return Mathf.Abs(mm - whole) < .0001f ? whole : mm;
+            return Drive424SuspensionSetup.PushrodMillimetres(wheel.suspensionTravel.offset,front);
         }
         public static bool PushrodShimsMatch(Perrinn424CarController car, float front, float rear) =>
-            car && PushrodShims(car.frontAxle.leftWheel as VPKinematicWheelCollider) == front
-                && PushrodShims(car.frontAxle.rightWheel as VPKinematicWheelCollider) == front
-                && PushrodShims(car.rearAxle.leftWheel as VPKinematicWheelCollider) == rear
-                && PushrodShims(car.rearAxle.rightWheel as VPKinematicWheelCollider) == rear;
+            car && PushrodShims(car.frontAxle.leftWheel as VPKinematicWheelCollider,true) == front
+                && PushrodShims(car.frontAxle.rightWheel as VPKinematicWheelCollider,true) == front
+                && PushrodShims(car.rearAxle.leftWheel as VPKinematicWheelCollider,false) == rear
+                && PushrodShims(car.rearAxle.rightWheel as VPKinematicWheelCollider,false) == rear;
         public readonly float[] Values = new float[Drive424SetupCatalogue.All.Length];
         public string ColourId { get; private set; } = "white";
         public bool FrozenMatches { get; private set; }

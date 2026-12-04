@@ -205,7 +205,7 @@ namespace Perrinn.Drive424.EditorTools
                 if (applied) applied.Dispose();
             }
         }
-        [UnityTest] public IEnumerator IncreasingAbsoluteShimsLowersTheSettledCarWithoutChangingSprings()
+        [UnityTest] public IEnumerator IncreasingAbsoluteShimsRaisesTheSettledCarWithoutChangingSprings()
         {
             EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
             yield return new EnterPlayMode();
@@ -227,12 +227,20 @@ namespace Perrinn.Drive424.EditorTools
             yield return ObservePhysics(3f);
             float changedFront=car.data.Get(Channel.Custom)[Perrinn424Data.FrontRideHeight],changedRear=car.data.Get(Channel.Custom)[Perrinn424Data.RearRideHeight];
             Debug.Log("PUSHROD_SHIMS_SETTLED_MM front="+front+" -> "+changedFront+" rear="+rear+" -> "+changedRear);
-            Assert.That(changedFront,Is.LessThan(front-2),"Increasing the front offset should lower the front of the car");
-            Assert.That(changedRear,Is.LessThan(rear-2),"Increasing the rear offset should lower the rear of the car");
+            Assert.That(changedFront,Is.GreaterThan(front+2),"Increasing front shims should raise the front of the car");
+            Assert.That(changedRear,Is.GreaterThan(rear+2),"Increasing rear shims should raise the rear of the car");
             Assert.That(reader.FrontLeft.suspensionDamper.springRate,Is.EqualTo(230000));
             Assert.That(reader.RearLeft.suspensionDamper.springRate,Is.EqualTo(200000));
+            model.Values["pushrodFront"]=35;model.Values["pushrodRear"]=50;
+            Assert.That(model.Apply(),Is.True,model.Error);
+            yield return ObservePhysics(3f);
+            Assert.That(car.data.Get(Channel.Custom)[Perrinn424Data.FrontRideHeight],Is.LessThan(front-2),"Fewer front shims should lower the car");
+            Assert.That(car.data.Get(Channel.Custom)[Perrinn424Data.RearRideHeight],Is.LessThan(rear-2),"Fewer rear shims should lower the car");
             car.GetComponent<Drive424UserSetup>().Dispose();
             Assert.That(Drive424SetupReader.PushrodShimsMatch(car,40,55),Is.True);
+            yield return ObservePhysics(3f);
+            Assert.That(car.data.Get(Channel.Custom)[Perrinn424Data.FrontRideHeight],Is.EqualTo(front).Within(1),"Restoring defaults should restore the front stance");
+            Assert.That(car.data.Get(Channel.Custom)[Perrinn424Data.RearRideHeight],Is.EqualTo(rear).Within(1),"Restoring defaults should restore the rear stance");
             yield return new ExitPlayMode();
         }
         static IEnumerator ObservePhysics(float seconds=.08f)

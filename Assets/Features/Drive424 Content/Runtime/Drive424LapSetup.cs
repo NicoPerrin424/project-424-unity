@@ -19,7 +19,7 @@ namespace Perrinn.Drive424
         public static Drive424LapSetup Capture(Perrinn424CarController car,Drive424SetupReader reader) {
             var values=new Perrinn424RuntimeSetup.Setup();
             if (!Perrinn424RuntimeSetup.CaptureSetup(car,reader.Aero,values)) return null;
-            var result = new Drive424LapSetup {schemaVersion=5,pushrodFront=Drive424SetupReader.PushrodShims(reader.FrontLeft),pushrodRear=Drive424SetupReader.PushrodShims(reader.RearLeft),brakingSlipTarget=car.brakingSlipTarget,brakingStrength=car.brakingStrength,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,colourId=reader.ColourId,runtimeSetup=values,reverseGearLimiter=car.reverseGearLimiter};
+            var result = new Drive424LapSetup {schemaVersion=5,pushrodFront=Drive424SetupReader.PushrodShims(reader.FrontLeft,true),pushrodRear=Drive424SetupReader.PushrodShims(reader.RearLeft,false),brakingSlipTarget=car.brakingSlipTarget,brakingStrength=car.brakingStrength,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,colourId=reader.ColourId,runtimeSetup=values,reverseGearLimiter=car.reverseGearLimiter};
             result.CaptureSuspension(reader);return result;
         }
         public bool Matches(Perrinn424RuntimeSetup.Setup current,float reverse,string colour,float slipTarget=10f,float strength=100f,float brakingTarget=10f,float brakingAuthority=100f, float frontShims=40f,float rearShims=55f, Perrinn424CarController car=null) =>

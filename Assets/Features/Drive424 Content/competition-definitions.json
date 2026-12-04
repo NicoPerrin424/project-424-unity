@@ -3,7 +3,7 @@
     {
       "schemaVersion": 1,
       "trackId": "nordschleife",
-      "physicsRevision": "14",
+      "physicsRevision": "15",
       "setupRevision": "2",
       "geometryRevision": "2",
       "timingRevision": "3"
@@ -11,7 +11,7 @@
     {
       "schemaVersion": 1,
       "trackId": "silverstone",
-      "physicsRevision": "15",
+      "physicsRevision": "16",
       "setupRevision": "2",
       "geometryRevision": "4",
       "timingRevision": "3"
@@ -19,7 +19,7 @@
     {
       "schemaVersion": 1,
       "trackId": "le-mans",
-      "physicsRevision": "15",
+      "physicsRevision": "16",
       "setupRevision": "2",
       "geometryRevision": "3",
       "timingRevision": "3"
@@ -35,7 +35,7 @@
     {
       "schemaVersion": 1,
       "trackId": "spa-francorchamps",
-      "physicsRevision": "15",
+      "physicsRevision": "16",
       "setupRevision": "2",
       "geometryRevision": "1",
       "timingRevision": "3"

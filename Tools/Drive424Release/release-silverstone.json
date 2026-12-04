@@ -3,11 +3,11 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/silverstone/a61d583c13d07c7a6ae8/StandaloneOSX",
-  "id": "a61d583c13d07c7a6ae8",
+  "prefix": "drive-424/releases/silverstone/c00e64385f03d7f854a3/StandaloneOSX",
+  "id": "c00e64385f03d7f854a3",
   "track": "silverstone",
   "platform": "macos",
-  "version": 35,
+  "version": 36,
   "files": {
     "v1/catalog.json": {
       "size": 117098,
@@ -53,13 +53,13 @@
   "competition": {
     "schemaVersion": 1,
     "trackId": "silverstone",
-    "physicsRevision": "15",
+    "physicsRevision": "16",
     "setupRevision": "2",
     "geometryRevision": "4",
     "timingRevision": "3",
     "setupJson": "{\"runtimeSetup\":{\"comZLocation\":-1.5720000267028809,\"packTorqueOverrun\":-350.0,\"powerBalanceDrive\":0.5,\"powerBalanceOverrun\":0.11999999731779099,\"powerBalanceRegen\":0.6700000166893005,\"throttlePedalShape\":1.600000023841858,\"brakePedalShape\":1.0,\"hydraulicBrakeGain\":100.0,\"hydraulicBrakeBalance\":0.6700000166893005,\"frontFlapAngleStatic\":3.5,\"frontFlapAngleDRS\":-10.0,\"frontFlapSczAtZeroDeg\":0.38999998569488528,\"frontFlapSczPerDeg\":0.0333000011742115,\"frontFlapDeflectionPreload\":456.0,\"frontFlapDeflectionStiffness\":-0.009999999776482582,\"frontFlapDeflectionMax\":-7.0},\"reverseGearLimiter\":0.05999999865889549}",
     "setupFingerprint": "8e3bbce45d0db10a37d087c2bad9cbd5fce8639ed584e1ccd394557571d80b51",
-    "id": "c173d6b0950b0abc4c6dac992cfe5ced8f7e998d3859f0bb9adae7283a6ae925"
+    "id": "91e8a6f6a6b9e9e4be8018f0cfd13be2c4407bd295e68a432f7777cd38f7d993"
   },
   "contentVersions": {
     "circuit": {

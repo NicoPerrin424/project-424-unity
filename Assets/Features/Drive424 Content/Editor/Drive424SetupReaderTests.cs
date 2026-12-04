@@ -125,7 +125,7 @@ namespace Perrinn.Drive424.EditorTools
             try {
                 var reader=new Drive424SetupReader(root.GetComponent<Perrinn424CarController>());
                 Assert.That(reader.Capture(),Is.True);
-                reader.FrontRight.suspensionTravel.offset=.041f;
+                reader.FrontRight.suspensionTravel.offset=.039f;
                 Assert.That(reader.Capture(),Is.True);Assert.That(reader.FrozenMatches,Is.False,"Asymmetric shim changes cannot enter permitted lap evidence");
                 Assert.That(reader.Values[Array.FindIndex(Drive424SetupCatalogue.All,d=>d.Id=="pushrodFront")],Is.EqualTo(41));
                 reader.FrontRight.suspensionTravel.offset=.04f;

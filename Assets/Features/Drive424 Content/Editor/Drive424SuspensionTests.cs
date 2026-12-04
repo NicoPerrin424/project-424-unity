@@ -8,6 +8,38 @@ namespace Perrinn.Drive424.EditorTools
 {
     public class Drive424SuspensionTests
     {
+        [TestCase(true,25,55,40)] [TestCase(false,40,70,55)]
+        public void ShimConversionPreservesDefaultsAndRoundTripsEveryPermittedStep(bool front,int min,int max,int baseline) {
+            Assert.That(Drive424SuspensionSetup.PushrodOffset(baseline,front),Is.EqualTo(baseline/1000f));
+            for(int mm=min;mm<=max;mm++) {
+                float offset=Drive424SuspensionSetup.PushrodOffset(mm,front);
+                Assert.That(Drive424SuspensionSetup.PushrodMillimetres(offset,front),Is.EqualTo(mm));
+                Assert.That(Drive424SuspensionSetup.PushrodOffset(mm+1,front),Is.LessThan(offset));
+            }
+            Assert.That(Drive424SuspensionSetup.PushrodMillimetres(Drive424SuspensionSetup.PushrodOffset(baseline+.5f,front),front),
+                Is.EqualTo(baseline+.5f).Within(.0001),"Real off-step changes must remain detectable");
+        }
+        [Test] public void SharedDefaultsUseTheSameShimMappingAsPersonalSetup() {
+            var root=PrefabUtility.LoadPrefabContents("Assets/424 Setups/PERRINN 424 base.prefab");
+            try {
+                var car=root.GetComponent<Perrinn424CarController>();var reader=new Drive424SetupReader(car);
+                Assert.That(reader.Capture(),Is.True,reader.Error);
+                var values=Array.ConvertAll(Drive424DefaultCatalogue.All,d=>d.Default);
+                values[Drive424DefaultCatalogue.Index("pushrodFront")]=45;
+                values[Drive424DefaultCatalogue.Index("pushrodRear")]=60;
+                Drive424DefaultCatalogue.Write(reader,values);
+                foreach(var wheel in new[]{reader.FrontLeft,reader.FrontRight})Assert.That(wheel.suspensionTravel.offset,Is.EqualTo(.035f));
+                foreach(var wheel in new[]{reader.RearLeft,reader.RearRight})Assert.That(wheel.suspensionTravel.offset,Is.EqualTo(.05f));
+                Assert.That(reader.Capture(),Is.True,reader.Error);
+                Assert.That(Drive424SetupReader.PushrodShimsMatch(car,45,60),Is.True);
+                var model=new Drive424CarSetupModel();Assert.That(model.Load(car),Is.True,model.Error);
+                model.Values["pushrodFront"]=35;model.Values["pushrodRear"]=50;
+                Assert.That(model.Apply(),Is.True,model.Error);
+                Assert.That(Drive424SetupReader.PushrodShimsMatch(car,35,50),Is.True);
+                car.GetComponent<Drive424UserSetup>().Dispose();
+                Assert.That(Drive424SetupReader.PushrodShimsMatch(car,45,60),Is.True,"Disconnect restores exact prior offsets");
+            } finally {PrefabUtility.UnloadPrefabContents(root);}
+        }
         [Test] public void ForceGraphMatchesInstalledPhysicsIncludingBumpStopContact() {
             foreach(var axle in new[]{0,1})foreach(float travel in new[]{axle==0?65:90,150})foreach(float bump in new[]{0,40})
                 foreach(float progression in new[]{0,2,3.1f})foreach(float fraction in new[]{0,.25f,.75f,1}) {

@@ -253,8 +253,8 @@ namespace Perrinn.Drive424
             c.RearLeft.suspensionTravel.bumpStop = c.RearRight.suspensionTravel.bumpStop = v[117] / 1000f;
             c.FrontLeft.suspensionDamper.bumpStopRate = c.FrontRight.suspensionDamper.bumpStopRate = v[118] * 1000000f;
             c.RearLeft.suspensionDamper.bumpStopRate = c.RearRight.suspensionDamper.bumpStopRate = v[119] * 1000000f;
-            c.FrontLeft.suspensionTravel.offset = c.FrontRight.suspensionTravel.offset = v[58] / 1000f;
-            c.RearLeft.suspensionTravel.offset = c.RearRight.suspensionTravel.offset = v[59] / 1000f;
+            c.FrontLeft.suspensionTravel.offset = c.FrontRight.suspensionTravel.offset = Drive424SuspensionSetup.PushrodOffset(v[58],true);
+            c.RearLeft.suspensionTravel.offset = c.RearRight.suspensionTravel.offset = Drive424SuspensionSetup.PushrodOffset(v[59],false);
         }
     }
 }

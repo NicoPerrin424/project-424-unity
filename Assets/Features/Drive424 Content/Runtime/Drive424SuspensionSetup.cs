@@ -7,6 +7,13 @@ namespace Perrinn.Drive424
     // Public setup units are mm, N/mm and N/mm². VPP stores metres, N/m and N/m².
     [Serializable] public class Drive424SuspensionSetup
     {
+        // Positive shims raise the chassis; VPP offset increases in the lowering direction.
+        // Reflect around the authored 40/55 mm defaults to retain the original stance.
+        public static float PushrodOffset(float shims,bool front)=>(2*(front?40f:55f)-shims)/1000f;
+        public static float PushrodMillimetres(float offset,bool front) {
+            float mm=2*(front?40f:55f)-offset*1000f,whole=Mathf.Round(mm);
+            return Mathf.Abs(mm-whole)<.0001f?whole:mm;
+        }
         public float travelFront=65,travelRear=90,springFront=230,springRear=200;
         public float bumpStopFront=40,bumpStopRear=40,bumpRateFront=2,bumpRateRear=2;
         public static readonly string[] Ids={"travelFront","travelRear","springFront","springRear","bumpStopFront","bumpStopRear","bumpRateFront","bumpRateRear"};

@@ -131,7 +131,7 @@ namespace Perrinn.Drive424
                 brake=map.hydraulicBrakeBalance*100,drive=map.powerBalanceDrive*100,regen=map.powerBalanceRegen*100,
                 throttle=map.throttleShape,pedal=map.brakeShape,overrunTorque=map.packTorqueOverrun,
                 overrunBalance=map.powerBalanceOverrun*100,hydraulicGain=map.hydraulicBrakeGain,tcSlipTarget=car.tractionSlipTarget,tcStrength=car.tractionStrength,brakingSlipTarget=car.brakingSlipTarget,brakingStrength=car.brakingStrength,simulationVolume=AudioListener.volume*100f,
-                pushrodFront=Drive424SetupReader.PushrodShims(current.wheels[0]),pushrodRear=Drive424SetupReader.PushrodShims(current.wheels[2])};
+                pushrodFront=Drive424SetupReader.PushrodShims(current.wheels[0],true),pushrodRear=Drive424SetupReader.PushrodShims(current.wheels[2],false)};
             previous.flapPreload=aero.frontFlapDeflectionPreload;previous.flapStiffness=-aero.frontFlapDeflectionStiffness;previous.flapDeflectionLimit=-aero.frontFlapDeflectionMax;
             previous.CaptureSuspension(new Drive424SetupReader(car) { FrontLeft=current.wheels[0], RearLeft=current.wheels[2] });
             var previousSuspension = new Drive424SuspensionSetup.State(current.wheels);
@@ -168,7 +168,7 @@ namespace Perrinn.Drive424
         }
         void WriteShims(Drive424UserSetupData data)
         {
-            for (int i = 0; i < 4; i++) wheels[i].suspensionTravel.offset = (i < 2 ? data.pushrodFront : data.pushrodRear) / 1000f;
+            for (int i = 0; i < 4; i++) wheels[i].suspensionTravel.offset = Drive424SuspensionSetup.PushrodOffset(i < 2 ? data.pushrodFront : data.pushrodRear,i < 2);
         }
         public void Dispose() { Restore(); DestroyImmediate(this); }
         void OnDestroy() => Restore();
