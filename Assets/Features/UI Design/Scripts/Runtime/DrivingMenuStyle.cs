@@ -66,12 +66,12 @@ namespace Perrinn424.UI
         }
 
         public Button Button(Transform parent, string label, float x, float y, float width, float height, UnityAction action,
-            bool primary = false)
+            bool primary = false, bool repeat = false)
         {
             var rect = Rect(parent, label, x, y, width, height);
             var normal = primary ? Highlight : ButtonColor;
             var graphic = Fill(rect, normal, material == null);
-            var button = rect.gameObject.AddComponent<Button>();
+            Button button = repeat ? rect.gameObject.AddComponent<CarSetupStepButton>() : rect.gameObject.AddComponent<Button>();
             button.targetGraphic = graphic;
             if (material != null)
             {

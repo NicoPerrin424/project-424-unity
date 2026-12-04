@@ -148,9 +148,8 @@ namespace Perrinn424
         bool m_setMinSpdTrigger = false;
 
         float m_elapsed;
-        bool m_lapStarted;
-        LapTimer m_lapTimer = null;
         BaseAutopilot m_autopilot;
+        LapTimer m_lapTimer;
         Battery m_battery;
         Perrinn424CollisionPenalty m_collisionPenalty;
         Text m_penaltyLabel;
@@ -159,33 +158,28 @@ namespace Perrinn424
         float m_frontCutPhase;
         float m_rearCutPhase;
         int m_penaltyTenths = -1;
+        float? m_deltaOffset;
+        long? m_deltaReferenceTimestamp;
 
         public override void OnEnableVehicle ()
         {
             ShowRaceLights(0, false);
-            m_car = vehicle as Perrinn424CarController;
+            m_deltaOffset = null;
+            m_deltaReferenceTimestamp = null;
             m_lapTimer = FindObjectOfType<LapTimer>();
+            if (m_lapTimer != null) m_lapTimer.onBeginLap += BeginLap;
+            m_car = vehicle as Perrinn424CarController;
             m_autopilot = vehicle.GetComponentInChildren<BaseAutopilot>();
             m_battery = vehicle.GetComponentInChildren<Battery>();
             m_collisionPenalty = vehicle.GetComponent<Perrinn424CollisionPenalty>();
             m_penaltyLabel = collisionDisplay ? collisionDisplay.transform.Find("Collision")?.GetComponent<Text>() : null;
-
-            if (m_lapTimer != null)
-            {
-                m_lapTimer.onBeginLap += BeginLap;
-                m_lapStarted = false;
-            }
-            else
-            {
-                m_lapStarted = true;
-            }
         }
 
         public override void OnDisableVehicle ()
         {
+            if (m_lapTimer != null) m_lapTimer.onBeginLap -= BeginLap;
+            m_lapTimer = null;
             ShowRaceLights(0, false);
-            if (m_lapTimer != null)
-                m_lapTimer.onBeginLap -= BeginLap;
             ShowCollision(false);
             UpdatePowerCutBars(0f, 0f);
         }
@@ -326,27 +320,10 @@ namespace Perrinn424
                         batteryCapacity.text = m_battery.NetEnergy.ToString("0.00");
                 }
 
-                // Time Difference with the Best Lap
-                if (IsAvailable(timeDifference))
-                {
-                    if (m_lapStarted)
-                    {
-                        if (m_autopilot != null && m_autopilot.HasReference)
-                        {
-                            float deltaTime = Mathf.Clamp(m_autopilot.DeltaTime, -42.4f, 42.4f);
-                            UpdateDelta(deltaTime);
-                        }
-                        else
-                        {
-                            UpdateDelta(null);
-                        }
-                    }
-                    else
-                    {
-                        UpdateDelta(null);
-                        timeDifference.text = " 0.00";
-                    }
-                }
+                // Show the reference delta from startup, without waiting for a timed lap.
+                // Keep tracking low-speed resets while a penalty covers the delta.
+                if (timeDifference != null)
+                    UpdateReferenceDelta(speed);
             }
         }
 
@@ -371,6 +348,49 @@ namespace Perrinn424
                 phase = 0f;
                 bar.enabled = cut >= 1f;
             }
+        }
+
+        void BeginLap()
+        {
+            // Once the lap clock starts again, retain the original lap comparison.
+            m_deltaOffset = 0f;
+        }
+
+        void UpdateReferenceDelta(float speed)
+        {
+            if (m_autopilot == null || !m_autopilot.HasReference)
+            {
+                m_deltaOffset = null;
+                m_deltaReferenceTimestamp = null;
+                UpdateDelta(null);
+                return;
+            }
+            if (m_deltaReferenceTimestamp != m_autopilot.Timestamp)
+            {
+                m_deltaOffset = null;
+                m_deltaReferenceTimestamp = m_autopilot.Timestamp;
+            }
+            UpdateDrivingDelta(m_autopilot.DeltaTime, speed);
+        }
+
+        // Start a fresh comparison on the first moving sample after each low-speed reset.
+        // Subtract before clamping so large startup offsets still show small gains/losses.
+        void UpdateDrivingDelta(float delta, float speed)
+        {
+            if (float.IsNaN(delta) || float.IsInfinity(delta))
+            {
+                m_deltaOffset = null;
+                UpdateDelta(null);
+                return;
+            }
+            if (Mathf.Abs(speed) < 50f / 3.6f)
+            {
+                m_deltaOffset = null;
+                UpdateDelta(0f);
+                return;
+            }
+            if (!m_deltaOffset.HasValue) m_deltaOffset = delta;
+            UpdateDelta(Mathf.Clamp(delta - m_deltaOffset.Value, -42.4f, 42.4f));
         }
 
         // A missing reference never leaves a stale signed delta or coloured bar.
@@ -417,11 +437,6 @@ namespace Perrinn424
         void StartTimer()
         {
             m_minSpdTime = Time.time;
-        }
-
-        void BeginLap ()
-        {
-            m_lapStarted = true;
         }
 
         string GetBalanceStr(float front, float rear)

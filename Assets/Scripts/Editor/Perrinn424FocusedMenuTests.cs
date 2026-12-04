@@ -88,6 +88,49 @@ public class Perrinn424FocusedMenuTests
     }
 
     [Test]
+    public void OutsideDragNeverDismissesEvenAfterReturningToItsStart()
+    {
+        var page=new GameObject("Outside drag",typeof(RectTransform));
+        try {
+            var gesture=new DrivingMenuDismissal();
+            gesture.Step(page.transform,true,true,false,Vector2.zero,5);
+            gesture.Step(page.transform,true,false,false,new Vector2(20,0),5);
+            Assert.That(gesture.Step(page.transform,true,false,true,Vector2.zero,5),Is.False);
+            gesture.Step(page.transform,true,true,false,Vector2.zero,5);
+            Assert.That(gesture.Step(page.transform,true,false,true,new Vector2(2,1),5),Is.True,"Small click jitter still dismisses");
+            var backdrop=page.AddComponent<DrivingMenuBackdrop>();int closes=0;
+            backdrop.Context=()=>page.transform;backdrop.Close=()=>closes++;
+            var data=new PointerEventData(EventSystem.current){button=PointerEventData.InputButton.Left,position=Vector2.zero};
+            var bounds=(RectTransform)page.transform;bounds.sizeDelta=new Vector2(100,100);bounds.position=new Vector3(1000,1000,0);backdrop.Bounds=()=>bounds;
+            backdrop.OnPointerDown(data);data.position=new Vector2(30,0);backdrop.OnDrag(data);data.position=Vector2.zero;backdrop.OnPointerUp(data);
+            Assert.That(closes,Is.Zero);
+            data.button=PointerEventData.InputButton.Right;backdrop.OnPointerDown(data);backdrop.OnPointerUp(data);Assert.That(closes,Is.Zero);
+        } finally {Object.DestroyImmediate(page);}
+    }
+
+    [TestCase(false)] [TestCase(true)]
+    public void VrMenuPreservesWheelFeedbackAndOnlyHoldsItDuringConfiguration(bool initiallyDisabled)
+    {
+        var host=new GameObject("Inactive VR input");host.SetActive(false);
+        var settings=host.AddComponent<VRInputSettings>();var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+        var runtime=VehiclePhysics.InputManagement.InputManager.instance.runtime;bool previous=runtime.disableForceFeedback;
+        var capture=new object();
+        try {
+            runtime.disableForceFeedback=initiallyDisabled;
+            typeof(VRInputSettings).GetMethod("BeginMenu",flags).Invoke(settings,null);
+            Assert.That(runtime.disableForceFeedback,Is.EqualTo(initiallyDisabled),"An ordinary menu retains driving feedback");
+            Drive424InputBindings.Capture(capture,true);
+            typeof(VRInputSettings).GetMethod("UpdateForceFeedback",flags).Invoke(settings,null);
+            Assert.That(runtime.disableForceFeedback,Is.True,"Learning a control retains its feedback safeguard");
+            Drive424InputBindings.Capture(capture,false);
+            typeof(VRInputSettings).GetMethod("UpdateForceFeedback",flags).Invoke(settings,null);
+            Assert.That(runtime.disableForceFeedback,Is.EqualTo(initiallyDisabled));
+            typeof(VRInputSettings).GetMethod("EndMenu",flags).Invoke(settings,null);
+            Assert.That(runtime.disableForceFeedback,Is.EqualTo(initiallyDisabled));
+        } finally {Drive424InputBindings.Capture(capture,false);typeof(VRInputSettings).GetMethod("EndMenu",flags).Invoke(settings,null);runtime.disableForceFeedback=previous;Object.DestroyImmediate(host);}
+    }
+
+    [Test]
     public void CockpitRayChecksThePanelNotTheSpacesBetweenButtons()
     {
         var page = new GameObject("Panel", typeof(RectTransform));

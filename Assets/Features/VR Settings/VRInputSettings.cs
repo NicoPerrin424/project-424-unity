@@ -23,7 +23,7 @@ namespace VehiclePhysics.UI
         int pointerSource, focusRequestsRecorded;
         Vector2 mousePosition = Vector2.one * .5f;
         float lastMouseTime = float.NegativeInfinity;
-        bool previousDisableFFB, settingsOpen, menuActive, dismissedPrompt;
+        bool previousDisableFFB, feedbackHeld, settingsOpen, menuActive, dismissedPrompt;
         bool previousCursorVisible, cursorOwned;
         CursorLockMode previousCursorLock;
 
@@ -96,10 +96,7 @@ namespace VehiclePhysics.UI
             if (view == null) return;
             view.AlignWithCockpit();
             RecordInputDiagnostic("periodic");
-            if (menuActive)
-            {
-                InputManager.instance.runtime.disableForceFeedback = true;
-            }
+            UpdateForceFeedback();
             PollInput(Application.isFocused);
         }
 
@@ -182,7 +179,9 @@ namespace VehiclePhysics.UI
             var target = VRSettingsPointer.Pick(view.Page, view.Buttons, ray, out Vector3 point,
                 view.cursor.mouse ? null : pointer.Hovered, view.cursor.mouse ? 0 : 6);
             Transform context = view.CanDismiss ? view.DismissalContext : null;
-            bool dismiss = dismissal.Step(context, VRSettingsPointerOutside(ray), down, up);
+            var position = (Vector2)vrCamera.WorldToScreenPoint(ray.GetPoint(1f));
+            bool dismiss = dismissal.Step(context, VRSettingsPointerOutside(ray), down, up, position,
+                UnityEngine.EventSystems.EventSystem.current ? UnityEngine.EventSystems.EventSystem.current.pixelDragThreshold : 5);
             bool clicked = pointer.Step(target, down, up);
             if (dismiss) { CloseFromOutside(); pointer.Reset(); dismissal.Reset(); return; }
             view.RefreshButtons(pointer.Hovered);
@@ -320,8 +319,6 @@ namespace VehiclePhysics.UI
         {
             if (menuActive) return;
             menuActive = true;
-            autopilotAtPause = actions.AutopilotOn;
-            previousDisableFFB = InputManager.instance.runtime.disableForceFeedback;
             // Assignment needs fresh keyboard and DirectInput samples even in solo
             // slow motion. Poll once per rendered frame while the menu owns input.
             inputDriver = FindObjectOfType<VPInputManager>();
@@ -330,19 +327,36 @@ namespace VehiclePhysics.UI
                 previousInputUpdate = inputDriver.updateDevicesAt;
                 inputDriver.updateDevicesAt = VPInputManager.UpdateMethod.Update;
             }
-            InputManager.instance.runtime.disableForceFeedback = true;
-            foreach (var input in FindObjectsOfType<Perrinn424.Perrinn424Input>())
-                input.GetForceFeedback()?.StopAllEffects();
+            UpdateForceFeedback();
         }
 
         void EndMenu()
         {
             if (!menuActive) return;
-            InputManager.instance.runtime.disableForceFeedback = actions != null && actions.AutopilotOn != autopilotAtPause
-                ? actions.AutopilotOn : previousDisableFFB;
+            ReleaseForceFeedback();
             if (inputDriver != null) inputDriver.updateDevicesAt = previousInputUpdate;
             inputDriver = null;
             menuActive = false;
+        }
+
+        void UpdateForceFeedback()
+        {
+            bool configuring = (handler && handler.isSetupOpen) || Perrinn.Drive424.Drive424InputBindings.Capturing;
+            if (!configuring) { ReleaseForceFeedback(); return; }
+            if (!feedbackHeld)
+            {
+                previousDisableFFB = InputManager.instance.runtime.disableForceFeedback;
+                autopilotAtPause = actions != null && actions.AutopilotOn;feedbackHeld = true;
+                foreach (var input in FindObjectsOfType<Perrinn424.Perrinn424Input>())input.GetForceFeedback()?.StopAllEffects();
+            }
+            InputManager.instance.runtime.disableForceFeedback = true;
+        }
+        void ReleaseForceFeedback()
+        {
+            if (!feedbackHeld) return;
+            InputManager.instance.runtime.disableForceFeedback = actions != null && actions.AutopilotOn != autopilotAtPause
+                ? actions.AutopilotOn : previousDisableFFB;
+            feedbackHeld = false;
         }
 
         void CaptureCursor()

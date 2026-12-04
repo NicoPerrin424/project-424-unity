@@ -307,6 +307,7 @@ public class Perrinn424VrDrivingMenuTests
     [UnityTearDown]
     public IEnumerator LeavePlayModeAfterFailedAssertions()
     {
+        MGUAudioUpdater.EditorEnabled-=MuteTestMotor;
         if (UnityEditor.EditorApplication.isPlaying) yield return new ExitPlayMode();
     }
 
@@ -416,8 +417,8 @@ public class Perrinn424VrDrivingMenuTests
             Assert.That(followButton.targetGraphic.color, Is.EqualTo(hoverColour), "A stationary controller must retain hover feedback across refreshes.");
             Click(vr,camera,menu);
             Click(vr,camera,Find(home,"Car setup"));
-            var setupApply=anchor.GetComponentsInChildren<Button>().Single(b=>b.name=="Apply");
-            var setupRoot=setupApply.transform.parent;
+            var setupSave=anchor.GetComponentsInChildren<Button>().Single(b=>b.name=="Save");
+            var setupRoot=setupSave.transform.parent;
             Assert.That(home.gameObject.activeSelf,Is.False);
             Click(vr,camera,Find(setupRoot,"Acceleration & braking"));
             Assert.That(setupRoot.GetComponentsInChildren<Transform>().Any(t=>t.name=="driver-response"),Is.True);
@@ -485,10 +486,14 @@ public class Perrinn424VrDrivingMenuTests
         yield return new ExitPlayMode();
     }
 
+    static void MuteTestMotor(MGUAudioUpdater sound){sound.enabled=false;}
+
     [UnityTest]
     public IEnumerator DisplayMenuControlsDrivingAndConfirmsExit()
     {
         EditorSceneManager.OpenScene(Scenes[0]);
+        if(System.Environment.GetCommandLineArgs().Contains("-noaudio"))
+            foreach(var sound in Object.FindObjectsOfType<MGUAudioUpdater>(true))sound.enabled=false;
         var setup = Object.FindObjectOfType<InputSetupHandler>();
         setup.fileName = Path.Combine(Path.GetTempPath(), "drive424-display-menu-" + System.Guid.NewGuid().ToString("N") + ".json");
         foreach (var camera in Object.FindObjectsOfType<VRCamera>())
@@ -498,6 +503,7 @@ public class Perrinn424VrDrivingMenuTests
         }
         foreach (var provider in Object.FindObjectsOfType<DynismaInputProvider>()) provider.enabled = false;
         yield return new EnterPlayMode();
+        if(System.Environment.GetCommandLineArgs().Contains("-noaudio"))MGUAudioUpdater.EditorEnabled+=MuteTestMotor;
         yield return null;
 
         var car = Object.FindObjectOfType<Perrinn424CarController>();
@@ -520,6 +526,9 @@ public class Perrinn424VrDrivingMenuTests
         Assert.That(menu.gameObject.activeSelf, Is.False, "Outside click closes without exiting driving");
         Assert.That(UnityEditor.EditorApplication.isPlaying, Is.True);
         button.onClick.Invoke();
+        gesture.position=Vector2.one;outside.OnPointerDown(gesture);gesture.position=new Vector2(40,10);outside.OnDrag(gesture);
+        gesture.position=Vector2.one;outside.OnPointerUp(gesture);
+        Assert.That(menu.gameObject.activeSelf,Is.True,"Outside camera drags do not dismiss, even after returning");
         var center = RectTransformUtility.WorldToScreenPoint(null, menu.TransformPoint(((RectTransform)menu).rect.center));
         gesture.position = center; outside.OnPointerDown(gesture); gesture.position = Vector2.one; outside.OnPointerUp(gesture);
         Assert.That(menu.gameObject.activeSelf, Is.True, "Dragging out must not dismiss");
@@ -534,7 +543,7 @@ public class Perrinn424VrDrivingMenuTests
         outside.OnPointerDown(gesture); outside.OnPointerUp(gesture);
         Assert.That(setupPage.gameObject.activeSelf, Is.False);
         button.onClick.Invoke(); Find(menu, "Car setup").onClick.Invoke();
-        Assert.That(Find(setupPage, draftColour.name).transform.Find("Selected colour").GetComponent<Image>().enabled, Is.True, "Reopening preserves an unapplied draft");
+        Assert.That(Find(setupPage, draftColour.name).transform.Find("Selected colour").GetComponent<Image>().enabled, Is.True, "Reopening preserves the applied colour");
         Find(setupPage, "Back to menu").onClick.Invoke();
         Find(menu, "Autopilot: Off").onClick.Invoke();
         Assert.That(autopilot.IsOn, Is.True);
@@ -607,7 +616,13 @@ public class Perrinn424VrDrivingMenuTests
             var vrFrame = (RectTransform)vrMenu;
             var outsidePoint = vrFrame.TransformPoint(vrFrame.rect.center + Vector2.right * (vrFrame.rect.width * .6f));
             var outsideRay = new Ray(headsetCamera.transform.position, outsidePoint - headsetCamera.transform.position);
+            bool feedbackBefore=InputManager.instance.runtime.disableForceFeedback;
+            Invoke(vr,"LateUpdate");Assert.That(InputManager.instance.runtime.disableForceFeedback,Is.EqualTo(feedbackBefore));
             Invoke(vr, "ProcessPointer", outsideRay, true, false);
+            var movedRay=new Ray(outsideRay.origin,Quaternion.AngleAxis(12,headsetCamera.transform.up)*outsideRay.direction);
+            Invoke(vr,"ProcessPointer",movedRay,false,false);Invoke(vr,"ProcessPointer",outsideRay,false,true);
+            Assert.That(vrMenu.gameObject.activeSelf,Is.True,"Outside VR drags retain the menu");
+            Invoke(vr,"ProcessPointer",outsideRay,true,false);
             Invoke(vr, "ProcessPointer", outsideRay, false, true);
             Assert.That(vrMenu.gameObject.activeSelf, Is.False, "Outside trigger closes the VR menu");
             Click(vr, headsetCamera, Find(anchor, "Menu"));

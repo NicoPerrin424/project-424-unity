@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using Perrinn424.UI;
+using Perrinn.Drive424;
 using Perrinn424.AutopilotSystem;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -25,7 +28,9 @@ namespace Perrinn424.CameraSystem
         Perrinn424CarController trackSource;
         Perrinn424Aerodynamics aero;
         Autopilot trajectorySource;
-        bool initialized, hasPointer;
+        bool initialized, hasPointer, pointerPressed, pointerBlocked;
+        readonly List<RaycastResult> pointerHits = new List<RaycastResult>();
+        PointerEventData pointerEvent;EventSystem pointerSystem;
         Vector2 previousPointer;
         Gesture gesture;
         enum Gesture { None, Rotate, Pan }
@@ -85,7 +90,7 @@ namespace Perrinn424.CameraSystem
 
         void ClearInput()
         {
-            hasPointer = false;
+            hasPointer = pointerPressed = pointerBlocked = false;
             gesture = Gesture.None;
         }
 
@@ -151,18 +156,36 @@ namespace Perrinn424.CameraSystem
         void ReadPointer(Pose reference)
         {
             var output = controller.mainCamera;
-            var settings = controller.orbitControls;
             var pointer = UnityInput.mousePosition;
-            bool available = Application.isFocused && UnityInput.mousePresent
-                && output.pixelRect.Contains(pointer)
-                && !(EventSystem.current && EventSystem.current.IsPointerOverGameObject());
+            bool available = Application.isFocused && UnityInput.mousePresent && output.pixelRect.Contains(pointer)
+                && !Drive424InputBindings.Capturing && !UnityInput.keyDownSuppressed;
             bool pan = buttons.enablePanning && (Held(buttons.panningKey) || Held(buttons.panningAlternateKey));
             bool rotate = !buttons.requireKeyPressed || Held(buttons.requiredKey) || Held(buttons.alternateKey);
-            var requested = !available ? Gesture.None : pan ? Gesture.Pan : rotate ? Gesture.Rotate : Gesture.None;
+            ApplyPointer(reference, pointer, available, PointerOverControls(pointer), pan, rotate, UnityInput.mouseScrollDelta);
+        }
+
+        bool PointerOverControls(Vector2 position)
+        {
+            var system = EventSystem.current;
+            if (!system) return false;
+            if (pointerSystem != system) { pointerSystem = system; pointerEvent = new PointerEventData(system); }
+            pointerEvent.Reset();pointerEvent.position = position;
+            pointerHits.Clear();system.RaycastAll(pointerEvent, pointerHits);
+            // The transparent outside-click target owns dismissal, not camera movement.
+            return pointerHits.Count > 0 && !pointerHits[0].gameObject.GetComponentInParent<DrivingMenuBackdrop>();
+        }
+
+        void ApplyPointer(Pose reference, Vector2 pointer, bool available, bool overControls, bool pan, bool rotate, float scroll)
+        {
+            var output = controller.mainCamera;var settings = controller.orbitControls;
+            bool pressed = pan || (rotate && buttons.requireKeyPressed);
+            if (!pressed) pointerBlocked = false;
+            else if (!pointerPressed || !available) pointerBlocked = overControls || !available;
+            pointerPressed = pressed;
+            bool ownsGesture = available && (pressed ? !pointerBlocked : !overControls);
+            var requested = !ownsGesture ? Gesture.None : pan ? Gesture.Pan : rotate ? Gesture.Rotate : Gesture.None;
             var delta = hasPointer && gesture == requested ? pointer - previousPointer : Vector2.zero;
-            previousPointer = pointer;
-            hasPointer = available;
-            gesture = requested;
+            previousPointer = pointer;hasPointer = ownsGesture;gesture = requested;
             if (gesture == Gesture.Pan)
             {
                 var displacement = SharedOrbitState.PanDisplacement(delta, Orbit.DesiredPose(reference).rotation,
@@ -171,7 +194,7 @@ namespace Perrinn424.CameraSystem
             }
             else if (gesture == Gesture.Rotate)
                 Orbit.Rotate(new Vector2(delta.x, -delta.y) * settings.rotationDegreesPerPixel, MinPitch, MaxPitch);
-            if (available) Orbit.Zoom(UnityInput.mouseScrollDelta * 0.2048f, settings.zoomPerScrollStep, MinDistance, MaxDistance);
+            if (available && !overControls) Orbit.Zoom(scroll * 0.2048f, settings.zoomPerScrollStep, MinDistance, MaxDistance);
             Orbit.Rotate(Vector2.zero, MinPitch, MaxPitch);
         }
 

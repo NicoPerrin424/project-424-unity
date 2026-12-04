@@ -53,7 +53,7 @@ public class Perrinn424MiniDashTests
                     var pixels = new Texture2D(width, height, TextureFormat.RGB24, false);
                     camera.targetTexture = target;
                     try {
-                        foreach (string state in new[] { "before", "driving", "grid", "waiting", "start", "go", "next-grid", "cancelled" }) {
+                        foreach (string state in new[] { "before", "driving", "grid", "waiting", "start", "go", "next-grid", "cancelled", "low-speed-before", "low-speed-after", "at-50", "offset-before", "offset-after", "offset-gain", "line-before", "line-after" }) {
                             dash.ShowRace(state == "driving" ? "Grid in 6 s" : state == "grid" ? "Grid in 5 s"
                                 : state == "waiting" ? "Lights in 5 s" : state == "go" ? "Go"
                                 : state == "next-grid" ? "Lights in 20 s · Next grid" : "Start", state == "grid" || state == "start" ? 5 : 0, state == "go", state == "waiting" || state == "next-grid");
@@ -68,6 +68,36 @@ public class Perrinn424MiniDashTests
                                 for (int i = 0; i < 5; i++) {
                                     dash.raceLights[i].rectTransform.anchoredPosition = new Vector2(680 + i * 116, -20);
                                     dash.raceLights[i].rectTransform.sizeDelta = new Vector2(88, 88);
+                                }
+                            }
+                            if (state == "low-speed-before" || state == "low-speed-after" || state == "at-50") {
+                                dash.ShowRace(null, 0, false);
+                                dash.speedMps.text = state == "at-50" ? (50f / 3.6f).ToString("0") : "0";
+                                dash.gear.text = "N";
+                                if (state == "low-speed-before") Invoke(dash, "UpdateDelta", (float?)12.34f);
+                                else typeof(DashboardDisplay).GetMethod("UpdateDrivingDelta", Private)
+                                    .Invoke(dash, new object[] { 12.34f, state == "at-50" ? 50f / 3.6f : 0f });
+                            }
+                            if (state.StartsWith("offset-", StringComparison.Ordinal)) {
+                                dash.ShowRace(null, 0, false);
+                                dash.speedMps.text = "20";
+                                dash.gear.text = "D";
+                                if (state == "offset-before") Invoke(dash, "UpdateDelta", (float?)-42.4f);
+                                else {
+                                    var update = typeof(DashboardDisplay).GetMethod("UpdateDrivingDelta", Private);
+                                    update.Invoke(dash, new object[] { -121f, 0f });
+                                    update.Invoke(dash, new object[] { -120f, 20f });
+                                    if (state == "offset-gain") update.Invoke(dash, new object[] { -120.25f, 20f });
+                                }
+                            }
+                            if (state.StartsWith("line-", StringComparison.Ordinal)) {
+                                dash.ShowRace(null, 0, false);
+                                dash.speedMps.text = "20";
+                                dash.gear.text = "D";
+                                if (state == "line-before") Invoke(dash, "UpdateDelta", (float?)42.4f);
+                                else {
+                                    typeof(DashboardDisplay).GetMethod("BeginLap", Private).Invoke(dash, null);
+                                    typeof(DashboardDisplay).GetMethod("UpdateDrivingDelta", Private).Invoke(dash, new object[] { .25f, 20f });
                                 }
                             }
                             Canvas.ForceUpdateCanvases(); camera.Render();
@@ -220,6 +250,143 @@ public class Perrinn424MiniDashTests
             Assert.That(dash.deltaBar.rectTransform.offsetMax, Is.EqualTo(Vector2.zero));
             if (seconds < 0) Assert.That(dash.timeDifference.color.g, Is.GreaterThan(dash.timeDifference.color.r));
             if (seconds > 0) Assert.That(dash.timeDifference.color.r, Is.GreaterThan(dash.timeDifference.color.g));
+        });
+    }
+
+    [Test]
+    public void ReferenceDeltaIsAvailableBeforeAnyStartLineCrossing()
+    {
+        WithDash(dash => {
+            var source = new GameObject("Startup delta reference");
+            source.SetActive(false);
+            var lap = ScriptableObject.CreateInstance<Perrinn424.AutopilotSystem.RecordedLap>();
+            try
+            {
+                lap.samples = new System.Collections.Generic.List<Perrinn424.AutopilotSystem.Sample> {
+                    new Perrinn424.AutopilotSystem.Sample(), new Perrinn424.AutopilotSystem.Sample()
+                };
+                var autopilot = source.AddComponent<Perrinn424.AutopilotSystem.Autopilot>();
+                autopilot.recordedLap = lap;
+                typeof(Perrinn424.AutopilotSystem.Autopilot).GetField("deltaTime", Private).SetValue(autopilot, -120f);
+                typeof(DashboardDisplay).GetField("m_autopilot", Private).SetValue(dash, autopilot);
+                Invoke(dash, "UpdateReferenceDelta", 20f);
+                Assert.That(dash.timeDifference.text, Is.EqualTo("+0.00"), "The first comparison starts at zero without a start-line event.");
+                typeof(Perrinn424.AutopilotSystem.Autopilot).GetField("deltaTime", Private).SetValue(autopilot, -119.75f);
+                Invoke(dash, "UpdateReferenceDelta", 20f);
+                Assert.That(dash.timeDifference.text, Is.EqualTo("+0.25"));
+                lap.timestamp = 1;
+                Invoke(dash, "UpdateReferenceDelta", 20f);
+                Assert.That(dash.timeDifference.text, Is.EqualTo("+0.00"), "Changing reference starts a fresh comparison.");
+                Invoke(dash, "UpdateReferenceDelta", 0f);
+                Assert.That(dash.timeDifference.text, Is.EqualTo("+0.00"));
+                autopilot.recordedLap = null;
+                Invoke(dash, "UpdateReferenceDelta", 20f);
+                Assert.That(dash.timeDifference.text, Is.EqualTo("--.--"), "A missing reference stays unavailable.");
+            }
+            finally { Object.DestroyImmediate(source); Object.DestroyImmediate(lap); }
+        });
+    }
+
+    [Test]
+    public void StartLineEventClearsOnlyTheAddedOffsetAndRestoresTheOriginalLapComparison()
+    {
+        WithDash(dash => {
+            var carRoot = PrefabUtility.LoadPrefabContents("Assets/424 Setups/PERRINN 424 base.prefab");
+            var timerRoot = new GameObject("Start line delta test");
+            var timer = timerRoot.AddComponent<VehiclePhysics.Timing.LapTimer>();
+            try
+            {
+                var car = carRoot.GetComponent<Perrinn424CarController>();
+                typeof(VehiclePhysics.VehicleBehaviour).GetProperty("vehicle").SetValue(dash, car);
+                dash.OnEnableVehicle();
+                Assert.That(timer.onBeginLap.GetInvocationList().Any(handler => handler.Target == dash), Is.True);
+                var update = typeof(DashboardDisplay).GetMethod("UpdateDrivingDelta", Private);
+                update.Invoke(dash, new object[] { -120f, 20f });
+                update.Invoke(dash, new object[] { -119.75f, 20f });
+                Assert.That(dash.timeDifference.text, Is.EqualTo("+0.25"));
+                timer.onBeginLap.Invoke();
+                update.Invoke(dash, new object[] { .25f, 20f });
+                Assert.That(dash.timeDifference.text, Is.EqualTo("+0.25"), "The startup offset must not survive the lap-clock reset.");
+                timer.onBeginLap.Invoke();
+                update.Invoke(dash, new object[] { -.25f, 20f });
+                Assert.That(dash.timeDifference.text, Is.EqualTo("-0.25"), "Later laps keep their original signed comparison.");
+                update.Invoke(dash, new object[] { 30f, 0f });
+                update.Invoke(dash, new object[] { 31f, 20f });
+                Assert.That(dash.timeDifference.text, Is.EqualTo("+0.00"), "The low-speed reset remains available during a lap.");
+                timer.onBeginLap.Invoke();
+                update.Invoke(dash, new object[] { .5f, 20f });
+                Assert.That(dash.timeDifference.text, Is.EqualTo("+0.50"));
+                dash.OnDisableVehicle();
+                Assert.That(timer.onBeginLap == null || !timer.onBeginLap.GetInvocationList().Any(handler => handler.Target == dash), Is.True);
+            }
+            finally
+            {
+                dash.OnDisableVehicle();
+                PrefabUtility.UnloadPrefabContents(carRoot);
+                Object.DestroyImmediate(timerRoot);
+            }
+        });
+    }
+
+    [TestCase(0f)]
+    [TestCase(49.99f)]
+    [TestCase(-49.99f)]
+    public void LowSpeedResetsTheBaselineAndComparisonRestartsAtFifty(float kph)
+    {
+        WithDash(dash => {
+            var update = typeof(DashboardDisplay).GetMethod("UpdateDrivingDelta", Private);
+            foreach (float delta in new[] { 1f, 12.34f, 42.4f, -.24f })
+            {
+                update.Invoke(dash, new object[] { delta, kph / 3.6f });
+                Assert.That(dash.timeDifference.text, Is.EqualTo("+0.00"));
+                Assert.That(dash.deltaBar.enabled, Is.False);
+                Assert.That(dash.deltaZeroMarker.enabled, Is.True);
+                Assert.That(dash.timeDifference.color, Is.EqualTo((Color)new Color32(244, 246, 248, 255)));
+            }
+            foreach (float movingKph in new[] { 50f, 50.01f, 100f, -50f })
+            {
+                update.Invoke(dash, new object[] { 12.34f, movingKph / 3.6f });
+                Assert.That(dash.timeDifference.text, Is.EqualTo("+0.00"));
+                Assert.That(dash.deltaBar.enabled, Is.False);
+                update.Invoke(dash, new object[] { 12.59f, movingKph / 3.6f });
+                Assert.That(dash.timeDifference.text, Is.EqualTo("+0.25"));
+                Assert.That(dash.deltaBar.enabled, Is.True);
+                update.Invoke(dash, new object[] { 11.84f, movingKph / 3.6f });
+                Assert.That(dash.timeDifference.text, Is.EqualTo("-0.50"));
+            }
+            update.Invoke(dash, new object[] { 30f, 0f });
+            Assert.That(dash.timeDifference.text, Is.EqualTo("+0.00"), "Slowing down again resets the baseline.");
+            update.Invoke(dash, new object[] { 31f, 20f });
+            Assert.That(dash.timeDifference.text, Is.EqualTo("+0.00"));
+            update.Invoke(dash, new object[] { 31.25f, 20f });
+            Assert.That(dash.timeDifference.text, Is.EqualTo("+0.25"));
+        });
+    }
+
+    [TestCase(-120f)]
+    [TestCase(120f)]
+    public void BaselineUsesUnclampedDeltaAndOnlyTheRelativeResultIsCapped(float baseline)
+    {
+        WithDash(dash => {
+            var update = typeof(DashboardDisplay).GetMethod("UpdateDrivingDelta", Private);
+            update.Invoke(dash, new object[] { baseline, 20f });
+            Assert.That(dash.timeDifference.text, Is.EqualTo("+0.00"));
+            update.Invoke(dash, new object[] { baseline + .25f, 20f });
+            Assert.That(dash.timeDifference.text, Is.EqualTo("+0.25"));
+            update.Invoke(dash, new object[] { baseline - .25f, 20f });
+            Assert.That(dash.timeDifference.text, Is.EqualTo("-0.25"));
+            update.Invoke(dash, new object[] { baseline + 100f, 20f });
+            Assert.That(dash.timeDifference.text, Is.EqualTo("+42.40"));
+            update.Invoke(dash, new object[] { baseline - 100f, 20f });
+            Assert.That(dash.timeDifference.text, Is.EqualTo("-42.40"));
+            foreach (float invalid in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
+            {
+                update.Invoke(dash, new object[] { invalid, 0f });
+                Assert.That(dash.timeDifference.text, Is.EqualTo("--.--"));
+                Assert.That(dash.deltaBar.enabled, Is.False);
+                update.Invoke(dash, new object[] { baseline + 10f, 20f });
+                Assert.That(dash.timeDifference.text, Is.EqualTo("+0.00"), "Recovery starts with a fresh baseline.");
+            }
         });
     }
 

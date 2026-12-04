@@ -1,4 +1,5 @@
 using UnityEngine;
+using Perrinn424.UI;
 using UnityEngine.UI;
 
 namespace VehiclePhysics.UI
@@ -8,7 +9,7 @@ namespace VehiclePhysics.UI
     {
         const float MaxGuideDistance = 3f;
         public Button Hovered { get; private set; }
-        Button pressed;
+        Button pressed;CarSetupStepButton repeating;bool repeatClick;
 
         public bool Step(Button target, bool down, bool up)
         {
@@ -19,19 +20,27 @@ namespace VehiclePhysics.UI
                 Hovered = target;
                 Highlight(Hovered, true);
             }
-            if (down) pressed = target;
-            bool clicked = false;
+            if (down)
+            {
+                repeating?.StopHold();pressed=target;repeating=target as CarSetupStepButton;
+                repeatClick=repeating && repeating.BeginHold(Time.unscaledTime);
+            }
+            if(repeatClick && target!=pressed)repeating?.StopHold();
+            bool clicked=down && repeatClick;
             if (up)
             {
                 var click = pressed;
                 pressed = null;
-                if (click != null && click == target) { clicked = true; click.onClick.Invoke(); }
+                repeating?.StopHold();repeating=null;
+                if (click != null && click == target) { clicked = true;if(!repeatClick)click.onClick.Invoke(); }
+                repeatClick=false;
             }
             return clicked;
         }
 
         public void Reset()
         {
+            repeating?.StopHold();repeating=null;repeatClick=false;
             Highlight(Hovered, false);
             Hovered = null;
             pressed = null;

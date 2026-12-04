@@ -236,6 +236,57 @@ namespace Perrinn.Drive424.EditorTools {
     } finally {Object.DestroyImmediate(focus);}
    }
   }
+  [Test] public void MenuBackdropAllowsOrbitPanAndZoomButControlsOwnTheirGestures() {
+   using(var fixture=new CameraFixture()) {
+    var focus=new GameObject("Menu orbit focus");
+    var ui=new GameObject("Menu input surface",typeof(RectTransform),typeof(Canvas),typeof(UnityEngine.UI.GraphicRaycaster));
+    var eventOwner=new GameObject("Menu input events",typeof(UnityEngine.EventSystems.EventSystem));
+    var texture=new RenderTexture(640,480,24);
+    try {
+     var system=eventOwner.GetComponent<UnityEngine.EventSystems.EventSystem>();
+     var callbacks=BindingFlags.Instance|BindingFlags.NonPublic;
+     typeof(UnityEngine.EventSystems.EventSystem).GetMethod("OnEnable",callbacks).Invoke(system,null);
+     typeof(UnityEngine.UI.GraphicRaycaster).GetMethod("OnEnable",callbacks).Invoke(ui.GetComponent<UnityEngine.UI.GraphicRaycaster>(),null);
+     UnityEngine.EventSystems.EventSystem.current=system;
+     var uiCamera=eventOwner.AddComponent<Camera>();uiCamera.targetTexture=texture;uiCamera.orthographic=true;uiCamera.cullingMask=1<<31;
+     var canvas=ui.GetComponent<Canvas>();canvas.renderMode=RenderMode.ScreenSpaceCamera;canvas.worldCamera=uiCamera;canvas.planeDistance=1;
+     var background=new GameObject("Outside",typeof(RectTransform),typeof(UnityEngine.UI.Image),typeof(Perrinn424.UI.DrivingMenuBackdrop));
+     var backRect=(RectTransform)background.transform;backRect.SetParent(ui.transform,false);backRect.anchorMin=Vector2.zero;backRect.anchorMax=Vector2.one;backRect.offsetMin=backRect.offsetMax=Vector2.zero;
+     var panel=new GameObject("Menu control",typeof(RectTransform),typeof(UnityEngine.UI.Image));
+     var panelRect=(RectTransform)panel.transform;panelRect.SetParent(ui.transform,false);panelRect.anchorMin=panelRect.anchorMax=new Vector2(.5f,.5f);panelRect.sizeDelta=new Vector2(100,100);
+     foreach(var child in ui.GetComponentsInChildren<Transform>())child.gameObject.layer=31;
+     texture.Create();Canvas.ForceUpdateCanvases();uiCamera.Render();
+     var config=focus.AddComponent<VPCameraTarget>();config.lookAtPoint=focus.transform;config.viewDistance=8;config.viewHeight=1.6f;
+     var rig=fixture.controller.tvCameraSystem.GetComponent<VPCameraController>();
+     fixture.controller.SetMode(CameraController.Mode.SmoothFollow);rig.driver.SetTargetConfig(config);rig.driver.Update(rig.transform,fixture.rear.transform,0);
+     rig.orbit.requireKeyPressed=true;rig.orbit.enablePanning=true;rig.orbit.panningBounds=Vector3.one*5;
+     var mode=(SharedOrbitCameraMode)rig.driver;var flags=BindingFlags.Instance|BindingFlags.NonPublic;
+     var over=typeof(SharedOrbitCameraMode).GetMethod("PointerOverControls",flags);
+     var input=typeof(SharedOrbitCameraMode).GetMethod("ApplyPointer",flags);
+     var position=RectTransformUtility.WorldToScreenPoint(uiCamera,panelRect.TransformPoint(panelRect.rect.center));
+     Assert.That((bool)over.Invoke(mode,new object[]{position}),Is.True);
+     Assert.That((bool)over.Invoke(mode,new object[]{Vector2.one}),Is.False,"Outside-click background must not block the camera");
+     System.Action<Vector2,bool,bool,bool,float> step=(point,control,pan,rotate,scroll)=>input.Invoke(mode,new object[]{new Pose(Vector3.zero,Quaternion.identity),point,true,control,pan,rotate,scroll});
+     float yaw=mode.Orbit.Yaw;
+     step(new Vector2(10,10),false,false,true,0);step(new Vector2(40,10),false,false,true,0);
+     Assert.That(mode.Orbit.Yaw,Is.GreaterThan(yaw));yaw=mode.Orbit.Yaw;
+     step(new Vector2(60,10),true,false,true,0);Assert.That(mode.Orbit.Yaw,Is.GreaterThan(yaw),"An outside drag keeps ownership across the panel");
+     step(Vector2.zero,false,false,false,0);yaw=mode.Orbit.Yaw;
+     step(new Vector2(10,10),true,false,true,0);step(new Vector2(70,10),false,false,true,0);
+     Assert.That(mode.Orbit.Yaw,Is.EqualTo(yaw),"A menu-origin press never becomes camera rotation on drag-out");
+     step(Vector2.zero,false,false,false,0);var panBefore=mode.Orbit.Pan;
+     step(new Vector2(10,10),false,true,false,0);step(new Vector2(30,20),false,true,false,0);Assert.That(mode.Orbit.Pan,Is.Not.EqualTo(panBefore));
+     step(Vector2.zero,false,false,false,0);float distance=mode.Orbit.Distance;
+     step(Vector2.zero,true,false,false,1);Assert.That(mode.Orbit.Distance,Is.EqualTo(distance),"Scrolling a menu must not zoom the camera");
+     step(Vector2.zero,false,false,false,1);Assert.That(mode.Orbit.Distance,Is.LessThan(distance));
+    } finally {
+     var callbacks=BindingFlags.Instance|BindingFlags.NonPublic;
+     typeof(UnityEngine.UI.GraphicRaycaster).GetMethod("OnDisable",callbacks).Invoke(ui.GetComponent<UnityEngine.UI.GraphicRaycaster>(),null);
+     typeof(UnityEngine.EventSystems.EventSystem).GetMethod("OnDisable",callbacks).Invoke(eventOwner.GetComponent<UnityEngine.EventSystems.EventSystem>(),null);
+     Object.DestroyImmediate(eventOwner);Object.DestroyImmediate(ui);Object.DestroyImmediate(focus);Object.DestroyImmediate(texture);
+    }
+   }
+  }
   sealed class CameraFixture:System.IDisposable {
    readonly GameObject host,system;public readonly GameObject front,rear;public readonly CameraController controller;
    public CameraFixture() {

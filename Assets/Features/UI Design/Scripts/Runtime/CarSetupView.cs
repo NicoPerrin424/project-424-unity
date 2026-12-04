@@ -15,12 +15,14 @@ namespace Perrinn424.UI
         readonly DrivingMenuStyle style;readonly Material material;
         readonly Drive424CarSetupModel model=new Drive424CarSetupModel();
         readonly RectTransform viewport,content;
-        readonly Text status;readonly Button apply,save,revert,assign;
+        readonly Text status;readonly Button save,revert,assign;
+        static readonly Color ErrorColour=new Color32(205,125,125,255);
+        Button failedAction;string failedActionName;
         readonly CarSetupAssignments assignments;
         public Transform Page=>assignments.Listening?assignments.Page:Root;
         readonly Dictionary<string,Button> areaButtons=new Dictionary<string,Button>();
         readonly List<Action> refresh=new List<Action>();readonly List<CarSetupPlot> plots=new List<CarSetupPlot>();
-        string defaultRevision;string area="overview";bool wasPending,appliedForSave;Transform lastSelection;
+        string defaultRevision;string area="overview";bool wasPending;Transform lastSelection;
         Drive424SetupMailbox Mailbox=>model.Car?model.Car.GetComponent<Drive424SetupMailbox>():null;
         bool Busy=>Mailbox && Mailbox.Pending;
         Button[] pageButtons=new Button[0],visibleButtons=new Button[0];
@@ -44,11 +46,12 @@ namespace Perrinn424.UI
             for(int i=0;i<areas.Length;i++) {string id=areas[i].id;
                 var button=style.Button(Root,areas[i].name,20+i%4*195,112+i/4*48,187,44,()=>Build(id));
                 areaButtons.Add(id,button);Compact(button,17);}
-            apply=style.Button(Root,"Apply",20,216+extraRows,165,44,Apply,true);
-            save=style.Button(Root,"Apply & Save",197,216+extraRows,175,44,Save,true);
-            revert=style.Button(Root,"Revert to default",384,216+extraRows,180,44,()=>Edit(()=>model.Reset(area)));
-            assign=style.Button(Root,"Assign buttons",576,216+extraRows,224,44,()=>assignments.Toggle());
-            Compact(apply,18);Compact(save,18);Compact(revert,18);Compact(assign,18);
+            const float actionWidth=252,actionGap=12;
+            float actionY=216+extraRows;
+            save=style.Button(Root,"Save",20,actionY,actionWidth,44,Save,true);
+            revert=style.Button(Root,"Revert to default",20+actionWidth+actionGap,actionY,actionWidth,44,()=>Edit(()=>model.Reset(area),revert));
+            assign=style.Button(Root,"Assign buttons",20+2*(actionWidth+actionGap),actionY,actionWidth,44,()=>assignments.Toggle());
+            Compact(save,18);Compact(revert,18);Compact(assign,18);
             assignments=Root.gameObject.AddComponent<CarSetupAssignments>();assignments.Initialize(style,Refresh);
             status=style.Label(Root,"",20,263+extraRows,730,40,17,DrivingMenuStyle.Muted);
             viewport=DrivingMenuStyle.Rect(Root,"Setup viewport",20,306+extraRows,744,466-extraRows);
@@ -76,13 +79,13 @@ namespace Perrinn424.UI
             label.fontSize=Mathf.RoundToInt(size*density);label.horizontalOverflow=HorizontalWrapMode.Wrap;
         }
         public void Open() {
-            appliedForSave=false;
+            ClearFailure();
             var car=Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
             assignments.Bind(car);
             bool loaded=model.Car==car && model.Values.Count>0?model.RefreshRunning():model.Load(car);
-            if(!loaded){Root.gameObject.SetActive(true);Build(area);status.text=model.Error;return;}
+            if(!loaded){Root.gameObject.SetActive(true);Build(area);status.text=model.Error;status.color=ErrorColour;return;}
             defaultRevision=model.DefaultRevision;Root.gameObject.SetActive(true);Build(area);
-            status.text=Mailbox?Mailbox.Status:"Connect from Drive 424 to save your setup.";
+            status.text="";
         }
         void Move(float amount) {float y=Mathf.Clamp(content.anchoredPosition.y+amount,0,Mathf.Max(0,content.sizeDelta.y-viewport.rect.height));content.anchoredPosition=new Vector2(0,y);}
         public Button[] Buttons=>assignments.Listening?assignments.Page.GetComponentsInChildren<Button>():visibleButtons;
@@ -128,9 +131,10 @@ namespace Perrinn424.UI
             assignColors.normalColor=assignNormal;assignColors.highlightedColor=assignColors.selectedColor=Color.Lerp(assignNormal,Color.white,.14f);
             assign.colors=assignColors;
             assign.targetGraphic.color=material==null?Color.white:hovered==assign?assignColors.highlightedColor:assignNormal;
-            apply.GetComponentInChildren<Text>().color=assignments.Mode?Color.gray:Color.white;
             revert.GetComponentInChildren<Text>().color=assignments.Mode?Color.gray:Color.white;
             save.GetComponentInChildren<Text>().color=assignments.Mode?Color.gray:SetupMenuDefinition.Shared.AccentInk;
+            if(failedAction)failedAction.GetComponentInChildren<Text>().color=ErrorColour;
+            if(SaveFailed)save.GetComponentInChildren<Text>().color=ErrorColour;
             if(material!=null)save.targetGraphic.color=!save.interactable?save.colors.disabledColor:
                 hovered==save?save.colors.highlightedColor:save.colors.normalColor;
         }
@@ -149,8 +153,7 @@ namespace Perrinn424.UI
                 }
             }
             Clip();
-            if(model.Values.Count==0){apply.interactable=save.interactable=revert.interactable=false;RefreshPresentation();return;}
-            apply.interactable=model.CanApply && !Busy && !assignments.Mode;
+            if(model.Values.Count==0){save.interactable=revert.interactable=false;RefreshPresentation();return;}
             assign.interactable=assignments.Available && !Busy && !assignments.Listening;
             assign.GetComponentInChildren<Text>().text=assignments.Mode?"✓ Done assigning":"Assign buttons";
             foreach(var button in areaButtons.Values)button.interactable=!assignments.Listening;
@@ -159,23 +162,40 @@ namespace Perrinn424.UI
             revert.interactable=!Busy && !assignments.Mode && (area=="overview"?model.Colour!=model.DefaultColour:SetupMenuDefinition.Shared.parameters.Any(p=>p.area==area && p.live && Math.Abs(model.Values[p.id]-model.Default(p))>.0001));
             var mailbox=model.Car?model.Car.GetComponent<Drive424SetupMailbox>():null;
             save.interactable=model.CanApply && mailbox && !mailbox.Pending && !assignments.Mode;RefreshPresentation();
+            status.color=DrivingMenuStyle.Muted;
             if(assignments.Mode)status.text=assignments.Error??"Select + or − to assign a button.";
             else if(assignments.Error!=null)status.text=assignments.Error;
-            else if(mailbox && !string.IsNullOrEmpty(mailbox.Status))status.text=appliedForSave
-                ? mailbox.Status=="Setup saved"?"Setup applied and saved":"Setup applied. "+mailbox.Status
-                : mailbox.Status;
+            else if(mailbox && mailbox.Status=="PERRINN defaults unavailable."){status.text=mailbox.Status;status.color=ErrorColour;}
+            else status.text="";
+            save.GetComponentInChildren<Text>().text=Busy
+                ? mailbox.Status!=null && mailbox.Status.StartsWith("Waiting")?"Waiting…":"Saving…"
+                : SaveFailed?mailbox && mailbox.Status!=null && mailbox.Status.StartsWith("Save not confirmed")?"Save unconfirmed":"Save failed"
+                : mailbox && mailbox.Status=="Setup saved"?"Saved":mailbox?"Save":"Save unavailable";
         }
-        void Edit(Action action){if(Busy || assignments.Mode)return;action();appliedForSave=false;Mailbox?.ClearStatus();status.text="";Refresh();}
-        bool ApplySetup() {
-            if(Busy)return false;
-            appliedForSave=false;Mailbox?.ClearStatus();bool applied=model.Apply();
-            status.text=applied?"":model.Error;Refresh();return applied;
+        bool SaveFailed=>failedAction==save || (Mailbox && !Busy && !string.IsNullOrEmpty(Mailbox.Status) && Mailbox.Status!="Setup saved" && Mailbox.Status!="PERRINN defaults unavailable.");
+        void ClearFailure() {
+            if(failedAction){failedAction.name=failedActionName;failedAction.GetComponentInChildren<Text>().color=Color.white;}
+            failedAction=null;
         }
-        void Apply(){ApplySetup();}
+        void Fail(Button button) {
+            failedAction=button;failedActionName=button.name;button.name+=" unavailable";
+        }
+        void Edit(Action action,Button button) {
+            if(Busy || assignments.Mode)return;
+            ClearFailure();Mailbox?.ClearStatus();status.text="";
+            // Include changes made through shortcuts since this page was opened.
+            model.RefreshRunning();action();
+            if(!model.Apply())Fail(button);
+            Refresh();
+        }
         void Save() {
             var mailbox=Mailbox;
-            if(!mailbox || mailbox.Pending || !ApplySetup())return;
-            appliedForSave=true;mailbox.Save(model.Data(),model.Colour);Tick();
+            if(!mailbox || mailbox.Pending || assignments.Mode)return;
+            ClearFailure();mailbox.ClearStatus();
+            // Recheck application before requesting the existing account save.
+            model.RefreshRunning();
+            if(!model.Apply()){Fail(save);Refresh();return;}
+            mailbox.Save(model.Data(),model.Colour);Tick();
         }
         void Refresh(){foreach(var action in refresh)action();foreach(var plot in plots)plot.SetVerticesDirty();Tick();}
         void Build(string id) {
@@ -193,12 +213,14 @@ namespace Perrinn424.UI
             if(area=="overview") {
                 var label=style.Label(content,"Car colour",0,y,700,36,20,Color.white);
                 refresh.Add(()=>label.text="Car colour  "+(definition.colours.FirstOrDefault(c=>c.id==model.Colour)?.name??model.Colour)+(model.Colour==model.DefaultColour?"":" ("+(definition.colours.FirstOrDefault(c=>c.id==model.DefaultColour)?.name??model.DefaultColour)+")"));y+=48;
-                var less=style.Button(content,"−",310,y-48,36,44,()=>Colour(-1));
-                var more=style.Button(content,"+",502,y-48,36,44,()=>Colour(1));
+                Button less=null,more=null;
+                less=style.Button(content,"−",310,y-48,36,44,()=>Colour(-1,less));
+                more=style.Button(content,"+",502,y-48,36,44,()=>Colour(1,more));
                 Binding(less,"carColour",-1);Binding(more,"carColour",1);
                 refresh.Add(()=>less.interactable=more.interactable=!Busy && !assignments.Listening);
                 for(int i=0;i<definition.colours.Length;i++) {var c=definition.colours[i];
-                    var button=style.Button(content,c.name,i%4*180,y+i/4*50,168,44,()=>Edit(()=>model.SetColour(c.id)));
+                    Button button=null;
+                    button=style.Button(content,c.name,i%4*180,y+i/4*50,168,44,()=>Edit(()=>model.SetColour(c.id),button));
                     refresh.Add(()=>button.interactable=!Busy && !assignments.Mode);
                     Compact(button,18);button.GetComponentInChildren<Text>().alignment=TextAnchor.MiddleRight;
                     if(ColorUtility.TryParseHtmlString(c.hex,out var color))style.Fill(DrivingMenuStyle.Rect(button.transform,"Paint",12,12,20,20),color);
@@ -244,20 +266,25 @@ namespace Perrinn424.UI
             pageButtons=Root.GetComponentsInChildren<Button>();pageGraphics=content.GetComponentsInChildren<Graphic>();lastScroll=float.NaN;Refresh();
         }
         void Control(SetupMenuParameter d,float x,float y,float width) {
-            var minus=style.Button(content,"−",x,y,36,44,()=>{if(assignments.Mode)assignments.Open(d.id,-1,d.name);else Edit(()=>model.Step(d,-1));});
+            Button minus=null,plus=null;
+            minus=style.Button(content,"−",x,y,36,44,()=>{if(assignments.Mode)assignments.Open(d.id,-1,d.name);else Edit(()=>model.Step(d,-1),minus);},repeat:true);
             var value=style.Label(content,"",x+40,y,width-80,44,17,Color.white,FontStyle.Normal,TextAnchor.MiddleCenter);
-            var plus=style.Button(content,"+",x+width-36,y,36,44,()=>{if(assignments.Mode)assignments.Open(d.id,1,d.name);else Edit(()=>model.Step(d,1));});
+            plus=style.Button(content,"+",x+width-36,y,36,44,()=>{if(assignments.Mode)assignments.Open(d.id,1,d.name);else Edit(()=>model.Step(d,1),plus);},repeat:true);
             string controlName=string.IsNullOrEmpty(d.accessibleName)?(string.IsNullOrEmpty(d.axle)?d.name:d.axle+" "+d.name):d.accessibleName;
             minus.gameObject.name="Decrease "+controlName;plus.gameObject.name="Increase "+controlName;
+            foreach(var button in new[]{minus,plus})((CarSetupStepButton)button).CanRepeat=
+                ()=>!Busy && !assignments.Mode && !failedAction && model.CanApply && InViewport(button.transform);
             if(d.live){Binding(minus,d.id,-1);Binding(plus,d.id,1);}
             refresh.Add(()=>{float current=model.Values[d.id];bool changed=Math.Abs(current-model.Default(d))>.0001;
                 value.text=d.Format(current)+d.unit+(changed?" ("+d.Format(model.Default(d))+")":"");value.color=changed?SetupMenuDefinition.Shared.Accent:Color.white;
                 minus.interactable=!Busy && !assignments.Listening && d.live && (assignments.Mode || current>d.min);plus.interactable=!Busy && !assignments.Listening && d.live && (assignments.Mode || current<d.max);});
         }
-        void Colour(int direction) {
+        void Colour(int direction,Button button) {
             if(assignments.Mode){assignments.Open("carColour",direction,"Car colour");return;}
-            var colours=SetupMenuDefinition.Shared.colours;int index=Array.FindIndex(colours,c=>c.id==model.Colour);
-            Edit(()=>model.SetColour(colours[(Math.Max(0,index)+direction+colours.Length)%colours.Length].id));
+            Edit(()=>{
+                var colours=SetupMenuDefinition.Shared.colours;int index=Array.FindIndex(colours,c=>c.id==model.Colour);
+                model.SetColour(colours[(Math.Max(0,index)+direction+colours.Length)%colours.Length].id);
+            },button);
         }
         void Binding(Button button,string id,int direction) {
             var label=button.GetComponentInChildren<Text>();

@@ -9,6 +9,7 @@ using UnityEngine.Events;
 using UnityEngine.TestTools;
 using UnityEngine.UI;
 using Perrinn424;
+using Perrinn424.UI;
 using Object=UnityEngine.Object;
 using NUnit.Framework;
 using Perrinn.Drive424;
@@ -22,6 +23,9 @@ namespace Perrinn.Drive424.EditorTools
         [UnityTest] public IEnumerator MenuAppliesWhileMovingAndSavesOnlyAfterSuccessfulApplication()
         {
             EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
+            // Procedural motor synthesis requires an audio device; setup controls do not.
+            if(Environment.GetCommandLineArgs().Contains("-noaudio"))
+                foreach(var sound in Object.FindObjectsOfType<MGUAudioUpdater>(true))sound.enabled=false;
             yield return new EnterPlayMode();
             yield return ExerciseMenu();
             yield return new ExitPlayMode();
@@ -79,14 +83,50 @@ namespace Perrinn.Drive424.EditorTools
                             var right=(RectTransform)buttons.Single(b=>b.name=="Increase "+pair[1]).transform;
                             Assert.That(left.anchoredPosition.y,Is.EqualTo(right.anchoredPosition.y),"Slip rows align across braking and acceleration");
                         }
-                        var apply=(Button)Field(view,"apply");var save=(Button)Field(view,"save");var status=(Text)Field(view,"status");
-                        Assert.That(apply.GetComponentInChildren<Text>().text,Is.EqualTo("Apply"));
-                        Assert.That(save.GetComponentInChildren<Text>().text,Is.EqualTo("Apply & Save"));
-                        Assert.That(save.interactable,Is.False,"Applying must remain available without a browser save connection");
+                        var save=(Button)Field(view,"save");var status=(Text)Field(view,"status");
+                        Assert.That(panel.GetComponentsInChildren<Button>().Any(b=>b.name=="Apply"),Is.False);
+                        Assert.That(save.GetComponentInChildren<Text>().text,Is.EqualTo("Save unavailable"));
+                        Assert.That(save.interactable,Is.False,"Live adjustments stay available without a browser save connection");
+                        var plus=panel.GetComponentsInChildren<Button>().Single(b=>b.name=="Increase Hydraulic brake balance");
+                        var minus=panel.GetComponentsInChildren<Button>().Single(b=>b.name=="Decrease Hydraulic brake balance");
                         var body=car.GetComponent<Rigidbody>();body.velocity=Vector3.forward*30;
-                        model.Values["brake"]=51;Call(view,"Tick");Assert.That(apply.interactable,Is.True);
-                        apply.onClick.Invoke();AssertApplied(car,51);Assert.That(body.velocity.magnitude,Is.GreaterThan(20));
-                        Assert.That(File.Exists(Path.Combine(directory,"request.json")),Is.False);
+                        model.Values["brake"]=50;Assert.That(model.Apply(),Is.True);
+                        int before=applying;
+                        UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(plus.gameObject);
+                        plus.onClick.Invoke();AssertApplied(car,51);
+                        Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject,Is.SameAs(plus.gameObject));Assert.That(applying,Is.EqualTo(before+1));
+                        Assert.That(body.velocity.magnitude,Is.GreaterThan(20));
+                        minus.onClick.Invoke();AssertApplied(car,50);
+                        var held=(CarSetupStepButton)plus;float heldAt=Time.unscaledTime;
+                        var viewport=(RectTransform)Field(view,"viewport");
+                        var heldBounds=RectTransformUtility.CalculateRelativeRectTransformBounds(viewport,held.transform);
+                        Call(view,"Move",-heldBounds.center.y-viewport.rect.height*.5f);Call(view,"Clip");
+                        Assert.That(held.BeginHold(heldAt),Is.True);AssertApplied(car,51);
+                        held.AdvanceHold(heldAt+.41f);AssertApplied(car,52);held.StopHold();
+                        // Another input can update the running car while the menu is open.
+                        var shortcut=new Drive424CarSetupModel();Assert.That(shortcut.Load(car),Is.True);
+                        shortcut.Values["brake"]=55;Assert.That(shortcut.Apply(),Is.True);
+                        plus.onClick.Invoke();AssertApplied(car,56);
+                        shortcut.Load(car);shortcut.Values["brake"]=100;shortcut.Apply();
+                        plus.onClick.Invoke();AssertApplied(car,100);Assert.That(plus.interactable,Is.False);
+                        before=applying;plus.onClick.Invoke();Assert.That(applying,Is.EqualTo(before),"At the limit, no timed-lap invalidation");
+                        shortcut.Load(car);shortcut.Values["brake"]=0;shortcut.Apply();
+                        minus.onClick.Invoke();AssertApplied(car,0);Assert.That(minus.interactable,Is.False);
+                        ((Button)Field(view,"revert")).onClick.Invoke();
+                        AssertApplied(car,model.Default(SetupMenuDefinition.Shared.parameters.Single(p=>p.id=="brake")));
+                        Call(view,"Build","audio");model.Values["simulationVolume"]=100;Assert.That(model.Apply(),Is.True);before=applying;
+                        panel.GetComponentsInChildren<Button>().Single(b=>b.name=="Decrease Simulation volume").onClick.Invoke();
+                        Assert.That(model.Values["simulationVolume"],Is.EqualTo(95));Assert.That(model.Error,Is.Null);
+                        if(!Environment.GetCommandLineArgs().Contains("-noaudio"))Assert.That(AudioListener.volume,Is.EqualTo(.95f).Within(.0001f));
+                        Assert.That(applying,Is.EqualTo(before),"Audio-only menu changes preserve timed laps");
+                        Call(view,"Build","overview");
+                        var chosen=SetupMenuDefinition.Shared.colours.First(c=>c.id!="white");
+                        panel.GetComponentsInChildren<Button>().Single(b=>b.name==chosen.name).onClick.Invoke();
+                        var reader=new Drive424SetupReader(car);Assert.That(reader.Capture(),Is.True);Assert.That(reader.ColourId,Is.EqualTo(chosen.id));
+                        ((Button)Field(view,"revert")).onClick.Invoke();
+                        Call(view,"Build","driving");
+                        plus=panel.GetComponentsInChildren<Button>().Single(b=>b.name=="Increase Hydraulic brake balance");
+                        Assert.That(File.Exists(Path.Combine(directory,"request.json")),Is.False,"Menu adjustments must never save automatically");
                         string json="{\"version\":1,\"accountUid\":\"driver\",\"sessionId\":\""+new string('a',32)+"\",\"expiresAt\":"+(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+60000)+"}";
                         string context=Path.Combine(directory,"context.json");File.WriteAllText(context,json);
                         Drive424SetupMailbox.Attach(car.gameObject,context,Drive424Competition.Hash(json),"driver");
@@ -94,22 +134,74 @@ namespace Perrinn.Drive424.EditorTools
                         model.Values["brake"]=52;Call(view,"Tick");Assert.That(save.interactable,Is.True);
                         save.onClick.Invoke();AssertApplied(car,52);Assert.That(mailbox.Pending,Is.True);
                         var request=JsonUtility.FromJson<Request>(File.ReadAllText(Path.Combine(directory,"request.json")));
-                        Assert.That(request.carSetup.brake,Is.EqualTo(52));Assert.That(status.text,Is.EqualTo("Setup applied. Saving…"));
-                        int before=applying;save.onClick.Invoke();apply.onClick.Invoke();Assert.That(applying,Is.EqualTo(before),"Pending saves block duplicate application and save");
+                        Assert.That(request.carSetup.brake,Is.EqualTo(52));Assert.That(save.GetComponentInChildren<Text>().text,Is.EqualTo("Saving…"));Assert.That(status.text,Is.Empty);
+                        Assert.That(plus.interactable,Is.False);
+                        before=applying;save.onClick.Invoke();plus.onClick.Invoke();Assert.That(applying,Is.EqualTo(before),"Pending saves block duplicate application and save");
+                        Assert.That(model.Values["brake"],Is.EqualTo(52));
+                        var saveRect=(RectTransform)save.transform;var saveBounds=saveRect.rect;
+                        typeof(Drive424SetupMailbox).GetField("requestedAt",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(mailbox,Time.unscaledTime-11);
+                        Call(mailbox,"Update");Call(view,"Tick");
+                        Assert.That(save.GetComponentInChildren<Text>().text,Is.EqualTo("Waiting…"));Assert.That(saveRect.rect,Is.EqualTo(saveBounds));
                         Complete(mailbox,directory,request.id,"failed");Call(view,"Tick");
-                        AssertApplied(car,52);Assert.That(status.text,Does.StartWith("Setup applied. ").And.Contain("Couldn’t save"));
+                        AssertApplied(car,52);Assert.That(save.GetComponentInChildren<Text>().text,Is.EqualTo("Save failed"));Assert.That(status.text,Is.Empty);
+                        Assert.That(saveRect.rect,Is.EqualTo(saveBounds));Assert.That(plus.interactable,Is.True);
                         model.Values["brake"]=53;save.onClick.Invoke();AssertApplied(car,53);
                         request=JsonUtility.FromJson<Request>(File.ReadAllText(Path.Combine(directory,"request.json")));
-                        Complete(mailbox,directory,request.id,"saved");Call(view,"Tick");Assert.That(status.text,Is.EqualTo("Setup applied and saved"));
+                        Complete(mailbox,directory,request.id,"saved");Call(view,"Tick");Assert.That(save.GetComponentInChildren<Text>().text,Is.EqualTo("Saved"));
                         string previous=File.ReadAllText(Path.Combine(directory,"request.json"));before=applying;
-                        car.enabled=false;save.onClick.Invoke();
+                        car.enabled=false;plus.onClick.Invoke();
+                        Assert.That(model.Values["brake"],Is.EqualTo(54).Within(.00001f),"Failed live application retains the edited value");
+                        Assert.That(plus.name,Does.EndWith(" unavailable"));
+                        Assert.That(File.ReadAllText(Path.Combine(directory,"request.json")),Is.EqualTo(previous));
+                        save.onClick.Invoke();
                         Assert.That(File.ReadAllText(Path.Combine(directory,"request.json")),Is.EqualTo(previous),"Failed application must not request a save");
-                        Assert.That(applying,Is.EqualTo(before));Assert.That(status.text,Is.EqualTo("Car setup unavailable."));car.enabled=true;
+                        Assert.That(applying,Is.EqualTo(before));Assert.That(save.GetComponentInChildren<Text>().text,Is.EqualTo("Save failed"));Assert.That(status.text,Is.Empty);car.enabled=true;
                         Object.DestroyImmediate(mailbox);File.Delete(Path.Combine(directory,"request.json"));File.Delete(Path.Combine(directory,"result.json"));
                     } finally {Object.DestroyImmediate(canvas);if(material)Object.DestroyImmediate(material);}
                 }
             } finally {Drive424CarSetupModel.Applying-=observe;Directory.Delete(directory,true);}
         }
+        [Test] public void NumericPointerHoldStartsImmediatelyRepeatsAndStopsAtTheLimitWithoutAReleaseStep() {
+            var host=new GameObject("Numeric hold",typeof(RectTransform),typeof(CarSetupStepButton));
+            try {
+                var button=host.GetComponent<CarSetupStepButton>();button.navigation=new Navigation{mode=Navigation.Mode.None};
+                int steps=0;button.CanRepeat=()=>true;button.onClick.AddListener(()=>{steps++;if(steps==3)button.interactable=false;});
+                var data=new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current){button=UnityEngine.EventSystems.PointerEventData.InputButton.Left};
+                float now=Time.unscaledTime;button.OnPointerDown(data);Assert.That(steps,Is.EqualTo(1));
+                button.AdvanceHold(now+.39f);Assert.That(steps,Is.EqualTo(1));
+                button.AdvanceHold(now+.41f);Assert.That(steps,Is.EqualTo(2));
+                button.AdvanceHold(now+.52f);Assert.That(steps,Is.EqualTo(3));
+                button.AdvanceHold(now+1);button.OnPointerUp(data);button.OnPointerClick(data);Assert.That(steps,Is.EqualTo(3));
+            } finally {Object.DestroyImmediate(host);}
+        }
+        [Test] public void HoldCancelsOnExitFocusModeAndLifetimeAndNeverCatchesUp() {
+            var host=new GameObject("Hold cancellation",typeof(RectTransform),typeof(CarSetupStepButton));
+            try {
+                var button=host.GetComponent<CarSetupStepButton>();button.navigation=new Navigation{mode=Navigation.Mode.None};
+                bool assigning=false;int steps=0;button.CanRepeat=()=>!assigning;button.onClick.AddListener(()=>steps++);
+                Assert.That(button.BeginHold(0),Is.True);button.AdvanceHold(20);Assert.That(steps,Is.EqualTo(2),"One step after a stall, no catch-up loop");
+                button.AdvanceHold(61);Assert.That(steps,Is.EqualTo(2),"A stuck hold ends within one minute");
+                button.BeginHold(100);button.OnPointerExit(new UnityEngine.EventSystems.PointerEventData(null));button.AdvanceHold(101);Assert.That(steps,Is.EqualTo(3));
+                button.BeginHold(200);Call(button,"OnApplicationFocus",false);button.AdvanceHold(201);Assert.That(steps,Is.EqualTo(4));
+                button.BeginHold(300);assigning=true;button.AdvanceHold(301);Assert.That(steps,Is.EqualTo(5));
+                var data=new UnityEngine.EventSystems.PointerEventData(null){button=UnityEngine.EventSystems.PointerEventData.InputButton.Left};
+                button.OnPointerDown(data);Assert.That(steps,Is.EqualTo(5),"Assignment mode waits for an ordinary click");
+                button.OnPointerUp(data);button.OnPointerClick(data);Assert.That(steps,Is.EqualTo(6));
+            } finally {Object.DestroyImmediate(host);}
+        }
+        [Test] public void VrNumericHoldDoesNotDuplicateOnReleaseAndCancelsOnPointerLoss() {
+            var host=new GameObject("VR numeric hold",typeof(RectTransform),typeof(CarSetupStepButton));
+            try {
+                var button=host.GetComponent<CarSetupStepButton>();int steps=0;button.CanRepeat=()=>true;button.onClick.AddListener(()=>steps++);
+                var pointer=new VehiclePhysics.UI.VRSettingsPointer();float now=Time.unscaledTime;
+                pointer.Step(button,true,false);Assert.That(steps,Is.EqualTo(1));button.AdvanceHold(now+.41f);Assert.That(steps,Is.EqualTo(2));
+                pointer.Step(button,false,true);Assert.That(steps,Is.EqualTo(2));
+                pointer.Step(button,true,false);pointer.Reset();button.AdvanceHold(now+2);Assert.That(steps,Is.EqualTo(3));
+                pointer.Step(button,true,false);pointer.Step(null,false,false);pointer.Step(button,false,false);button.AdvanceHold(now+2);Assert.That(steps,Is.EqualTo(4));
+                pointer.Step(button,false,true);Assert.That(steps,Is.EqualTo(4));
+            } finally {Object.DestroyImmediate(host);}
+        }
+
         static void Complete(Drive424SetupMailbox mailbox,string directory,string id,string state) {
             File.WriteAllText(Path.Combine(directory,"result.json"),"{\"id\":\""+id+"\",\"state\":\""+state+"\"}");
             typeof(Drive424SetupMailbox).GetField("nextRead",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(mailbox,0f);Call(mailbox,"Update");
@@ -249,11 +341,20 @@ namespace Perrinn.Drive424.EditorTools
                     var model=(Drive424CarSetupModel)Field(view,"model");
                     foreach(var p in SetupMenuDefinition.Shared.parameters)model.Values[p.id]=p.value;
                     if(model.Values.ContainsKey("simulationVolume"))model.Values["simulationVolume"]=50;
-                    var apply=(RectTransform)((Button)Field(view,"apply")).transform;
+                    var saveRect=(RectTransform)((Button)Field(view,"save")).transform;
+                    var revertRect=(RectTransform)((Button)Field(view,"revert")).transform;
+                    var assignRect=(RectTransform)((Button)Field(view,"assign")).transform;
+                    Assert.That(revertRect.sizeDelta,Is.EqualTo(saveRect.sizeDelta));
+                    Assert.That(assignRect.sizeDelta,Is.EqualTo(saveRect.sizeDelta));
+                    Assert.That(revertRect.anchoredPosition.y,Is.EqualTo(saveRect.anchoredPosition.y));
+                    Assert.That(assignRect.anchoredPosition.y,Is.EqualTo(saveRect.anchoredPosition.y));
+                    float firstGap=revertRect.anchoredPosition.x-saveRect.anchoredPosition.x-saveRect.rect.width;
+                    float secondGap=assignRect.anchoredPosition.x-revertRect.anchoredPosition.x-revertRect.rect.width;
+                    Assert.That(firstGap,Is.GreaterThanOrEqualTo(8));Assert.That(secondGap,Is.EqualTo(firstGap));
                     foreach(var area in SetupMenuDefinition.Shared.areas) {
                         var tab=panel.GetComponentsInChildren<Button>().Single(b=>b.GetComponentInChildren<Text>().text==area.name);
                         var rect=(RectTransform)tab.transform;
-                        Assert.That(rect.anchoredPosition.y-rect.sizeDelta.y,Is.GreaterThanOrEqualTo(apply.anchoredPosition.y+8),"Tabs must clear action hit areas");
+                        Assert.That(rect.anchoredPosition.y-rect.sizeDelta.y,Is.GreaterThanOrEqualTo(saveRect.anchoredPosition.y+8),"Tabs must clear action hit areas");
                     }
                     string output=Environment.GetEnvironmentVariable("DRIVE424_SETUP_PROOF");
                     if(string.IsNullOrEmpty(output))continue;
@@ -262,19 +363,23 @@ namespace Perrinn.Drive424.EditorTools
                     camera.backgroundColor=new Color32(14,20,25,255);camera.cullingMask=1<<31;camera.nearClipPlane=.01f;
                     var surface=canvas.GetComponent<Canvas>();surface.renderMode=RenderMode.ScreenSpaceCamera;surface.worldCamera=camera;surface.planeDistance=1;
                     panel.anchorMin=panel.anchorMax=panel.pivot=new Vector2(.5f,.5f);panel.anchoredPosition=Vector2.zero;
-                    var texture=new RenderTexture(1000,1000,24);var pixels=new Texture2D(1000,1000,TextureFormat.RGB24,false);
-                    var previous=RenderTexture.active;
-                    try {
-                        camera.targetTexture=texture;
-                        foreach(string area in new[]{"overview","audio"}) {
-                            if(!SetupMenuDefinition.Shared.areas.Any(a=>a.id==area))continue;
-                            Call(view,"Build",area);Call(view,"RefreshPresentation",new object[]{null});
-                            foreach(var t in canvas.GetComponentsInChildren<Transform>(true))t.gameObject.layer=31;
-                            Canvas.ForceUpdateCanvases();camera.Render();RenderTexture.active=texture;
-                            pixels.ReadPixels(new Rect(0,0,1000,1000),0,0);pixels.Apply();
-                            File.WriteAllBytes(Path.Combine(output,"setup-"+(vr?"vr":"desktop")+"-"+area+".png"),pixels.EncodeToPNG());
-                        }
-                    } finally {camera.targetTexture=null;RenderTexture.active=previous;Object.DestroyImmediate(pixels);texture.Release();Object.DestroyImmediate(texture);}
+                    foreach(int width in new[]{1600,390}) {
+                        int height=width==1600?1000:844;
+                        panel.localScale=Vector3.one*Mathf.Min((width-24)/820f,(height-24)/800f);
+                        var texture=new RenderTexture(width,height,24);var pixels=new Texture2D(width,height,TextureFormat.RGB24,false);
+                        var previous=RenderTexture.active;
+                        try {
+                            camera.targetTexture=texture;
+                            foreach(string area in new[]{"overview","suspension","audio"}) {
+                                if(!SetupMenuDefinition.Shared.areas.Any(a=>a.id==area))continue;
+                                Call(view,"Build",area);Call(view,"RefreshPresentation",new object[]{null});
+                                foreach(var t in canvas.GetComponentsInChildren<Transform>(true))t.gameObject.layer=31;
+                                Canvas.ForceUpdateCanvases();camera.Render();RenderTexture.active=texture;
+                                pixels.ReadPixels(new Rect(0,0,width,height),0,0);pixels.Apply();
+                                File.WriteAllBytes(Path.Combine(output,"setup-"+(vr?"vr":"desktop")+"-"+area+"-"+width+".png"),pixels.EncodeToPNG());
+                            }
+                        } finally {camera.targetTexture=null;RenderTexture.active=previous;Object.DestroyImmediate(pixels);texture.Release();Object.DestroyImmediate(texture);}
+                    }
                 } finally {Object.DestroyImmediate(canvas);Object.DestroyImmediate(cameraObject);if(material)Object.DestroyImmediate(material);}
             }
         }
