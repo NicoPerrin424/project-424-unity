@@ -179,9 +179,16 @@ namespace VehiclePhysics.UI
             var target = VRSettingsPointer.Pick(view.Page, view.Buttons, ray, out Vector3 point,
                 view.cursor.mouse ? null : pointer.Hovered, view.cursor.mouse ? 0 : 6);
             Transform context = view.CanDismiss ? view.DismissalContext : null;
-            var position = (Vector2)vrCamera.WorldToScreenPoint(ray.GetPoint(1f));
-            bool dismiss = dismissal.Step(context, VRSettingsPointerOutside(ray), down, up, position,
-                UnityEngine.EventSystems.EventSystem.current ? UnityEngine.EventSystems.EventSystem.current.pixelDragThreshold : 5);
+            // Controller movement belongs to the cockpit, not the headset/mirror
+            // projection. Allow 5 cm at one metre (about 3 degrees) for hand jitter,
+            // while preserving drag cancellation, including after returning.
+            Vector3 position = view.cursor.mouse ? (Vector3)(Vector2)vrCamera.WorldToScreenPoint(ray.GetPoint(1f))
+                : view.anchor.InverseTransformDirection(ray.GetPoint(1f) - view.anchor.position);
+            float dragThreshold = view.cursor.mouse
+                ? (UnityEngine.EventSystems.EventSystem.current ? UnityEngine.EventSystems.EventSystem.current.pixelDragThreshold : 5)
+                : .05f;
+            bool dismiss = dismissal.Step(context, DrivingMenuDismissal.Outside(view.DismissalBounds, ray, !view.cursor.mouse),
+                down, up, position, dragThreshold);
             bool clicked = pointer.Step(target, down, up);
             if (dismiss) { CloseFromOutside(); pointer.Reset(); dismissal.Reset(); return; }
             view.RefreshButtons(pointer.Hovered);
@@ -194,8 +201,6 @@ namespace VehiclePhysics.UI
             view.cursor.SetVerticesDirty();
             if (!view.firstUse.activeSelf) dismissedPrompt = true;
         }
-
-        bool VRSettingsPointerOutside(Ray ray) => DrivingMenuDismissal.Outside(view.DismissalBounds, ray);
 
         void CloseFromOutside()
         {

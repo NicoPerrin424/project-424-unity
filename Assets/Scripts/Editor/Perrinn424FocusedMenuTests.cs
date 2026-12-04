@@ -141,6 +141,11 @@ public class Perrinn424FocusedMenuTests
             Assert.That(DrivingMenuDismissal.Outside(rect, new Ray(Vector3.zero, Vector3.forward)), Is.False);
             Assert.That(DrivingMenuDismissal.Outside(rect, new Ray(Vector3.zero, new Vector3(3, 0, 5))), Is.True);
             Assert.That(DrivingMenuDismissal.Outside(rect, new Ray(Vector3.zero, Vector3.back)), Is.False, "Looking away never closes the menu");
+            Assert.That(DrivingMenuDismissal.Outside(rect, new Ray(Vector3.zero, Vector3.back), true), Is.True,
+                "An explicit controller click may dismiss even when aimed away from the panel plane");
+            Assert.That(DrivingMenuDismissal.Outside(rect, new Ray(Vector3.zero, Vector3.right), true), Is.True);
+            rect.gameObject.SetActive(false);
+            Assert.That(DrivingMenuDismissal.Outside(rect, new Ray(Vector3.zero, Vector3.back), true), Is.False);
         }
         finally { Object.DestroyImmediate(page); }
     }

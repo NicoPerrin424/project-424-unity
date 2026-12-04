@@ -157,6 +157,95 @@ public class Perrinn424VrSettingsTests
         finally { Object.DestroyImmediate(owner); }
     }
 
+    [UnityTest]
+    public IEnumerator ControllerOutsideClickToleratesHandAndHeadMovementAndMissedPanelRays()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        var source = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(Prefab));
+        var owner = new GameObject("Outside click handler"); owner.SetActive(false);
+        var handler = owner.AddComponent<InputSetupHandler>();
+        string fileName = Path.Combine(Path.GetTempPath(), "vr-outside-" + Guid.NewGuid().ToString("N") + ".json");
+        handler.fileName = fileName;
+        handler.inputSetupDialog = source.GetComponentInChildren<InputSetupDialog>(true);
+        owner.SetActive(true);
+        var vr = owner.AddComponent<VRInputSettings>(); vr.enabled = false;
+        var cameraObject = new GameObject("Outside click camera", typeof(Camera));
+        var camera = cameraObject.GetComponent<Camera>();
+        try
+        {
+            Invoke(vr, "Activate", camera);
+            var view = typeof(VRInputSettings).GetField("view", Private).GetValue(vr);
+            var menu = (GameObject)view.GetType().GetField("home").GetValue(view);
+            void Open() { Invoke(vr, "OpenSettings"); Canvas.ForceUpdateCanvases(); }
+            void Sample(Ray ray, bool down = false, bool up = false) =>
+                Invoke(vr, "ProcessInputFrame", false, Vector2.zero, false, false, false, true, ray, down, up);
+            Ray Outside()
+            {
+                var page = (RectTransform)view.GetType().GetProperty("DismissalBounds").GetValue(view);
+                var origin = camera.transform.position + new Vector3(.2f, -.25f, 0);
+                var point = page.TransformPoint(page.rect.center + Vector2.right * page.rect.width * .65f);
+                return new Ray(origin, point - origin);
+            }
+
+            Open();
+            var capturedPage = (RectTransform)view.GetType().GetProperty("DismissalBounds").GetValue(view);
+            var outside = Outside();
+            Sample(outside, true);
+            camera.transform.rotation = Quaternion.Euler(0, 8, 0);
+            var jitter = new Ray(outside.origin + Vector3.right * .005f,
+                Quaternion.AngleAxis(.7f, Vector3.up) * outside.direction);
+            Sample(jitter, up: true);
+            string stage = Environment.GetEnvironmentVariable("DRIVE424_POINTER_RENDER");
+            if (!string.IsNullOrEmpty(stage))
+            {
+                camera.transform.rotation = Quaternion.identity;
+                CaptureSetup(camera, capturedPage, stage + "-outside", 1600, 1000);
+                CaptureSetup(camera, capturedPage, stage + "-outside", 390, 844);
+            }
+            Assert.That(menu.activeSelf, Is.False,
+                "A background XR trigger click must tolerate hand jitter and headset motion independently of mirror pixels.");
+
+            foreach (var direction in new[] { Vector3.back, Vector3.right, Vector3.down })
+            {
+                Open();
+                var miss = new Ray(outside.origin, direction);
+                Sample(miss);
+                Assert.That(menu.activeSelf, Is.True, "Pointing away alone must not close the menu.");
+                Sample(miss, true); Sample(miss, up: true);
+                Assert.That(menu.activeSelf, Is.False, "An explicit outside click also works when the ray misses the panel plane.");
+            }
+
+            Open(); outside = Outside();
+            Sample(outside, true);
+            Sample(new Ray(outside.origin, Quaternion.AngleAxis(12, Vector3.up) * outside.direction));
+            Sample(outside, up: true);
+            Assert.That(menu.activeSelf, Is.True, "A drag remains cancelled after returning to its start.");
+            Sample(outside, true); Invoke(vr, "OnApplicationFocus", false); Sample(outside, up: true);
+            Assert.That(menu.activeSelf, Is.True, "Focus transitions cancel an unfinished gesture.");
+            Sample(outside, true);
+            Invoke(vr, "ProcessInputFrame", false, Vector2.zero, false, false, false, false, outside, false, false);
+            Sample(outside, up: true);
+            Assert.That(menu.activeSelf, Is.True, "Losing the controller source cancels an unfinished gesture.");
+            var inside = RayTo(camera, menu.GetComponentsInChildren<Button>().Single(b => b.name == "Settings"));
+            Sample(inside, true); Sample(outside, up: true);
+            Assert.That(menu.activeSelf, Is.True, "Dragging out of a menu control must not dismiss.");
+            Sample(outside, true); Sample(inside, up: true);
+            Assert.That(menu.activeSelf, Is.True, "Releasing inside must not dismiss.");
+            Sample(outside, true);
+            menu.GetComponentsInChildren<Button>().Single(b => b.name == "Settings").onClick.Invoke();
+            Sample(outside, up: true);
+            Assert.That(menu.activeSelf, Is.True, "Changing the menu page cancels an unfinished gesture.");
+        }
+        finally
+        {
+            Invoke(vr, "Deactivate");
+            Object.DestroyImmediate(owner); Object.DestroyImmediate(source); Object.DestroyImmediate(cameraObject);
+            if (File.Exists(fileName)) File.Delete(fileName);
+        }
+        yield return new ExitPlayMode();
+    }
+
 #if ENABLE_INPUT_SYSTEM
     [UnityTest]
     public IEnumerator VrCarSetupKeepsKeyboardAssignmentOpenAcrossPresentationFrames() => VrCarSetupKeyboard(false);
