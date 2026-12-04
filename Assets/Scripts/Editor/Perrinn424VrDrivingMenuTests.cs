@@ -38,7 +38,7 @@ public class Perrinn424VrDrivingMenuTests
         var launcher = Object.FindObjectsOfType<Button>().Single(b => b.name == "Menu");
         var menu = launcher.transform.parent.Find("Desktop driving menu");
         launcher.onClick.Invoke();
-        foreach (string page in new[] { "Online session", "Display", "Car setup", "Keyboard", "Lap times", "Exit driving" })
+        foreach (string page in new[] { "Race starts", "Display", "Car setup", "Keyboard", "Lap times", "Exit driving" })
         {
             Find(menu, page).onClick.Invoke();
             Assert.That(menu.gameObject.activeSelf, Is.False, page);
@@ -59,12 +59,11 @@ public class Perrinn424VrDrivingMenuTests
         var dialog = handler.activeDialog;
         Find(dialog.transform, "Special tests  ›").onClick.Invoke();
         var section = dialog.transform.Find("Special tests section");
-        foreach (string page in new[] { "Replay bots  ›", "Graphics tests  ›", "Race starts  ›", "Test type" })
+        foreach (string page in new[] { "Graphics tests  ›", "Test type" })
         {
             Find(section, page).onClick.Invoke();
             yield return Escape(keyboard);
             Assert.That(section.gameObject.activeSelf, Is.True, page + " keeps special tests open");
-            Assert.That(section.Find("Replay bots").gameObject.activeSelf, Is.False);
             Assert.That(section.Find("Graphics tests").gameObject.activeSelf, Is.False);
             Assert.That(section.Find("Lap model options").gameObject.activeSelf, Is.False);
         }
@@ -94,7 +93,7 @@ public class Perrinn424VrDrivingMenuTests
             Invoke(vr, "OpenSettings");
             var view = typeof(VRInputSettings).GetField("view", Private).GetValue(vr);
             var home = Find(GameObject.Find("VR Menu Anchor").transform, "Back to driving").transform.parent.parent;
-            foreach (string page in new[] { "Online session", "Display", "Car setup", "Keyboard", "Lap times", "Exit driving" }) {
+            foreach (string page in new[] { "Race starts", "Display", "Car setup", "Keyboard", "Lap times", "Exit driving" }) {
                 Find(home, page).onClick.Invoke();
                 Assert.That(home.gameObject.activeSelf, Is.False);
                 Invoke(view, "NavigateBack");
@@ -158,7 +157,7 @@ public class Perrinn424VrDrivingMenuTests
     }
 
     [UnityTest]
-    public IEnumerator ReplayEntryClearsSpecialTestControlsAndReturnsFromItsSubpage()
+    public IEnumerator SpecialTestsKeepOnlyDrivingAndGraphicsControls()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
         string settings = Path.Combine(Path.GetTempPath(), "drive424-special-menu-" + System.Guid.NewGuid().ToString("N") + ".json");
@@ -177,31 +176,14 @@ public class Perrinn424VrDrivingMenuTests
         yield return null;
         Canvas.ForceUpdateCanvases();
         var section = dialog.Find("Special tests section");
-        var replay = Find(section, "Replay bots  ›");
-        var entry = LocalBounds(section, (RectTransform)replay.transform);
-        foreach (var button in section.GetComponentsInChildren<Button>())
-        {
-            if (button == replay) continue;
-            var other = LocalBounds(section, (RectTransform)button.transform);
-            other.xMin -= 8; other.xMax += 8; other.yMin -= 8; other.yMax += 8;
-            Assert.That(entry.Overlaps(other), Is.False, "Replay bots crowds " + button.name);
-        }
+        Assert.That(section.GetComponentsInChildren<Button>(true).Any(b => b.name == "Replay bots  ›" || b.name == "Race starts  ›"), Is.False);
+        CaptureSpecialMenu(Object.FindObjectsOfType<VRCamera>().Select(c => c.GetComponent<Camera>()).First(c => c.isActiveAndEnabled), dialog, "special-tests-menu");
         var cameraView = Object.FindObjectsOfType<VRCamera>().Select(c => c.GetComponent<Camera>()).First(c => c.isActiveAndEnabled);
-        CaptureSpecialMenu(cameraView, dialog, "special-tests-menu");
-        replay.onClick.Invoke();
-        Assert.That(section.Find("Lap plan").gameObject.activeSelf, Is.False);
-        Assert.That(replay.gameObject.activeSelf, Is.False);
-        Assert.That(Find(section, "Add bots").interactable, Is.False);
-        CaptureSpecialMenu(cameraView, dialog, "replay-bots-menu");
-        Find(section, "Back to special tests").onClick.Invoke();
-        Assert.That(section.Find("Lap plan").gameObject.activeSelf, Is.True);
-        Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject, Is.EqualTo(replay.gameObject));
         Find(section, "Test type").onClick.Invoke();
         Assert.That(section.Find("Lap model options").gameObject.activeSelf, Is.True);
         Find(section, "Graphics tests  ›").onClick.Invoke();
         Assert.That(section.Find("Lap model options").gameObject.activeSelf, Is.False);
         Assert.That(section.Find("Lap plan").gameObject.activeSelf, Is.False);
-        Assert.That(replay.gameObject.activeSelf, Is.False);
         Assert.That(Find(section, "Lighter graphics").interactable, Is.False);
         CaptureSpecialMenu(cameraView, dialog, "graphics-tests-menu");
         var graphicsButtons = section.GetComponentsInChildren<Button>();
@@ -215,12 +197,6 @@ public class Perrinn424VrDrivingMenuTests
         Find(section, "Back to special tests").onClick.Invoke();
         Assert.That(section.Find("Lap plan").gameObject.activeSelf, Is.True);
         Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject.name, Is.EqualTo("Graphics tests  ›"));
-        Find(section, "Race starts  ›").onClick.Invoke();
-        Assert.That(section.Find("Lap plan").gameObject.activeSelf, Is.False);
-        Assert.That(Find(section, "Add start").interactable, Is.False);
-        CaptureSpecialMenu(cameraView, dialog, "race-starts-unavailable");
-        Find(section, "Back to special tests").onClick.Invoke();
-        Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject.name, Is.EqualTo("Race starts  ›"));
         handler.CloseInputSetup();
         if (File.Exists(settings)) File.Delete(settings);
         yield return new ExitPlayMode();
@@ -555,28 +531,45 @@ public class Perrinn424VrDrivingMenuTests
         hatchButton.onClick.Invoke();
         Assert.That(hatch.Fitted && hatch.HeadrestFitted, Is.True);
 
-        Find(menu, "Online session").onClick.Invoke();
-        var sessionPage = menu.parent.Find("Session");
+        Find(menu, "Session").onClick.Invoke();
+        var sessionPage = menu.Find("Session choices");
         yield return null;
         Assert.That(sessionPage.gameObject.activeSelf, Is.True);
-        Assert.That(menu.gameObject.activeSelf, Is.False);
-        var join = Find(sessionPage, "Leave session");
-        Assert.That(join.GetComponentInChildren<Text>().text, Is.EqualTo("Join session"));
+        Assert.That(menu.gameObject.activeSelf, Is.True);
+        var join = Find(sessionPage, "Join session");
+        Assert.That(join.GetComponentInChildren<Text>().text, Is.EqualTo("Join session unavailable"));
         Assert.That(join.interactable, Is.False, "A solo launch without a delegated admission must request a new Drive.");
         AssertSessionPage(sessionPage);
-        CaptureSessionPage(sessionPage, "session-desktop-unavailable");
+        CaptureSessionPage(menu, "session-desktop-unavailable");
         using var sessionFixture = new SessionMenuFixture(car);
         yield return null; yield return null;
-        Assert.That(sessionPage.GetComponentsInChildren<Text>().Any(t => t.text == "Session connected"), Is.True);
-        Assert.That(sessionPage.GetComponentsInChildren<Text>().Any(t => t.text == "2 cars"), Is.True);
-        Assert.That(sessionPage.GetComponentsInChildren<Text>().Any(t => t.text == "1 car"), Is.True);
+        Assert.That(sessionPage.GetComponentsInChildren<Text>().Any(t => t.text == "Exit session"), Is.True);
+        Assert.That(sessionPage.GetComponentsInChildren<Text>().Any(t => t.text == "Silverstone · 2 cars"), Is.True);
+        Assert.That(sessionPage.GetComponentsInChildren<Text>().Any(t => t.text == "Le Mans · 1 car"), Is.True);
         Assert.That(join.interactable, Is.True);
+        var botEntry = menu.GetComponentsInChildren<Button>(true).Single(b => b.name == "Add bots");
+        Assert.That(botEntry.gameObject.activeSelf, Is.False);
+        sessionFixture.SetBotAdmin(true);
+        yield return null;
+        Assert.That(botEntry.gameObject.activeSelf, Is.True);
+        CaptureSessionPage(menu, "session-desktop-admin");
+        botEntry.onClick.Invoke();
+        var sessionControls = menu.parent.Find("Session controls");
+        Assert.That(menu.gameObject.activeSelf, Is.False);
+        Assert.That(sessionControls.Find("Add bots").gameObject.activeSelf, Is.True);
+        Find(sessionControls, "Back to Session").onClick.Invoke();
+        Assert.That(menu.gameObject.activeSelf, Is.True);
+        Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject, Is.EqualTo(botEntry.gameObject));
+        Find(menu, "Race starts").onClick.Invoke();
+        Assert.That(sessionControls.Find("Race starts").gameObject.activeSelf, Is.True);
+        Find(sessionControls, "Back to Session").onClick.Invoke();
+        Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject.name, Is.EqualTo("Race starts"));
         Find(sessionPage, "Back to menu").onClick.Invoke();
         Find(menu, "Back to driving");
         yield return null;
         Assert.That(Find(menu, "Autopilot: Off").GetComponentInChildren<Text>().text, Is.EqualTo("Autopilot · solo only"));
-        Find(menu, "Online session").onClick.Invoke();
-        CaptureSessionPage(sessionPage, "session-desktop-connected");
+        Find(menu, "Session").onClick.Invoke();
+        CaptureSessionPage(menu, "session-desktop-connected");
         join.onClick.Invoke();
         Assert.That(join.GetComponentInChildren<Text>().text, Is.EqualTo("Join session"));
         Assert.That(autopilot.CanActivate, Is.True);
@@ -584,11 +577,11 @@ public class Perrinn424VrDrivingMenuTests
         Time.timeScale = .3f;
         yield return null; yield return null;
         Assert.That(Time.timeScale, Is.EqualTo(.3f));
-        CaptureSessionPage(sessionPage, "session-desktop-solo");
+        CaptureSessionPage(menu, "session-desktop-solo");
         join.onClick.Invoke();
         Assert.That(Time.timeScale, Is.EqualTo(1));
         Assert.That(autopilot.CanActivate, Is.False);
-        Assert.That(join.GetComponentInChildren<Text>().text, Is.EqualTo("Leave session"));
+        Assert.That(join.GetComponentInChildren<Text>().text, Is.EqualTo("Joining session…"));
         join.onClick.Invoke();
         Find(sessionPage, "Back to menu").onClick.Invoke();
         Assert.That(menu.gameObject.activeSelf, Is.True);
@@ -628,16 +621,23 @@ public class Perrinn424VrDrivingMenuTests
             Click(vr, headsetCamera, Find(anchor, "Menu"));
             var desktopActions = menu.GetComponentsInChildren<Button>(true).Select(item => item.name).ToArray();
             Assert.That(desktopActions, Does.Contain("Connect to PERRINN"));
-            Assert.That(desktopActions, Does.Contain("Replay"));
-            var displayActions = desktopActions.Where(name => name != "Connect to PERRINN" && name != "Replay");
+            Assert.That(desktopActions, Does.Contain("Enter replay mode"));
+            var displayActions = desktopActions.Where(name => name != "Connect to PERRINN" && name != "Enter replay mode");
             var vrActions = vrMenu.GetComponentsInChildren<Button>(true).Select(item => item.name).ToArray();
             Assert.That(vrActions, Does.Contain("Recenter view"));
             Assert.That(vrActions.Where(name => name != "Recenter view"), Is.EqualTo(displayActions));
-            Click(vr, headsetCamera, Find(vrMenu, "Online session"));
-            var vrSession = anchor.Find("VR Menu/Session");
+            Click(vr, headsetCamera, Find(vrMenu, "Session"));
+            var vrSession = vrMenu.Find("Session choices");
             Assert.That(vrSession.gameObject.activeSelf, Is.True);
             AssertSessionPage(vrSession);
-            CaptureSessionPage(vrSession, "session-vr");
+            CaptureSessionPage(vrMenu, "session-vr");
+            Click(vr, headsetCamera, Find(vrSession, "Race starts"));
+            var vrControls = anchor.Find("VR Menu/Session controls");
+            Assert.That(vrMenu.gameObject.activeSelf, Is.False);
+            Assert.That(vrControls.Find("Race starts").gameObject.activeSelf, Is.True);
+            Click(vr, headsetCamera, Find(vrControls, "Back to Session"));
+            Assert.That(vrMenu.gameObject.activeSelf, Is.True);
+            Assert.That(UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject.name, Is.EqualTo("Race starts"));
             Click(vr, headsetCamera, Find(vrSession, "Back to menu"));
             Assert.That(vrMenu.gameObject.activeSelf, Is.True);
             Click(vr, headsetCamera, Find(vrMenu, "Back to driving"));
@@ -979,6 +979,15 @@ public class Perrinn424VrDrivingMenuTests
             recovery.GetType().GetField("authorityUntil", hidden).SetValue(recovery, Drive424PairClient.Now + 60);
             Drive424LiveRuntime.Attach(car, admission, "Driver", "blue", connection);
         }
+        public void SetBotAdmin(bool admin)
+        {
+            connection.Replay.Refresh();
+            var body = System.Text.Encoding.UTF8.GetBytes("{\"id\":0,\"admin\":" + (admin ? "true" : "false") + ",\"available\":7,\"count\":0}");
+            var packet = new byte[5 + body.Length + Drive424PairProtocol.Mac];
+            packet[0] = 68; packet[1] = 52; packet[2] = 83; packet[3] = 49; packet[4] = 9; body.CopyTo(packet, 5);
+            Drive424PairProtocol.Sign(packet, new byte[32]);
+            Assert.That(connection.Replay.Observe(packet), Is.True);
+        }
         public void Dispose() { connection.Dispose(); receiver.Dispose(); }
     }
 
@@ -986,7 +995,7 @@ public class Perrinn424VrDrivingMenuTests
     {
         Canvas.ForceUpdateCanvases();
         var buttons = page.GetComponentsInChildren<Button>();
-        Assert.That(buttons.Length, Is.EqualTo(2));
+        Assert.That(buttons.Length, Is.GreaterThanOrEqualTo(4));
         foreach (var button in buttons) {
             var bounds = LocalBounds(page, (RectTransform)button.transform);
             Assert.That(button.GetComponent<Perrinn424.UI.DrivingMenuBackButton>() ? ((RectTransform)button.transform).rect.height : bounds.height, Is.GreaterThanOrEqualTo(44));
@@ -996,32 +1005,47 @@ public class Perrinn424VrDrivingMenuTests
                     "Session control overlaps " + text.text);
             }
         }
-        Assert.That(LocalBounds(page, (RectTransform)buttons[0].transform)
-            .Overlaps(LocalBounds(page, (RectTransform)buttons[1].transform)), Is.False);
+        for (int i = 0; i < buttons.Length; i++)
+            for (int j = i + 1; j < buttons.Length; j++)
+                Assert.That(LocalBounds(page, (RectTransform)buttons[i].transform)
+                    .Overlaps(LocalBounds(page, (RectTransform)buttons[j].transform)), Is.False);
     }
 
     static void CaptureSessionPage(Transform page, string name)
     {
-        var copy = Object.Instantiate(page.gameObject);
-        var canvas = new GameObject("Session capture", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
-        var cameraObject = new GameObject("Session capture camera", typeof(Camera));
-        canvas.layer = 31;
-        var camera = cameraObject.GetComponent<Camera>();
-        camera.clearFlags = CameraClearFlags.SolidColor;
-        camera.backgroundColor = new Color32(14, 20, 25, 255);
-        camera.cullingMask = 1 << 31;
-        camera.nearClipPlane = .01f;
-        try {
-            copy.transform.SetParent(canvas.transform, false);
-            var rect = (RectTransform)copy.transform;
-            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f;
-            rect.anchoredPosition = Vector2.zero; rect.localScale = Vector3.one;
-            foreach (var item in copy.GetComponentsInChildren<Transform>()) item.gameObject.layer = 31;
-            var surface = canvas.GetComponent<Canvas>();
-            surface.renderMode = RenderMode.ScreenSpaceCamera; surface.worldCamera = camera; surface.planeDistance = 1;
-            canvas.GetComponent<CanvasScaler>().scaleFactor = 1.25f;
-            Capture(camera, name);
-        } finally { Object.DestroyImmediate(canvas); Object.DestroyImmediate(cameraObject); }
+        string output = System.Environment.GetEnvironmentVariable("DRIVE424_MENU_PROOF");
+        if (string.IsNullOrEmpty(output)) return;
+        foreach (var size in new[] { new Vector2Int(1440, 1000), new Vector2Int(390, 844) }) {
+            var copy = Object.Instantiate(page.gameObject);
+            var canvas = new GameObject("Session capture", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            canvas.layer = 31;
+            var cameraObject = new GameObject("Session capture camera", typeof(Camera));
+            var camera = cameraObject.GetComponent<Camera>();
+            var texture = new RenderTexture(size.x, size.y, 24);
+            var pixels = new Texture2D(size.x, size.y, TextureFormat.RGB24, false);
+            var active = RenderTexture.active;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color32(14, 20, 25, 255);
+            camera.cullingMask = 1 << 31; camera.nearClipPlane = .01f;
+            try {
+                copy.transform.SetParent(canvas.transform, false);
+                var rect = (RectTransform)copy.transform;
+                rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f;
+                rect.anchoredPosition = Vector2.zero; rect.localScale = Vector3.one;
+                foreach (var item in copy.GetComponentsInChildren<Transform>(true)) item.gameObject.layer = 31;
+                var surface = canvas.GetComponent<Canvas>();
+                surface.renderMode = RenderMode.ScreenSpaceCamera; surface.worldCamera = camera; surface.planeDistance = 1;
+                canvas.GetComponent<CanvasScaler>().scaleFactor = Mathf.Min(1.25f, (size.x - 32f) / rect.rect.width, (size.y - 32f) / rect.rect.height);
+                camera.targetTexture = texture; Canvas.ForceUpdateCanvases(); camera.Render(); RenderTexture.active = texture;
+                pixels.ReadPixels(new Rect(0, 0, size.x, size.y), 0, 0); pixels.Apply();
+                Directory.CreateDirectory(output);
+                File.WriteAllBytes(Path.Combine(output, name + "-" + size.x + ".png"), pixels.EncodeToPNG());
+            } finally {
+                RenderTexture.active = active; camera.targetTexture = null;
+                Object.DestroyImmediate(texture); Object.DestroyImmediate(pixels);
+                Object.DestroyImmediate(canvas); Object.DestroyImmediate(cameraObject);
+            }
+        }
     }
 
     static void Capture(Camera camera, string name)

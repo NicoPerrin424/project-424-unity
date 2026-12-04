@@ -29,7 +29,7 @@ public class Perrinn424FocusedMenuTests
             Assert.That(homeActions.Skip(homeActions.Length - 2), Is.EqualTo(new[] { "Reset simulation", "Exit driving" }));
             foreach (var expected in new[] {
                 new[] { "Car", "Car setup", "Hatch & headrest off" },
-                new[] { "Session", "Online session", "Lap times" },
+                new[] { "Session", "Join session", "Lap times", "Race starts" },
                 new[] { "Settings", "Controls & inputs", "Display", "Keyboard" } })
             {
                 var opener = Find(root, expected[0]); opener.onClick.Invoke();
@@ -53,14 +53,41 @@ public class Perrinn424FocusedMenuTests
         using (var fixture = new MenuFixture(false))
         {
             Find(fixture.Root, "Session").onClick.Invoke();
-            var replay = Find(fixture.Root, "Replay");
+            var replay = Find(fixture.Root, "Enter replay mode");
             var rect = ((RectTransform)replay.transform).rect;
             fixture.Call("SetReplayUnavailable", true);
-            Assert.That(replay.GetComponentInChildren<Text>().text, Is.EqualTo("Replay unavailable"));
+            Assert.That(replay.GetComponentInChildren<Text>().text, Is.EqualTo("Enter replay mode unavailable"));
             Assert.That(((RectTransform)replay.transform).rect, Is.EqualTo(rect));
             Assert.That(fixture.Root.GetComponentsInChildren<Button>().Select(b => b.name), Does.Not.Contain("Retry"));
             fixture.Call("SetReplayUnavailable", false);
-            Assert.That(replay.GetComponentInChildren<Text>().text, Is.EqualTo("Replay"));
+            Assert.That(replay.GetComponentInChildren<Text>().text, Is.EqualTo("Enter replay mode"));
+        }
+    }
+
+    [Test]
+    public void SessionUsesDirectActionsAndHidesBotsWithoutAdminPermission()
+    {
+        using (var fixture = new MenuFixture(false)) {
+            Find(fixture.Root, "Session").onClick.Invoke();
+            var join = Find(fixture.Root, "Join session");
+            var replay = Find(fixture.Root, "Enter replay mode");
+            Assert.That(join.transform.GetComponentsInChildren<Text>().Any(t => t.text == "›"), Is.False);
+            Assert.That(replay.transform.GetComponentsInChildren<Text>().Any(t => t.text == "›"), Is.False);
+            join.onClick.Invoke(); Assert.That(fixture.LastAction, Is.EqualTo("online"));
+            replay.onClick.Invoke(); Assert.That(fixture.LastAction, Is.EqualTo("replay"));
+            var bots = fixture.Root.GetComponentsInChildren<Button>(true).Single(b => b.name == "Add bots");
+            var bounds = Bounds(fixture.Root, join);
+            fixture.Call("SetSessionState", "Join session", false, false, null, false);
+            Assert.That(bots.gameObject.activeSelf, Is.False);
+            Assert.That(join.interactable, Is.False);
+            fixture.Call("SetSessionState", "Exit session", true, true, new[] { 0, 2, 1, 0 }, false);
+            Assert.That(bots.gameObject.activeSelf, Is.True);
+            Assert.That(join.GetComponentInChildren<Text>().text, Is.EqualTo("Exit session"));
+            Assert.That(Bounds(fixture.Root, join), Is.EqualTo(bounds));
+            bots.onClick.Invoke(); Assert.That(fixture.LastAction, Is.EqualTo("bots"));
+            Find(fixture.Root, "Race starts").onClick.Invoke(); Assert.That(fixture.LastAction, Is.EqualTo("races"));
+            fixture.Call("SetSessionState", "Join session unavailable", true, false, null, true);
+            Assert.That(fixture.Root.GetComponentsInChildren<Text>().Any(t => t.text == "Silverstone · unavailable"), Is.True);
         }
     }
 
@@ -253,7 +280,7 @@ public class Perrinn424FocusedMenuTests
                 style, Root, new Rect(0, 80, 512, 0), 64f, 20f, 26f,
                 action("resume"), action("autopilot"), action("hatch"), action("reset"), action("controls"),
                 action("guide"), action("laps"), action("confirm-exit"), vr ? action("recenter") : null,
-                action("setup"), action("display"), action("online"), vr ? null : action("replay"), vr ? null : action("connect")
+                action("setup"), action("display"), action("online"), vr ? null : action("replay"), vr ? null : action("connect"), action("bots"), action("races")
             });
         }
         public T Property<T>(string name) => (T)menu.GetType().GetProperty(name).GetValue(menu);

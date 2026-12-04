@@ -38,7 +38,10 @@ namespace Perrinn424.UI
         readonly Dictionary<RectTransform, Vector2> groupPositions = new Dictionary<RectTransform, Vector2>();
         float headerClearance = -1;
         readonly Dictionary<Button, Color> inks = new Dictionary<Button, Color>();
-        readonly Button autopilot, hatch, reset, controls, replayButton;
+        readonly Button autopilot, hatch, reset, controls, replayButton, sessionButton, botsButton;
+        static readonly string[] SessionCircuits = { "Nordschleife", "Silverstone", "Le Mans", "Goodwood" };
+        readonly Text[] sessionCounts = new Text[SessionCircuits.Length];
+        public bool SessionOpen => Group == "Session" && groups["Session"].activeInHierarchy;
         readonly Text autopilotLabel, hatchLabel;
         readonly DrivingMenuSwitch switchGraphic;
         bool autopilotFailed;
@@ -53,7 +56,8 @@ namespace Perrinn424.UI
             float columnGap, UnityAction resume, UnityAction toggleAutopilot, UnityAction toggleHatch,
             UnityAction resetSimulation, UnityAction settings, UnityAction guide, UnityAction lapTimes,
             UnityAction confirmExit, UnityAction recenter = null, UnityAction setup = null, UnityAction display = null,
-            UnityAction session = null, UnityAction replay = null, UnityAction connect = null)
+            UnityAction session = null, UnityAction replay = null, UnityAction connect = null,
+            UnityAction bots = null, UnityAction races = null)
         {
             this.style = style; this.parent = parent; this.area = area; height = rowHeight; gap = rowGap;
             brand = style.Label(parent, "PERRINN 424", area.x, 22, area.width, 40, 23, Color.white, FontStyle.Bold);
@@ -93,9 +97,20 @@ namespace Perrinn424.UI
             EndGroup("Car", ref y); bottom = Mathf.Max(bottom, y - gap);
 
             y = StartGroup("Session");
+            if (session != null) sessionButton = Add(groups["Session"].transform, "Join session", ref y, session);
             if (lapTimes != null) Add(groups["Session"].transform, "Lap times", ref y, lapTimes, navigation: true);
-            if (session != null) Add(groups["Session"].transform, "Online session", ref y, session, navigation: true);
-            if (replay != null) replayButton = Add(groups["Session"].transform, "Replay", ref y, replay, navigation: true);
+            if (replay != null) replayButton = Add(groups["Session"].transform, "Enter replay mode", ref y, replay);
+            if (bots != null) {
+                botsButton = Add(groups["Session"].transform, "Add bots", ref y, bots, navigation: true);
+                botsButton.gameObject.SetActive(false);
+            }
+            if (races != null) Add(groups["Session"].transform, "Race starts", ref y, races, navigation: true);
+            for (int i = 0; i < SessionCircuits.Length; i++) {
+                var count = style.Label(groups["Session"].transform, SessionCircuits[i] + " · —", 14, y, area.width - 28, 28, 19, Muted);
+                sessionCounts[i] = count;
+                groupPositions.Add(count.rectTransform, count.rectTransform.anchoredPosition);
+                y += 30;
+            }
             EndGroup("Session", ref y); bottom = Mathf.Max(bottom, y - gap);
 
             y = StartGroup("Settings");
@@ -185,6 +200,11 @@ namespace Perrinn424.UI
             if (Group == null) return false;
             var entry = entries[Group]; ShowHome(); Selected = entry; Select(); return true;
         }
+        public void RestoreSelection()
+        {
+            if (Selected && Selected.gameObject.activeInHierarchy && EventSystem.current)
+                EventSystem.current.SetSelectedGameObject(Selected.gameObject);
+        }
         void Select()
         {
             if (Selected && Selected.transition != Selectable.Transition.None && EventSystem.current)
@@ -198,7 +218,27 @@ namespace Perrinn424.UI
         }
         public void SetAutopilotResult(bool succeeded) { autopilotFailed = !succeeded; }
         public void SetControlsUnavailable(bool unavailable) => Feedback(controls, "Controls & inputs", unavailable);
-        public void SetReplayUnavailable(bool unavailable) { if (replayButton) Feedback(replayButton, "Replay", unavailable); }
+        public void SetReplayUnavailable(bool unavailable) { if (replayButton) Feedback(replayButton, "Enter replay mode", unavailable); }
+        public void SetSessionState(string label, bool enabled, bool admin, int[] counts, bool unavailable)
+        {
+            if (sessionButton) {
+                sessionButton.GetComponentInChildren<Text>().text = label;
+                sessionButton.interactable = enabled;
+                inks[sessionButton] = label.Contains("unavailable") || label.Contains("failed") || label.Contains("unconfirmed") ? Error : Color.white;
+            }
+            if (botsButton) {
+                if (!admin && Selected == botsButton) Selected = sessionButton;
+                if (!admin && EventSystem.current && EventSystem.current.currentSelectedGameObject == botsButton.gameObject)
+                    EventSystem.current.SetSelectedGameObject(sessionButton.gameObject);
+                botsButton.gameObject.SetActive(admin);
+            }
+            for (int i = 0; i < sessionCounts.Length; i++) {
+                sessionCounts[i].text = SessionCircuits[i] + " · " + (counts == null ? unavailable ? "unavailable" : "—"
+                    : counts[i] + (counts[i] == 1 ? " car" : " cars"));
+                sessionCounts[i].gameObject.name = SessionCircuits[i] + (unavailable ? " availability unavailable" : " availability");
+                sessionCounts[i].color = unavailable ? Error : Muted;
+            }
+        }
         void Feedback(Button button, string label, bool unavailable)
         {
             button.GetComponentInChildren<Text>().text = label + (unavailable ? " unavailable" : "");

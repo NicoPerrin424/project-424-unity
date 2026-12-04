@@ -119,7 +119,8 @@ namespace VehiclePhysics.UI
             var menuStyle = new DrivingMenuStyle(material);
             menuActions = new DrivingMenu(menuStyle, home.transform, new Rect(48, 80, 724, 0), 64, 20, 26,
                 close, toggleAutopilot, toggleHatch, reset, controls, () => ShowGuide(true),
-                timing ? (UnityAction)OpenLapTimes : null, () => ShowExitConfirmation(true), recenter, () => ShowSetup(true), () => ShowDisplay(true), () => ShowSession(true));
+                timing ? (UnityAction)OpenLapTimes : null, () => ShowExitConfirmation(true), recenter, () => ShowSetup(true), () => ShowDisplay(true), () => session.Toggle(),
+                bots: () => ShowSession(true, true), races: () => ShowSession(true, false));
             float panelHeight = menuActions.Bottom + 48;
             ((RectTransform)home.transform).sizeDelta = new Vector2(820, panelHeight);
             ((RectTransform)home.transform).anchoredPosition=new Vector2(0,-(850-panelHeight)/2);
@@ -137,7 +138,7 @@ namespace VehiclePhysics.UI
             display = new DrivingDisplayView(menuStyle, ui.transform, () => ShowDisplay(false));
             display.Root.anchoredPosition = new Vector2(0, -(850 - DrivingDisplayView.Height) / 2f);
             pages.Add(display.Root, display.Buttons);
-            session = new DrivingSessionView(menuStyle, ui.transform, () => ShowSession(false));
+            session = new DrivingSessionView(menuStyle, ui.transform, menuActions, () => ShowSession(false));
             session.Root.anchoredPosition = new Vector2(0, -(850 - DrivingSessionView.Height) / 2f);
             pages.Add(session.Root, session.Buttons);
 
@@ -331,10 +332,11 @@ namespace VehiclePhysics.UI
             || dialog.gameObject.activeSelf) && !dialog.wheelDetectDialog.gameObject.activeSelf
             && !dialog.pedalDetectDialog.gameObject.activeSelf && !dialog.buttonDetectDialog.gameObject.activeSelf;
 
-        void ShowSession(bool show)
+        void ShowSession(bool show, bool bots = false)
         {
-            if (show) session.Open(); else session.Close();
+            if (show) { if (bots) session.OpenBots(); else session.OpenRaces(); } else session.Close();
             home.SetActive(!show);
+            if (!show) menuActions.RestoreSelection();
         }
 
         void ShowDisplay(bool show)

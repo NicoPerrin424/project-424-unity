@@ -64,7 +64,8 @@ namespace Perrinn424.UI
             style.Fill(menu, DrivingMenu.Background, true);
             menuActions = new DrivingMenu(style, menu, new Rect(22, 64, 356, 0), 52, 10, 12,
                 Close, ToggleAutopilot, ToggleHatch, ResetSimulation, OpenSettings, OpenGuide,
-                timer ? (UnityEngine.Events.UnityAction)OpenLapTimes : null, OpenExitConfirmation, setup: OpenSetup, display: OpenDisplay, session: OpenSession,
+                timer ? (UnityEngine.Events.UnityAction)OpenLapTimes : null, OpenExitConfirmation, setup: OpenSetup, display: OpenDisplay, session: () => session.Toggle(),
+                bots: () => OpenSession(true), races: () => OpenSession(false),
 #if UNITY_EDITOR
                 connect: () => Drive424EditorConnection.Toggle?.Invoke(),
 #endif
@@ -97,7 +98,7 @@ namespace Perrinn424.UI
             carSetup=new CarSetupView(style,overlay.transform,ReturnToMenu);Center(carSetup.Root);
             display = new DrivingDisplayView(style, overlay.transform, ReturnToMenu);
             Center(display.Root);
-            session = new DrivingSessionView(style, overlay.transform, ReturnToMenu);
+            session = new DrivingSessionView(style, overlay.transform, menuActions, ReturnToMenu);
             Center(session.Root);
 
             if (inputSettings.inputSetupDialog)
@@ -267,7 +268,11 @@ namespace Perrinn424.UI
             VRDrivingActions.ExitDriving();
         }
 
-        void OpenSession() { Show(session.Root, session.Back); session.Open(); }
+        void OpenSession(bool bots)
+        {
+            Show(session.Root, null);
+            if (bots) session.OpenBots(); else session.OpenRaces();
+        }
         void OpenDisplay() { display.Open(); Show(display.Root, display.Back); }
         void OpenSetup(){carSetup.Open();Show(carSetup.Root,carSetup.Back);}
         void OpenGuide() { guide.Refresh(); Show(guide.Root, guide.Back); }
@@ -325,7 +330,7 @@ namespace Perrinn424.UI
         static void Select(Button button)
         {
             if (EventSystem.current != null)
-                EventSystem.current.SetSelectedGameObject(button.gameObject);
+                EventSystem.current.SetSelectedGameObject(button ? button.gameObject : null);
         }
 
         static void Center(RectTransform rect)

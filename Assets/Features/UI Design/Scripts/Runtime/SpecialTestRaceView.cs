@@ -51,7 +51,7 @@ namespace VehiclePhysics.UI
             pageLabel = style.Label(panel, "", 244, 552, 332, 44, 21, DrivingMenuStyle.Muted, alignment: TextAnchor.MiddleCenter);
             next = style.Button(panel, "Next starts", 592, 552, 196, 44, () => { page++; Refresh(); });
             next.GetComponentInChildren<Text>().text = "Next";
-            back = DrivingMenuBackButton.Create(style, panel, () => Hide(), "Back to special tests");
+            back = DrivingMenuBackButton.Create(style, panel, () => Hide(), "Back to Session");
             panel.gameObject.SetActive(false);
         }
         internal void Open()
