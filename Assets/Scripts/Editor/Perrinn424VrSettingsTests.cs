@@ -758,11 +758,11 @@ public class Perrinn424VrSettingsTests
             Click(vr, camera, launch);
             Assert.That(Time.timeScale, Is.EqualTo(.5f));
             Assert.That(AudioListener.pause, Is.False, "Menu navigation must keep simulation audio playing.");
-            Assert.That(manager.runtime.disableForceFeedback, Is.True);
-            var reset = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Re-center VR headset position");
-            var home = reset.transform.parent.gameObject;
+            Assert.That(manager.runtime.disableForceFeedback, Is.EqualTo(oldFFB), "The ordinary menu preserves wheel feedback.");
+            var reset = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Recenter view");
+            var home = reset.transform.parent.parent.gameObject;
             foreach (string action in new[] { "Autopilot: Off", "Hatch & headrest off", "Reset simulation" })
-                Assert.That(home.GetComponentsInChildren<Button>().Single(b => b.name == action).IsInteractable(), Is.False,
+                Assert.That(home.GetComponentsInChildren<Button>(true).Single(b => b.name == action).IsInteractable(), Is.False,
                     "Unavailable vehicle actions must not be clickable.");
             var panel = (RectTransform)home.transform;
             var pose = camera.transform.localRotation;
@@ -829,9 +829,13 @@ public class Perrinn424VrSettingsTests
             Assert.That(cursor.gameObject.activeSelf, Is.False);
             Invoke(vr, "ProcessPointer", RayTo(camera, reset), false, true);
             Assert.That(recenterClicks, Is.EqualTo(1), "Losing focus cancels a pending click.");
-            var controls = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings");
+            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings"));
+            Assert.That(handler.isSetupOpen, Is.False, "The Settings group does not open controls by itself.");
+            var controls = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Controls & inputs");
             Click(vr, camera, controls);
             Assert.That(handler.activeDialog, Is.SameAs(dialog));
+            Invoke(vr, "UpdateForceFeedback");
+            Assert.That(manager.runtime.disableForceFeedback, Is.True, "Controls configuration retains its feedback hold.");
             Assert.That(handler.OpenInputSetup(), Is.False, "Repeated open must not register another user.");
             Assert.That(manager.users.Count, Is.EqualTo(1));
             yield return null;
@@ -961,7 +965,7 @@ public class Perrinn424VrSettingsTests
             Invoke(dialog, "Update");
             float configuredRange = manager.settings.physicalWheelRange;
             Click(vr, camera, Choice("Special tests  ›"));
-            Click(vr, camera, Choice("Save & back to menu"));
+            Click(vr, camera, Choice("Save controls"));
             yield return null;
             Invoke(vr, "UpdatePresentation");
             Assert.That(handler.isSetupOpen, Is.False);
@@ -969,6 +973,9 @@ public class Perrinn424VrSettingsTests
             Assert.That(Time.timeScale, Is.EqualTo(.5f), "Saving from the menu preserves the running speed.");
             Assert.That(AudioListener.pause, Is.False, "Menu navigation must keep simulation audio playing.");
             Assert.That(home.activeSelf, Is.True);
+            Invoke(vr, "UpdateForceFeedback");
+            Assert.That(manager.runtime.disableForceFeedback, Is.EqualTo(oldFFB), "Saving releases the controls feedback hold.");
+            Click(vr, camera, home.GetComponentsInChildren<Button>().Single(b => b.name == "Back to menu"));
             Click(vr, camera, home.GetComponentsInChildren<Button>().Single(b => b.name == "Back to driving"));
             Assert.That(Time.timeScale, Is.EqualTo(.5f), "Closing the menu must preserve the running speed.");
             Assert.That(AudioListener.pause, Is.False);
@@ -991,8 +998,11 @@ public class Perrinn424VrSettingsTests
             Assert.That(handler.hasSavedSetup, Is.True);
             Assert.That(manager.settings.physicalWheelRange, Is.EqualTo(configuredRange));
             Assert.That(JsonUtility.ToJson(manager.customizableMapping), Does.Contain("Vr test wheel"));
+            var previousAnchor = anchor;
             Invoke(vr, "Activate", camera);
             vr.enabled = false;
+            anchor = handler.presentationOverride.GetComponentsInParent<Transform>(true).Single(t => t.name == "VR Menu Anchor");
+            Assert.That(anchor, Is.Not.SameAs(previousAnchor), "Reactivating VR creates fresh menu targets.");
             Assert.That(handler.OpenInputSetup(), Is.True, "The I-key entry point must use the VR override.");
             Invoke(vr, "UpdatePresentation");
             Assert.That(Time.timeScale, Is.EqualTo(.5f));
@@ -1003,10 +1013,12 @@ public class Perrinn424VrSettingsTests
             Invoke(vr, "UpdatePresentation");
             Assert.That(handler.saveError, Is.Not.Null);
             Assert.That(Time.timeScale, Is.EqualTo(.5f), "Failed saving leaves the running speed unchanged.");
-            var retry = handler.presentationOverride.transform.parent.parent.GetComponentsInChildren<Button>()
-                .Single(b => b.name == "Settings");
+            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings"));
+            Assert.That(handler.saveError, Is.Not.Null, "Group navigation preserves an unsuccessful save.");
+            var reopen = anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Controls & inputs");
+            Assert.That(reopen.GetComponentInChildren<Text>().text, Is.EqualTo("Controls & inputs unavailable"));
             handler.fileName = path;
-            Click(vr, camera, retry);
+            Click(vr, camera, reopen);
             Assert.That(handler.saveError, Is.Null);
             Click(vr, camera, handler.activeDialog.brakeSetup.button);
             Assert.That(handler.activeDialog.pedalDetectDialog.gameObject.activeSelf, Is.True);
@@ -1192,6 +1204,9 @@ public class Perrinn424VrSettingsTests
         }
         // The hardware network listener belongs to the driving installation.
         foreach (var provider in Object.FindObjectsOfType<Perrinn424.DynismaInputProvider>()) provider.enabled = false;
+        foreach (var behaviour in Object.FindObjectsOfType<MonoBehaviour>(true))
+            if (behaviour.GetType().Name == "MotionSystemsPlatform" || behaviour.GetType().Name == "TelemetryLapWriter")
+                behaviour.enabled = false;
         yield return new EnterPlayMode();
         yield return null;
         var handler = Object.FindObjectOfType<InputSetupHandler>();
@@ -1210,6 +1225,8 @@ public class Perrinn424VrSettingsTests
             yield return null;
             Capture(camera, "driver-menu");
             Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings"));
+            Assert.That(handler.isSetupOpen, Is.False);
+            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Controls & inputs"));
             yield return null;
             var corners = new Vector3[4];
             ((RectTransform)handler.activeDialog.transform).GetWorldCorners(corners);
@@ -1242,7 +1259,8 @@ public class Perrinn424VrSettingsTests
             for (int i = 0; i < baseline.Length; i++)
                 Assert.That(surfaces.groundMaterials[i].grip, Is.EqualTo(baseline[i] * .8f).Within(1e-6));
             Assert.That(surfaces.fallback.grip, Is.EqualTo(fallback * .8f).Within(1e-6));
-            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings"));
+            Assert.That(handler.isSetupOpen, Is.False, "Activating or stopping a special test returns to the menu.");
+            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Controls & inputs"));
             Click(vr, camera, SettingsButton("Special tests  ›"));
             Assert.That(SettingsButton("Test type").IsInteractable(), Is.False);
             Assert.That(SettingsButton("Steering test logging").IsInteractable(), Is.False);
@@ -1252,7 +1270,8 @@ public class Perrinn424VrSettingsTests
             Assert.That(surfaces.groundMaterials.Select(surface => surface.grip), Is.EqualTo(baseline));
             Assert.That(surfaces.fallback.grip, Is.EqualTo(fallback));
 
-            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Settings"));
+            Assert.That(handler.isSetupOpen, Is.False, "Activating or stopping a special test returns to the menu.");
+            Click(vr, camera, anchor.GetComponentsInChildren<Button>().Single(b => b.name == "Controls & inputs"));
             Click(vr, camera, handler.activeDialog.steeringSetup.button);
             yield return null;
             Capture(camera, "driver-steering");
@@ -1333,9 +1352,10 @@ public class Perrinn424VrSettingsTests
         if (vr != null)
         {
             Invoke(vr, "UpdatePresentation");
-            var target = Object.FindObjectsOfType<Button>().First(b => b.IsActive() && b.IsInteractable()
-                && b.GetComponentInParent<Canvas>().renderMode == RenderMode.WorldSpace);
-            Invoke(vr, "ProcessPointer", RayTo(camera, target), false, false);
+            var view = typeof(VRInputSettings).GetField("view", Private).GetValue(vr);
+            var page = (Transform)view.GetType().GetProperty("Page").GetValue(view);
+            var target = page.GetComponentsInChildren<Button>().First(b => b.IsActive() && b.IsInteractable());
+            Invoke(vr, "ProcessControllerPointer", RayTo(camera, target), false, false);
         }
         Canvas.ForceUpdateCanvases();
         var cursor = Object.FindObjectOfType<VRSettingsCursor>();
