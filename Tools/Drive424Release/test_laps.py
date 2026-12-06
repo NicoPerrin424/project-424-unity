@@ -86,6 +86,44 @@ class LapDiscoveryTests(unittest.TestCase):
         self.assertNotIn('driveBest', self.store.history('driver', self.competitions, lambda: True, drive=drive))
         self.assertNotIn('driveBest', self.store.history('driver', self.competitions))
 
+    def test_latest_completed_lap_is_checked_even_when_slower_or_invalid(self):
+        drive = ('c'*32, 'nordschleife', 'd'*20)
+        for number, seconds, patch in [(1, 400, {}), (2, 405, {}), (3, 390, {'collisionObserved': True})]:
+            self.lap(number, lapTime=seconds, timeStamp=1794038400+number,
+                     towVersion=1, towPeak=0, towCount=1, **patch).with_suffix('.tow').write_bytes(b'\0'*4)
+            result = self.store.history('driver', self.competitions, drive=drive)
+            self.assertTrue(result['complete'])
+            self.assertEqual(result['driveLatest']['lapId'], format(number, '032x'))
+            self.assertEqual(result['driveBest']['lapId'], format(1, '032x'))
+        self.assertEqual(result['driveLatest']['reason'], 'Collision during lap')
+        self.lap(4, sessionId='0'*32, timeStamp=1794038500)
+        self.lap(5, releaseId='f'*20, timeStamp=1794038501)
+        self.lap(6, accountUid='other', timeStamp=1794038502)
+        result = self.store.history('driver', self.competitions, drive=drive)
+        self.assertEqual(result['driveLatest']['lapId'], format(3, '032x'))
+        for number in range(7, 505):self.lap(number)
+        result = self.store.history('driver', self.competitions, drive=drive)
+        self.assertFalse(result['complete'])
+        self.assertNotIn('driveLatest', result, 'partial scans cannot select a completed lap')
+
+    def test_live_practice_recording_is_visible_without_a_competition_or_multiplayer_session(self):
+        from unittest.mock import Mock
+        for number, track in enumerate(('nordschleife', 'silverstone', 'le-mans', 'spa-francorchamps', 'goodwood'), 1):
+            self.lap(number, trackId=track, competitionId=None, eligible=False)
+            server = Mock()
+            server.laps = self.store
+            server.running.return_value = True
+            server.recording_drive = {'competition': None}
+            server.lap_watch = dict(accountUid='driver', sessionId='c'*32, trackId=track,
+                                    releaseId='d'*20, checked=0, result=None)
+            request = {'accountUid': 'driver', 'sessionId': 'c'*32}
+            live = Connection.live_laps(server, request, lambda: False)
+            self.assertTrue(live['complete'])
+            self.assertEqual(live['drive']['lap']['reason'], 'Practice recording')
+            self.assertEqual(live['drive']['lap']['trackId'], track)
+            self.assertIsNone(live['drive']['lap']['competitionId'])
+            self.assertIsNone(live['bestDrive'])
+
     def test_week_history_reports_reasons_and_respects_the_account_and_calendar(self):
         oldest = datetime(2026, 11, 1, 1, tzinfo=timezone.utc)
         best = self.lap(1, recordedLocalDate='2026-11-01', timeStamp=int(oldest.timestamp()), lapTime=390,
@@ -277,6 +315,17 @@ class LapDiscoveryTests(unittest.TestCase):
                 self.assertEqual(code, 200)
                 self.assertEqual(current['runningTrack'], 'nordschleife')
                 self.assertEqual(current['drive']['lap']['lapId'], format(1,'032x'))
+                # Solo driving needs no multiplayer session; each newly completed lap is checked.
+                self.lap(2, releaseId=config['id'], lapTime=405, timeStamp=1794038401,
+                         towVersion=1, towPeak=0, towCount=1).with_suffix('.tow').write_bytes(b'\0'*4)
+                server.lap_watch['checked'] -= 5
+                next_lap = call('drive-laps', live, scoped)[1]
+                self.assertEqual(next_lap['drive']['lap']['lapId'], format(2, '032x'))
+                self.assertEqual(next_lap['drive']['lap']['lapTime'], 405)
+                self.assertEqual(next_lap['bestDrive']['lap']['lapId'], format(1, '032x'))
+                self.lap(3, releaseId=config['id'], collisionObserved=True, timeStamp=1794038402)
+                server.lap_watch['checked'] -= 5
+                self.assertEqual(call('drive-laps', live, scoped)[1]['drive']['lap']['reason'], 'Collision during lap')
                 # A running owned process outlives both legacy time ceilings.
                 server.lap_watch['lastRunning'] -= 9*3600
                 self.assertEqual(call('drive-laps', live, scoped)[0], 200)

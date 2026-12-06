@@ -222,11 +222,13 @@ class Connection(ThreadingHTTPServer):
         # Reuse bounded discovery; unchanged directory stamps never reread metadata.
         # Even a caller ignoring the website cadence cannot force repeated scans.
         if watch['result'] is None or time.monotonic() >= watch['checked'] + 5 or not running:
-            competition = self.recording_drive['competition']['id']
-            history = self.laps.history(watch['accountUid'], {watch['trackId']:competition}, cancelled,
+            competition = (self.recording_drive.get('competition') or {}).get('id')
+            history = self.laps.history(watch['accountUid'], {watch['trackId']:competition} if competition else {}, cancelled,
                 drive=(watch['sessionId'],watch['trackId'],watch['releaseId']))
             watch['result'] = dict(complete=history['complete'],
-                drive={'sessionId':watch['sessionId'], 'releaseId':watch['releaseId'], 'lap':history['driveBest']}
+                drive={'sessionId':watch['sessionId'], 'releaseId':watch['releaseId'], 'lap':history['driveLatest']}
+                    if history.get('driveLatest') else None,
+                bestDrive={'sessionId':watch['sessionId'], 'releaseId':watch['releaseId'], 'lap':history['driveBest']}
                     if history.get('driveBest') else None)
             watch['checked'] = time.monotonic()
         return dict(result, **watch['result'])
@@ -266,7 +268,7 @@ class Connection(ThreadingHTTPServer):
                          and self.stores[drive['trackId']].config['id'] == drive['releaseId'])
                 scope = (drive['sessionId'], drive['trackId'], drive['releaseId']) if match else None
                 history = self.laps.history(owner, competitions, cancelled, drive=scope)
-                result['lapHistory'] = {key: value for key, value in history.items() if key != 'driveBest'}
+                result['lapHistory'] = {key: value for key, value in history.items() if key not in ('driveBest', 'driveLatest')}
                 if finished_drive_id:
                     best = history.get('driveBest')
                     result['finishedDrive'] = {'sessionId': scope[0], 'releaseId': scope[2], 'lap': best} if best else None

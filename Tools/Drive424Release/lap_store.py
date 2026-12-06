@@ -137,6 +137,7 @@ class LapStore:
         deadline = self.clock() + 10
         rows = {}
         drive_best = None
+        drive_latest = None
         def fastest(lap):return lap['lapTime'], lap['lapId']
         visited = 0
         try:
@@ -161,10 +162,11 @@ class LapStore:
                             row = (self.summary if history else self.candidate)(data, entry.name, directory, owner, date, competitions)
                             if row:
                                 rows.setdefault(row['trackId'], []).append(row)
-                                if (drive and not row['reason']
-                                        and drive == (data.get('sessionId'), row['trackId'], data.get('releaseId'))
-                                        and (drive_best is None or fastest(row) < fastest(drive_best))):
-                                    drive_best = row
+                                if drive and drive == (data.get('sessionId'), row['trackId'], data.get('releaseId')):
+                                    if drive_latest is None or (row['timeStamp'], row['lapId']) > (drive_latest['timeStamp'], drive_latest['lapId']):
+                                        drive_latest = row
+                                    if not row['reason'] and (drive_best is None or fastest(row) < fastest(drive_best)):
+                                        drive_best = row
                         except (OSError, ValueError, TypeError, KeyError):continue
         except InterruptedError:
             return dict(result, complete=False, error='Recording discovery cancelled.')
@@ -182,7 +184,9 @@ class LapStore:
                 result['rows'].extend(best + latest)
             else:
                 result['candidates'].append(min(laps, key=fastest))
-        if drive and result['complete']:result['driveBest'] = drive_best
+        if drive and result['complete']:
+            result['driveBest'] = drive_best
+            result['driveLatest'] = drive_latest
         if history:self.history_cache = (key, result)
         else:self.cache_key, self.cached = key, result
         return result
