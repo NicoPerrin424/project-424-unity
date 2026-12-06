@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using Path = System.IO.Path;
 using System.Text.RegularExpressions;
+using Process = System.Diagnostics.Process;
+using File = System.IO.File;
 using Perrinn424.AutopilotSystem;
 using UnityEngine;
 using VehiclePhysics;
@@ -12,12 +14,14 @@ namespace Perrinn424.LiveLink
 {
     [AddComponentMenu("PERRINN/424 Telemetry")]
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(Perrinn424CarController))]
+    // No [RequireComponent(typeof(Perrinn424CarController))]: on a non-car object it silently added an
+    // empty controller that is never simulated (frame 0, no channels). OnEnable moves to the driven car instead.
     public sealed class UnityLiveLink : MonoBehaviour
     {
         public int port = 42480;
         public bool showConnectionPanel = true;
-        public string[] allowedOrigins = { "http://localhost:4200", "http://127.0.0.1:4200", "http://localhost:5004", "https://perrinn.com", "https://www.perrinn.com" };
+        // race-insight://live-link: RACE Insight (desktop app). Browsers cannot send this Origin.
+        public string[] allowedOrigins = { "http://localhost:4200", "http://127.0.0.1:4200", "http://localhost:5004", "https://perrinn.com", "https://www.perrinn.com", "race-insight://live-link" };
         [NonSerialized] public string pairingToken;
         public string Status => server == null ? "Stopped" : authenticated != 0 ? "Connected" : "Waiting for browser";
         public string NetworkError => recording?.Error ?? recordingError ?? server?.Error;
@@ -138,12 +142,42 @@ namespace Perrinn424.LiveLink
         [Serializable] class Stopped { public string type = "simulationStopped"; public string requestId; public string recordingError; }
         [Serializable] class Failure { public string type = "error"; public string error; }
 
+        /// <summary>The simulated car: active, with a non-kinematic Rigidbody. Prefers the selected or camera-followed car when several exist.</summary>
+        public static Perrinn424CarController FindDrivenCar(GameObject preferred = null)
+        {
+            Perrinn424CarController best = null;
+            foreach (var candidate in FindObjectsOfType<Perrinn424CarController>())
+            {
+                var rigidbody = candidate.GetComponent<Rigidbody>();
+                if (!candidate.isActiveAndEnabled || rigidbody == null || rigidbody.isKinematic) continue;
+                if (preferred != null && preferred.transform.IsChildOf(candidate.transform)) return candidate;
+                var view = Camera.main;
+                if (view != null && view.transform.IsChildOf(candidate.transform)) return candidate;
+                if (best == null) best = candidate;
+            }
+            return best;
+        }
+
         void OnEnable()
         {
             stopping = sessionComplete = false; sessionPlan = null; stopReply = null;
+            car = GetComponent<Perrinn424CarController>();
+            if (car == null || GetComponent<Rigidbody>() == null)
+            {
+                car = null;
+                var driven = FindDrivenCar();
+                if (driven != null && driven.gameObject != gameObject)
+                {
+                    Debug.LogWarning("424 Telemetry belongs on the driven car; moved it to " + driven.name + ".", driven);
+                    if (driven.GetComponent<UnityLiveLink>() == null) driven.gameObject.AddComponent<UnityLiveLink>();
+                }
+                else Debug.LogError("424 Telemetry must be on the driven car (Perrinn424CarController with a Rigidbody). Use PERRINN 424 > Live Link > Enable on driven car.", this);
+                enabled = false;
+                Destroy(this);
+                return;
+            }
             previousRunInBackground = Application.runInBackground;
             Application.runInBackground = true;
-            car = GetComponent<Perrinn424CarController>();
             body = GetComponent<Rigidbody>();
             lapTimer = FindObjectOfType<LapTimer>();
             lapTrigger = sectorTrigger = lapCompleteTrigger = 0;
@@ -166,9 +200,39 @@ namespace Perrinn424.LiveLink
             nextSample = previousSimulationTime = lastPauseSample = 0; startedAt = Time.realtimeSinceStartupAsDouble; recordingError = null;
             car.onPreDynamicsStep += ApplyCommands;
             car.onDynamicsStepCompleted += SampleCompletedStep;
-            try { server = new LocalWebSocketServer(port, allowedOrigins); }
+            try { server = new LocalWebSocketServer(port, allowedOrigins); WritePairingFile(); }
             catch (Exception ex) { Debug.LogError("424 Telemetry could not start: " + ex.Message, this); enabled = false; }
         }
+
+        // Pairing file for local apps (RACE Insight) so the user does not copy the token by hand.
+        // Trade-off: the token sits in the user's own profile folder, readable by that user's processes.
+        // The server listens on loopback only and the token changes on every start, so this grants no more
+        // than a local process of the same user could already reach. Removed on stop and on quit.
+        [Serializable] class PairingFile { public int protocol = 2; public int port; public string token; public string session; public int pid; public string startedAt; }
+        string pairingPath;
+        void WritePairingFile()
+        {
+            try
+            {
+                string directory = Path.Combine(Application.persistentDataPath, "LiveLink");
+                System.IO.Directory.CreateDirectory(directory);
+                pairingPath = Path.Combine(directory, "live-link.json");
+                string temporary = pairingPath + ".tmp";
+                File.WriteAllText(temporary, JsonUtility.ToJson(new PairingFile { port = port, token = pairingToken, session = session, pid = Process.GetCurrentProcess().Id, startedAt = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) }));
+                if (File.Exists(pairingPath)) File.Delete(pairingPath);
+                File.Move(temporary, pairingPath);
+            }
+            catch (Exception ex) { pairingPath = null; Debug.LogWarning("424 Telemetry could not write the pairing file: " + ex.Message, this); }
+        }
+        void DeletePairingFile()
+        {
+            if (pairingPath == null) return;
+            // Delete only our own file: another instance may have replaced it.
+            try { if (File.Exists(pairingPath) && File.ReadAllText(pairingPath).Contains(session)) File.Delete(pairingPath); }
+            catch (Exception) { /* best effort; the pid in the file lets clients reject a stale one */ }
+            pairingPath = null;
+        }
+        void OnApplicationQuit() => DeletePairingFile();
         static bool Supported(WheelColliderBehaviour wheel) => wheel is VPKinematicWheelCollider || wheel is VPStandardWheelCollider;
         static float GetRate(WheelColliderBehaviour wheel)
         {
@@ -422,6 +486,8 @@ namespace Perrinn424.LiveLink
         }
         void OnDisable()
         {
+            if (car == null) { pairingToken = null; return; }
+            DeletePairingFile();
             if (lapTimer != null) { lapTimer.onBeginLap -= BeginLap; lapTimer.onSector -= Sector; lapTimer.onLap -= CompleteLap; }
             Application.runInBackground = previousRunInBackground;
             recording?.Dispose();

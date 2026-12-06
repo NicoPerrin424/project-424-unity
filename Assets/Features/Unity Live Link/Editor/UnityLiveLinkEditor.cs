@@ -27,14 +27,73 @@ namespace Perrinn424.LiveLink
         static void EnableInPlayMode()
         {
             if (!Application.isPlaying) { Debug.LogWarning("Start Play Mode first, then enable 424 Telemetry."); return; }
-            var selected = Selection.activeGameObject == null ? null : Selection.activeGameObject.GetComponentInParent<Perrinn424CarController>();
-            var cars = Object.FindObjectsOfType<Perrinn424CarController>();
-            var car = selected != null ? selected : cars.Length == 1 ? cars[0] : null;
-            if (car == null) { Debug.LogWarning("Select the intended car: 424 Telemetry requires one Perrinn424CarController."); return; }
+            var car = UnityLiveLink.FindDrivenCar(Selection.activeGameObject);
+            if (car == null) { Debug.LogWarning("No driven car found: 424 Telemetry needs an active Perrinn424CarController with a non-kinematic Rigidbody."); return; }
             var bridge = car.GetComponent<UnityLiveLink>();
             if (bridge == null) bridge = car.gameObject.AddComponent<UnityLiveLink>();
             bridge.enabled = true;
             Selection.activeGameObject = car.gameObject;
+        }
+    }
+
+    /// <summary>
+    /// "PERRINN 424 > Live Link > Enable on driven car": when checked, every Play adds one 424 Telemetry
+    /// to the driven car, so local apps (RACE Insight) can connect without the user picking an object.
+    /// </summary>
+    [InitializeOnLoad]
+    static class LiveLinkAutoEnable
+    {
+        const string Menu = "PERRINN 424/Live Link/Enable on driven car";
+        const string PrefKey = "Perrinn424.LiveLink.EnableOnDrivenCar";
+        const double SearchSeconds = 10;
+        static double searchUntil;
+
+        static LiveLinkAutoEnable() { EditorApplication.playModeStateChanged += OnPlayModeChanged; }
+
+        [MenuItem(Menu, priority = 31)]
+        static void Toggle()
+        {
+            bool on = !EditorPrefs.GetBool(PrefKey, false);
+            EditorPrefs.SetBool(PrefKey, on);
+            if (on && Application.isPlaying) StartSearch();
+        }
+
+        [MenuItem(Menu, true)]
+        static bool ToggleValidate()
+        {
+            UnityEditor.Menu.SetChecked(Menu, EditorPrefs.GetBool(PrefKey, false));
+            return true;
+        }
+
+        static void OnPlayModeChanged(PlayModeStateChange state)
+        {
+            if (state == PlayModeStateChange.EnteredPlayMode && EditorPrefs.GetBool(PrefKey, false)) StartSearch();
+            if (state == PlayModeStateChange.ExitingPlayMode) EditorApplication.update -= Search;
+        }
+
+        static void StartSearch()
+        {
+            searchUntil = EditorApplication.timeSinceStartup + SearchSeconds;
+            EditorApplication.update -= Search;
+            EditorApplication.update += Search;
+        }
+
+        // The car can be spawned after the first frame, so look for a few seconds.
+        static void Search()
+        {
+            if (!Application.isPlaying || EditorApplication.timeSinceStartup > searchUntil)
+            {
+                EditorApplication.update -= Search;
+                if (Application.isPlaying && Object.FindObjectOfType<UnityLiveLink>() == null)
+                    Debug.LogWarning("Live Link: no driven car found within " + SearchSeconds + " s; 424 Telemetry was not enabled.");
+                return;
+            }
+            var car = UnityLiveLink.FindDrivenCar();
+            if (car == null) return;
+            EditorApplication.update -= Search;
+            if (Object.FindObjectOfType<UnityLiveLink>() != null) return;
+            car.gameObject.AddComponent<UnityLiveLink>();
+            Debug.Log("Live Link: 424 Telemetry enabled on " + car.name + ".", car);
         }
     }
 }
