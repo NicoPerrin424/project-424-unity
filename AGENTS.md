@@ -1,6 +1,8 @@
 # Unity project agent instructions
 
-Always work directly on `master` in the main checkout. Never create Git worktrees or additional checkouts for editing or releasing. Coordinate concurrent work in the main checkout and preserve unrelated changes; if safe progress is blocked, stop and explain the blocker instead of creating an isolated checkout.
+Use a separate Git worktree for each parallel chat/work stream, based on current `master`, with its own working files and index. Keep the main checkout on `master`; create task worktrees with `git worktree add --detach <task-path> master`. Do not force `master` into multiple worktrees or create task branches without explicit authorization. Keep the primary checkout current, preserve unrelated work and coordinate shared release targets. Worktree use does not authorize commits, pushes, deployment or expanded scope. Follow the [checkout and release workflow](README.md#checkout-and-release-workflow).
+
+After successful deployment and live verification, reconcile the deployed task with primary `master`, retain required evidence outside disposable worktrees, then remove every task/release worktree created by this chat with `git worktree remove <task-path>`. Do not leave completed deployment worktrees behind. Never remove the main checkout, another chat's worktree or unfinished work; resolve any cleanup blocker and report it if it remains. Do not force removal to discard changes. Follow the [cleanup workflow](README.md#checkout-and-release-workflow).
 
 Keep only the main `project-424-unity` checkout in Unity Hub. For every temporary test, diagnostic, preview or build project, launch the Editor directly with `-forgetProjectPath`, including retries and interactive launches. Never register disposable copies in Hub or launch them with `-useHub`/`-hubIPC`. Follow the [temporary-project workflow](README.md#temporary-test-and-build-projects). Preserve other tasks' running Editors and unfinished work.
 

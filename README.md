@@ -29,6 +29,22 @@ One of the first tests in Monza:
 
 NOTE: Don't copy the repository folder to an existing Unity project. The simulation won't likely work.
 
+### Checkout and release workflow
+
+Keep the main checkout on `master`. Each parallel chat/work stream uses its own worktree based on current `master`:
+
+```sh
+git worktree add --detach /absolute/path/to/task/project-424-unity master
+```
+
+Before editing or releasing, refresh the configured upstream and reconcile a behind/diverged primary checkout while preserving unfinished work. With the sibling web repository available, its read-only checkout guard can check this repository: run `node ../client-web/scripts/check-checkout.mjs` from the main Unity checkout. The guard also accepts invocation from a Unity worktree using the absolute path to that script; it always checks the primary checkout. Never create a worktree to bypass stale primary history.
+
+Git permits only one checkout of the named `master` branch. Detached task worktrees start at `master` without creating branches, and each has independent working files and an index. Do not force `master` into multiple worktrees. Record the task path and base commit for integration and cleanup. Existing uncommitted main-checkout work stays there; a new worktree contains committed source only. For a task spanning both repositories, create one worktree per repository and pass the intended Unity worktree explicitly to web tooling through its `--unity-root` or `--unity` option.
+
+Validate in the task worktree. When publication/deployment is authorized, integrate only that task's changes into primary `master`, resolving conflicts with newer changes and preserving other chats' drafts and index entries. Commit/push and deploy from the main checkout under [client-web's release authorization](https://github.com/PERRINN/client-web/blob/master/AGENTS.md#releases). Reuse checks/builds only while their tested inputs still match; integration changes require the affected checks again. Serialize integration and releases to shared targets while other chats continue in their worktrees.
+
+After successful deployment and live verification, retain needed evidence outside the disposable worktrees and verify that the deployed task's source is integrated into primary `master`. Remove every task/release worktree created by that chat with `git worktree remove /absolute/path/to/task/project-424-unity`; do not leave completed deployment worktrees behind. Inspect tracked, untracked and ignored files before removal so required drafts, recovery files and evidence survive. Never force removal to discard unfinished work, remove another chat's worktree or remove the main checkout. If deployment fails or its outcome is uncertain, preserve the worktree needed for recovery until resolved. Resolve cleanup blockers where possible and report any remaining path and reason. Confirm removal with `git worktree list`, then run the checkout guard with `--finish` from the main checkout when available. Report synchronization, publication, deployment and remaining unfinished work separately.
+
 ### Temporary test and build projects
 
 Keep only the main `project-424-unity` checkout in Unity Hub. Launch every disposable test, diagnostic or build copy directly with the Editor executable and include `-forgetProjectPath` on every invocation, including interactive previews and retries. This prevents Unity from saving the copy in launcher/Hub history; `-batchmode` alone does not express this requirement. Do not add temporary copies through Hub or pass `-useHub`/`-hubIPC` to their launches. `Tools/Drive424Release/build.py` includes the history-suppression flag automatically. Existing history entries still need to be removed separately; removing an entry does not delete the project files.
