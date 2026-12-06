@@ -227,6 +227,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: M_Road_Main
+    second: {fileID: 2100000, guid: 2bf1cd6bc79174b4b8836765c7d58229, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: ROAD_1
     second: {fileID: 2100000, guid: 1fdc25e8ee0f9044daadb174067136b7, type: 2}
   - first:
