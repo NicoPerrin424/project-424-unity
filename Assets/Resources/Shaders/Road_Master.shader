@@ -11,6 +11,7 @@ Shader "Custom/Road_Master"
         _MainRoadSlice ("Main Road Slice", Range(0,2)) = 0
         _AccessoryRoadASlice ("Accessory Road A Slice", Range(0,2)) = 1
         _AccessoryRoadBSlice ("Accessory Road B Slice", Range(0,2)) = 2
+        _MainRoadTiling ("Main Road Tiling", Float) = 1
 
         [Header(SECONDARY CRACKS)]
         [NoScaleOffset] _OverlayColorArray ("Crack / Pond / Oil Color Array", 2DArray) = "" {}
@@ -85,6 +86,7 @@ Shader "Custom/Road_Master"
         float _MainRoadSlice;
         float _AccessoryRoadASlice;
         float _AccessoryRoadBSlice;
+        float _MainRoadTiling;
         float _DetailUV;
 
         fixed4 _Tint;
@@ -140,7 +142,6 @@ Shader "Custom/Road_Master"
             return normalize(normal);
         }
 
-
         int GetRoadArraySlice(int tileX)
         {
             if (tileX == 0)
@@ -152,13 +153,13 @@ Shader "Custom/Road_Master"
             if (tileX == 2)
                 return (int)_AccessoryRoadBSlice;
 
-            // Default
+            // Outside 0–2, fall back to the main road slice.
             return (int)_MainRoadSlice;
         }
 
         float2 GetLocalRoadUV(float2 uv)
         {
-            // Clamp en U (horizontal) y repeat en V (vertical)
+            // Clamp U (horizontal), repeat V (vertical).
             float u = saturate(frac(uv.x));
             float v = frac(uv.y);
             return float2(u, v);
@@ -229,12 +230,16 @@ Shader "Custom/Road_Master"
 
         void surf(Input IN, inout SurfaceOutputStandard o)
         {
-            // Solo usamos tile.x para el slice (columna)
             int2 tile = (int2)floor(IN.roadCoords);
             int roadSlice = GetRoadArraySlice(tile.x);
 
-            // Clamp en U y repeat en V para las coordenadas locales
             float2 roadUV = GetLocalRoadUV(IN.roadCoords);
+
+            // Apply lengthwise tiling only to the main-road column.
+            if (tile.x == 0)
+            {
+                roadUV.y = frac(roadUV.y * max(_MainRoadTiling, 0.0001));
+            }
 
             half4 roadBase = SampleRoadBase(roadSlice, roadUV);
             half3 roadNormal = SampleRoadNormal(roadSlice, roadUV);
@@ -250,7 +255,7 @@ Shader "Custom/Road_Master"
             half occlusion = roadRMAO.b;
             half metallic = _Metallic;
 
-            // Secondary overlays: cracks, ponds, oil
+            // Secondary overlays: cracks
             float2 crackUV = IN.roadCoords * _CrackTiling;
             half crackAmount = saturate(
                 SampleOverlayMask(0, crackUV) * _CrackBlend
@@ -277,6 +282,7 @@ Shader "Custom/Road_Master"
                 crackAmount
             );
 
+            // Ponds
             float2 pondUV = IN.roadCoords * _PondTiling;
             half pondAmount = saturate(
                 SampleOverlayMask(1, pondUV) * _PondBlend
@@ -309,6 +315,7 @@ Shader "Custom/Road_Master"
                 pondAmount
             );
 
+            // Oil
             float2 oilUV = IN.roadCoords * _OilTiling;
             half oilAmount = saturate(
                 SampleOverlayMask(2, oilUV) * _OilBlend
@@ -341,7 +348,7 @@ Shader "Custom/Road_Master"
                 oilAmount
             );
 
-            // Detalle de marcas de neumáticos en UV adicional
+            // Tire marks
             float2 tireUV = GetTireUV(IN) * _TireMarkTiling;
 
             half4 tireMark = tex2D(_TireMarkTex, tireUV);
