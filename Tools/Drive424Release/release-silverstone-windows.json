@@ -3,16 +3,16 @@
   "contentApi": 2,
   "settingsFile": "car/car-settings.json",
   "bucket": "perrinn-d5fc1.appspot.com",
-  "prefix": "drive-424/releases/silverstone/2cf12e72359ce0526cbc/StandaloneWindows64",
-  "id": "2cf12e72359ce0526cbc",
+  "prefix": "drive-424/releases/silverstone/fffed87f6e99733aad66/StandaloneWindows64",
+  "id": "fffed87f6e99733aad66",
   "track": "silverstone",
   "platform": "windows",
-  "version": 37,
+  "version": 38,
   "files": {
     "v1/catalog.json": {
-      "size": 117098,
-      "sha256": "2341900ce9649356de3c0627b5d6b787aef72d476f49b5ac641e2955a04f28e1",
-      "object": "drive-424/releases/session-424-silverstone/2341900ce9649356de3c0627b5d6b787aef72d476f49b5ac641e2955a04f28e1/StandaloneWindows64/v1/catalog.json"
+      "size": 118722,
+      "sha256": "2fbfcdb0153a05499c3d98bc5b632b50739fc1e29efeb9d4439ae187019d7a74",
+      "object": "drive-424/releases/session-424-silverstone/2fbfcdb0153a05499c3d98bc5b632b50739fc1e29efeb9d4439ae187019d7a74/StandaloneWindows64/v1/catalog.json"
     },
     "v1/car-424-geometry_assets_all_4299cb3554d9a7a499654f2964074620.bundle": {
       "size": 18933035,
@@ -29,20 +29,20 @@
       "sha256": "cdd5f0e105fe230b585ba528c204caf1dd85ae038b6a9c69216b7792c8082e7c",
       "object": "drive-424/releases/session-424-silverstone/cdd5f0e105fe230b585ba528c204caf1dd85ae038b6a9c69216b7792c8082e7c/StandaloneWindows64/v1/drive424-shared-shaders_unitybuiltinshaders_8b5959311f579101e92f854984135244.bundle"
     },
-    "v1/session-424-silverstone_scenes_all_1cebba37914b1e150e351ba7bf0d926d.bundle": {
-      "size": 4387717,
-      "sha256": "ff0af75cf9e5b603a45cfd711ff3e715fabdaa42a6b9550792ebef2df35f5cb7",
-      "object": "drive-424/releases/session-424-silverstone/ff0af75cf9e5b603a45cfd711ff3e715fabdaa42a6b9550792ebef2df35f5cb7/StandaloneWindows64/v1/session-424-silverstone_scenes_all_1cebba37914b1e150e351ba7bf0d926d.bundle"
+    "v1/session-424-silverstone_scenes_all_5e66547c0e2462ad84b9f65123160bc9.bundle": {
+      "size": 4392226,
+      "sha256": "3179fa905e3c148a6fdeb426c0aaf686f1a243a0b16cba81aa2c7311e9cb0f23",
+      "object": "drive-424/releases/session-424-silverstone/3179fa905e3c148a6fdeb426c0aaf686f1a243a0b16cba81aa2c7311e9cb0f23/StandaloneWindows64/v1/session-424-silverstone_scenes_all_5e66547c0e2462ad84b9f65123160bc9.bundle"
     },
-    "v1/silverstone-geometry_assets_all_9b4acf2e7b560993858477f585b3b73b.bundle": {
-      "size": 39838696,
-      "sha256": "2b41650f2a1af1ce6f23974a231d5ca3ec9dd094efb46a1bd6a0c3824a9cb5ab",
-      "object": "drive-424/releases/silverstone-geometry/2b41650f2a1af1ce6f23974a231d5ca3ec9dd094efb46a1bd6a0c3824a9cb5ab/StandaloneWindows64/v1/silverstone-geometry_assets_all_9b4acf2e7b560993858477f585b3b73b.bundle"
+    "v1/silverstone-geometry_assets_all_8914fa94ba8632ab29c96ca65bc62779.bundle": {
+      "size": 39922374,
+      "sha256": "16fe64393afec309f12332faae37367f84bad380397ad6e44c27098d483c6d81",
+      "object": "drive-424/releases/silverstone-geometry/16fe64393afec309f12332faae37367f84bad380397ad6e44c27098d483c6d81/StandaloneWindows64/v1/silverstone-geometry_assets_all_8914fa94ba8632ab29c96ca65bc62779.bundle"
     },
-    "v1/silverstone-textures_assets_all_0ba97ec4f8b5c0debaebae89500137f1.bundle": {
-      "size": 89762421,
-      "sha256": "1c4af49e431f2fd7f4e2706dc95cae0f9701686244c00adf3b6f70e2efa8976a",
-      "object": "drive-424/releases/silverstone-textures/1c4af49e431f2fd7f4e2706dc95cae0f9701686244c00adf3b6f70e2efa8976a/StandaloneWindows64/v1/silverstone-textures_assets_all_0ba97ec4f8b5c0debaebae89500137f1.bundle"
+    "v1/silverstone-textures_assets_all_7811c94638adf46b5cbb0f15010ae552.bundle": {
+      "size": 111133709,
+      "sha256": "5efe42b4d4694c3f53de3f82d08d1f4183b2278358b2161bdc91a5b148faa3ad",
+      "object": "drive-424/releases/silverstone-textures/5efe42b4d4694c3f53de3f82d08d1f4183b2278358b2161bdc91a5b148faa3ad/StandaloneWindows64/v1/silverstone-textures_assets_all_7811c94638adf46b5cbb0f15010ae552.bundle"
     },
     "car/car-settings.json": {
       "size": 120,
@@ -63,8 +63,8 @@
   },
   "contentVersions": {
     "circuit": {
-      "id": "624f7d5bcdff5affea9088a486d70481a6c5e2dea4c0e1ee4d498fad50d649c4",
-      "publishedAt": "2026-11-07T08:52:06.167Z"
+      "id": "525ec1e429446273fc246ce71fa84b18d6062760e3383ffe820f397118958fb6",
+      "publishedAt": "2026-12-06T18:55:31.963Z"
     },
     "carModel": {
       "id": "a8b43399a803dd4f6523262548ce9effe28d98e96ae84d864e1ae5e96af8c851",
