@@ -19,7 +19,7 @@ namespace Perrinn424.LiveLink
             }
             if (!string.IsNullOrEmpty(bridge.RecordingPath)) EditorGUILayout.SelectableLabel("Recording: " + bridge.RecordingPath, GUILayout.Height(40));
             if (!string.IsNullOrEmpty(bridge.NetworkError)) EditorGUILayout.HelpBox(bridge.NetworkError, MessageType.Warning);
-            EditorGUILayout.HelpBox("Open client-web /424-telemetry, connect and paste this session's token. Both front springs are changed together. Values are restored when this component stops.", MessageType.Info);
+            EditorGUILayout.HelpBox("RACE Insight finds this session by itself (pairing file). For client-web /424-telemetry, connect and paste this session's token. Both front springs are changed together. Values are restored when this component stops.", MessageType.Info);
             if (Application.isPlaying) Repaint();
         }
 
@@ -27,14 +27,32 @@ namespace Perrinn424.LiveLink
         static void EnableInPlayMode()
         {
             if (!Application.isPlaying) { Debug.LogWarning("Start Play Mode first, then enable 424 Telemetry."); return; }
-            var selected = Selection.activeGameObject == null ? null : Selection.activeGameObject.GetComponentInParent<Perrinn424CarController>();
-            var cars = Object.FindObjectsOfType<Perrinn424CarController>();
-            var car = selected != null ? selected : cars.Length == 1 ? cars[0] : null;
-            if (car == null) { Debug.LogWarning("Select the intended car: 424 Telemetry requires one Perrinn424CarController."); return; }
+            var car = UnityLiveLink.FindDrivenCar(Selection.activeGameObject);
+            if (car == null) { Debug.LogWarning("No driven car found: 424 Telemetry needs an active Perrinn424CarController with a non-kinematic Rigidbody."); return; }
             var bridge = car.GetComponent<UnityLiveLink>();
             if (bridge == null) bridge = car.gameObject.AddComponent<UnityLiveLink>();
             bridge.enabled = true;
             Selection.activeGameObject = car.gameObject;
+        }
+    }
+
+    /// <summary>
+    /// "PERRINN 424 > Live Link > Enable on driven car" (checked by default): every scene adds one 424
+    /// Telemetry to the driven car at run time (LiveLinkBootstrap), so RACE Insight connects with no setup.
+    /// Unchecking turns that off for this machine.
+    /// </summary>
+    static class LiveLinkAutoEnableMenu
+    {
+        const string Menu = "PERRINN 424/Live Link/Enable on driven car";
+
+        [MenuItem(Menu, priority = 31)]
+        static void Toggle() => LiveLinkBootstrap.AutoEnabled = !LiveLinkBootstrap.AutoEnabled;
+
+        [MenuItem(Menu, true)]
+        static bool ToggleValidate()
+        {
+            UnityEditor.Menu.SetChecked(Menu, LiveLinkBootstrap.AutoEnabled);
+            return true;
         }
     }
 }

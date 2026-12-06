@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.Globalization;
 using Path = System.IO.Path;
 using System.Text.RegularExpressions;
+using Process = System.Diagnostics.Process;
+using File = System.IO.File;
 using Perrinn424.AutopilotSystem;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using VehiclePhysics;
 using VehiclePhysics.Timing;
 
@@ -12,12 +15,14 @@ namespace Perrinn424.LiveLink
 {
     [AddComponentMenu("PERRINN/424 Telemetry")]
     [DisallowMultipleComponent]
-    [RequireComponent(typeof(Perrinn424CarController))]
+    // No [RequireComponent(typeof(Perrinn424CarController))]: on a non-car object it silently added an
+    // empty controller that is never simulated (frame 0, no channels). OnEnable moves to the driven car instead.
     public sealed class UnityLiveLink : MonoBehaviour
     {
         public int port = 42480;
         public bool showConnectionPanel = true;
-        public string[] allowedOrigins = { "http://localhost:4200", "http://127.0.0.1:4200", "http://localhost:5004", "https://perrinn.com", "https://www.perrinn.com" };
+        // race-insight://live-link: RACE Insight (desktop app). Browsers cannot send this Origin.
+        public string[] allowedOrigins = { "http://localhost:4200", "http://127.0.0.1:4200", "http://localhost:5004", "https://perrinn.com", "https://www.perrinn.com", "race-insight://live-link" };
         [NonSerialized] public string pairingToken;
         public string Status => server == null ? "Stopped" : authenticated != 0 ? "Connected" : "Waiting for browser";
         public string NetworkError => recording?.Error ?? recordingError ?? server?.Error;
@@ -29,7 +34,11 @@ namespace Perrinn424.LiveLink
         static readonly string[] Names = { "Speed", "Throttle", "Brake", "SteeringAngle", "RideHeightFront", "RideHeightRear", "UndersteerAngle", "MotorRpmFront", "MotorRpmRear", "ElectricalPowerTotal", "PositionX", "PositionY", "PositionZ",
             "ElectricalPowerFront", "ElectricalPowerRear", "RpmDiffFront", "RpmDiffRear",
             "AccelerationLat", "AccelerationLong", "AccelerationVert", "WheelLoadFL", "WheelLoadFR", "WheelLoadRL", "WheelLoadRR",
-            "PowerBalanceDelivered", "WheelTorqueBalance", "AeroRoll", "AeroScx", "AeroSczFront", "AeroSczRear", "AeroBalance", "LapDistance", "LapTrigger", "SectorTrigger", "SectorIndex", "SectorTime", "SectorValid", "LapTime", "LapValid", "LapCompleteTrigger", "AutopilotDistanceError", "AeroFrontFlap", "AeroDrsPosition", "Altitude", "AirDensity" };
+            "PowerBalanceDelivered", "WheelTorqueBalance", "AeroRoll", "AeroScx", "AeroSczFront", "AeroSczRear", "AeroBalance", "LapDistance", "LapTrigger", "SectorTrigger", "SectorIndex", "SectorTime", "SectorValid", "LapTime", "LapValid", "LapCompleteTrigger", "AutopilotDistanceError", "AeroFrontFlap", "AeroDrsPosition", "Altitude", "AirDensity",
+            // Optional attitude channels (appended so earlier indices stay fixed): body pitch, heading (0..360), roll, yaw rate.
+            "RotationX", "RotationY", "RotationZ", "YawRate" };
+        const int AttitudeBase = 45;
+
         readonly Queue<Request> commands = new Queue<Request>();
         readonly Dictionary<string, string> responses = new Dictionary<string, string>();
         readonly Queue<string> responseOrder = new Queue<string>();
@@ -64,6 +73,7 @@ namespace Perrinn424.LiveLink
         // Capture every timing event as well as regular samples: short trigger pulses cannot be lost.
         void CaptureTiming() { if (server != null && car != null) Capture(); }
         Autopilot autopilot;
+        Perrinn424Aerodynamics aerodynamics;
         WheelColliderBehaviour left, right;
         KinematicWheel.SuspensionDamper leftOriginalDamper, rightOriginalDamper;
         float leftOriginalRate, rightOriginalRate, originalOffset;
@@ -133,23 +143,60 @@ namespace Perrinn424.LiveLink
         [Serializable] class Request { public string type; public int protocol; public string token; public string requestId; public string parameter; public float value; public int after; public int eventAfter; public int limit; }
         [Serializable] public class ChannelDescription { public string id; public string unit; public float sourceHz; public bool available; }
         [Serializable] class Parameter { public string id; public string label; public string unit; public float value; public float min; public float max; public bool available; }
-        [Serializable] class Welcome { public string type = "welcome"; public int protocol = 2; public string session; public int rateHz = Rate; public bool canStopSimulation = true; public ChannelDescription[] channels; public Parameter[] parameters; public Parameter[] baselineParameters; public LapChange[] lapPlan; public string recordingPath; public string recordingError; public int recordedSamples; public int recordedEvents; public bool complete; }
+        [Serializable] class Welcome { public string type = "welcome"; public int protocol = 2; public string session; public int rateHz = Rate; public bool canStopSimulation = true; public ChannelDescription[] channels; public Parameter[] parameters; public Parameter[] baselineParameters; public LapChange[] lapPlan; public string track; public string scene; public BuildInfo build; public SetupInfo setup; public string recordingPath; public string recordingError; public int recordedSamples; public int recordedEvents; public bool complete; }
+        // Optional session metadata for analysis tools. Older clients ignore these fields.
+        [Serializable] class BuildInfo { public string product; public string version; public string unity; }
+        [Serializable] class SetupValue { public string id; public string label; public string unit; public float value; }
+        [Serializable] class Conditions { public float deltaISA; public bool available; }
+        [Serializable] class SetupInfo { public SetupValue[] values; public Conditions conditions; }
+        [Serializable] class MetadataChanged { public string type = "metadataChanged"; public string requestId; public string parameter; public SetupInfo setup; }
         [Serializable] class Result { public string type = "result"; public string requestId; public string parameter; public bool ok; public float value; public int effectiveFromFrame; public string error; }
         [Serializable] class Stopped { public string type = "simulationStopped"; public string requestId; public string recordingError; }
         [Serializable] class Failure { public string type = "error"; public string error; }
 
+        /// <summary>The simulated car: active, with a non-kinematic Rigidbody. Prefers the selected or camera-followed car when several exist.</summary>
+        public static Perrinn424CarController FindDrivenCar(GameObject preferred = null)
+        {
+            Perrinn424CarController best = null;
+            foreach (var candidate in FindObjectsOfType<Perrinn424CarController>())
+            {
+                var rigidbody = candidate.GetComponent<Rigidbody>();
+                if (!candidate.isActiveAndEnabled || rigidbody == null || rigidbody.isKinematic) continue;
+                if (preferred != null && preferred.transform.IsChildOf(candidate.transform)) return candidate;
+                var view = Camera.main;
+                if (view != null && view.transform.IsChildOf(candidate.transform)) return candidate;
+                if (best == null) best = candidate;
+            }
+            return best;
+        }
+
         void OnEnable()
         {
             stopping = sessionComplete = false; sessionPlan = null; stopReply = null;
+            car = GetComponent<Perrinn424CarController>();
+            if (car == null || GetComponent<Rigidbody>() == null)
+            {
+                car = null;
+                var driven = FindDrivenCar();
+                if (driven != null && driven.gameObject != gameObject)
+                {
+                    Debug.LogWarning("424 Telemetry belongs on the driven car; moved it to " + driven.name + ".", driven);
+                    if (driven.GetComponent<UnityLiveLink>() == null) driven.gameObject.AddComponent<UnityLiveLink>();
+                }
+                else Debug.LogError("424 Telemetry must be on the driven car (Perrinn424CarController with a Rigidbody). Use PERRINN 424 > Live Link > Enable on driven car.", this);
+                enabled = false;
+                Destroy(this);
+                return;
+            }
             previousRunInBackground = Application.runInBackground;
             Application.runInBackground = true;
-            car = GetComponent<Perrinn424CarController>();
             body = GetComponent<Rigidbody>();
             lapTimer = FindObjectOfType<LapTimer>();
             lapTrigger = sectorTrigger = lapCompleteTrigger = 0;
             sectorIndex = 0; sectorTime = sectorValid = lapTime = lapValid = float.NaN;
             if (lapTimer != null) { lapTimer.onBeginLap += BeginLap; lapTimer.onSector += Sector; lapTimer.onLap += CompleteLap; }
             autopilot = car.GetComponentInChildren<Autopilot>(true);
+            aerodynamics = car.GetComponentInChildren<Perrinn424Aerodynamics>(true);
             left = car.frontAxle.leftWheel;
             right = car.frontAxle.rightWheel;
             springsAvailable = Supported(left) && Supported(right);
@@ -166,9 +213,39 @@ namespace Perrinn424.LiveLink
             nextSample = previousSimulationTime = lastPauseSample = 0; startedAt = Time.realtimeSinceStartupAsDouble; recordingError = null;
             car.onPreDynamicsStep += ApplyCommands;
             car.onDynamicsStepCompleted += SampleCompletedStep;
-            try { server = new LocalWebSocketServer(port, allowedOrigins); }
+            try { server = new LocalWebSocketServer(port, allowedOrigins); WritePairingFile(); }
             catch (Exception ex) { Debug.LogError("424 Telemetry could not start: " + ex.Message, this); enabled = false; }
         }
+
+        // Pairing file for local apps (RACE Insight) so the user does not copy the token by hand.
+        // Trade-off: the token sits in the user's own profile folder, readable by that user's processes.
+        // The server listens on loopback only and the token changes on every start, so this grants no more
+        // than a local process of the same user could already reach. Removed on stop and on quit.
+        [Serializable] class PairingFile { public int protocol = 2; public int port; public string token; public string session; public int pid; public string startedAt; }
+        string pairingPath;
+        void WritePairingFile()
+        {
+            try
+            {
+                string directory = Path.Combine(Application.persistentDataPath, "LiveLink");
+                System.IO.Directory.CreateDirectory(directory);
+                pairingPath = Path.Combine(directory, "live-link.json");
+                string temporary = pairingPath + ".tmp";
+                File.WriteAllText(temporary, JsonUtility.ToJson(new PairingFile { port = port, token = pairingToken, session = session, pid = Process.GetCurrentProcess().Id, startedAt = DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture) }));
+                if (File.Exists(pairingPath)) File.Delete(pairingPath);
+                File.Move(temporary, pairingPath);
+            }
+            catch (Exception ex) { pairingPath = null; Debug.LogWarning("424 Telemetry could not write the pairing file: " + ex.Message, this); }
+        }
+        void DeletePairingFile()
+        {
+            if (pairingPath == null) return;
+            // Delete only our own file: another instance may have replaced it.
+            try { if (File.Exists(pairingPath) && File.ReadAllText(pairingPath).Contains(session)) File.Delete(pairingPath); }
+            catch (Exception) { /* best effort; the pid in the file lets clients reject a stale one */ }
+            pairingPath = null;
+        }
+        void OnApplicationQuit() => DeletePairingFile();
         static bool Supported(WheelColliderBehaviour wheel) => wheel is VPKinematicWheelCollider || wheel is VPStandardWheelCollider;
         static float GetRate(WheelColliderBehaviour wheel)
         {
@@ -320,6 +397,7 @@ namespace Perrinn424.LiveLink
                 responses[request.requestId] = reply; responseOrder.Enqueue(request.requestId);
                 if (responseOrder.Count > 32) responses.Remove(responseOrder.Dequeue());
                 server.Reply(authenticated, reply);
+                if (result.ok) server.Reply(authenticated, JsonUtility.ToJson(new MetadataChanged { requestId = request.requestId, parameter = request.parameter, setup = DescribeSetup() }));
             }
         }
         void RecordChange(Result result)
@@ -332,6 +410,7 @@ namespace Perrinn424.LiveLink
             for (int n = 0; n < Names.Length; n++)
             {
                 if (n >= 10 && n <= 12) { descriptions[n] = new ChannelDescription { id = Names[n], available = true, unit = "m", sourceHz = Rate }; continue; }
+                if (n >= AttitudeBase) { descriptions[n] = new ChannelDescription { id = Names[n], available = true, unit = n == AttitudeBase + 3 ? "deg/s" : "deg", sourceHz = Rate }; continue; }
                 if (n >= 32 && n <= 39) { descriptions[n] = new ChannelDescription { id = Names[n], available = lapTimer != null, unit = n == 35 || n == 37 ? "s" : "", sourceHz = Rate }; continue; }
                 int index = car.telemetry.GetChannelIndex(Names[n]);
                 indices[n] = index;
@@ -356,7 +435,37 @@ namespace Perrinn424.LiveLink
                 new Parameter { id = "frontSpringRate", label = "Front spring rate (both wheels)", unit = "N/m", value = leftOriginalRate, min = 10000, max = 1000000, available = springsAvailable },
                 new Parameter { id = "autopilotPositionOffset", label = "Autopilot position offset", unit = "m", value = originalOffset, min = -10, max = 10, available = autopilot != null }
             };
+            welcome.scene = SceneManager.GetActiveScene().name;
+            welcome.track = TrackName(welcome.scene);
+            welcome.build = new BuildInfo { product = Application.productName, version = Application.version, unity = Application.unityVersion };
+            welcome.setup = DescribeSetup();
             return welcome;
+        }
+        // "424 Le Mans Scene" -> "Le Mans".
+        static string TrackName(string scene)
+        {
+            string name = scene ?? "";
+            if (name.StartsWith("424 ", StringComparison.Ordinal)) name = name.Substring(4);
+            if (name.EndsWith(" Scene", StringComparison.Ordinal)) name = name.Substring(0, name.Length - 6);
+            return name.Trim();
+        }
+        SetupInfo DescribeSetup()
+        {
+            var values = new List<SetupValue>();
+            if (springsAvailable) values.Add(new SetupValue { id = "frontSpringRate", label = "Front spring rate (both wheels)", unit = "N/m", value = GetRate(left) });
+            if (autopilot != null) values.Add(new SetupValue { id = "autopilotPositionOffset", label = "Autopilot position offset", unit = "m", value = autopilot.positionOffset });
+            var aero = aerodynamics;
+            if (aero != null)
+            {
+                values.Add(new SetupValue { id = "frontFlapStaticAngle", label = "Front flap static angle", unit = "deg", value = aero.frontFlapStaticAngle });
+                values.Add(new SetupValue { id = "frontFlapDRSAngle", label = "Front flap DRS angle", unit = "deg", value = aero.frontFlapDRSAngle });
+                values.Add(new SetupValue { id = "frontFlapDeflectionPreload", label = "Front flap deflection preload", unit = "N", value = aero.frontFlapDeflectionPreload });
+                values.Add(new SetupValue { id = "frontFlapDeflectionStiffness", label = "Front flap deflection stiffness", unit = "deg/N", value = aero.frontFlapDeflectionStiffness });
+                values.Add(new SetupValue { id = "frontFlapDeflectionMax", label = "Front flap deflection max", unit = "deg", value = aero.frontFlapDeflectionMax });
+                values.Add(new SetupValue { id = "dRSActivationDelay", label = "DRS activation delay", unit = "s", value = aero.dRSActivationDelay });
+                values.Add(new SetupValue { id = "dRSActivationTime", label = "DRS activation time", unit = "s", value = aero.dRSActivationTime });
+            }
+            return new SetupInfo { values = values.ToArray(), conditions = new Conditions { deltaISA = aero == null ? 0 : aero.deltaISA, available = aero != null } };
         }
         void EnsureRecording()
         {
@@ -384,7 +493,7 @@ namespace Perrinn424.LiveLink
             var values = new float[Names.Length];
             for (int n = 0; n < Names.Length; n++)
             {
-                if (n >= 10 && n <= 12 || n >= 32 && n <= 39) continue;
+                if (n >= 10 && n <= 12 || n >= 32 && n <= 39 || n >= AttitudeBase) continue;
                 int index = indices[n];
                 values[n] = index < 0 || index >= row.values.Length || car.telemetry.channels[index].group.instance == null ? float.NaN : row.values[index] * multipliers[n];
             }
@@ -398,6 +507,13 @@ namespace Perrinn424.LiveLink
             // Unity world coordinates; X/Z form the ground plane and Y is elevation.
             Vector3 position = body != null ? body.position : car.transform.position;
             values[10] = position.x; values[11] = position.y; values[12] = position.z;
+            // Same convention as Perrinn424GenericTelemetry: pitch and roll signed, heading 0..360.
+            Vector3 euler = (body != null ? body.rotation : car.transform.rotation).eulerAngles;
+            values[AttitudeBase] = euler.x > 180 ? euler.x - 360 : euler.x;
+            values[AttitudeBase + 1] = euler.y;
+            values[AttitudeBase + 2] = euler.z > 180 ? euler.z - 360 : euler.z;
+            // Measured body yaw rate about world up, deg/s (Unity is left-handed: positive turns right seen from above).
+            values[AttitudeBase + 3] = body != null ? body.angularVelocity.y * Mathf.Rad2Deg : float.NaN;
             values[32] = lapTimer == null ? float.NaN : lapTrigger;
             values[33] = lapTimer == null ? float.NaN : sectorTrigger;
             values[34] = lapTimer == null ? float.NaN : sectorIndex;
@@ -422,6 +538,8 @@ namespace Perrinn424.LiveLink
         }
         void OnDisable()
         {
+            if (car == null) { pairingToken = null; return; }
+            DeletePairingFile();
             if (lapTimer != null) { lapTimer.onBeginLap -= BeginLap; lapTimer.onSector -= Sector; lapTimer.onLap -= CompleteLap; }
             Application.runInBackground = previousRunInBackground;
             recording?.Dispose();
