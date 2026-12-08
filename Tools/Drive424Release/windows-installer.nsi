@@ -86,7 +86,7 @@ failed:
   Abort
 installed:
   ; Only change shortcuts after Python verifies the new connection. Automated updates preserve startup.
-  SetOutPath "$INSTDIR\Connection"
+  SetOutPath "$INSTDIR"
   CreateShortCut "$DESKTOP\Drive 424.lnk" "$INSTDIR\Runtime\pythonw.exe" '-B "$INSTDIR\Connection\start_connection.py" --open-page' "$INSTDIR\Base\Drive424.exe"
   CreateShortCut "$SMPROGRAMS\Drive 424.lnk" "$INSTDIR\Runtime\pythonw.exe" '-B "$INSTDIR\Connection\start_connection.py" --open-page' "$INSTDIR\Base\Drive424.exe"
   CreateShortCut "$SMPROGRAMS\Drive 424 - Forget this browser.lnk" "$INSTDIR\Runtime\pythonw.exe" '-B "$INSTDIR\Connection\start_connection.py" --forget-browser'

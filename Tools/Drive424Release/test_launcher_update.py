@@ -103,7 +103,7 @@ class LauncherUpdateTests(unittest.TestCase):
         (connection/'release.json').write_bytes((self.root/'release.json').read_bytes())
         player=package/'Base/Drive424.app/Contents/MacOS/Drive424';player.parent.mkdir(parents=True);player.write_bytes(b'player')
         marker=package/'Base/content-api.json'
-        for version,expected in [(1,1),(2,2),(3,3),(4,4),(5,5),(6,6),(7,7),(8,8),(9,0),(True,0)]:
+        for version,expected in [(1,0),(2,0),(3,0),(4,0),(5,0),(6,0),(7,0),(8,8),(9,0),(True,0)]:
             with self.subTest(version=version):
                 marker.write_text(json.dumps(dict(carSetupApi=version,driverAppearanceApi=1,recordingSessionApi=2)))
                 server=Connection(connection,data=self.root/'ProtocolData',port=0)
@@ -431,8 +431,27 @@ class LauncherUpdateTests(unittest.TestCase):
         self.assertEqual((data / 'installed.json').read_text(),'receipt')
 
 
+    def test_windows_directory_replacement_waits_only_for_bounded_sharing_locks(self):
+        source = MagicMock()
+        for code in (32, 33):
+            error = OSError('directory still held'); error.winerror = code
+            source.rename.reset_mock(); source.rename.side_effect = [error, error, None]
+            with patch('install_windows.time.sleep') as sleep:
+                install_windows.rename_when_released(source, 'backup')
+                self.assertEqual(source.rename.call_count, 3)
+                self.assertEqual(sleep.call_count, 2)
+            source.rename.reset_mock(); source.rename.side_effect = error
+            with patch('install_windows.time.sleep') as sleep:
+                with self.assertRaises(OSError): install_windows.rename_when_released(source, 'backup')
+                self.assertEqual(source.rename.call_count, 10)
+                self.assertEqual(sleep.call_count, 9)
+        source.rename.reset_mock(); source.rename.side_effect = PermissionError('access denied')
+        with patch('install_windows.time.sleep') as sleep:
+            with self.assertRaises(PermissionError): install_windows.rename_when_released(source, 'backup')
+            self.assertEqual(source.rename.call_count, 1); sleep.assert_not_called()
+
     def test_windows_update_commits_only_after_startup_and_restores_previous_files_on_failure(self):
-        for fail, automated in ((False,False),(True,False),(False,True),(True,True)):
+        for fail, automated in ((False,False),(True,False),(False,True),(True,True),('locked',False),('locked',True)):
             with self.subTest(fail=fail,automated=automated), tempfile.TemporaryDirectory() as folder:
                 home=Path(folder);source=home/'Source';source.mkdir()
                 files={}
@@ -448,6 +467,11 @@ class LauncherUpdateTests(unittest.TestCase):
                 (root/'Connection/start_connection.py').write_text('old startup')
                 (root/'installed.json').write_text('existing circuit receipt')
                 process=types.SimpleNamespace(poll=lambda:None,terminate=lambda:None,wait=lambda **_:None)
+                rename = Path.rename; locked = []
+                def release_directory(path, target):
+                    if path == root/'Connection' and '-before-setup-' in target.name and (fail == 'locked' or len(locked) < 2):
+                        locked.append(path); error = OSError('old directory still held'); error.winerror = 32; raise error
+                    return rename(path, target)
                 with patch('install_windows.__file__',str(source/'Install.py')), patch('install_windows.sys.platform','win32'), \
                         patch.dict('install_windows.os.environ',{'LOCALAPPDATA':str(local),'SystemRoot':str(home)}), \
                         patch('install_windows.socket.SO_EXCLUSIVEADDRUSE',1,create=True),patch('install_windows.socket.socket'), \
@@ -456,13 +480,20 @@ class LauncherUpdateTests(unittest.TestCase):
                         patch('install_windows.listening',return_value=False), \
                         patch('install_windows.subprocess.DETACHED_PROCESS',8,create=True), \
                         patch('install_windows.subprocess.CREATE_NEW_PROCESS_GROUP',512,create=True), \
-                        patch('install_windows.wait_ready',side_effect=RuntimeError('startup failed') if fail else None):
-                    if fail:
+                        patch('install_windows.os.chdir') as chdir, patch('install_windows.time.sleep'), \
+                        patch('install_windows.Path.rename', new=release_directory), \
+                        patch('install_windows.wait_ready',side_effect=RuntimeError('startup failed') if fail is True else None):
+                    if fail == 'locked':
+                        with self.assertRaisesRegex(OSError,'old directory still held'):install_windows.install(show_completion=False,automated=automated)
+                    elif fail:
                         with self.assertRaisesRegex(RuntimeError,'startup failed'):install_windows.install(show_completion=False,automated=automated)
                     else:install_windows.install(show_completion=False,automated=automated)
+                chdir.assert_called_once_with(root)
+                self.assertEqual(len(locked), 10 if fail == 'locked' else 2)
+                self.assertEqual(launch.call_args.kwargs['cwd'], root)
                 if automated:prepare.assert_not_called()
                 else:prepare.assert_called_once_with(root)
-                self.assertEqual(launch.call_count,2 if fail else 1)
+                self.assertEqual(launch.call_count,2 if fail is True else 1)
                 self.assertEqual(launch.call_args.args[0][:2],[str(root/'Runtime/pythonw.exe'),'-B'])
                 self.assertEqual((root/'installed.json').read_text(),'existing circuit receipt')
                 if fail:
@@ -563,6 +594,7 @@ class SignedTransferTests(unittest.TestCase):
             from update_signature import message
             verify.assert_called_once_with(self.key,message(len(self.data),self.body['sha256'],'c'*64,2),self.body['signature'])
             self.assertEqual(execute.call_args.args[0],[str(self.updater.path),'/S','/AUTOMATED'])
+            self.assertEqual(execute.call_args.kwargs['cwd'], self.updater.folder)
             self.assertFalse(execute.call_args.kwargs.get('shell',False))
         self.assertIsNone(self.updater.expected)
         self.updater.begin(self.body);self.updater.receive(0,b'X'*len(self.data))

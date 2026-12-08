@@ -54,6 +54,18 @@ def register_start_link(root):
         winreg.SetValueEx(key, '', 0, winreg.REG_SZ, command)
 
 
+def rename_when_released(source, target):
+    # A released port can precede Windows releasing the process's directory handle.
+    # Only sharing/lock violations are transient; never bypass permissions or kill a process.
+    for attempt in range(10):
+        try:
+            return source.rename(target)
+        except OSError as error:
+            if getattr(error, 'winerror', None) not in (32, 33) or attempt == 9:
+                raise
+            time.sleep(.5)
+
+
 def install(*, show_completion=True, automated=False):
     if sys.platform != 'win32' or sys.maxsize <= 2 ** 32:
         raise RuntimeError('This setup needs 64-bit Windows 10 or 11.')
@@ -61,6 +73,8 @@ def install(*, show_completion=True, automated=False):
     files, total = checked_files(source)
     root = Path(os.environ['LOCALAPPDATA']) / 'PERRINN' / 'Drive424'
     root.mkdir(parents=True, exist_ok=True)
+    # Never keep an inherited handle to a directory this installer must replace.
+    os.chdir(root)
     if shutil.disk_usage(root).free < total + 128 * 1024 ** 2:
         raise RuntimeError('Not enough free space to install Drive 424.')
     stage = root / ('.setup-' + str(time.time_ns()))
@@ -90,16 +104,16 @@ def install(*, show_completion=True, automated=False):
             target = root / folder
             if target.exists():
                 backup = root / (folder + '-before-setup-' + str(time.time_ns()))
-                target.rename(backup)
+                rename_when_released(target, backup)
                 backups.append((target, backup))
-            (stage / folder).rename(target)
+            rename_when_released(stage / folder, target)
             promoted.append(target)
         python = root / 'Runtime/pythonw.exe'
         # Track the actual connection process so failed startup can stop only this child.
         server = root / 'Connection/serve.py'
         register_start_link(root)
         with (root / 'connection.log').open('ab') as log:
-            process = subprocess.Popen([str(python), '-B', str(server)], cwd=root / 'Connection', stdin=subprocess.DEVNULL,
+            process = subprocess.Popen([str(python), '-B', str(server)], cwd=root, stdin=subprocess.DEVNULL,
                              stdout=log, stderr=log, close_fds=True,
                              creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
         wait_ready((root/'Connection/launcher-id.txt').read_text().strip())
@@ -107,15 +121,15 @@ def install(*, show_completion=True, automated=False):
         if process and process.poll() is None:
             process.terminate();process.wait(timeout=5)
         for target in reversed(promoted):
-            target.rename(stage / target.name)
+            rename_when_released(target, stage / target.name)
         for target, backup in reversed(backups):
-            backup.rename(target)
+            rename_when_released(backup, target)
         if retired and previous:
             # Restore service as well as files when the new connection cannot start.
             restored = root/'Runtime/pythonw.exe'
             if restored.is_file():
                 subprocess.Popen([str(restored), '-B', str(root/'Connection/serve.py')],
-                                 cwd=root/'Connection', stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=subprocess.DEVNULL, close_fds=True,
                                  creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
         raise

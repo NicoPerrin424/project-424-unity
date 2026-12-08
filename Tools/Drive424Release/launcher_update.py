@@ -102,7 +102,7 @@ class LauncherUpdate:
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                              close_fds=True, start_new_session=True)
         else:
-            subprocess.Popen([str(self.path), '/S', '/AUTOMATED'], stdin=subprocess.DEVNULL,
+            subprocess.Popen([str(self.path), '/S', '/AUTOMATED'], cwd=self.folder, stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True,
                              creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
         self.expected = None

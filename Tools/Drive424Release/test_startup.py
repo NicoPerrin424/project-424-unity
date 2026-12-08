@@ -69,6 +69,19 @@ class StartupTests(unittest.TestCase):
                 self.assertTrue(spawn.call_args.kwargs['start_new_session'])
                 self.assertEqual(spawn.call_args.kwargs['cwd'], tool)
 
+    def test_windows_connection_does_not_hold_the_replaceable_directory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder); tool = data/'Connection'; tool.mkdir(); (tool/'serve.py').write_text('# fixed')
+            with patch('start_connection.sys.platform', 'win32'), \
+                    patch('start_connection.windows_data', return_value=data), \
+                    patch('start_connection.socket.create_connection', side_effect=ConnectionRefusedError), \
+                    patch('start_connection.subprocess.DETACHED_PROCESS', 8, create=True), \
+                    patch('start_connection.subprocess.CREATE_NEW_PROCESS_GROUP', 512, create=True), \
+                    patch('start_connection.subprocess.Popen') as spawn:
+                self.assertTrue(start_connection.start(tool))
+                self.assertEqual(spawn.call_args.kwargs['cwd'], data)
+                self.assertEqual(spawn.call_args.args[0][-1], str(tool/'serve.py'))
+
     def test_windows_uri_registration_is_current_user_and_always_uses_the_fixed_launcher(self):
         registry = MagicMock()
         registry.HKEY_CURRENT_USER = 'current-user'; registry.REG_SZ = 'string'

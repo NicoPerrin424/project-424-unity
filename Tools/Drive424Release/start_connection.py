@@ -30,7 +30,7 @@ def start(root=None):
     data.mkdir(parents=True, exist_ok=True)
     options = {'creationflags': subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == 'win32' else {'start_new_session': True}
     with (data / 'connection.log').open('ab') as log:
-        subprocess.Popen([sys.executable, '-B', str(server)], cwd=root, stdin=subprocess.DEVNULL,
+        subprocess.Popen([sys.executable, '-B', str(server)], cwd=data if sys.platform == 'win32' else root, stdin=subprocess.DEVNULL,
                          stdout=log, stderr=log, close_fds=True, **options)
     return True
 
