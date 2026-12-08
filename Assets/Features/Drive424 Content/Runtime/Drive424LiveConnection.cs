@@ -92,7 +92,7 @@ namespace Perrinn.Drive424
             string name = displayName, colour = paint;
             if (!value.LiveSession || !value.Valid || admission != null && (value.accountUid != admission.accountUid || value.trackId != admission.trackId))
                 throw new InvalidOperationException("Driving session identity changed.");
-            recovery = new Drive424SessionRecovery(value.expiresAt, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), Drive424PairClient.Now);
+            recovery = new Drive424SessionRecovery(value.expiresAt, value.Now, Drive424PairClient.Now);
             Race = new Drive424RaceClock(); sequence = pulseSequence = 0; nextRaceHello = nextConnectionHello = nextSend = 0;
             Array.Clear(leases, 0, leases.Length); Array.Clear(leaseTimes, 0, leaseTimes.Length);
             Array.Clear(drivers, 0, drivers.Length); Array.Clear(peers, 0, peers.Length);
@@ -168,7 +168,7 @@ namespace Perrinn.Drive424
         {
             double now = Drive424PairClient.Now;
             if (Suspended) {
-                recoveryClient.Poll(now, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), out _);
+                recoveryClient.Poll(now, out _);
                 return;
             }
             if (!Running) return;
@@ -180,7 +180,7 @@ namespace Perrinn.Drive424
             lastPoll = now;
             if (sent >= packetBudget || recoveryClient == null && !admission.Valid) { Dispose(); return; }
             if (recovering) {
-                if (recoveryClient.Poll(now, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), out var next)) {
+                if (recoveryClient.Poll(now, out var next)) {
                     try { OpenAdmission(next); recovering = false; LeaseVersion++; }
                     catch { BeginRecovery(); }
                 }
@@ -279,7 +279,7 @@ namespace Perrinn.Drive424
 
         void Send(Drive424PairProtocol.State state, double now, bool stop)
         {
-            sequence = Drive424PairClient.NextSequence(sequence, admission.SequenceOrigin, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            sequence = Drive424PairClient.NextSequence(sequence, admission.SequenceOrigin, admission.Now);
             sent++;
             state.sequence = sequence; state.slot = admission.slot; state.timed = true;
             state.sentAt = now; state.sourceTime = Time.fixedTimeAsDouble;

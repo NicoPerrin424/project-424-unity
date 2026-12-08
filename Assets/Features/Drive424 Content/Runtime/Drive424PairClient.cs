@@ -85,7 +85,7 @@ namespace Perrinn.Drive424
                 if (socket.Available > 0) DrainLimitHits++;
                 if (Time.timeScale <= 0 || now < nextSend) return;
                 nextSend = now + .05; // Never queue or catch up.
-                sequence = NextSequence(sequence, admission.SequenceOrigin, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                sequence = NextSequence(sequence, admission.SequenceOrigin, admission.Now);
                 sentCount++;
                 var stateToSend = Capture(car); stateToSend.sequence = sequence;
                 stateToSend.timed = true; stateToSend.ackSequence = HasSnapshot ? Latest.sequence : 0;

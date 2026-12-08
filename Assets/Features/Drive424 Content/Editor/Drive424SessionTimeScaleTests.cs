@@ -103,7 +103,7 @@ public sealed class Drive424SessionTimeScaleTests
     [Test] public void ReconnectionKeepsRealTimeUntilDisposed()
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var admission = new Drive424PairAdmission {version = 1, protocol = "D4S1", slot = 0,
+        var admission = new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),version = 1, protocol = "D4S1", slot = 0,
             host = "34.153.161.55", port = 42486, accountUid = "test-driver", trackId = "silverstone",
             sessionId = new string('a', 32), leaseId = new string('b', 32), issuedAt = now,
             expiresAt = now + Drive424PairAdmission.Lifetime,
@@ -137,7 +137,7 @@ public sealed class Drive424SessionTimeScaleTests
     {
         var controller = Controller(); Change(controller, false);
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var admission = new Drive424PairAdmission {version = 1, protocol = liveSession ? "D4S1" : "D4P1",
+        var admission = new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),version = 1, protocol = liveSession ? "D4S1" : "D4P1",
             slot = 0, host = "34.153.161.55", port = 42486, accountUid = "test-driver", trackId = "silverstone",
             sessionId = new string('a', 32), leaseId = new string('b', 32), issuedAt = now,
             expiresAt = now + Drive424PairAdmission.Lifetime,

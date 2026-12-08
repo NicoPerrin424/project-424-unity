@@ -8,7 +8,7 @@ from pair_session import PairHandoff, validate_pair
 
 class PairSessionTests(unittest.TestCase):
     def value(self):
-        return dict(version=1, protocol='D4P1', accountUid='driver', sessionId='a'*32, slot=1,
+        return dict(serverTime=int(time.time()*1000), version=1, protocol='D4P1', accountUid='driver', sessionId='a'*32, slot=1,
             trackId='le-mans', host='34.153.161.55', port=42486, expiresAt=int(time.time()*1000)+60000,
             ticket=base64.b64encode(b't'*128).decode(), key=base64.b64encode(b'k'*32).decode())
 
@@ -23,7 +23,7 @@ class PairSessionTests(unittest.TestCase):
 
     def test_autopilot_grant_handoff_is_optional_and_bounded(self):
         now = time.time() * 1000
-        admission = dict(version=1, protocol='D4P1', accountUid='driver', sessionId='a'*32,
+        admission = dict(serverTime=int(time.time()*1000), version=1, protocol='D4P1', accountUid='driver', sessionId='a'*32,
                          slot=0, trackId='le-mans', host='34.153.161.55', port=42486,
                          expiresAt=int(now)+60000, key=base64.b64encode(bytes(32)).decode(),
                          ticket=base64.b64encode(bytes(64)).decode())
@@ -80,7 +80,7 @@ class PairSessionTests(unittest.TestCase):
             with socket.create_connection(('127.0.0.1',handoff.port),timeout=1) as client:
                 client.sendall((environment['DRIVE424_PAIR_NONCE']+'\n').encode())
                 reader=client.makefile('rb');length=struct.unpack('!I',reader.read(4))[0]
-                self.assertLessEqual(length,4096);self.assertEqual(json.loads(reader.read(length)),value)
+                self.assertLessEqual(length,4096);decoded=json.loads(reader.read(length));self.assertGreaterEqual(decoded.pop('serverTime'),value['serverTime']);self.assertEqual(decoded,{k:v for k,v in value.items() if k!='serverTime'})
             handoff.thread.join(timeout=1)
             self.assertTrue(handoff.delivered);self.assertEqual(handoff.payload,b'')
             with self.assertRaises(OSError):socket.create_connection(('127.0.0.1',handoff.port),timeout=.2)
@@ -130,7 +130,7 @@ class RecordingPermissionTests(unittest.TestCase):
     def test_replay_permission_is_circuit_owner_and_endpoint_scoped(self):
         from pair_session import validate_replay
         import time
-        value={'version':1,'accountUid':'driver','trackId':'silverstone','token':'signed.permission',
+        value={'serverTime':int(time.time()*1000),'version':1,'accountUid':'driver','trackId':'silverstone','token':'signed.permission',
                'expiresAt':int(time.time()*1000)+60000,
                'indexUrl':'https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex',
                'chunkUrl':'https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk'}
@@ -138,3 +138,20 @@ class RecordingPermissionTests(unittest.TestCase):
         for field,replacement in [('accountUid','other'),('trackId','le-mans'),('chunkUrl','https://example.com'),('expiresAt',0)]:
             changed=dict(value);changed[field]=replacement
             with self.assertRaises(ValueError):validate_replay(changed,'driver','silverstone')
+
+class ServerTimeTests(unittest.TestCase):
+    def test_launch_and_replay_never_read_the_computer_calendar(self):
+        from unittest.mock import patch
+        from pair_session import validate_replay
+        now=1800000000000
+        pair=dict(PairSessionTests().value(),serverTime=now,issuedAt=now,expiresAt=now+28800000)
+        replay=dict(version=1,accountUid='driver',trackId='silverstone',token='signed.permission',
+                    serverTime=now,expiresAt=now+28800000,
+                    indexUrl='https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex',
+                    chunkUrl='https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk')
+        with patch('pair_session.time.time',side_effect=AssertionError('Device calendar used')):
+            self.assertEqual(validate_pair(pair,'driver','le-mans'),pair)
+            self.assertEqual(validate_replay(replay,'driver','silverstone'),replay)
+            for invalid in [0,-1,True,None]:
+                with self.assertRaises(ValueError):validate_pair(dict(pair,serverTime=invalid),'driver','le-mans')
+                with self.assertRaises(ValueError):validate_replay(dict(replay,serverTime=invalid),'driver','silverstone')

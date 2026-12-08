@@ -30,7 +30,7 @@ public sealed class Drive424CompactProtocolTests
         Set("socket",socket);Set("key",Key);Set("ticket",new byte[100]);Set("encryptedAppearance",Array.Empty<byte>());
         Set("peers",new Drive424PairClient[Drive424LiveConnection.Capacity]);
         Set("raceSends",new double[128]);
-        Set("admission",new Drive424PairAdmission{issuedAt=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),slot=0});
+        Set("admission",new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),issuedAt=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),slot=0});
         var send=typeof(Drive424LiveConnection).GetMethod("Send",flags);
         foreach(double now in new[]{1d,7d}) {
             send.Invoke(connection,new object[]{new Drive424PairProtocol.State{rotation=Quaternion.identity},now,false});

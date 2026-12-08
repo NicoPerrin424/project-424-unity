@@ -76,7 +76,7 @@ public sealed class Drive424PairTests
         ground.transform.position = new Vector3(spawn.x, 0, spawn.z);
         var key = new byte[32];
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var admission = new Drive424PairAdmission { version = 1, protocol = "D4P1", slot = 0,
+        var admission = new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), version = 1, protocol = "D4P1", slot = 0,
             accountUid = "driver", sessionId = new string('a', 32), trackId = "nordschleife",
             host = "34.153.161.55", port = 42486, issuedAt = now, expiresAt = now + Drive424PairAdmission.Lifetime,
             key = Convert.ToBase64String(key), ticket = Convert.ToBase64String(new byte[128]) };
@@ -167,7 +167,7 @@ public sealed class Drive424PairTests
     [Test] public void EightHourAndLegacyAdmissionsPreserveTheirSequenceOriginsAndPacketBudgets()
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var admission = new Drive424PairAdmission { version = 1, protocol = "D4P1", slot = 0,
+        var admission = new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), version = 1, protocol = "D4P1", slot = 0,
             accountUid = "driver", sessionId = new string('a', 32), trackId = "le-mans",
             host = "34.153.161.55", port = 42486, issuedAt = now, expiresAt = now + 28800000 };
         Assert.That(admission.Valid, Is.True);

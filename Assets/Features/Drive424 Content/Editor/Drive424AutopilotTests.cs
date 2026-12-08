@@ -18,7 +18,7 @@ namespace Perrinn.Drive424.EditorTools
     public sealed class Drive424AutopilotTests
     {
         static readonly string[] SessionKinds = { "pair", "live", "pair-admin", "live-admin" };
-        static Drive424PairAdmission Admission(bool live) => new Drive424PairAdmission {
+        static Drive424PairAdmission Admission(bool live) => new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             version = 1, protocol = live ? "D4S1" : "D4P1", slot = 0,
             accountUid = "test-driver", sessionId = new string('a',32), leaseId = live ? new string('b',32) : null,
             trackId = "silverstone", host = "34.153.161.55", port = 42486,

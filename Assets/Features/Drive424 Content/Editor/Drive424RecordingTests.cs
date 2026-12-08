@@ -74,7 +74,7 @@ public sealed class Drive424RecordingTests
     }
     [Test] public void PlaybackPermissionCannotRedirectCredentialsOrOutliveItsScope()
     {
-        var access=new Drive424RecordingAccess {version=1,accountUid="driver",trackId="silverstone",token="signed.permission",
+        var access=new Drive424RecordingAccess { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),version=1,accountUid="driver",trackId="silverstone",token="signed.permission",
             expiresAt=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+10000,
             indexUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex",
             chunkUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk"};

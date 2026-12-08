@@ -38,7 +38,7 @@ public class Drive424EditorDrivingConnectionTests
         attempt.Start(4);
         Assert.That(attempt.TryTake(4, true, true), Is.True);
     }
-    static Drive424RecordingAccess Access() => new Drive424RecordingAccess {
+    static Drive424RecordingAccess Access() => new Drive424RecordingAccess { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
         version = 1, accountUid = "editor-test", trackId = "le-mans", token = "scoped.test",
         expiresAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60000,
         indexUrl = "https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex",

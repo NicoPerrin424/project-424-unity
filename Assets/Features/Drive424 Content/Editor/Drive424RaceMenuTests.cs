@@ -14,7 +14,7 @@ using Object = UnityEngine.Object;
 public sealed class Drive424RaceMenuTests
 {
     static readonly byte[] Key = Enumerable.Repeat((byte)7, 32).ToArray();
-    static Drive424PairAdmission Admission(long now) => new Drive424PairAdmission { version = 1, protocol = "D4S1", slot = 0,
+    static Drive424PairAdmission Admission(long now) => new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), version = 1, protocol = "D4S1", slot = 0,
         sessionId = new string('a', 32), leaseId = new string('b', 32), trackId = "silverstone", host = "34.153.161.55",
         port = 42486, accountUid = "admin", issuedAt = now, expiresAt = now + 3600000 };
     static byte[] Reply(byte[] request, long now, long expires, uint revision, bool admin, int code, params long[] starts)

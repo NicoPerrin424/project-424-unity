@@ -95,7 +95,7 @@ public sealed class Drive424TrafficAvatarTests
         var display = owner.AddComponent<Drive424TrafficDisplay>();
         try {
             var driver = Driver("Alex", "https://storage.googleapis.com/a.webp");
-            var access = new Drive424RecordingAccess { token = "scoped.permission" };
+            var access = new Drive424RecordingAccess { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), token = "scoped.permission" };
             using (var request = (UnityEngine.Networking.UnityWebRequest)Call(display, "CreateAvatarRequest", driver, access)) {
                 Assert.That(request.url, Is.EqualTo("https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424Avatar"));
                 Assert.That(request.method, Is.EqualTo("POST")); Assert.That(request.timeout, Is.EqualTo(5)); Assert.That(request.redirectLimit, Is.EqualTo(0));
@@ -126,7 +126,7 @@ public sealed class Drive424TrafficAvatarTests
     }
     [Test] public void SignedLivePacketsBindPhotosToTheExactLeaseAndLeaveReplayCarsWithoutProfileReads() {
         byte[] key = new byte[32]; long utc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var admission = new Drive424PairAdmission { version = 1, protocol = "D4S1", slot = 0,
+        var admission = new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), version = 1, protocol = "D4S1", slot = 0,
             host = "34.153.161.55", port = 42486, accountUid = "viewer", trackId = "silverstone",
             sessionId = new string('a', 32), leaseId = new string('b', 32), issuedAt = utc,
             expiresAt = utc + 600000, key = Convert.ToBase64String(key), ticket = Convert.ToBase64String(new byte[64]) };
@@ -160,7 +160,7 @@ public sealed class Drive424TrafficAvatarTests
     }
     [Test] public void ANewPermissionDiscardsAnOldDirectPhotoCompletion() {
         var owner = new GameObject("Permission avatar owner"); owner.SetActive(false); var display = owner.AddComponent<Drive424TrafficDisplay>();
-        var access = new Drive424RecordingAccess { version = 1, accountUid = "viewer", trackId = "silverstone", token = "scoped.permission",
+        var access = new Drive424RecordingAccess { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), version = 1, accountUid = "viewer", trackId = "silverstone", token = "scoped.permission",
             expiresAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60000,
             indexUrl = "https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex",
             chunkUrl = "https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk" };

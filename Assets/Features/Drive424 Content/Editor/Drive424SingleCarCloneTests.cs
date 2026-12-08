@@ -181,7 +181,7 @@ public sealed class Drive424SingleCarCloneTests
         using var echo = Drive424LiveConnection.CreateEditorEcho();
         var peers = (Drive424PairClient[])typeof(Drive424LiveConnection).GetField("peers", Hidden).GetValue(echo);
         for (int slot = 2; slot < peers.Length; slot++) peers[slot] = (Drive424PairClient)Activator.CreateInstance(typeof(Drive424PairClient), true);
-        var runtime = Drive424LiveRuntime.Attach(source, new Drive424PairAdmission {slot = 0}, "", "white", echo);
+        var runtime = Drive424LiveRuntime.Attach(source, new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),slot = 0}, "", "white", echo);
         var remotes = (Array)typeof(Drive424LiveRuntime).GetField("remotes", Hidden).GetValue(runtime);
         var update = typeof(Drive424LiveRuntime).GetMethod("UpdateDetails", Hidden);
         var roots = new int[6]; uint sequence = 0; bool removed = false;

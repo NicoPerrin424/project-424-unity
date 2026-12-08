@@ -24,7 +24,7 @@ public sealed class Drive424LiveClockTests
             using(var relay=new UdpClient(new IPEndPoint(IPAddress.Loopback,0))) {
                 for(int slot=0;slot<2;slot++) {
                     long utc=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                    peers[slot]=new Drive424PairClient(new Drive424PairAdmission {version=1,protocol="D4P1",slot=slot,accountUid="offline-synthetic",sessionId=new string('a',32),trackId="spa-francorchamps",host="34.153.161.55",port=42486,issuedAt=utc,expiresAt=utc+Drive424PairAdmission.Lifetime,key=Convert.ToBase64String(key),ticket=Convert.ToBase64String(new byte[128])});
+                    peers[slot]=new Drive424PairClient(new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),version=1,protocol="D4P1",slot=slot,accountUid="offline-synthetic",sessionId=new string('a',32),trackId="spa-francorchamps",host="34.153.161.55",port=42486,issuedAt=utc,expiresAt=utc+Drive424PairAdmission.Lifetime,key=Convert.ToBase64String(key),ticket=Convert.ToBase64String(new byte[128])});
                     var field=typeof(Drive424PairClient).GetField("socket",BindingFlags.Instance|BindingFlags.NonPublic);
                     ((UdpClient)field.GetValue(peers[slot])).Dispose();
                     var socket=new UdpClient(new IPEndPoint(IPAddress.Loopback,0));socket.Connect((IPEndPoint)relay.Client.LocalEndPoint);

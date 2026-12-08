@@ -53,7 +53,7 @@ public class Drive424PairDiagnosticsTests
             body.velocity = Vector3.forward * 20; body.angularVelocity = Vector3.up * .25f;
             Vector3 position = body.position; Quaternion rotation = body.rotation;
             var velocity = body.velocity; var angularVelocity = body.angularVelocity;
-            Drive424PairRuntime.Attach(car, new Drive424PairAdmission { version = 1, protocol = "D4P1", accountUid = "synthetic",
+            Drive424PairRuntime.Attach(car, new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), version = 1, protocol = "D4P1", accountUid = "synthetic",
                 sessionId = new string('a', 32), trackId = "le-mans", host = "34.153.161.55", port = 42486, slot = 1,
                 expiresAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60000,
                 key = Convert.ToBase64String(new byte[32]), ticket = Convert.ToBase64String(new byte[40]) }, repositionOnJoin: false);

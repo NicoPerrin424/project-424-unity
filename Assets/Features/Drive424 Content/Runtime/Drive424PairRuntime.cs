@@ -38,6 +38,7 @@ namespace Perrinn.Drive424
             if (portText == null && nonce == null) { complete(null); yield break; }
             if (!int.TryParse(portText, out int port) || port < 1 || port > 65535 || nonce == null
                 || !System.Text.RegularExpressions.Regex.IsMatch(nonce, "^[a-f0-9]{64}$")) throw new InvalidOperationException("Invalid driving session handoff.");
+            double started = Drive424PairClient.Now;
             var request = Task.Run(() => {
                 double deadline = Drive424PairClient.Now + 10;
                 using (var socket = new TcpClient(AddressFamily.InterNetwork)) {
@@ -56,6 +57,7 @@ namespace Perrinn.Drive424
             while (!request.IsCompleted) yield return null;
             if (request.IsFaulted || request.IsCanceled) throw new InvalidOperationException("Driving session handoff failed.");
             var admission = JsonUtility.FromJson<Drive424PairAdmission>(request.Result);
+            if (admission != null) admission.AnchorTime(admission.serverTime, started);
             if (admission == null || !admission.Valid) throw new InvalidOperationException("Driving session expired.");
             complete(admission);
         }

@@ -14,7 +14,11 @@ namespace Perrinn.Drive424
         public Drive424RecoveryPermission recovery;
         public string protocol, accountUid, sessionId, trackId, host, ticket, key, leaseId;
         public const long Lifetime = 28800000, OneHourLifetime = 3600000, LegacyLifetime = 600000;
-        public long expiresAt, issuedAt;
+        public long expiresAt, issuedAt, serverTime;
+        [NonSerialized] Drive424ServerClock clock;
+        public Drive424ServerClock Clock => clock ?? (clock = new Drive424ServerClock(serverTime));
+        public long Now => Clock.Now;
+        public void AnchorTime(long sample, double started) { serverTime = sample; clock = new Drive424ServerClock(sample, started); }
         public long SequenceOrigin => issuedAt == 0 ? expiresAt - LegacyLifetime : issuedAt;
         public long PacketBudget => (expiresAt - SequenceOrigin) / 50;
         public bool LiveSession => protocol == "D4S1";
@@ -24,11 +28,11 @@ namespace Perrinn.Drive424
             && host == "34.153.161.55" && port == 42486 && !string.IsNullOrEmpty(accountUid)
             && sessionId != null && System.Text.RegularExpressions.Regex.IsMatch(sessionId, "^[a-f0-9]{32}$")
             && (trackId == "nordschleife" || trackId == "silverstone" || trackId == "le-mans" || trackId == "spa-francorchamps")
-            && expiresAt > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-            && expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + Lifetime
-            && (LiveSession ? issuedAt > 0 && issuedAt < expiresAt && issuedAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5000
-                && expiresAt - issuedAt <= Lifetime : issuedAt == 0 ? expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + LegacyLifetime
-                : issuedAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5000 && (expiresAt - issuedAt == Lifetime || expiresAt - issuedAt == OneHourLifetime));
+            && expiresAt > Now
+            && expiresAt <= Now + Lifetime
+            && (LiveSession ? issuedAt > 0 && issuedAt < expiresAt && issuedAt <= Now + 5000
+                && expiresAt - issuedAt <= Lifetime : issuedAt == 0 ? expiresAt <= Now + LegacyLifetime
+                : issuedAt <= Now + 5000 && (expiresAt - issuedAt == Lifetime || expiresAt - issuedAt == OneHourLifetime));
     }
     public static class Drive424PairProtocol
     {

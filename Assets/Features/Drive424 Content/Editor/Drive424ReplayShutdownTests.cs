@@ -47,7 +47,7 @@ public class Drive424ReplayShutdownTests
         canvas.renderMode=RenderMode.ScreenSpaceOverlay;
         if(!UnityEngine.EventSystems.EventSystem.current)new GameObject("Replay shutdown events",typeof(UnityEngine.EventSystems.EventSystem));
         long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var access=new Drive424RecordingAccess {version=1,accountUid="stop-test",trackId="silverstone",token="test.scoped",expiresAt=now+60000,
+        var access=new Drive424RecordingAccess { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),version=1,accountUid="stop-test",trackId="silverstone",token="test.scoped",expiresAt=now+60000,
             indexUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex",
             chunkUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk"};
         Drive424RecordingAccess.SetEditorAccess(access,"stop-test","silverstone");

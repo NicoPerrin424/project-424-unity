@@ -13,7 +13,7 @@ public sealed class Drive424CapacityTests
     public void LastSeatCanJoinAndReceiveSignedMotionButAnEleventhCannot()
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var admission = new Drive424PairAdmission {
+        var admission = new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             version = 1, protocol = "D4S1", accountUid = "synthetic", sessionId = new string('a', 32),
             leaseId = new string('b', 32), slot = 9, host = "34.153.161.55", port = 42486,
             trackId = "silverstone", issuedAt = now, expiresAt = now + 60000

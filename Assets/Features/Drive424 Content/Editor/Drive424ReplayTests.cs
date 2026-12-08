@@ -62,7 +62,7 @@ public sealed class Drive424ReplayTests
             Capture("replay-unavailable");
             var key = Enumerable.Repeat((byte)5, 32).ToArray();
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            var admission = new Drive424PairAdmission { version = 1, protocol = "D4S1", slot = 0,
+            var admission = new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), version = 1, protocol = "D4S1", slot = 0,
                 sessionId = new string('a', 32), leaseId = new string('b', 32), trackId = "silverstone",
                 host = "34.153.161.55", port = 42486, accountUid = "admin", issuedAt = now, expiresAt = now + Drive424PairAdmission.Lifetime };
             var control = new Drive424ReplayControl(admission, new byte[40], key, _ => {});
@@ -163,7 +163,7 @@ public sealed class Drive424ReplayTests
         var key = Enumerable.Repeat((byte)9, 32).ToArray();
         var ticket = new byte[40]; byte[] sent = null;
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var admission = new Drive424PairAdmission { version = 1, protocol = "D4S1", slot = 0,
+        var admission = new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), version = 1, protocol = "D4S1", slot = 0,
             sessionId = new string('a', 32), leaseId = new string('b', 32), trackId = "silverstone",
             host = "34.153.161.55", port = 42486, accountUid = "admin", issuedAt = now, expiresAt = now + Drive424PairAdmission.Lifetime };
         var control = new Drive424ReplayControl(admission, ticket, key, packet => sent = packet);

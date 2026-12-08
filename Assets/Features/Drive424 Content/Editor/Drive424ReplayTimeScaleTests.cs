@@ -123,7 +123,7 @@ public sealed class Drive424ReplayTimeScaleTests
         canvas.GetComponent<Canvas>().renderMode=RenderMode.ScreenSpaceOverlay;
         var host=new GameObject("Replay speed test runtime");var runtime=host.AddComponent<Drive424ReplayRuntime>();
         long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),start=now/86400000*86400000+12*3600000;
-        var access=new Drive424RecordingAccess {version=1,accountUid="speed-test",trackId="silverstone",token="test.scoped",expiresAt=now+60000,
+        var access=new Drive424RecordingAccess { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),version=1,accountUid="speed-test",trackId="silverstone",token="test.scoped",expiresAt=now+60000,
             indexUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex",
             chunkUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk"};
         Drive424RecordingAccess.SetEditorAccess(access,"speed-test","silverstone");
@@ -213,7 +213,7 @@ public sealed class Drive424ReplayTimeScaleTests
                 var canvas=new GameObject("Replay continuity test canvas",typeof(RectTransform),typeof(Canvas),typeof(GraphicRaycaster));
                 var host=new GameObject("Replay continuity test runtime");var runtime=host.AddComponent<Drive424ReplayRuntime>();
                 long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),start=now/60000*60000-60000;
-                var access=new Drive424RecordingAccess {version=1,accountUid="continuity-test",trackId="silverstone",token="test.scoped",expiresAt=now+600000,
+                var access=new Drive424RecordingAccess { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),version=1,accountUid="continuity-test",trackId="silverstone",token="test.scoped",expiresAt=now+600000,
                     indexUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex",
                     chunkUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk"};
                 Drive424RecordingAccess.SetEditorAccess(access,"continuity-test","silverstone");

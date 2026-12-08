@@ -90,7 +90,7 @@ namespace Perrinn.Drive424.EditorTools
         {
             var car = Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
             long utc = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            var admission = new Drive424PairAdmission { version = 1, protocol = "D4S1", slot = 0,
+            var admission = new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), version = 1, protocol = "D4S1", slot = 0,
                 accountUid = "driver", trackId = "silverstone", host = "34.153.161.55", port = 42486,
                 sessionId = new string('a', 32), leaseId = new string('b', 32), issuedAt = utc, expiresAt = utc + 3600000,
                 key = System.Convert.ToBase64String(new byte[32]), ticket = System.Convert.ToBase64String(new byte[64]),

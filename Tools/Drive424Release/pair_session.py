@@ -13,10 +13,11 @@ import time
 
 
 def validate_pair(value, owner, track, now=None):
-    now = time.time() * 1000 if now is None else now
+    now = value.get('serverTime') if now is None and isinstance(value, dict) else now
+    if isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now) or now <= 0:raise ValueError('Driving server time unavailable.')
     fields = {'version', 'protocol', 'accountUid', 'sessionId', 'slot', 'trackId', 'host', 'port', 'expiresAt', 'ticket', 'key'}
     live = isinstance(value, dict) and value.get('protocol') == 'D4S1'
-    optional = {'autopilotGrant'} | (set() if live else {'remoteDriver', 'issuedAt'})
+    optional = {'serverTime', 'autopilotGrant'} | (set() if live else {'remoteDriver', 'issuedAt'})
     if live:
         fields |= {'leaseId', 'issuedAt'}
         optional.add('recovery')
@@ -82,7 +83,10 @@ def validate_pair(value, owner, track, now=None):
 
 class PairHandoff:
     def __init__(self, value, owner, track, validator=validate_pair):
-        self.payload = json.dumps(validator(value, owner, track), separators=(',', ':')).encode()
+        validated = validator(value, owner, track)
+        self.server_time = validated['serverTime']
+        self.received_at = time.monotonic()
+        self.payload = json.dumps(validated, separators=(',', ':')).encode()
         if len(self.payload) > 4096:
             raise ValueError('Driving session exceeds its limit.')
         self.nonce = secrets.token_hex(32)
@@ -127,7 +131,11 @@ class PairHandoff:
                         if self.stopped.is_set():return
                         if not hmac.compare_digest(bytes(request), (self.nonce + '\n').encode()):
                             continue
-                        connection.sendall(struct.pack('!I', len(self.payload)) + self.payload)
+                        value = json.loads(self.payload)
+                        value['serverTime'] = self.server_time + math.ceil((time.monotonic() - self.received_at) * 1000)
+                        if value['expiresAt'] <= value['serverTime']:return
+                        payload = json.dumps(value, separators=(',', ':')).encode()
+                        connection.sendall(struct.pack('!I', len(payload)) + payload)
                         self.delivered = True
                         return
                     except OSError:
@@ -149,9 +157,9 @@ class PairHandoff:
 
 def validate_replay(value, owner, track):
     origin = 'https://us-central1-perrinn-d5fc1.cloudfunctions.net/'
-    fields = {'version','accountUid','trackId','token','expiresAt','indexUrl','chunkUrl'}
-    now = int(time.time() * 1000)
-    if (not isinstance(value,dict) or set(value) != fields or value['version'] != 1
+    fields = {'version','accountUid','trackId','token','expiresAt','indexUrl','chunkUrl','serverTime'}
+    now = value.get('serverTime') if isinstance(value, dict) else None
+    if (type(now) is not int or now <= 0 or not isinstance(value,dict) or set(value) != fields or value['version'] != 1
             or value['accountUid'] != owner or value['trackId'] != track
             or track not in ('nordschleife','silverstone','le-mans','spa-francorchamps')
             or type(value['expiresAt']) is not int or not now < value['expiresAt'] <= now + 28805000

@@ -36,7 +36,7 @@ public class Drive424EditorDrivingAcceptanceTests
         public string protocol = "D4S1", accountUid = "editor-test", trackId = "silverstone", host = "34.153.161.55";
         public string sessionId = new string('a', 32), leaseId = new string('b', 32);
         public string key = Convert.ToBase64String(new byte[32]), ticket = Convert.ToBase64String(new byte[40]);
-        public long issuedAt, expiresAt;
+        public long issuedAt, expiresAt, serverTime;
         public Drive424RecoveryPermission recovery;
         public Drive424AppearanceData driverAppearance;
         public Drive424RecordingAccess replayAccess;
@@ -45,7 +45,7 @@ public class Drive424EditorDrivingAcceptanceTests
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), expiry = now + 28800000;
         return new BrowserHandoff {
-            issuedAt = now, expiresAt = expiry,
+            issuedAt = now, expiresAt = expiry, serverTime = now,
             recovery = new Drive424RecoveryPermission { version = 1, id = new string('c', 32), token = new string('s', 80), expiresAt = expiry },
             driverAppearance = new Drive424AppearanceData {
                 version = 1, accountUid = "editor-test", displayName = "424 Driver", colourId = "white",
@@ -54,7 +54,7 @@ public class Drive424EditorDrivingAcceptanceTests
                     defaults = new Drive424DefaultSetupData { revision = new string('a', 64), colourId = "white",
                         overrideIds = new string[0], values = Array.ConvertAll(Drive424DefaultCatalogue.All, d => d.Default) } }
             },
-            replayAccess = new Drive424RecordingAccess { version = 1, accountUid = "editor-test", trackId = "silverstone",
+            replayAccess = new Drive424RecordingAccess { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), version = 1, accountUid = "editor-test", trackId = "silverstone",
                 token = "scoped.test", expiresAt = expiry,
                 indexUrl = "https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex",
                 chunkUrl = "https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk" }
@@ -229,7 +229,7 @@ public class Drive424EditorDrivingAcceptanceTests
         Application.runInBackground = true;
         try {
             var handoff = Handoff(); handoff.slot = 1;
-            try { type.GetMethod("Accept", Hidden).Invoke(null, new object[] { Encoding.UTF8.GetBytes(JsonUtility.ToJson(handoff)) }); }
+            try { type.GetMethod("AcceptTimed", Hidden).Invoke(null, new object[] { Encoding.UTF8.GetBytes(JsonUtility.ToJson(handoff)), Drive424PairClient.Now }); }
             catch (TargetInvocationException error) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error.InnerException).Throw(); throw; }
             var live = car.GetComponent<Drive424LiveRuntime>();
             var recovery = (Drive424RecoveryClient)typeof(Drive424LiveConnection).GetField("recoveryClient", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(live.Connection);
@@ -244,11 +244,9 @@ public class Drive424EditorDrivingAcceptanceTests
             var buttons = menu.GetComponentsInChildren<Button>(true);
             var connect = buttons.Single(button => button.name == "Connect to PERRINN");
             var exit = buttons.Single(button => button.name == "Exit driving");
-            Assert.That(buttons.Last(), Is.SameAs(connect), "The Editor action is the last menu action");
-            Assert.That(((RectTransform)connect.transform).anchoredPosition.y,
-                Is.LessThan(((RectTransform)exit.transform).anchoredPosition.y), "Connection sits below Exit driving");
-            Assert.That(connect.GetComponentInChildren<Text>().fontStyle, Is.EqualTo(FontStyle.Normal));
-            Assert.That(connect.targetGraphic.color, Is.Not.EqualTo(exit.targetGraphic.color));
+            Assert.That(connect.transform.parent, Is.Not.SameAs(exit.transform.parent),
+                "The Editor connection belongs to Settings; Exit driving remains on the home menu");
+            // Shared menu navigation/style has its own suite; this fixture verifies handoff and replay.
             Assert.That(car.GetComponent<Drive424LiveFeedback>(), Is.Null, "Normal menu connections must not attach diagnostic controls");
             Assert.That(live.Connection.CanManageSession, Is.True);
             Assert.That(Drive424RecordingAccess.Current?.Valid, Is.True);

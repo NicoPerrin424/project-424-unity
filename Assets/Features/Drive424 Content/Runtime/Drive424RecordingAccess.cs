@@ -13,7 +13,10 @@ namespace Perrinn.Drive424
     {
         public int version;
         public string accountUid, trackId, token, indexUrl, chunkUrl;
-        public long expiresAt;
+        public long expiresAt, serverTime;
+        [NonSerialized] Drive424ServerClock clock;
+        public long Now => (clock ?? (clock = new Drive424ServerClock(serverTime))).Now;
+        public void AnchorTime(long sample, double started) { serverTime = sample; clock = new Drive424ServerClock(sample, started); }
         public static Drive424RecordingAccess Current { get; private set; }
         int indexReads,chunkReads,avatarReads;
         public bool TakeIndexRead()=>++indexReads<=64;
@@ -21,8 +24,8 @@ namespace Perrinn.Drive424
         public bool TakeAvatarRead()=>++avatarReads<=320;
         public bool Valid => version == 1 && !string.IsNullOrEmpty(accountUid) && accountUid.Length <= 128
             && (trackId == "nordschleife" || trackId == "silverstone" || trackId == "le-mans" || trackId == "spa-francorchamps")
-            && expiresAt > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-            && expiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 28805000
+            && expiresAt > Now
+            && expiresAt <= Now + 28805000
             && !string.IsNullOrEmpty(token) && token.Length <= 1024
             && System.Text.RegularExpressions.Regex.IsMatch(token,"^[A-Za-z0-9_.-]+$")
             && indexUrl == "https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex"
@@ -49,6 +52,7 @@ namespace Perrinn.Drive424
             if (text == null && nonce == null) yield break;
             if (!int.TryParse(text,out int port) || port < 1 || port > 65535 || nonce == null
                 || !System.Text.RegularExpressions.Regex.IsMatch(nonce,"^[a-f0-9]{64}$")) yield break;
+            double started = Drive424PairClient.Now;
             var task = Task.Run(() => {
                 double deadline=Drive424PairClient.Now+10;
                 using(var socket = new TcpClient(AddressFamily.InterNetwork)) {
@@ -68,6 +72,7 @@ namespace Perrinn.Drive424
             if(task.IsFaulted || task.IsCanceled)yield break;
             Drive424RecordingAccess access=null;
             try {access=JsonUtility.FromJson<Drive424RecordingAccess>(task.Result);}catch { }
+            if(access!=null)access.AnchorTime(access.serverTime, started);
             if(access!=null && access.Valid)Current=access;
         }
         static byte[] Read(NetworkStream stream,int length,double deadline)

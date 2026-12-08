@@ -30,6 +30,7 @@ namespace Perrinn.Drive424.Editor
         readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         readonly object gate = new object();
         byte[] pending;
+        public double ReceivedAt { get; private set; }
         TaskCompletionSource<bool> decision;
         readonly HashSet<TcpClient> clients = new HashSet<TcpClient>();
         readonly SemaphoreSlim slots = new SemaphoreSlim(2, 2);
@@ -148,7 +149,7 @@ namespace Perrinn.Drive424.Editor
             bool busy;
             lock (gate) {
                 busy = decision != null || updating && defaultUpdates >= 64;
-                if (!busy) { if(updating)defaultUpdates++; decision = answer; pending = body; pendingDefaults = updating; }
+                if (!busy) { if(updating)defaultUpdates++; decision = answer; pending = body; ReceivedAt = Drive424PairClient.Now; pendingDefaults = updating; }
             }
             if (busy) { await Reply(stream, 409, true, cancel); return; }
             try {

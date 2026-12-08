@@ -85,6 +85,7 @@ class LauncherUpdateTests(unittest.TestCase):
             self.assertEqual(call('POST', 'action', {'action':'prepare-update'})[0], 401)
             pair = call('POST', 'approve', {})[2]; token = pair['token']
             self.assertEqual(pair['launcherProtocol'], 2)
+            self.assertEqual(pair['launchClockProtocol'], 1)
             server.app = types.SimpleNamespace(poll=lambda: None)
             self.assertEqual(call('POST', 'action', {'action':'prepare-update'}, token)[0], 409)
             self.assertFalse(server.closing.is_set())
@@ -114,7 +115,7 @@ class LauncherUpdateTests(unittest.TestCase):
         from pair_session import validate_replay
         import time
         access=dict(version=1,accountUid='driver',trackId='nordschleife',token='signed.permission',
-                    expiresAt=int(time.time()*1000)+60000,
+                    serverTime=int(time.time()*1000),expiresAt=int(time.time()*1000)+60000,
                     indexUrl='https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex',
                     chunkUrl='https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk')
         server=Connection(self.root,data=self.root/'ReplayData',confirm=lambda *_:True,port=0)

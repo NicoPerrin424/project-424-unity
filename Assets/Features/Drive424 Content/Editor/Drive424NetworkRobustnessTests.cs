@@ -138,7 +138,7 @@ public sealed class Drive424NetworkRobustnessTests
         var peers = (Drive424PairClient[])typeof(Drive424LiveConnection).GetField("peers", Hidden).GetValue(echo);
         for (int slot = 2; slot < peers.Length; slot++)
             peers[slot] = (Drive424PairClient)Activator.CreateInstance(typeof(Drive424PairClient), true);
-        var runtime = Drive424LiveRuntime.Attach(source, new Drive424PairAdmission {slot = 0}, "", "white", echo);
+        var runtime = Drive424LiveRuntime.Attach(source, new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),slot = 0}, "", "white", echo);
         var accept = typeof(Drive424PairClient).GetMethod("AcceptEditorEcho", Hidden);
         var pending = new List<Delivery>(128);
         var history = new List<Drive424PairProtocol.State>(64);

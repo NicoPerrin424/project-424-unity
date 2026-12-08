@@ -248,7 +248,7 @@ public sealed class Drive424LocalReplayTests
             var runtimeFlags=System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance;
             void RuntimeField(string name,object value)=>typeof(Drive424ReplayRuntime).GetField(name,runtimeFlags).SetValue(runtime,value);
             RuntimeField("source",source);RuntimeField("oldTime",Time.timeScale);RuntimeField("hour",0L);
-            RuntimeField("access",new Drive424RecordingAccess {version=1,accountUid="test",trackId="silverstone",token="signed.permission",expiresAt=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+60000,
+            RuntimeField("access",new Drive424RecordingAccess { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),version=1,accountUid="test",trackId="silverstone",token="signed.permission",expiresAt=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+60000,
                 indexUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex",chunkUrl="https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk"});
             RuntimeField("actors",new Drive424ReplayActors(source,"test"));Time.timeScale=0;
             var loadedIndex=new Drive424RecordingIndex {parts=new[]{new Drive424RecordingPart {id="cached",startedAt=0,endedAt=60000}}};

@@ -12,7 +12,7 @@ public sealed class Drive424RecoveryClientTests
     static Drive424PairAdmission Admission()
     {
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        return new Drive424PairAdmission { version = 1, protocol = "D4S1", slot = 0, accountUid = "driver",
+        return new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), version = 1, protocol = "D4S1", slot = 0, accountUid = "driver",
             trackId = "silverstone", sessionId = new string('b', 32), leaseId = new string('c', 32),
             issuedAt = now, expiresAt = now + 3600000, host = "34.153.161.55", port = 42486,
             recovery = new Drive424RecoveryPermission { version = 1, id = new string('a', 32), token = new string('a', 100), expiresAt = now + 3600000 } };
@@ -27,17 +27,17 @@ public sealed class Drive424RecoveryClientTests
             requests.Add(id); return pending.Task;
         }, 0);
         long utc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        client.Poll(0, utc, out _);
-        for (int frame = 1; frame < 100; frame++) client.Poll(frame / 60d, utc, out _);
+        client.Poll(0, out _);
+        for (int frame = 1; frame < 100; frame++) client.Poll(frame / 60d, out _);
         Assert.That(requests.Count, Is.EqualTo(1));
-        pending.SetException(new TimeoutException()); client.Poll(2, utc, out _);
+        pending.SetException(new TimeoutException()); client.Poll(2, out _);
         pending = new TaskCompletionSource<Drive424RecoveryClient.Reply>();
-        client.Poll(31, utc, out _); Assert.That(requests.Count, Is.EqualTo(1));
-        client.Poll(32, utc, out _); Assert.That(requests.Count, Is.EqualTo(2));
+        client.Poll(31, out _); Assert.That(requests.Count, Is.EqualTo(1));
+        client.Poll(32, out _); Assert.That(requests.Count, Is.EqualTo(2));
         Assert.That(requests[1], Is.EqualTo(requests[0]));
         var next = Admission(); next.recovery = original.recovery; next.expiresAt = original.expiresAt;
         pending.SetResult(new Drive424RecoveryClient.Reply { status = "ready", admission = next });
-        Assert.That(client.Poll(33, utc, out var recovered), Is.True);
+        Assert.That(client.Poll(33, out var recovered), Is.True);
         Assert.That(recovered, Is.SameAs(next)); Assert.That(client.Rejoins, Is.EqualTo(1));
     }
     [Test] public void RecoveryRejectsAnotherAccountAndCannotReviveAfterExitOrExpiry()
@@ -46,17 +46,17 @@ public sealed class Drive424RecoveryClientTests
         var client = new Drive424RecoveryClient(original, (_, __, ___) => Task.FromResult(
             new Drive424RecoveryClient.Reply { status = "ready", admission = other }), 0);
         long utc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        client.Poll(0, utc, out _); Assert.That(client.Poll(1, utc, out _), Is.False); Assert.That(client.Terminal, Is.True);
+        client.Poll(0, out _); Assert.That(client.Poll(1, out _), Is.False); Assert.That(client.Terminal, Is.True);
         var pending = new TaskCompletionSource<Drive424RecoveryClient.Reply>(); var close = 0;
         var cancelled = new Drive424RecoveryClient(original, (action, _, __) => {
             if (action == "close") { close++; return Task.FromResult(new Drive424RecoveryClient.Reply { status = "closed" }); }
             return pending.Task;
         }, 0);
-        cancelled.Poll(0, utc, out _); cancelled.Close(); cancelled.Close();
+        cancelled.Poll(0, out _); cancelled.Close(); cancelled.Close();
         pending.SetResult(new Drive424RecoveryClient.Reply { status = "ready", admission = original });
-        Assert.That(cancelled.Poll(1, utc, out _), Is.False); Assert.That(close, Is.EqualTo(1));
+        Assert.That(cancelled.Poll(1, out _), Is.False); Assert.That(close, Is.EqualTo(1));
         var expired = new Drive424RecoveryClient(original, (_, __, ___) => throw new Exception("Expired permission made a request"), 0);
-        Assert.That(expired.Poll(3601, utc, out _), Is.False); Assert.That(expired.Terminal, Is.True);
+        Assert.That(expired.Poll(3601, out _), Is.False); Assert.That(expired.Terminal, Is.True);
     }
     static FieldInfo Field(string name) => typeof(Drive424LiveConnection).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic);
     static void Redirect(Drive424LiveConnection connection, int port)
@@ -111,17 +111,17 @@ public sealed class Drive424RecoveryClientTests
                 status = action == "leave" ? "solo" : action == "join" ? "ready" : "closed", admission = original });
         }, now);
         long utc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        client.Poll(now, utc, out _);
+        client.Poll(now, out _);
         Assert.That(client.Leave(), Is.True);
         late.SetResult(new Drive424RecoveryClient.Reply { status = "ready", admission = original });
-        Assert.That(client.Poll(now + 1, utc, out _), Is.False);
-        client.Poll(now + 2, utc, out _);
-        for (int i = 0; i < 100; i++) client.Poll(now + 3 + i, utc, out _);
+        Assert.That(client.Poll(now + 1, out _), Is.False);
+        client.Poll(now + 2, out _);
+        for (int i = 0; i < 100; i++) client.Poll(now + 3 + i, out _);
         Assert.That(client.Suspended, Is.True); Assert.That(client.Rejoins, Is.Zero);
         Assert.That(requests, Is.EqualTo(new[] { "recover", "leave" }));
         Assert.That(client.Join(), Is.True);
-        client.Poll(now + 104, utc, out _);
-        Assert.That(client.Poll(now + 105, utc, out var admission), Is.True);
+        client.Poll(now + 104, out _);
+        Assert.That(client.Poll(now + 105, out var admission), Is.True);
         Assert.That(admission, Is.SameAs(original)); Assert.That(client.Suspended, Is.False);
         client.Close();
     }
@@ -133,11 +133,11 @@ public sealed class Drive424RecoveryClientTests
         var client = new Drive424RecoveryClient(original, (action, id, token) => action == "join" ? late.Task
             : Task.FromResult(new Drive424RecoveryClient.Reply {status = action == "leave" ? "solo" : "closed"}), now);
         long utc = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        client.Leave(); client.Poll(now, utc, out _); client.Poll(now + 1, utc, out _);
-        client.Join(); client.Poll(now + 2, utc, out _);
+        client.Leave(); client.Poll(now, out _); client.Poll(now + 1, out _);
+        client.Join(); client.Poll(now + 2, out _);
         Assert.That(client.Leave(), Is.True);
         late.SetResult(new Drive424RecoveryClient.Reply {status = "ready", admission = original});
-        client.Poll(now + 3, utc, out _); client.Poll(now + 4, utc, out _);
+        client.Poll(now + 3, out _); client.Poll(now + 4, out _);
         Assert.That(client.Suspended, Is.True); Assert.That(client.Rejoins, Is.Zero);
         client.Close();
     }
@@ -216,7 +216,7 @@ public sealed class Drive424RecoveryClientTests
         typeof(Drive424RecoveryClient).GetField("controlSequence", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(client, 200);
         Assert.That(client.Leave(), Is.True);
         long utc = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        client.Poll(now, utc, out _); client.Poll(now + 1, utc, out _);
+        client.Poll(now, out _); client.Poll(now + 1, out _);
         Assert.That(client.Suspended, Is.True); Assert.That(client.Join(), Is.False);
         client.Close();
     }

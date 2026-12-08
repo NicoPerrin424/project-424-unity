@@ -38,7 +38,7 @@ public class Drive424ReplayActivityTests
             } else {order.Add("chunk");Assert.That(maximum,Is.EqualTo(2*1024*1024));while(true)yield return null;}
         }
         try {
-            Set("view",view);Set("access",new Drive424RecordingAccess{trackId="silverstone",indexUrl="index",chunkUrl="chunk"});
+            Set("view",view);Set("access",new Drive424RecordingAccess { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),trackId="silverstone",indexUrl="index",chunkUrl="chunk"});
             Set("recordingDownloadForTests",(Func<string,string,int,Action<byte[]>,IEnumerator>)Response);
             var load=(IEnumerator)typeof(Drive424ReplayRuntime).GetMethod("LoadHour",Hidden).Invoke(runtime,new object[]{day,day+18*3600000+1000,false});
             var stack=new Stack<IEnumerator>();stack.Push(load);

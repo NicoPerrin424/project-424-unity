@@ -455,7 +455,7 @@ namespace Perrinn.Drive424.EditorTools
                 var source = Object.Instantiate(prefab, parent.transform);
                 var car = source.GetComponent<Perrinn424CarController>();
                 long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-                var admission = new Drive424PairAdmission { version = 1, protocol = "D4S1", accountUid = "synthetic",
+                var admission = new Drive424PairAdmission { serverTime = System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), version = 1, protocol = "D4S1", accountUid = "synthetic",
                     sessionId = new string('a', 32), leaseId = new string('b', 32), trackId = "nordschleife", host = "34.153.161.55", port = 42486,
                     slot = 0, issuedAt = now, expiresAt = now + 60000,
                     key = Convert.ToBase64String(new byte[32]), ticket = Convert.ToBase64String(new byte[40]) };

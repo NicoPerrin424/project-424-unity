@@ -25,6 +25,7 @@ namespace Perrinn.Drive424
         {
             public string status;
             public int retryAfterMs;
+            public long serverTime;
             public bool newRequest;
             public Drive424PairAdmission admission;
             public SessionInfo session;
@@ -46,7 +47,7 @@ namespace Perrinn.Drive424
         }
         public bool Suspended { get; private set; }
         public bool CanManage => !closed && !Terminal && Drive424PairClient.Now < driveUntil
-            && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() < permission.expiresAt && controlSequence <= 200;
+            && clock.Now < permission.expiresAt && controlSequence <= 200;
         public bool Leaving => pendingAction == "leave";
         public bool Joining => pendingAction == "join";
         public bool StatusKnown { get; private set; }
@@ -59,6 +60,7 @@ namespace Perrinn.Drive424
         double nextStatus;
         const string Endpoint = "https://us-central1-perrinn-d5fc1.cloudfunctions.net/recoverDrive424Session";
         readonly Drive424RecoveryPermission permission;
+        readonly Drive424ServerClock clock;
         readonly string owner, track;
         readonly Func<string, string, string, Task<Reply>> transport;
         readonly object gate = new object();
@@ -76,22 +78,23 @@ namespace Perrinn.Drive424
         public Drive424RecoveryClient(Drive424PairAdmission admission,
             Func<string, string, string, Task<Reply>> transport = null, double? startedAt = null)
         {
+            clock = admission?.Clock;
             if (admission?.recovery == null || !admission.Valid || !admission.LiveSession
-                || !admission.recovery.Valid(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), admission.expiresAt))
+                || !admission.recovery.Valid(clock.Now, admission.expiresAt))
                 throw new InvalidOperationException("Invalid automatic recovery permission.");
             permission = admission.recovery; owner = admission.accountUid; track = admission.trackId;
             driveUntil = (startedAt ?? Drive424PairClient.Now) + Math.Max(0,
-                (permission.expiresAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) / 1000d);
+                (permission.expiresAt - clock.Now) / 1000d);
             this.transport = transport ?? ((action, id, token) => {
                 int ordered = controlSequence, epoch = transportEpoch;
                 return Task.Run(() => Request(action, id, token, ordered, epoch));
             });
         }
 
-        public bool Poll(double now, long utcNow, out Drive424PairAdmission admission)
+        public bool Poll(double now, out Drive424PairAdmission admission)
         {
             admission = null;
-            if (closed || Terminal || utcNow >= permission.expiresAt || now >= driveUntil) { Terminal = true; return false; }
+            if (closed || Terminal || clock.Now >= permission.expiresAt || now >= driveUntil) { Terminal = true; return false; }
             if (statusPending != null) return false;
             if (pending != null) {
                 if (!pending.IsCompleted) return false;
@@ -175,6 +178,7 @@ namespace Perrinn.Drive424
 
         Reply Request(string action, string id, string token, int ordered, int epoch)
         {
+            double started = Drive424PairClient.Now;
             var request = (HttpWebRequest)WebRequest.Create(Endpoint);
             request.Method = "POST"; request.ContentType = "application/json";
             request.AllowAutoRedirect = false; request.UseDefaultCredentials = false;
@@ -200,7 +204,9 @@ namespace Perrinn.Drive424
                             if (output.Length > 4096) throw new IOException("Recovery response exceeded its limit.");
                             if (read == 4) throw new IOException("Recovery response exceeded its read limit.");
                         }
-                        return JsonUtility.FromJson<Reply>(Encoding.UTF8.GetString(output.ToArray()).Replace("\"le-mans\":", "\"leMans\":").Replace("\"spa-francorchamps\":", "\"spaFrancorchamps\":"));
+                        var reply = JsonUtility.FromJson<Reply>(Encoding.UTF8.GetString(output.ToArray()).Replace("\"le-mans\":", "\"leMans\":").Replace("\"spa-francorchamps\":", "\"spaFrancorchamps\":"));
+                        reply?.admission?.AnchorTime(reply.serverTime, started);
+                        return reply;
                     }
                 }
             } finally { lock (gate) { if (ReferenceEquals(active, request)) active = null; } }

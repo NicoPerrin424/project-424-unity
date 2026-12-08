@@ -68,7 +68,7 @@ namespace Perrinn.Drive424
             Time.timeScale=0;
             actors=new Drive424ReplayActors(source,access.accountUid,access.TakeAvatarRead);
             view=new Drive424ReplayView(parent,Toggle,Seek,SelectHour,Close);
-            at=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()-120000;
+            at=access.Now-120000;
             hour=(long)at/86400000*86400000;
             loading=StartCoroutine(LoadHour(hour,(long)at));
         }
@@ -122,7 +122,7 @@ namespace Perrinn.Drive424
         {
             Time.timeScale=0;view.Status("Loading recording…");
             hour=selected;indexDeadline=Drive424PairClient.Now+45;unavailableHours.Clear();
-            long currentHour=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()/3600000*3600000;
+            long currentHour=access.Now/3600000*3600000;
             hours.Remove(currentHour); // Explicit date selection refreshes the still-growing hour once.
             index=new Drive424RecordingIndex {parts=Array.Empty<Drive424RecordingPart>()};
             view.SetHour(hour,index);MergeHours(); // Show the full-day axis immediately, reusing cached metadata.
@@ -150,7 +150,7 @@ namespace Perrinn.Drive424
         IEnumerator ReadHour(long selectedHour,bool foreground)
         {
             if(hours.ContainsKey(selectedHour) || unavailableHours.Contains(selectedHour))yield break;
-            if(selectedHour>DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) {
+            if(selectedHour>access.Now) {
                 hours[selectedHour]=new Drive424RecordingIndex {parts=Array.Empty<Drive424RecordingPart>()};MergeHours();yield break;
             }
             if(!access.TakeIndexRead()){unavailableHours.Add(selectedHour);view.IndexUnavailable();yield break;}
@@ -171,7 +171,7 @@ namespace Perrinn.Drive424
         IEnumerator FillDay()
         {
             yield return null;
-            long now=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            long now=access.Now;
             for(int offset=0;offset<24;offset++) {
                 long selectedHour=hour+offset*3600000L;
                 if(selectedHour>now || selectedHour+3600000<=now-RetentionDays*86400000L)continue;

@@ -26,6 +26,7 @@ namespace Perrinn.Drive424.Editor
         static Drive424EditorLinkStore.Credential credential;
         static Drive424EditorLinkClient direct;
         static Task<string> directPending;
+        static double directStarted;
         static bool requestingDefaults, forgetting;
         static int defaultsChecks;
         static double nextDefaults, defaultsUntil;
@@ -123,6 +124,7 @@ namespace Perrinn.Drive424.Editor
                 && EditorApplication.timeSinceStartup >= nextDefaults) {
                 defaultsChecks++; requestingDefaults = true;
                 nextDefaults = EditorApplication.timeSinceStartup + 60;
+                directStarted = Drive424PairClient.Now;
                 directPending = direct.Send("{\"action\":\"defaults\"}");
             }
             if (bridge == null) return;
@@ -155,7 +157,8 @@ namespace Perrinn.Drive424.Editor
             }
         }
         [Serializable] sealed class DefaultsUpdate { public string accountUid; public Drive424DefaultSetupData defaults; }
-        static void Accept(byte[] bytes)
+        static void Accept(byte[] bytes) => AcceptTimed(bytes, bridge?.ReceivedAt ?? Drive424PairClient.Now);
+        static void AcceptTimed(byte[] bytes, double started)
         {
             if (!EditorApplication.isPlaying || EditorApplication.isPaused || !car || !car.isActiveAndEnabled
                 || car.gameObject.scene.path != scene || SceneManager.GetActiveScene().path != scene
@@ -164,6 +167,9 @@ namespace Perrinn.Drive424.Editor
             string json = Encoding.UTF8.GetString(bytes);
             var admission = JsonUtility.FromJson<Drive424PairAdmission>(json);
             var handoff = JsonUtility.FromJson<Handoff>(json);
+            double received = started;
+            admission?.AnchorTime(admission.serverTime, received);
+            handoff?.replayAccess?.AnchorTime(admission?.serverTime ?? 0, received);
             if (admission == null || !admission.Valid || !admission.LiveSession || admission.trackId != (activeTrack ?? bridge?.Track)
                 || handoff?.replayAccess == null || !handoff.replayAccess.Valid
                 || handoff.replayAccess.accountUid != admission.accountUid || handoff.replayAccess.trackId != admission.trackId)
@@ -188,6 +194,7 @@ namespace Perrinn.Drive424.Editor
         {
             direct = new Drive424EditorLinkClient(credential.token, Transport);
             requestingDefaults = false; defaultsChecks = 0;
+            directStarted = Drive424PairClient.Now;
             directPending = direct.Send("{\"action\":\"connect\",\"requestId\":\"" + Guid.NewGuid().ToString("N")
                 + "\",\"trackId\":\"" + activeTrack + "\"}");
             Label("Connecting to PERRINN… (cancel)");
@@ -214,12 +221,12 @@ namespace Perrinn.Drive424.Editor
                 var admission = JsonUtility.FromJson<Drive424PairAdmission>(json);
                 if (admission == null || !string.IsNullOrEmpty(credential.accountUid) && admission.accountUid != credential.accountUid)
                     throw new InvalidOperationException();
-                Accept(Encoding.UTF8.GetBytes(json));
+                AcceptTimed(Encoding.UTF8.GetBytes(json), directStarted);
                 credential.accountUid = admission.accountUid;
                 Drive424EditorLinkStore.Save(credential);
                 nextDefaults = EditorApplication.timeSinceStartup + 60;
                 defaultsUntil = EditorApplication.timeSinceStartup + Math.Min(28800,
-                    (admission.expiresAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) / 1000d);
+                    (admission.expiresAt - admission.Now) / 1000d);
                 Label("Disconnect PERRINN");
             } catch (Drive424EditorLinkClient.UnlinkedException) {
                 bool wasForgetting = forgetting;
@@ -241,6 +248,7 @@ namespace Perrinn.Drive424.Editor
                 credential = Drive424EditorLinkStore.Load();
                 if (credential == null) { Label("Editor forgotten"); return; }
                 direct = new Drive424EditorLinkClient(credential.token, Transport); forgetting = true;
+                directStarted = Drive424PairClient.Now;
                 directPending = direct.Send("{\"action\":\"forget\"}");
                 Label("Forgetting editor…");
             } catch { Disconnect(); Label("Forget editor unavailable", true); }
