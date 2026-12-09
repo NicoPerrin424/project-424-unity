@@ -168,7 +168,28 @@
     "bytesRead": "number",
     "logTruncated": "bool",
     "technicalTruncated": "bool",
-    "telemetryTruncated": "bool"
+    "telemetryTruncated": "bool",
+    "launchFailure": [
+      "session-handoff",
+      "radio-setup",
+      "appearance-setup",
+      "setup-mailbox",
+      "process-start",
+      "startup-wait",
+      "startup-timeout",
+      "request-cancelled",
+      "request-data",
+      "result-missing",
+      "result-read",
+      "appearance-mismatch",
+      "circuit-open-failed",
+      "session-rejected",
+      "circuit-mismatch",
+      "settings-mismatch",
+      "reference-check",
+      "other"
+    ],
+    "processWasRunning": "bool"
   },
   "crash-frame": {
     "type": [

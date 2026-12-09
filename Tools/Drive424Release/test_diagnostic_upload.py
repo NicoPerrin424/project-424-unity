@@ -114,10 +114,11 @@ class DiagnosticsTests(unittest.TestCase):
     def test_launch_failure_does_not_read_previous_player_logs(self):
         with tempfile.TemporaryDirectory() as directory:
             uploader=self.uploader(directory);Path(directory,'player.log').write_text('Crash!!!\n0x123 UnityPlayer.dll')
-            uploader.launch_failure=True;uploader.failure_code=193
+            uploader.launch_category='process-start';uploader.process_was_running=False;uploader.launch_failure=True
             with patch.object(uploader.closed,'wait',return_value=False),patch.object(uploader,'send',return_value=(True,200)) as send:uploader._run()
             revision,data=send.call_args.args;rows=[json.loads(line) for line in gzip.decompress(data).decode().splitlines()]
             self.assertEqual(revision,3);self.assertEqual(len(rows),1);self.assertEqual(rows[0]['reason'],'launch-failed');self.assertEqual(rows[0]['bytesRead'],0)
+            self.assertEqual(rows[0]['launchFailure'],'process-start');self.assertFalse(rows[0]['processWasRunning']);self.assertNotIn('exitCode',rows[0])
 
     def test_crash_preserves_valid_existing_telemetry_and_crops_to_record_limit(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -129,5 +130,40 @@ class DiagnosticsTests(unittest.TestCase):
             rows=[json.loads(line) for line in gzip.decompress(uploader.crash_snapshot(-1)).decode().splitlines()]
             self.assertLessEqual(len(rows),512);self.assertEqual([r['capture'] for r in rows if r['type']=='metadata'],['startup','car-setup']);self.assertTrue(rows[-1]['telemetryTruncated'])
 
-if __name__=='__main__':unittest.main()
 
+    def test_startup_exit_code_survives_failure_classification(self):
+        with tempfile.TemporaryDirectory() as directory:
+            uploader=self.uploader(directory);uploader.process=Mock();uploader.process.poll.return_value=-1073741819
+            uploader.thread=Mock();uploader.launch_failed('result-missing')
+            sent=self.run_upload(uploader,[-1073741819])
+            summary=sent[0][1][0]
+            self.assertEqual(summary['exitCode'],'0xc0000005');self.assertEqual(summary['launchFailure'],'result-missing')
+            self.assertIs(summary['processWasRunning'],False)
+
+    def test_process_state_is_captured_before_launcher_cleanup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            uploader=self.uploader(directory);uploader.process=Mock();uploader.process.poll.return_value=None
+            uploader.thread=Mock();uploader.launch_failed('settings-mismatch')
+            sent=self.run_upload(uploader,[-15])
+            self.assertIs(sent[0][1][0]['processWasRunning'],True)
+            self.assertEqual(sent[0][1][0]['launchFailure'],'settings-mismatch')
+
+    def test_startup_exit_waits_for_launch_handler_before_single_upload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            uploader=self.uploader(directory);uploader.process=Mock();uploader.process.poll.return_value=-1;uploader.launch_outcome.clear()
+            calls=[]
+            def wait(_):
+                self.assertFalse(calls);uploader.thread=Mock();uploader.launch_failed('result-missing');return False
+            def send(revision,data):
+                calls.append((revision,json.loads(gzip.decompress(data).decode().splitlines()[0])));return True,200
+            with patch.object(uploader.closed,'wait',side_effect=wait),patch.object(uploader,'send',side_effect=send):uploader._run()
+            self.assertEqual(len(calls),1);self.assertEqual(calls[0][1]['launchFailure'],'result-missing')
+
+    def test_successful_startup_releases_gate_without_additional_requests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            uploader=self.uploader(directory);uploader.launch_outcome.clear();uploader.launch_succeeded()
+            self.assertTrue(uploader.launch_outcome.is_set())
+            self.assertEqual(self.run_upload(uploader,[None,None,0]),[])
+            self.assertEqual(uploader.attempts,0)
+
+if __name__=='__main__':unittest.main()

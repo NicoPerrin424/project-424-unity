@@ -57,3 +57,18 @@ class CrashReportTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as directory:
                 __import__('os').mkfifo(str(Path(directory)/'player.log'))
                 self.assertEqual(collect(directory,-1,1)[0]['bytesRead'],0)
+
+    def test_launch_categories_are_allowlisted_and_do_not_retain_error_text(self):
+        from crash_report import launch_failure, LAUNCH_FAILURES
+        for error,stage,expected in [(TimeoutError('private'), 'startup-wait', 'startup-timeout'),
+                (OSError('Cancelled.'),'startup-wait','request-cancelled'),
+                (ValueError('Unexpected connection data.'),'startup-wait','request-data'),
+                (OSError('private C:/Users/Alice'),'process-start','process-start'),
+                (ValueError('private'),'settings-mismatch','settings-mismatch'),
+                (ValueError('private'),'Bearer secret','other')]:
+            self.assertEqual(launch_failure(error,stage),expected)
+        with tempfile.TemporaryDirectory() as directory:
+            for category in LAUNCH_FAILURES:
+                summary=collect(directory,-1,2,'launch-failed',launch_failure=category,process_was_running=False)[0]
+                self.assertEqual(summary['launchFailure'],category);self.assertIs(summary['processWasRunning'],False)
+            with self.assertRaises(ValueError):collect(directory,None,1,'launch-failed',launch_failure='private',process_was_running=True)

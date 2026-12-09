@@ -30,6 +30,7 @@ from pair_session import PairHandoff, ReplayHandoff, validate_pair, validate_rep
 from setup_mailbox import SetupMailbox
 from game_radio import GameRadio
 from diagnostic_upload import DiagnosticUpload
+from crash_report import launch_failure
 MAX_REFERENCE=16*1024*1024+8192
 from lap_store import LapStore, account_uid, competition_definition
 from lap_package import LapValidationError, recording as lap_recording, package as lap_package
@@ -355,6 +356,7 @@ class Connection(ThreadingHTTPServer):
         handoff=None
         replay_handoff=None
         diagnostic_run=None
+        launch_stage='session-handoff'
         if replay_access is not None:
             if not getattr(self,'recording_replay_api',False):raise ValueError('Update Drive 424 for replay.')
             validate_replay(replay_access,owner,track)
@@ -366,13 +368,16 @@ class Connection(ThreadingHTTPServer):
         try:
             if pair is not None:handoff=PairHandoff(pair,owner,track)
             if replay_access is not None:replay_handoff=ReplayHandoff(replay_access,owner,track)
+            launch_stage='radio-setup'
             player_environment=dict(os.environ)
             if self.game_radio:self.game_radio.close()
             self.game_radio=GameRadio(owner) if owner and self.game_radio_api else None
             if self.game_radio:player_environment.update(self.game_radio.environment())
             if handoff:player_environment.update(handoff.environment())
             if replay_handoff:player_environment.update(replay_handoff.environment())
+            launch_stage='appearance-setup'
             presentation_arguments=appearance_arguments(store.root,appearance,owner)
+            launch_stage='setup-mailbox'
             self.setup_mailbox=SetupMailbox(store.root,owner) if owner and appearance is not None and self.setup_menu_api else None
             setup_menu_arguments=self.setup_mailbox.arguments if self.setup_mailbox else []
             if self.diagnostic_upload:self.diagnostic_upload.close()
@@ -384,29 +389,40 @@ class Connection(ThreadingHTTPServer):
                     diagnostic_run=self.diagnostic_upload
                     diagnostic_arguments=diagnostic_run.arguments
                 except (ValueError,OSError,TypeError):pass  # Diagnostics never blocks an authorised drive.
+            launch_stage='process-start'
             # A process that dies before its logger starts must not reuse a previous drive's log.
             (store.root/'player.log').write_bytes(b'')
             with (store.root/'player-output.log').open('wb') as output:
                 self.app=subprocess.Popen([str(self.player),'-drive424Catalog',str(catalog),'-drive424CatalogSha256',expected,
                     '-drive424Track',track,*settings_arguments,*session_arguments,*reference_arguments,*presentation_arguments,*setup_menu_arguments,*diagnostic_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT,env=player_environment)
-            if self.diagnostic_upload:self.diagnostic_upload.start(self.app)
+            if self.diagnostic_upload:self.diagnostic_upload.start(self.app, launching=True)
             self.active_track=track;self.active_store=store
             self.drive_until=time.monotonic()+max(0,min(28800000,pair['expiresAt']-pair['serverTime'] if pair else 28800000))/1000
             self.process_watch=None;self.issue_process_watch()
             self.pending=self.app
+            launch_stage='startup-wait'
             self.wait(handler,self.app,180,until=result)
+            launch_stage='result-missing'
             if not result.exists():raise ValueError('The circuit could not be opened. Try again.')
+            launch_stage='result-read'
             opened=json.loads(result.read_text())
+            launch_stage='appearance-mismatch'
             if presentation_arguments and opened.get('driverAppearanceHash')!=presentation_arguments[-1]:raise ValueError('The player did not apply the selected driver appearance.')
+            launch_stage='circuit-open-failed'
             if not opened.get('success'):raise ValueError('The circuit could not be opened. Try again.')
+            launch_stage='session-rejected'
             if handoff and (not handoff.delivered or opened.get('pairSessionId')!=pair['sessionId']):raise ValueError('The player did not accept the driving session.')
+            launch_stage='circuit-mismatch'
             if track!='nordschleife' and (opened.get('scene')!={'silverstone':'424 Silverstone Scene','le-mans':'424 Le Mans Scene','spa-francorchamps':'424 Spa Scene','goodwood':'424 Goodwood Scene'}[track] or opened.get('track')!=track):raise ValueError('The selected circuit did not initialize.')
+            launch_stage='settings-mismatch'
             if settings is not None and (opened.get('contentApi')!=2 or opened.get('settingsVersion')!=settings['settingsVersion'] or opened.get('version')!=store.config['version'] or abs(opened.get('reverseGearLimiter',-1)-settings['reverseGearLimiter'])>0.000001):
                 raise ValueError('The base did not apply the required car settings.')
+            launch_stage='reference-check'
             if self.reference_fallback_api:
                 self.reference_loaded={'loaded':opened.get('referenceLoaded') is True,'sha256':opened.get('referenceHash')}
+            if diagnostic_run:diagnostic_run.launch_succeeded()
         except Exception as error:
-            if diagnostic_run:diagnostic_run.launch_failed(getattr(error, 'winerror', None) or getattr(error, 'errno', None))
+            if diagnostic_run:diagnostic_run.launch_failed(launch_failure(error, launch_stage))
             self.stop(self.app);raise
         finally:
             if handoff:handoff.close()

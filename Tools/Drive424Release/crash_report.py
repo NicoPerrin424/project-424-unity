@@ -6,6 +6,17 @@ from pathlib import Path
 import re
 import stat
 
+LAUNCH_FAILURES = ('session-handoff', 'radio-setup', 'appearance-setup', 'setup-mailbox', 'process-start', 'startup-wait', 'startup-timeout', 'request-cancelled', 'request-data', 'result-missing', 'result-read', 'appearance-mismatch', 'circuit-open-failed', 'session-rejected', 'circuit-mismatch', 'settings-mismatch', 'reference-check', 'other')
+
+
+def launch_failure(error, stage):
+    if stage == 'startup-wait':
+        if isinstance(error, TimeoutError):return 'startup-timeout'
+        if isinstance(error, OSError) and error.args == ('Cancelled.',):return 'request-cancelled'
+        if isinstance(error, ValueError) and error.args == ('Unexpected connection data.',):return 'request-data'
+    return stage if stage in LAUNCH_FAILURES else 'other'
+
+
 MAX_TAIL = 128 * 1024
 MAX_LINES = 2048
 MAX_TECHNICAL = 64
@@ -79,7 +90,7 @@ def technical(line, source):
     return event
 
 
-def collect(root, return_code, elapsed, reason='unexpected-exit', read_logs=True):
+def collect(root, return_code, elapsed, reason='unexpected-exit', read_logs=True, launch_failure=None, process_was_running=None):
     if reason not in ('unexpected-exit', 'launch-failed'):raise ValueError('Invalid crash reason.')
     records, seen, count, total, truncated = deque(maxlen=MAX_TECHNICAL), set(), 0, 0, False
     logs = (('player.log', 'player'), ('player-output.log', 'output')) if read_logs else ()
@@ -99,5 +110,9 @@ def collect(root, return_code, elapsed, reason='unexpected-exit', read_logs=True
     seconds = min(14400, max(0, elapsed)) if isinstance(elapsed, (int, float)) and math.isfinite(elapsed) else 0
     summary = dict(type='crash', format='drive424-crash-v1', reason=reason, elapsedSeconds=round(seconds, 3),
                    bytesRead=total, logTruncated=truncated, technicalTruncated=count > MAX_TECHNICAL)
+    if launch_failure is not None:
+        if reason != 'launch-failed' or launch_failure not in LAUNCH_FAILURES or type(process_was_running) is not bool:raise ValueError('Invalid launch failure.')
+        summary['launchFailure'] = launch_failure
+        summary['processWasRunning'] = process_was_running
     if type(return_code) is int:summary['exitCode'] = f'0x{return_code & 0xffffffff:08x}'
     return [summary, *records]

@@ -44,6 +44,36 @@ class AppearanceTests(unittest.TestCase):
             self.assertFalse((root/'driver-appearance.json').exists())
             self.assertIsNone(connection.pending)
 
+    def test_launch_reports_specific_failure_before_cleanup_without_resubmitting(self):
+        from unittest.mock import Mock
+        cases=[('process-start',None),('result-missing',None),('result-read','not json'),
+               ('circuit-open-failed',dict(success=False)),('appearance-mismatch',dict(success=True)),
+               ('circuit-mismatch',dict(success=True,scene='wrong',track='spa-francorchamps')),
+               ('settings-mismatch',dict(success=True,scene='424 Spa Scene',track='spa-francorchamps',contentApi=2,settingsVersion=2))]
+        for category,result in cases:
+            with self.subTest(category=category),tempfile.TemporaryDirectory() as folder:
+                root=Path(folder);player=root/'player';player.touch()
+                config=dict(version=1,files={'v1/catalog.json':{'sha256':'a'*64},'v1/settings.json':{'sha256':'b'*64}},settingsFile='v1/settings.json')
+                store=SimpleNamespace(root=root,content=root,config=config,settings=lambda:dict(settingsVersion=1,reverseGearLimiter=.06))
+                connection=object.__new__(Connection)
+                for key,value in dict(setup_menu_api=False,car_setup_api=8,appearance_api=True,recording_session_api=True,
+                        game_radio=None,game_radio_api=False,diagnostic_upload=None,diagnostics_api=True,platform='windows',
+                        player=player,app=None,pending=None,stores={'spa-francorchamps':store},launcher_id='a'*64,reference_fallback_api=False).items():setattr(connection,key,value)
+                connection.selected=lambda _:store;connection.running=lambda:False;connection.status=lambda _:dict(state='ready');connection.base_compatible=lambda _:True
+                connection.issue_process_watch=lambda:None
+                uploader=Mock();uploader.arguments=[];process=Mock();process.poll.return_value=None
+                def wait(*args,**kwargs):
+                    if result is not None:(root/'opened-spa-francorchamps.json').write_text(result if isinstance(result,str) else json.dumps(result))
+                connection.wait=wait
+                def failed(value):
+                    self.assertEqual(value,category);process.terminate.assert_not_called()
+                uploader.launch_failed.side_effect=failed
+                with patch('serve.LapStore.session',return_value={}),patch('serve.DiagnosticUpload',return_value=uploader),patch('serve.subprocess.Popen',side_effect=OSError('private') if category=='process-start' else None,return_value=process) as spawn:
+                    with self.assertRaises((ValueError,OSError)):
+                        connection.launch(None,'spa-francorchamps',owner='driver',appearance=self.value() if category=='appearance-mismatch' else None,diagnostics={})
+                self.assertEqual(spawn.call_count,1);uploader.launch_failed.assert_called_once_with(category);uploader.launch_succeeded.assert_not_called()
+                if category!='process-start':process.terminate.assert_called_once()
+
     def test_file_and_hash_match_and_standalone_launch_needs_no_file(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder)

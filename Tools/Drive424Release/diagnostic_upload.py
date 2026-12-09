@@ -9,7 +9,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from crash_report import collect as collect_crash, valid_symbol
+from crash_report import collect as collect_crash, valid_symbol, LAUNCH_FAILURES
 
 URL = 'https://us-central1-perrinn-d5fc1.cloudfunctions.net/uploadDrive424Diagnostics'
 MAX_RAW = 2 * 1024 * 1024
@@ -72,6 +72,7 @@ def pack(raw):
             if crash or not headers or samples > 255 or not 0 <= value.get('seconds', -1) <= 61:raise ValueError('Invalid diagnostics sample.')
         elif kind == 'crash':
             if crash or value.get('format') != 'drive424-crash-v1' or value.get('reason') not in ('unexpected-exit', 'launch-failed') or not 0 <= value.get('elapsedSeconds', -1) <= 14400 or type(value.get('bytesRead')) is not int or not 0 <= value['bytesRead'] <= 262144 or type(value.get('logTruncated')) is not bool or type(value.get('technicalTruncated')) is not bool:raise ValueError('Invalid crash summary.')
+            if ('launchFailure' in value or 'processWasRunning' in value) and value['reason'] != 'launch-failed':raise ValueError('Invalid launch failure.')
             crash = True
         elif kind == 'crash-frame':
             frames += 1
@@ -105,23 +106,32 @@ class DiagnosticUpload:
         self.process = None
         self.intentional = threading.Event()
         self.launch_failure = False
-        self.failure_code = None
+        self.launch_category = None
+        self.process_was_running = None
+        self.launch_outcome = threading.Event()
+        self.launch_outcome.set()
 
     @property
     def arguments(self):
         return ['-drive424DiagnosticsPath', str(self.report), '-drive424DiagnosticsRun', self.permission['id']]
 
-    def start(self, process):
+    def start(self, process, launching=False):
         self.process = process
+        if launching:self.launch_outcome.clear()
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
     def mark_stopping(self):
         self.intentional.set()
 
-    def launch_failed(self, code=None):
+    def launch_succeeded(self):
+        self.launch_outcome.set()
+
+    def launch_failed(self, category='other'):
+        self.launch_category = category if category in LAUNCH_FAILURES else 'other'
+        self.process_was_running = self.process is not None and self.process.poll() is None
         self.launch_failure = True
-        self.failure_code = code if type(code) is int else None
+        self.launch_outcome.set()
         if not self.thread and not self.closed.is_set():self.start(None)
 
     def close(self):
@@ -155,9 +165,9 @@ class DiagnosticUpload:
         except (OSError, ValueError):return False, 503
 
     def crash_snapshot(self, code):
-        records = collect_crash(self.root, self.failure_code if self.launch_failure else code,
+        records = collect_crash(self.root, code,
             time.monotonic() - self.started, 'launch-failed' if self.launch_failure else 'unexpected-exit',
-            read_logs=self.process is not None)
+            read_logs=self.process is not None, launch_failure=self.launch_category, process_was_running=self.process_was_running)
         previous = []
         try:
             snapshot = self.snapshot(final=True, include_sent=True)
@@ -183,8 +193,12 @@ class DiagnosticUpload:
         # files are read only for completed snapshots or once after an unexpected exit.
         for check in range(7200):
             if self.closed.is_set() or time.monotonic() >= self.until:break
-            code = self.process.poll() if self.process is not None else self.failure_code
+            code = self.process.poll() if self.process is not None else None
             final = self.process is None or code is not None
+            # A startup exit must retain the launch handler's classification before sending once.
+            if final and not self.launch_outcome.is_set():
+                if self.closed.wait(2):break
+                continue
             crashed = final and not self.intentional.is_set() and (self.launch_failure or code != 0)
             try:
                 snapshot = (3, self.crash_snapshot(code)) if crashed else self.snapshot(final) if self.revision < 2 else None
