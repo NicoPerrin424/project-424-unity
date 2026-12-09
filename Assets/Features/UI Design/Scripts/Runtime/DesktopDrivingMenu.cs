@@ -137,6 +137,7 @@ namespace Perrinn424.UI
                 menuActions.SetConnectionState(Drive424EditorConnection.Label, Drive424EditorConnection.Failed);
             }
 #endif
+            if (Drive424RecordingAccess.Current?.Valid == true) menuActions.SetReplayUnavailable(false);
             bool desktop = !VRCamera.IsVRActive();
             string notice = desktop ? Drive424SpecialTest.Notice : null;
             if (notice != null && !steeringNotice.gameObject.activeSelf) steeringNotice.SetAsLastSibling();

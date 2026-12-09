@@ -48,6 +48,67 @@ public class Perrinn424FocusedMenuTests
     }
 
     [Test]
+    public void SessionOwnsEditorConnectionAndSettingsOnlyContainsPreferences()
+    {
+        using (var fixture = new MenuFixture(false)) {
+            var root = (RectTransform)fixture.Root;
+            root.sizeDelta = new Vector2(512, fixture.Property<float>("Bottom") + 22);
+            Find(root, "Session").onClick.Invoke();
+            CaptureMenu(root, "session");
+            var connection = fixture.Property<Button>("Connection");
+            bool inSession = connection.gameObject.activeInHierarchy;
+            var position = ((RectTransform)connection.transform).anchoredPosition;
+            fixture.Call("SetConnectionState", "Connecting to PERRINN… (cancel)", false);
+            Assert.That(((RectTransform)connection.transform).anchoredPosition, Is.EqualTo(position));
+            connection.onClick.Invoke(); Assert.That(fixture.LastAction, Is.EqualTo("connect"));
+            Find(root, "Back to menu").onClick.Invoke();
+            Find(root, "Settings").onClick.Invoke();
+            CaptureMenu(root, "settings");
+            Assert.That(inSession, Is.True, "The connection belongs alongside live session and replay actions");
+            Assert.That(connection.gameObject.activeInHierarchy, Is.False, "Settings contains preferences only");
+        }
+    }
+
+    static void CaptureMenu(RectTransform menu, string name)
+    {
+        string output = Environment.GetEnvironmentVariable("DRIVE424_MENU_PROOF");
+        if (string.IsNullOrEmpty(output)) return;
+        // Render the actual menu hierarchy through Unity UI at desktop and phone sizes.
+        foreach (var size in new[] { new Vector2Int(1440, 1000), new Vector2Int(390, 844) }) {
+            var copy = Object.Instantiate(menu.gameObject);
+            var canvas = new GameObject("Menu capture", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            canvas.layer = 31;
+            copy.AddComponent<Image>().color = new Color32(23, 33, 44, 255);
+            var cameraObject = new GameObject("Menu capture camera", typeof(Camera));
+            var camera = cameraObject.GetComponent<Camera>();
+            var texture = new RenderTexture(size.x, size.y, 24);
+            var pixels = new Texture2D(size.x, size.y, TextureFormat.RGB24, false);
+            var active = RenderTexture.active;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color32(14, 20, 25, 255);
+            camera.cullingMask = 1 << 31; camera.nearClipPlane = .01f;
+            try {
+                copy.transform.SetParent(canvas.transform, false);
+                var rect = (RectTransform)copy.transform;
+                rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * .5f;
+                rect.anchoredPosition = Vector2.zero; rect.localScale = Vector3.one;
+                foreach (var item in copy.GetComponentsInChildren<Transform>(true)) item.gameObject.layer = 31;
+                var surface = canvas.GetComponent<Canvas>();
+                surface.renderMode = RenderMode.ScreenSpaceCamera; surface.worldCamera = camera; surface.planeDistance = 1;
+                canvas.GetComponent<CanvasScaler>().scaleFactor = Mathf.Min(1.25f, (size.x - 32f) / rect.rect.width, (size.y - 32f) / rect.rect.height);
+                camera.targetTexture = texture; Canvas.ForceUpdateCanvases(); camera.Render(); RenderTexture.active = texture;
+                pixels.ReadPixels(new Rect(0, 0, size.x, size.y), 0, 0); pixels.Apply();
+                System.IO.Directory.CreateDirectory(output);
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(output, name + "-" + size.x + ".png"), pixels.EncodeToPNG());
+            } finally {
+                RenderTexture.active = active; camera.targetTexture = null;
+                Object.DestroyImmediate(texture); Object.DestroyImmediate(pixels);
+                Object.DestroyImmediate(canvas); Object.DestroyImmediate(cameraObject);
+            }
+        }
+    }
+
+    [Test]
     public void ActionFeedbackKeepsTheButtonFootprintAndFocus()
     {
         using (var fixture = new MenuFixture(false))

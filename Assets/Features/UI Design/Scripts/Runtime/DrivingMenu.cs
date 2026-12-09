@@ -105,6 +105,9 @@ namespace Perrinn424.UI
                 botsButton.gameObject.SetActive(false);
             }
             if (races != null) Add(groups["Session"].transform, "Race starts", ref y, races, navigation: true);
+#if UNITY_EDITOR
+            if (connect != null) Connection = Add(groups["Session"].transform, "Connect to PERRINN", ref y, connect, quiet: true);
+#endif
             for (int i = 0; i < SessionCircuits.Length; i++) {
                 var count = style.Label(groups["Session"].transform, SessionCircuits[i] + " · —", 14, y, area.width - 28, 28, 19, Muted);
                 sessionCounts[i] = count;
@@ -118,9 +121,6 @@ namespace Perrinn424.UI
             if (display != null) Add(groups["Settings"].transform, "Display", ref y, display, navigation: true);
             if (recenter != null) Add(groups["Settings"].transform, "Recenter view", ref y, recenter, quiet: true);
             Add(groups["Settings"].transform, "Keyboard", ref y, guide, navigation: true);
-#if UNITY_EDITOR
-            if (connect != null) Connection = Add(groups["Settings"].transform, "Connect to PERRINN", ref y, connect, quiet: true);
-#endif
             EndGroup("Settings", ref y); bottom = Mathf.Max(bottom, y - gap);
             Bottom = area.y + bottom;
             ((RectTransform)home.transform).sizeDelta = new Vector2(area.width, bottom);

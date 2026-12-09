@@ -20,6 +20,8 @@ namespace Perrinn.Drive424.Editor
         static Drive424GhostEditorBridge bridge;
         static Perrinn424CarController car;
         static Drive424LiveRuntime live;
+        static Drive424LiveConnection ownedConnection;
+        static Drive424AppearanceData driverAppearance;
         static Drive424EditorPairAppearance appearance;
         static Drive424RecordingAccess access;
         static string scene, accountUid, activeTrack;
@@ -113,6 +115,22 @@ namespace Perrinn.Drive424.Editor
                 if (automatic.TryTake(EditorApplication.timeSinceStartup, EditorApplication.isPlaying, ready)) Toggle();
             }
             if (forgetting) { PollDirect(); return; }
+            // Reset transfers the existing session to a replacement car. Keep the same
+            // recording capability until that bounded operation finishes, then bind only
+            // the car holding our exact connection in the original scene.
+            if (!car && ownedConnection?.Alive == true && access?.Valid == true) {
+                if (Drive424SimulationRestart.InProgress) return;
+                var replacement = Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
+                var replacementLive = replacement ? replacement.GetComponent<Drive424LiveRuntime>() : null;
+                if (replacement && replacement.gameObject.scene.path == scene && SceneManager.GetActiveScene().path == scene
+                    && replacementLive && ReferenceEquals(replacementLive.Connection, ownedConnection)) {
+                    try {
+                        appearance?.Dispose();
+                        car = replacement; live = replacementLive;
+                        appearance = new Drive424EditorPairAppearance(car.gameObject, driverAppearance, accountUid);
+                    } catch { Fail(); return; }
+                }
+            }
             if (!car) { if (bridge != null || direct != null || live != null || access != null) Disconnect(); return; }
             if (!EditorApplication.isPlaying || car.gameObject.scene.path != scene || SceneManager.GetActiveScene().path != scene) {
                 Disconnect(); return;
@@ -178,6 +196,8 @@ namespace Perrinn.Drive424.Editor
             live = Drive424LiveRuntime.Attach(car, admission, handoff.driverAppearance.displayName, handoff.driverAppearance.colourId, null, repositionOnJoin: false);
             if (!live.Running) throw new InvalidOperationException();
             accountUid=admission.accountUid;
+            ownedConnection = live.Connection;
+            driverAppearance = handoff.driverAppearance;
             access = handoff.replayAccess;
             Drive424RecordingAccess.SetEditorAccess(access, admission.accountUid, admission.trackId);
         }
@@ -257,6 +277,8 @@ namespace Perrinn.Drive424.Editor
         {
             Drive424ReplayRuntime.CloseEditorPlayback(access);
             if (live) UnityEngine.Object.DestroyImmediate(live); live = null;
+            ownedConnection?.Dispose(); ownedConnection = null;
+            driverAppearance = null;
             Drive424RecordingAccess.ClearEditorAccess(access); access = null;
             appearance?.Dispose(); appearance = null;
         }

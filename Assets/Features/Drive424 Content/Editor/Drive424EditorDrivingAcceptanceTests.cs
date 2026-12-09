@@ -200,8 +200,31 @@ public class Drive424EditorDrivingAcceptanceTests
         Assert.That(admission.recovery, Is.Not.Null);
         Assert.Throws<InvalidOperationException>(() => new Drive424RecoveryClient(admission));
     }
-    [UnityTest]
-    public IEnumerator MovingSilverstoneCarAcceptsNonzeroSlotWithoutRepositioningAndCanLeaveForReplay()
+    static IEnumerator ResetOwnedSession(Drive424LiveRuntime live, Drive424RecordingAccess replayPermission)
+    {
+        var retained = live.Connection;
+        // The socket and recovery transport stay local during all resumed frames.
+        const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
+        ((System.Net.Sockets.UdpClient)typeof(Drive424LiveConnection).GetField("socket", fields).GetValue(retained))?.Close();
+        using var receiver = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0));
+        var socket = new System.Net.Sockets.UdpClient();
+        socket.Connect(System.Net.IPAddress.Loopback, ((System.Net.IPEndPoint)receiver.Client.LocalEndPoint).Port);
+        typeof(Drive424LiveConnection).GetField("socket", fields).SetValue(retained, socket);
+        // Existing setup teardown logs this independently of session/replay ownership.
+        LogAssert.Expect(LogType.Error, "Destroying object multiple times. Don't use DestroyImmediate on the same object in OnDisable or OnDestroy.");
+        Assert.That(Drive424SimulationRestart.Request(), Is.True);
+        double until = Drive424PairClient.Now + 20;
+        while (Drive424SimulationRestart.InProgress && Drive424PairClient.Now < until) yield return null;
+        Assert.That(Drive424SimulationRestart.InProgress, Is.False);
+        var car = Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
+        var replacementLive = car.GetComponent<Drive424LiveRuntime>();
+        typeof(Drive424EditorDrivingConnection).GetMethod("Tick", Hidden).Invoke(null, null);
+        Assert.That(replacementLive.Connection, Is.SameAs(retained));
+        Assert.That(Drive424RecordingAccess.Current, Is.SameAs(replayPermission), "Scene reset must retain replay with the transferred session");
+    }
+    static readonly int[] ResetChoices = { 0, 1, 2 };
+    [UnityTest, Timeout(60000)]
+    public IEnumerator MovingSilverstoneCarAcceptsNonzeroSlotWithoutRepositioningAndCanLeaveForReplay([ValueSource(nameof(ResetChoices))] int reset)
     {
         EditorSceneManager.OpenScene("Assets/Scenes/424 Silverstone Scene.unity");
         foreach (var camera in UnityEngine.Object.FindObjectsOfType<VRCamera>()) {
@@ -233,7 +256,7 @@ public class Drive424EditorDrivingAcceptanceTests
             catch (TargetInvocationException error) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error.InnerException).Throw(); throw; }
             var live = car.GetComponent<Drive424LiveRuntime>();
             var recovery = (Drive424RecoveryClient)typeof(Drive424LiveConnection).GetField("recoveryClient", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(live.Connection);
-            // No frames elapse between attachment and cleanup. UDP sends never start, and close uses this local stub.
+            // Recovery/close uses this local stub. Resets below also route resumed UDP frames to loopback.
             typeof(Drive424RecoveryClient).GetField("transport", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(recovery,
                 (Func<string, string, string, Task<Drive424RecoveryClient.Reply>>)((action, id, token) => Task.FromResult<Drive424RecoveryClient.Reply>(null)));
             Assert.That(live.Running, Is.True);
@@ -244,16 +267,51 @@ public class Drive424EditorDrivingAcceptanceTests
             var buttons = menu.GetComponentsInChildren<Button>(true);
             var connect = buttons.Single(button => button.name == "Connect to PERRINN");
             var exit = buttons.Single(button => button.name == "Exit driving");
-            Assert.That(connect.transform.parent, Is.Not.SameAs(exit.transform.parent),
-                "The Editor connection belongs to Settings; Exit driving remains on the home menu");
+            Assert.That(connect.transform.parent.name, Is.EqualTo("Session choices"),
+                "The Editor connection belongs with session and replay actions");
             // Shared menu navigation/style has its own suite; this fixture verifies handoff and replay.
             Assert.That(car.GetComponent<Drive424LiveFeedback>(), Is.Null, "Normal menu connections must not attach diagnostic controls");
             Assert.That(live.Connection.CanManageSession, Is.True);
             Assert.That(Drive424RecordingAccess.Current?.Valid, Is.True);
             Assert.That(car.GetComponent<Drive424DriverLabel>().DisplayName, Is.EqualTo("424 Driver"));
             Assert.That(car.GetComponent<Drive424UserSetup>(), Is.Not.Null);
+            var replayPermission = Drive424RecordingAccess.Current;
+            if (reset == 2) {
+                yield return ResetOwnedSession(live, replayPermission);
+                car = Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
+                live = car.GetComponent<Drive424LiveRuntime>();
+                buttons = UnityEngine.Object.FindObjectsOfType<Button>(true);
+            }
             Assert.That(live.LeaveSession(), Is.True, "Replay must be able to suspend the admitted live session");
             Assert.That(live.Connection.Suspended, Is.True);
+            if (reset == 1) {
+                yield return ResetOwnedSession(live, replayPermission);
+                car = Drive424DrivingVehicle.Resolve(Camera.main) as Perrinn424CarController;
+                live = car.GetComponent<Drive424LiveRuntime>();
+                buttons = UnityEngine.Object.FindObjectsOfType<Button>(true);
+            }
+            var autopilot = car.GetComponentInChildren<Perrinn424.AutopilotSystem.BaseAutopilot>();
+            Assert.That(autopilot.CanActivate, Is.True);
+            autopilot.ToggleStatus();
+            Assert.That(autopilot.IsOn, Is.True);
+            Assert.That(Drive424RecordingAccess.Current, Is.SameAs(replayPermission));
+            Assert.That(live.JoinSession(), Is.True);
+            Assert.That(autopilot.IsOn, Is.False);
+            var renewed = JsonUtility.FromJson<Drive424PairAdmission>(JsonUtility.ToJson(handoff));
+            renewed.AnchorTime(handoff.serverTime, Drive424PairClient.Now);
+            typeof(Drive424RecoveryClient).GetField("transport", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(recovery,
+                (Func<string, string, string, Task<Drive424RecoveryClient.Reply>>)((action, id, token) => Task.FromResult(new Drive424RecoveryClient.Reply {status="ready", admission=renewed})));
+            recovery.Poll(Drive424PairClient.Now, out _);
+            Assert.That(recovery.Poll(Drive424PairClient.Now, out var rejoined), Is.True);
+            typeof(Drive424LiveConnection).GetMethod("OpenAdmission", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(live.Connection,new object[]{rejoined});
+            Assert.That(live.Running, Is.True);
+            Assert.That(Drive424RecordingAccess.Current, Is.SameAs(replayPermission));
+            Assert.That(replayPermission.Valid, Is.True, "Leave → autopilot → rejoin retains replay permission");
+            typeof(Drive424RecordingAccess).GetField("indexReads",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(replayPermission,64);
+            var replayButton=buttons.Single(button=>button.name=="Enter replay mode");
+            replayButton.onClick.Invoke();
+            Assert.That(UnityEngine.Object.FindObjectOfType<Drive424ReplayRuntime>(), Is.Not.Null,"The actual replay action opens after rejoining");
+            UnityEngine.Object.FindObjectOfType<Drive424ReplayRuntime>().Close();
         } finally { Drive424EditorDrivingConnection.Disconnect(); }
         Assert.That(Drive424RecordingAccess.Current, Is.Null);
         Assert.That(car.GetComponent<Drive424LiveRuntime>(), Is.Null);
