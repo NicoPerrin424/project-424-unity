@@ -10,6 +10,8 @@ namespace Perrinn424.UI
     internal sealed class Drive424ReplayTimeline : MonoBehaviour,IPointerEnterHandler,IPointerExitHandler,IPointerMoveHandler,ICancelHandler
     {
         const int Samples=180;
+        public const float Height=74,TrackTop=40,TrackHeight=8,LabelTop=52;
+        const float TrackCentre=TrackTop+TrackHeight*.5f;
         static readonly long[] Intervals={1000,2000,5000,10000,15000,30000,60000,120000,300000,600000};
         // Whole UTC minutes/hours, independent of activity sampling and exact seeking.
         static readonly long[] LabelIntervals={60000,120000,300000,600000,900000,1800000,3600000,7200000,10800000,21600000};
@@ -29,17 +31,17 @@ namespace Perrinn424.UI
         {
             this.slider=slider;this.ticks=ticks;area=(RectTransform)transform;
             var style=new DrivingMenuStyle();
-            var graph=DrivingMenuStyle.Rect(area,"Recorded activity",0,0,area.rect.width,60);
+            var graph=DrivingMenuStyle.Rect(area,"Recorded activity",0,0,area.rect.width,38);
             activity=graph.gameObject.AddComponent<Drive424ReplayActivityBars>();activity.raycastTarget=false;
             graph.SetAsFirstSibling();
             progress=(RectTransform)area.Find("Progress");
-            hoverDot=DrivingMenuStyle.Rect(area,"Seek preview",0,68,12,12);
+            hoverDot=DrivingMenuStyle.Rect(area,"Seek preview",0,TrackCentre,12,12);
             hoverDot.pivot=new Vector2(.5f,.5f);
             var preview=hoverDot.gameObject.AddComponent<Drive424ReplayScrubber>();
             preview.color=new Color32(243,207,90,255);preview.raycastTarget=false;
             hoverDot.gameObject.SetActive(false);
-            selection=DrivingMenuStyle.Rect(area,"Zoom range",0,0,0,109);style.Fill(selection,new Color32(203,212,222,35));
-            hoverLabel=DrivingMenuStyle.Rect(root,"Inspected time label",0,68,124,32);
+            selection=DrivingMenuStyle.Rect(area,"Zoom range",0,0,0,Height);style.Fill(selection,new Color32(203,212,222,35));
+            hoverLabel=DrivingMenuStyle.Rect(root,"Inspected time label",0,-40,124,32);
             var tooltip=hoverLabel.gameObject.AddComponent<Drive424ReplayTooltipSurface>();
             tooltip.color=new Color32(39,49,57,255);tooltip.raycastTarget=false;
             hoverText=style.Label(hoverLabel,"",10,0,104,32,20,Color.white,FontStyle.Bold,TextAnchor.MiddleCenter);
@@ -93,11 +95,11 @@ namespace Perrinn424.UI
             foreach(long at in starts) {
                 if(at<start || at>=start+span)continue;
                 if(shown==markers.Count) {
-                    var marker=DrivingMenuStyle.Rect(area,"Race start",0,74,2,8);
+                    var marker=DrivingMenuStyle.Rect(area,"Race start",0,TrackTop+TrackHeight,2,4);
                     style.Fill(marker,new Color32(170,183,197,170));markers.Add(marker);
                 }
                 markers[shown].gameObject.SetActive(true);
-                markers[shown++].anchoredPosition=new Vector2((float)((at-start)*(double)area.rect.width/span),-74);
+                markers[shown++].anchoredPosition=new Vector2((float)((at-start)*(double)area.rect.width/span),-(TrackTop+TrackHeight));
             }
             for(int i=shown;i<markers.Count;i++)markers[i].gameObject.SetActive(false);
             SetTime(current);Redrawing=false;
@@ -133,7 +135,7 @@ namespace Perrinn424.UI
         {
             if(!Fraction(pointer,out float fraction))return;
             hoverDot.gameObject.SetActive(true);
-            hoverDot.anchoredPosition=new Vector2(fraction*area.rect.width,-68);
+            hoverDot.anchoredPosition=new Vector2(fraction*area.rect.width,-TrackCentre);
             long at=SelectedTime(fraction*(span-1));
             // Markers keep their recorded times; inspection never snaps the playback position.
             long? raceTime=starts.Where(value=>Math.Abs(value-at)<=span*5d/area.rect.width).Select(value=>(long?)value).FirstOrDefault();
@@ -211,8 +213,11 @@ namespace Perrinn424.UI
             float cell=width*fraction,gap=Mathf.Clamp(cell*.22f,1.5f,3);
             var fill=new Color32(0,132,148,210);
             for(int i=0;i<values.Length;i++) {
-                float barHeight=Mathf.Clamp01(values[i]/10)*58;
-                if(barHeight<=0)continue;
+                float level=Mathf.Clamp01(values[i]/10);
+                if(level<=0)continue;
+                // Preserve empty bins, but give every recorded peak a visible baseline.
+                float maximum=Mathf.Max(0,height-2);
+                float barHeight=Mathf.Lerp(Mathf.Min(6,maximum),maximum,level);
                 float left=i*cell+gap*.5f,right=Mathf.Min(width,(i+1)*cell)-gap*.5f;
                 if(right<=left)continue;
                 int vertex=mesh.currentVertCount;

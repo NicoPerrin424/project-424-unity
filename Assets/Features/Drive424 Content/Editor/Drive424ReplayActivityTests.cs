@@ -14,6 +14,64 @@ public class Drive424ReplayActivityTests
     const BindingFlags Hidden=BindingFlags.Instance|BindingFlags.NonPublic;
     static Type ViewType=>typeof(Perrinn424.UI.UserInterfaceController).Assembly.GetType("Perrinn424.UI.Drive424ReplayView",true);
     static object View(Transform parent)=>(IDisposable)Activator.CreateInstance(ViewType,new object[]{parent,(Action)(()=>{}),(Action<long>)(_=>{}),(Action<long>)(_=>{}),(Action)(()=>{})});
+    [TestCase(1920,1080)] [TestCase(960,540)] [TestCase(390,844)]
+    public void CompactControlsKeepTimeOnlyHoverAboveTheBarWithoutMovingOrSeeking(int width,int height)
+    {
+        var root=new GameObject("Compact replay fixture",typeof(RectTransform),typeof(Canvas));
+        ((RectTransform)root.transform).sizeDelta=new Vector2(width,height);
+        int seeks=0;
+        var view=Activator.CreateInstance(ViewType,new object[]{root.transform,(Action)(()=>{}),(Action<long>)(_=>seeks++),(Action<long>)(_=>{}),(Action)(()=>{})});
+        try {
+            ViewType.GetMethod("SetHour").Invoke(view,new object[]{0L,new Drive424RecordingIndex{parts=Array.Empty<Drive424RecordingPart>()}});
+            ViewType.GetMethod("Tick").Invoke(view,new object[]{43200000L,false,"Recorded driver",1});
+            var bar=(RectTransform)root.transform.Find("Replay timeline");
+            var slider=root.GetComponentInChildren<Slider>();var area=(RectTransform)slider.transform;
+            var tooltip=(RectTransform)bar.Find("Inspected time label");
+            var timeline=Array.Find(slider.GetComponents<MonoBehaviour>(),item=>item.GetType().Name=="Drive424ReplayTimeline");
+            var before=bar.rect;var position=bar.anchoredPosition;
+            Assert.That(bar.rect.height,Is.LessThanOrEqualTo(148),"Remove the large empty gap instead of hiding controls");
+            Assert.That(area.rect.height,Is.GreaterThanOrEqualTo(44),"Retain a usable full-height timeline hit area");
+            var back=(RectTransform)bar.Find("‹ 10s");
+            Assert.That(-area.anchoredPosition.y,Is.GreaterThan(-back.anchoredPosition.y+back.rect.height),"The timeline starts below the transport controls");
+            foreach(float fraction in new[]{0f,.5f,1f}) {
+                var pointer=new UnityEngine.EventSystems.PointerEventData(null){position=RectTransformUtility.WorldToScreenPoint(null,area.TransformPoint(new Vector3(area.rect.width*fraction,-area.rect.height*.5f)))};
+                timeline.GetType().GetMethod("OnPointerEnter").Invoke(timeline,new object[]{pointer});
+                Assert.That(tooltip.gameObject.activeSelf,Is.True);
+                Assert.That(tooltip.GetComponentInChildren<Text>().text,Does.Match(@"^\d{2}:\d{2}:\d{2}$"),"The hover preview needs only the seek time");
+                var corners=new Vector3[4];tooltip.GetWorldCorners(corners);
+                Assert.That(bar.InverseTransformPoint(corners[0]).y,Is.GreaterThan(bar.rect.yMax),"Preview floats above the whole bar, clear of controls");
+                Assert.That(tooltip.anchoredPosition.x,Is.InRange(20,bar.rect.width-20-tooltip.rect.width),"Clamp the preview at both timeline edges");
+                Assert.That(bar.rect,Is.EqualTo(before));Assert.That(bar.anchoredPosition,Is.EqualTo(position));
+            }
+            timeline.GetType().GetMethod("OnCancel").Invoke(timeline,new object[]{null});
+            Assert.That(tooltip.gameObject.activeSelf,Is.False);
+            Assert.That(seeks,Is.Zero,"Inspection and dismissal never seek or request recordings");
+        } finally {Object.DestroyImmediate(root);}
+    }
+    [Test] public void SparseActivityStaysVisibleAndOrderedWhileEmptyBinsRemainEmpty()
+    {
+        var root=new GameObject("Sparse activity fixture",typeof(RectTransform),typeof(Canvas));var view=View(root.transform);
+        try {
+            var graphic=root.GetComponentInChildren<Slider>().transform.Find("Recorded activity").GetComponent<Graphic>();
+            Assert.That(graphic.rectTransform.rect.height,Is.GreaterThanOrEqualTo(36),"Reserve enough graph height to read activity variation");
+            graphic.GetType().GetMethod("Set").Invoke(graphic,new object[]{new[]{0f,.1f,1f,5f,10f},.2f});
+            using(var vertices=new VertexHelper()) {
+                graphic.GetType().GetMethod("OnPopulateMesh",Hidden,null,new[]{typeof(VertexHelper)},null).Invoke(graphic,new object[]{vertices});
+                var mesh=new Mesh();
+                try {
+                    vertices.FillMesh(mesh);var points=mesh.vertices;
+                    Assert.That(points.Length,Is.EqualTo(16),"The empty bin must not create a bar");
+                    float previous=0;
+                    for(int i=0;i<points.Length;i+=4) {
+                        float height=points[i+1].y-points[i].y;
+                        Assert.That(height,Is.GreaterThanOrEqualTo(6),"Even sparse positive activity remains visibly taller than a hairline");
+                        Assert.That(height,Is.GreaterThan(previous),"Stronger activity retains a taller peak");
+                        Assert.That(height,Is.LessThanOrEqualTo(graphic.rectTransform.rect.height));previous=height;
+                    }
+                } finally {Object.DestroyImmediate(mesh);}
+            }
+        } finally {Object.DestroyImmediate(root);}
+    }
     [TestCase(true)] [TestCase(false)]
     public void DayOverviewIsRenderedBeforeAnyReplayChunkCompletesAndLegacyServersStillWork(bool available)
     {
@@ -74,6 +132,7 @@ public class Drive424ReplayActivityTests
                 graphic.GetType().GetMethod("OnPopulateMesh",Hidden,null,new[]{typeof(VertexHelper)},null).Invoke(graphic,new object[]{vertices});
                 var mesh=new Mesh();vertices.FillMesh(mesh);var points=mesh.vertices;
                 Assert.That(points.Length,Is.GreaterThan(100));
+                foreach(var point in points)Assert.That(point.y,Is.InRange(graphic.rectTransform.rect.yMin,graphic.rectTransform.rect.yMax),"Activity peaks stay inside the compact graph, clear of the transport buttons");
                 float width=points[2].x-points[0].x,gap=points[4].x-points[2].x;
                 for(int i=4;i<points.Length;i+=4) {
                     Assert.That(points[i+2].x-points[i].x,Is.EqualTo(width).Within(.001),"The final cell must not become a clipped narrow bar");

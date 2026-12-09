@@ -23,22 +23,22 @@ namespace Perrinn424.UI
         {
             this.seek=seek;this.selectHour=selectHour;
             var style=new DrivingMenuStyle();
-            root=DrivingMenuStyle.Rect(parent,"Replay timeline",0,0,1872,218);
+            root=DrivingMenuStyle.Rect(parent,"Replay timeline",0,0,1872,148);
             root.anchorMin=root.anchorMax=new Vector2(.5f,0);root.pivot=new Vector2(.5f,0);root.anchoredPosition=new Vector2(0,20);
             style.Fill(root,DrivingMenuStyle.Background,true);
-            style.Button(root,"‹ 10s",20,16,100,48,()=>this.seek(CurrentTime-10000));
-            var play=style.Button(root,"Play",132,16,142,48,()=>toggle(),true);playLabel=play.GetComponentInChildren<Text>();
-            style.Button(root,"10s ›",286,16,100,48,()=>this.seek(CurrentTime+10000));
-            time=style.Label(root,"",408,16,164,48,26,Color.white);
-            date=Dropdown(root,"Recording date",594,16,230,Changed);
+            style.Button(root,"‹ 10s",20,12,100,48,()=>this.seek(CurrentTime-10000));
+            var play=style.Button(root,"Play",132,12,142,48,()=>toggle(),true);playLabel=play.GetComponentInChildren<Text>();
+            style.Button(root,"10s ›",286,12,100,48,()=>this.seek(CurrentTime+10000));
+            time=style.Label(root,"",408,12,164,48,26,Color.white);
+            date=Dropdown(root,"Recording date",594,12,230,Changed);
             for(int i=0;i<=Drive424ReplayRuntime.RetentionDays;i++)date.options.Add(new Dropdown.OptionData(DateTime.UtcNow.Date.AddDays(-i).ToString("dd MMM yyyy")));
             date.RefreshShownValue();
-            style.Button(root,"Exit replay",1652,16,200,48,()=>close());
-            var area=DrivingMenuStyle.Rect(root,"Replay time",20,104,1832,109);
+            style.Button(root,"Exit replay",1652,12,200,48,()=>close());
+            var area=DrivingMenuStyle.Rect(root,"Replay time",20,66,1832,Drive424ReplayTimeline.Height);
             style.Fill(area,Color.clear,true);
-            var line=DrivingMenuStyle.Rect(area,"Track",0,64,1832,8);style.Fill(line,DrivingMenuStyle.Line);
-            var progress=DrivingMenuStyle.Rect(area,"Progress",0,64,1832,8);style.Fill(progress,new Color32(255,55,55,255));
-            var handleArea=DrivingMenuStyle.Rect(area,"Handle area",0,64,1832,8);
+            var line=DrivingMenuStyle.Rect(area,"Track",0,Drive424ReplayTimeline.TrackTop,1832,Drive424ReplayTimeline.TrackHeight);style.Fill(line,DrivingMenuStyle.Line);
+            var progress=DrivingMenuStyle.Rect(area,"Progress",0,Drive424ReplayTimeline.TrackTop,1832,Drive424ReplayTimeline.TrackHeight);style.Fill(progress,new Color32(255,55,55,255));
+            var handleArea=DrivingMenuStyle.Rect(area,"Handle area",0,Drive424ReplayTimeline.TrackTop,1832,Drive424ReplayTimeline.TrackHeight);
             var handle=DrivingMenuStyle.Rect(handleArea,"Handle",0,0,12,12);handle.gameObject.AddComponent<Drive424ReplayScrubber>().color=new Color32(255,55,55,255);
             handle.anchorMin=handle.anchorMax=new Vector2(0,.5f);handle.pivot=new Vector2(.5f,.5f);
 
@@ -46,7 +46,7 @@ namespace Perrinn424.UI
             slider.minValue=0;slider.maxValue=86399999;slider.wholeNumbers=true;
             slider.onValueChanged.AddListener(value=>{if(!setting && !timeline.Redrawing)this.seek(timeline.SelectedTime(value));});
             for(int i=0;i<ticks.Length;i++) {
-                ticks[i]=style.Label(area,"—",i*1832f/4,85,130,24,18,DrivingMenuStyle.Muted,
+                ticks[i]=style.Label(area,"—",i*1832f/4,Drive424ReplayTimeline.LabelTop,130,22,18,DrivingMenuStyle.Muted,
                     alignment:i==0?TextAnchor.MiddleLeft:i==4?TextAnchor.MiddleRight:TextAnchor.MiddleCenter);
                 ticks[i].rectTransform.pivot=new Vector2(i==0?0:i==4?1:.5f,1);
             }

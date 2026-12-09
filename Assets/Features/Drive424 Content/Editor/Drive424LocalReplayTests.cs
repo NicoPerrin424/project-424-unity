@@ -283,9 +283,11 @@ public sealed class Drive424LocalReplayTests
                 yield return null; // Populate native CanvasRenderer depths before the pointer raycast.
                 var slider=uiRoot.GetComponentInChildren<UnityEngine.UI.Slider>();
                 var rect=(RectTransform)slider.transform;
+                var track=(RectTransform)rect.Find("Track");
+                float trackCentre=-track.anchoredPosition.y+track.rect.height*.5f;
                 var pointer=new UnityEngine.EventSystems.PointerEventData(events.GetComponent<UnityEngine.EventSystems.EventSystem>()) {
                     button=UnityEngine.EventSystems.PointerEventData.InputButton.Left,
-                    position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.75f,-74.5f)))
+                    position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.75f,-trackCentre)))
                 };
                 var hits=new List<UnityEngine.EventSystems.RaycastResult>();
                 uiRoot.GetComponent<UnityEngine.UI.GraphicRaycaster>().Raycast(pointer,hits);
@@ -302,7 +304,7 @@ public sealed class Drive424LocalReplayTests
                 }
                 // Bars, progress and labels share the same hover, seek and drag gestures.
                 driveSeek=false;
-                foreach(float y in new[]{10f,50f,70f,102f}) {
+                foreach(float y in new[]{5f,14f,trackCentre,rect.rect.height-4}) {
                     pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.75f,-y)));
                     hits.Clear();uiRoot.GetComponent<UnityEngine.UI.GraphicRaycaster>().Raycast(pointer,hits);
                     Assert.That(hits,Is.Not.Empty);
@@ -346,7 +348,7 @@ public sealed class Drive424LocalReplayTests
                 Assert.That(((RectTransform)rect.Find("Track")).anchoredPosition,Is.EqualTo(((RectTransform)rect.Find("Progress")).anchoredPosition),"Elapsed and remaining time share one track");
                 Assert.That(((RectTransform)rect.Find("Progress")).rect.height,Is.GreaterThanOrEqualTo(7),"The progress track remains visibly thicker");
                 driveSeek=true;
-                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.75f,-74.5f)));
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.75f,-trackCentre)));
                 pointer.useDragThreshold=false;
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.initializePotentialDrag);
                 Assert.That(pointer.useDragThreshold,Is.True,"Small pointer motion must remain a click instead of starting a zoom gesture");
@@ -378,9 +380,9 @@ public sealed class Drive424LocalReplayTests
                 Assert.That(inspected.gameObject.activeInHierarchy,Is.True);
                 Assert.That(sought,Is.EqualTo(beforeReset),"The second click resets without seeking");
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.scrollHandler);
-                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.5f,-74.5f)));
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.5f,-trackCentre)));
                 Send(UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
-                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.25f,-74.5f)));
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.25f,-trackCentre)));
                 int beforeDrag=seekCount;
                 UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hits[0].gameObject,pointer,UnityEngine.EventSystems.ExecuteEvents.dragHandler);
                 Assert.That(rect.Find("Zoom range").gameObject.activeSelf,Is.True);
@@ -389,11 +391,11 @@ public sealed class Drive424LocalReplayTests
                 Assert.That(seekCount,Is.EqualTo(beforeDrag),"A zoom range never seeks or downloads a chunk");
                 Assert.That(rect.Find("Zoom range").gameObject.activeSelf,Is.False);
                 viewType.GetMethod("Tick").Invoke(timeline,new object[]{86400000L,false,"Recorded driver",2});
-                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width,-74.5f)));
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width,-trackCentre)));
                 driveSeek=false;int beforeEdge=seekCount;Click(0,1);
                 Assert.That(seekCount,Is.EqualTo(beforeEdge+1),"Clicking the edge still seeks when playback is outside the zoom window");
                 // Seek between activity samples, proving there is no remaining bin snapping.
-                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.3333f,-74.5f)));
+                pointer.position=RectTransformUtility.WorldToScreenPoint(null,rect.TransformPoint(new Vector3(rect.rect.width*.3333f,-trackCentre)));
                 driveSeek=false;Click(0,1);
                 Assert.That(sought%1000,Is.Not.EqualTo(0),"Clicking the progress track does not snap to seconds or activity bins");
                 driveSeek=true;
