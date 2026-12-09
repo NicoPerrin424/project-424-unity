@@ -43,6 +43,14 @@ namespace Perrinn.Drive424
             var staging = new GameObject("Input clone staging"); staging.SetActive(false);
             try {
                 Root = Object.Instantiate(source.gameObject, staging.transform, true);
+                // Restore neutral before the new VPVisualEffects captures its own
+                // baseline. Never alter the driving car or its animated transform.
+                var sourceVisuals = source.GetComponentsInChildren<VPVisualEffects>(true);
+                var cloneVisuals = Root.GetComponentsInChildren<VPVisualEffects>(true);
+                for (int i = 0; i < sourceVisuals.Length; i++)
+                    if (sourceVisuals[i].steeringWheel && cloneVisuals[i].steeringWheel)
+                        cloneVisuals[i].steeringWheel.localRotation =
+                            source.SteeringWheelNeutralRotation(sourceVisuals[i].steeringWheel);
                 Perrinn424.CameraSystem.PhysicsCameraMode.RestoreCloneVisuals(source.gameObject, Root);
                 Root.name = "Remote car — paired driving";
                 Root.SetActive(false);

@@ -399,8 +399,25 @@ public class Perrinn424CarController : VehicleBase
 	internal bool DirectRackFailed { get; private set; }
 	Perrinn424Input m_localSteering;
 
+	// Capture before VPVisualEffects animates the wheel. A live hierarchy can be
+	// cloned while turned; its current transform is not the authored neutral pose.
+	readonly System.Collections.Generic.Dictionary<Transform, Quaternion> m_steeringWheelNeutral =
+		new System.Collections.Generic.Dictionary<Transform, Quaternion>();
+
+	internal Quaternion SteeringWheelNeutralRotation (Transform wheel)
+		{
+		if (!m_steeringWheelNeutral.TryGetValue(wheel, out var neutral))
+			{
+			neutral = wheel.localRotation;
+			m_steeringWheelNeutral.Add(wheel, neutral);
+			}
+		return neutral;
+		}
+
 	protected override void OnInitialize ()
 		{
+		foreach (var visual in GetComponentsInChildren<VPVisualEffects>(true))
+			if (visual.steeringWheel) SteeringWheelNeutralRotation(visual.steeringWheel);
 		m_localSteering = GetComponentInChildren<Perrinn424Input>();
 		AppliedSteeringModel = Drive424TestPlan.Baseline;
 		DirectRack = null;

@@ -254,6 +254,57 @@ public sealed class Drive424PairTests
             }
         } finally { UnityEngine.Object.DestroyImmediate(staging); }
     }
+    [UnityTest, Timeout(30000)]
+    public IEnumerator ReplayClonesKeepAuthoredSteeringNeutralAcrossRepeatedLoads()
+    {
+        UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene,
+            UnityEditor.SceneManagement.NewSceneMode.Single);
+        yield return new EnterPlayMode();
+        var staging = new GameObject("Inactive steering source"); staging.SetActive(false);
+        try {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/424 Setups/PERRINN 424 Nordschleife.prefab");
+            var seed = UnityEngine.Object.Instantiate(prefab, staging.transform);
+            var neutral = Quaternion.Euler(17, 23, 31);
+            seed.GetComponentInChildren<VPVisualEffects>(true).steeringWheel.localRotation = neutral;
+            using (var driving = new Drive424PairClone(seed.GetComponent<Perrinn424CarController>(), Reference(new Vector3(0, 2, 12)))) {
+                driving.Root.transform.SetParent(null, true);
+                yield return null;
+                Assert.That(driving.Car.initialized, Is.True);
+                driving.Car.paused = true;
+                var sourceWheel = driving.Root.GetComponentInChildren<VPVisualEffects>(true).steeringWheel;
+                foreach (float previousAngle in new[] { 125f, -85f, 40f }) {
+                    var turned = neutral * Quaternion.AngleAxis(previousAngle, Vector3.forward);
+                    sourceWheel.localRotation = turned;
+                    using (var hold = new Drive424ReplaySourceHold(driving.Car))
+                    using (var replay = hold.Create(Reference(new Vector3(0, 2, 24)))) {
+                        var wheel = replay.Root.GetComponentInChildren<VPVisualEffects>(true).steeringWheel;
+                        Assert.That(Quaternion.Angle(wheel.localRotation, neutral), Is.LessThan(.01f),
+                            "Replay creation must remove the previous driving angle while preserving authored tilt");
+                        Assert.That(Quaternion.Angle(sourceWheel.localRotation, turned), Is.LessThan(.01f),
+                            "Creating or seeking replay must not move the source wheel");
+                        replay.Root.transform.SetParent(null, true);
+                        float initializedAt = Time.fixedTime + Time.fixedDeltaTime;
+                        while (Time.fixedTime < initializedAt) yield return null;
+                        Assert.That(replay.Car.initialized, Is.True);
+                        replay.Car.paused = true;
+                        var visuals = replay.Root.GetComponentInChildren<VPVisualEffects>(true);
+                        foreach (int steer in new[] { 0, 5000, -5000 }) {
+                            replay.Car.data.Get(Channel.Vehicle)[VehicleData.AidedSteer] = steer;
+                            visuals.FixedUpdateVehicle(); visuals.FixedUpdateVehicle(); visuals.UpdateVehicle();
+                            var expected = neutral * Quaternion.AngleAxis(-.5f * replay.Car.steering.steeringWheelRange * steer / 10000f,
+                                EdyCommonTools.MathUtility.Vector(visuals.localRotationAxis));
+                            Assert.That(Quaternion.Angle(wheel.localRotation, expected), Is.LessThan(.05f),
+                                "Playback steering must animate around the original neutral pose");
+                        }
+                        using (var next = new Drive424PairClone(replay.Car, Reference(new Vector3(0, 2, 36))))
+                            Assert.That(Quaternion.Angle(next.Root.GetComponentInChildren<VPVisualEffects>(true).steeringWheel.localRotation, neutral),
+                                Is.LessThan(.01f), "A clone of a turned replay car must retain the same neutral pose");
+                    }
+                }
+            }
+        } finally { UnityEngine.Object.DestroyImmediate(staging); }
+        yield return new ExitPlayMode();
+    }
     [Test] public void CloneHidesCockpitDisplaysAndKeepsTheSteeringWheel()
     {
         var staging = new GameObject("Inactive cockpit source");
