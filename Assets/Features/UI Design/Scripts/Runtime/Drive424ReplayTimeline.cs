@@ -11,6 +11,8 @@ namespace Perrinn424.UI
     {
         const int Samples=180;
         static readonly long[] Intervals={1000,2000,5000,10000,15000,30000,60000,120000,300000,600000};
+        // Whole UTC minutes/hours, independent of activity sampling and exact seeking.
+        static readonly long[] LabelIntervals={60000,120000,300000,600000,900000,1800000,3600000,7200000,10800000,21600000};
         Slider slider;
         RectTransform area,hoverLabel,selection,progress,hoverDot;
         Text hoverText;
@@ -86,10 +88,7 @@ namespace Perrinn424.UI
                 if(bin>=0 && bin<count)values[bin]=Mathf.Max(values[bin],point.close);
             }
             activity.Set(values,1f/count);
-            for(int i=0;i<ticks.Length;i++) {
-                long at=start+span*i/(ticks.Length-1);
-                ticks[i].text=at==day+86400000?"24:00":DateTimeOffset.FromUnixTimeMilliseconds(at).ToString(span<3600000?"HH:mm:ss":"HH:mm");
-            }
+            RedrawLabels();
             int shown=0;var style=new DrivingMenuStyle();
             foreach(long at in starts) {
                 if(at<start || at>=start+span)continue;
@@ -102,6 +101,25 @@ namespace Perrinn424.UI
             }
             for(int i=shown;i<markers.Count;i++)markers[i].gameObject.SetActive(false);
             SetTime(current);Redrawing=false;
+        }
+        void RedrawLabels()
+        {
+            // Keep at most five well-separated labels, aligned to the clock rather than the window edges.
+            long step=LabelIntervals.First(value=>value*(ticks.Length-1)>=span);
+            long first=day+((start-day+step-1)/step)*step;
+            for(int i=0;i<ticks.Length;i++) {
+                long at=first+i*step;
+                bool visible=at<=start+span;
+                ticks[i].gameObject.SetActive(visible);
+                if(!visible)continue;
+                ticks[i].text=at==day+86400000?"24:00":DateTimeOffset.FromUnixTimeMilliseconds(at).ToString("HH:mm");
+                float x=(float)((at-start)*(double)area.rect.width/span);
+                var rect=ticks[i].rectTransform;
+                bool left=x<rect.rect.width*.5f,right=x>area.rect.width-rect.rect.width*.5f;
+                rect.pivot=new Vector2(left?0:right?1:.5f,1);
+                rect.anchoredPosition=new Vector2(x,rect.anchoredPosition.y);
+                ticks[i].alignment=left?TextAnchor.MiddleLeft:right?TextAnchor.MiddleRight:TextAnchor.MiddleCenter;
+            }
         }
         public long SelectedTime(float value)=>start+(long)Math.Round(Math.Max(0,Math.Min(span-1,value)));
         static long Interval(long duration)=>Intervals.First(value=>value*Samples>=duration);

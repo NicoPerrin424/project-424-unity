@@ -83,6 +83,35 @@ public class Drive424ReplayActivityTests
             }
         } finally {Object.DestroyImmediate(root);}
     }
+    [TestCase(0L,86400000L,"00:00,06:00,12:00,18:00,24:00",21600000L)]
+    [TestCase(67260000L,8700000L,"19:00,20:00,21:00",3600000L)]
+    [TestCase(67260000L,1200000L,"18:45,18:50,18:55,19:00",300000L)]
+    [TestCase(67263000L,300000L,"18:42,18:44,18:46",120000L)]
+    [TestCase(86100000L,300000L,"23:56,23:58,24:00",120000L)]
+    public void ZoomLabelsUseRoundUtcBoundariesAtTheirActualPositionsWithoutSeeking(long start,long duration,string expected,long step)
+    {
+        var root=new GameObject("Rounded labels fixture",typeof(RectTransform),typeof(Canvas));
+        int seeks=0;
+        var view=Activator.CreateInstance(ViewType,new object[]{root.transform,(Action)(()=>{}),(Action<long>)(_=>seeks++),(Action<long>)(_=>{}),(Action)(()=>{})});
+        const long day=1796688000000L;
+        try {
+            ViewType.GetMethod("SetHour").Invoke(view,new object[]{day,new Drive424RecordingIndex{parts=Array.Empty<Drive424RecordingPart>()}});
+            var slider=root.GetComponentInChildren<Slider>();
+            var timeline=Array.Find(slider.GetComponents<MonoBehaviour>(),item=>item.GetType().Name=="Drive424ReplayTimeline");
+            timeline.GetType().GetMethod("SetWindow").Invoke(timeline,new object[]{day+start,duration});
+            var ticks=(Text[])ViewType.GetField("ticks",Hidden).GetValue(view);
+            var visible=new List<string>();int index=0;
+            foreach(var tick in ticks) {
+                if(!tick.gameObject.activeSelf)continue;
+                visible.Add(tick.text);
+                long at=((start+step-1)/step+index++)*step;
+                Assert.That(tick.rectTransform.anchoredPosition.x,Is.EqualTo((at-start)*1832d/duration).Within(.01));
+            }
+            Assert.That(string.Join(",",visible),Is.EqualTo(expected));
+            Assert.That(seeks,Is.Zero,"Changing label spacing never seeks or requests recordings");
+            Assert.That(timeline.GetType().GetMethod("SelectedTime").Invoke(timeline,new object[]{123456f}),Is.EqualTo(day+start+123456),"Exact seeking does not snap to round labels");
+        } finally {Object.DestroyImmediate(root);}
+    }
     [Test] public void MalformedDayOverviewsCannotBecomeTimelineActivity()
     {
         var day=new Drive424RecordingDay{version=1,trackId="silverstone",day=0,stepSeconds=600,
