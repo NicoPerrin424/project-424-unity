@@ -6,7 +6,7 @@ using UnityEngine;
 
 public class DroneTrajectoryAimTests
 {
-    [TestCase(40f)] [TestCase(-40f)]
+    [TestCase(8f)] [TestCase(40f)]
     public void TinySteeringChangesDoNotShortenThePredictedLookDistance(float distance)
     {
         Vector3 previous = default;
@@ -17,14 +17,14 @@ public class DroneTrajectoryAimTests
             var velocity = Quaternion.Euler(0f, i * .002f, 0f) * Vector3.forward * 60f;
             trajectory.Observe(Vector3.zero, velocity, .1f);
             var point = trajectory.Point(distance, default);
-            Assert.That(point.magnitude, Is.InRange(39.99f, 40.01f));
+            Assert.That(point.magnitude, Is.InRange(distance - .01f, distance + .01f));
             if (i > 0) Assert.That(Vector3.Distance(point, previous), Is.LessThan(.01f));
             previous = point;
         }
     }
 
     [Test]
-    public void LoadedReferenceLooksForwardAndBackAlongTheRecordedCurve()
+    public void LoadedReferenceLooksAheadAndClampsAtTheOpenRouteEnd()
     {
         var lap = ScriptableObject.CreateInstance<RecordedLap>();
         try
@@ -36,10 +36,9 @@ public class DroneTrajectoryAimTests
             var target = lap[2].position + Vector3.up;
             Assert.That(DroneTrajectoryAim.TryReference(target, 20f, reference, out var ahead), Is.True);
             Assert.That(Vector3.Distance(ahead, lap[4].position + Vector3.up), Is.LessThan(.001f));
-            Assert.That(DroneTrajectoryAim.TryReference(target, -10f, reference, out var behind), Is.True);
-            Assert.That(Vector3.Distance(behind, lap[1].position + Vector3.up), Is.LessThan(.001f));
-            Assert.That(DroneTrajectoryAim.TryReference(target, -40f, reference, out var start), Is.True);
-            Assert.That(Vector3.Distance(start, lap[0].position + Vector3.up), Is.LessThan(.001f), "Open routes clamp at their start");
+            Assert.That(DroneTrajectoryAim.TryReference(target, 200f, reference, out var end), Is.True);
+            Assert.That(Vector3.Distance(end, lap[9].position + Vector3.up), Is.LessThan(.001f), "Open routes clamp at their end");
+            Assert.That(DroneTrajectoryAim.TryReference(target, -10f, reference, out _), Is.False, "The current drone reference contract is forward-only");
         }
         finally { Object.DestroyImmediate(lap); }
     }
@@ -65,7 +64,7 @@ public class DroneTrajectoryAimTests
     }
 
     [Test]
-    public void NoReferenceUsesActualRecentHistoryBehindAndAPredictionAhead()
+    public void NoReferencePredictsAheadAndResetClearsThePreviousMotion()
     {
         var trajectory = new DroneTrajectoryAim();
         trajectory.Reset(Vector3.zero, Vector3.forward);
@@ -76,13 +75,10 @@ public class DroneTrajectoryAimTests
             trajectory.Observe(position, (position - previous) / .1f, .1f);
             previous = position;
         }
-        var behind = trajectory.Point(-10f, default);
         var ahead = trajectory.Point(10f, default);
-        Assert.That(behind.z, Is.LessThan(previous.z - 5f));
-        Assert.That(behind.x, Is.LessThan(previous.x));
         Assert.That(ahead.z, Is.GreaterThan(previous.z));
         Assert.That(ahead.x, Is.GreaterThan(previous.x));
         trajectory.Reset(Vector3.one * 1000f, Vector3.forward);
-        Assert.That(Vector3.Distance(trajectory.Point(-10f, default), Vector3.one * 1000f), Is.LessThan(11f), "Reset discards the old car's history");
+        Assert.That(Vector3.Distance(trajectory.Point(10f, default), Vector3.one * 1000f + Vector3.forward * 10f), Is.LessThan(.001f), "Reset discards the old car's turning prediction");
     }
 }

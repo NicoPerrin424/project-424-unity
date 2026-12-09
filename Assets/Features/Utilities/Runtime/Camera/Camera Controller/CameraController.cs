@@ -44,6 +44,8 @@ namespace Perrinn424.CameraSystem
 
         [Header("Drone camera movement")]
         public DroneCameraSettings droneControls = new DroneCameraSettings();
+        // Session-owned, camera-only reference; normal driving uses its Autopilot.
+        public System.Func<Vector3, DroneReferenceSample> DroneReferenceProvider { get; set; }
 
         private SharedOrbitCameraMode m_sharedOrbit;
         private VPCameraController m_vppController;

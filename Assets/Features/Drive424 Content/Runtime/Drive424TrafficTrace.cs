@@ -38,9 +38,10 @@ namespace Perrinn.Drive424
         }
         int End(int start) => start + stride < lap.Count ? start + stride : 0;
         static Vector3Int Cell(Vector3 point) => new Vector3Int(Mathf.FloorToInt(point.x / CellSize), Mathf.FloorToInt(point.y / CellSize), Mathf.FloorToInt(point.z / CellSize));
-        public bool TryTime(Vector3 position, out float time)
+        public bool TryTime(Vector3 position, out float time) => TrySample(position, out time, out _, out _);
+        public bool TrySample(Vector3 position, out float time, out Vector3 point, out float speed)
         {
-            time = 0;
+            time = 0; point = default; speed = 0;
             if (!Valid || !Finite(position)) return false;
             float best = ProjectionRadius * ProjectionRadius;
             int selected = -1, visited = 0;
@@ -70,6 +71,8 @@ namespace Perrinn.Drive424
             if (!Finite(time) || time < 0 || time > lap.lapTime) return false;
             for (int i = 0; i < visited; i++)
                 if (candidateDistances[i] <= best + 1 && Mathf.Abs(Gap(time, candidateTimes[i], lap.lapTime)) > 5) return false;
+            point = Vector3.Lerp(lap[selected].position, lap[selectedEnd].position, ratio);
+            speed = Mathf.Lerp(lap[selected].speed, lap[selectedEnd].speed, ratio);
             return true;
         }
         float SampleTime(int index) => lap.sampleTimes != null && lap.sampleTimes.Count == lap.Count ? lap.sampleTimes[index] : index / lap.frequency;

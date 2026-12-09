@@ -27,7 +27,7 @@ namespace Perrinn424.CameraSystem
         VehicleBase viewedVehicle;
         Perrinn424CarController trackSource;
         Perrinn424Aerodynamics aero;
-        Autopilot trajectorySource;
+        Drive424DroneReference drivingReference;
         bool initialized, hasPointer, pointerPressed, pointerBlocked;
         readonly List<RaycastResult> pointerHits = new List<RaycastResult>();
         PointerEventData pointerEvent;EventSystem pointerSystem;
@@ -67,7 +67,8 @@ namespace Perrinn424.CameraSystem
             // assigned before that callback, so resolve the parent as well.
             viewedVehicle = config.vehicle ? config.vehicle : config.GetComponentInParent<VehicleBase>(true);
             trackSource = viewedVehicle as Perrinn424CarController;
-            trajectorySource = viewedVehicle ? viewedVehicle.GetComponentInChildren<Autopilot>(true) : null;
+            var pilot = viewedVehicle ? viewedVehicle.GetComponentInChildren<Autopilot>(true) : null;
+            drivingReference = new Drive424DroneReference(() => pilot ? pilot.recordedLap : null);
             aero = viewedVehicle ? viewedVehicle.GetComponentInChildren<Perrinn424Aerodynamics>(true) : null;
         }
 
@@ -100,17 +101,13 @@ namespace Perrinn424.CameraSystem
             {
                 poseFilter.Reset();
                 ClearInput();
-                var trajectoryReference = default(DroneReferenceSample);
-                if (trajectorySource && trajectorySource.isActiveAndEnabled && trajectorySource.HasReference)
-                {
-                    var lap = trajectorySource.recordedLap;
-                    trajectoryReference = new DroneReferenceSample {
-                        Lap = lap.timingBenchmark && lap.controlRecording ? lap.controlRecording : lap,
-                        Time = trajectorySource.PlayingTime, Speed = trajectorySource.ReferenceSample.speed,
-                        Position = trajectorySource.ReferenceSample.position
-                    };
-                }
-                var dronePose = drone.Update(pivot.position, config.transform.forward, Time.deltaTime, controller.droneControls, trajectoryReference, controller.mainCamera.aspect);
+                var trajectoryReference = controller.DroneReferenceProvider != null
+                    ? controller.DroneReferenceProvider(pivot.position) : default;
+                // Normal driving and replay use the loaded track, independently
+                // of Autopilot control state, benchmark clocks or stale samples.
+                if (!trajectoryReference.Lap && drivingReference != null)
+                    trajectoryReference = drivingReference.Sample(pivot.position);
+                var dronePose = drone.Update(pivot.position, config.transform.forward, Time.deltaTime, controller.droneControls, trajectoryReference);
                 // One bounded environment cast per rendered frame; exclude cars,
                 // UI and triggers. Ease both obstruction entry and recovery.
                 var origin = pivot.position + Vector3.up * 2f;

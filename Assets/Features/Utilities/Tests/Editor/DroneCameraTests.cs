@@ -64,7 +64,7 @@ public sealed class DroneCameraTests
     }
 
     [Test]
-    public void TightCornersBrakingAndSpinsRetainStableFraming()
+    public void TightCornersBrakingAndSpinsRetainStableFlightWithUnrestrictedAim()
     {
         var state = new DroneCameraState(12345);
         state.Update(Vector3.zero, Vector3.forward, 0f, settings);
@@ -76,7 +76,8 @@ public sealed class DroneCameraTests
             var direction = Quaternion.Euler(0f, time * 20f, 0f) * Vector3.forward;
             position += direction * (speed / 60f);
             var pose = state.Update(position, -direction, 1f / 60f, settings);
-            AssertInFrame(pose, position, settings.fieldOfView, $"At {time:F3}s");
+            AssertSkyVisible(pose, settings.fieldOfView);
+            Assert.That(Vector3.Distance(pose.position, position), Is.LessThanOrEqualTo(16f));
             Assert.That(pose.position.y, Is.GreaterThanOrEqualTo(position.y + .8f));
             Assert.That(Vector3.Dot(pose.rotation * Vector3.right, Vector3.up), Is.EqualTo(0f).Within(.001f));
         }
@@ -219,9 +220,9 @@ public sealed class DroneCameraTests
             Assert.That(Mathf.Abs(offset.x), Is.LessThanOrEqualTo(2.51f));
             Assert.That(offset.y, Is.InRange(1.79f, 3.51f));
             lowest = Mathf.Min(lowest, offset.y); highest = Mathf.Max(highest, offset.y);
-            if (Mathf.Abs(offset.x) < 1.25f) centred++;
-            if (offset.x < -.15f) left++;
-            if (offset.x > .15f) right++;
+            if (Mathf.Abs(offset.x) < .4f) centred++;
+            if (offset.x < -.03f) left++;
+            if (offset.x > .03f) right++;
             AssertInFrame(pose, target, settings.fieldOfView);
             AssertSkyVisible(pose, settings.fieldOfView);
         }
@@ -553,49 +554,209 @@ public sealed class DroneCameraTests
         Assert.That((float)wideCount / count, Is.GreaterThan(.01f), "Keep occasional wide views in the expanded distance range");
     }
 
-    [TestCase(1f)] [TestCase(-1f)]
-    public void LoadedPathAccentuatesOutsideCornerFramingInBothDirections(float side)
+    [TestCase(30, 1f, false)] [TestCase(30, -1f, false)]
+    [TestCase(120, 1f, false)] [TestCase(120, -1f, false)]
+    [TestCase(60, 1f, true)] [TestCase(60, -1f, true)]
+    public void DroneConvergesOnTheAimCarLineThroughLeftAndRightBends(int rate, float side, bool wander)
     {
         var lap = ScriptableObject.CreateInstance<RecordedLap>();
         try {
             lap.frequency = 10f; lap.lapTime = 20f; lap.samples = new List<Sample>();
-            for (int i = 0; i <= 200; i++)
-                lap.samples.Add(new Sample { position = CornerPosition(i / 10f, side), speed = 30f });
-            var preview = new DroneCameraState(11); var reactive = new DroneCameraState(11);
-            var calm = new DroneCameraSettings { driftStrength = 0f };
-            preview.Update(Vector3.zero, Vector3.forward, 0f, calm);
-            reactive.Update(Vector3.zero, Vector3.forward, 0f, calm);
-            float anticipation = 0f, earlyAnticipation = 0f, lateralSum = 0f, fallbackSum = 0f; int outside = 0, samples = 0;
-            for (int i = 1; i <= 13 * 60; i++) {
-                float time = i / 60f; var target = CornerPosition(time, side);
-                float angle = Mathf.Max(0f, time - 8f) / 3f;
-                var forward = new Vector3(side * Mathf.Sin(angle), 0f, Mathf.Cos(angle));
+            for (int i = 0; i <= 200; i++) lap.samples.Add(new Sample { position = CornerPosition(i / 10f, side), speed = 30f });
+            var state = new DroneCameraState(11);
+            var controls = new DroneCameraSettings { driftStrength = wander ? 1f : 0f };
+            state.Update(Vector3.zero, Vector3.forward, 0f, controls);
+            float errorSum = 0f, worst = 0f, lateralSum = 0f; int samples = 0;
+            for (int i = 1; i <= 13 * rate; i++) {
+                float time = (float)i / rate; var target = CornerPosition(time, side);
+                var forward = Quaternion.Euler(0f, side * Mathf.Max(0f, time - 8f) / 3f * Mathf.Rad2Deg, 0f) * Vector3.forward;
                 var reference = new DroneReferenceSample { Lap = lap, Time = time, Position = target, Speed = 30f };
-                var a = preview.Update(target, forward, 1f / 60f, calm, reference);
-                var c = reactive.Update(target, forward, 1f / 60f, calm);
+                var pose = state.Update(target, forward, 1f / rate, controls, reference);
                 var origin = target + Vector3.up * 2f;
-                a = preview.ApplyClearance(a, origin, Vector3.Distance(a.position, origin), 1f / 60f);
-                c = reactive.ApplyClearance(c, origin, Vector3.Distance(c.position, origin), 1f / 60f);
-                if (i == 6 * 60) earlyAnticipation = side * (a.position.x - c.position.x);
-                if (i == 8 * 60 - 1) anticipation = side * (a.position.x - c.position.x);
-                float lateral = side * Vector3.Dot(a.position - target, Vector3.Cross(Vector3.up, forward));
-                Assert.That(Mathf.Abs(lateral), Is.LessThan(6.5f));
-                Assert.That(Vector3.Distance(a.position, target), Is.InRange(4f, 16f));
-                AssertInFrame(a, target, calm.fieldOfView); AssertSkyVisible(a, calm.fieldOfView);
-                if (time >= 9.5f && time <= 12f) {
-                    samples++; lateralSum += lateral; if (lateral < 0f) outside++;
-                    fallbackSum += side * Vector3.Dot(c.position - target, Vector3.Cross(Vector3.up, forward));
+                pose = state.ApplyClearance(pose, origin, Vector3.Distance(pose.position, origin), 1f / rate);
+                Assert.That(Vector3.Dot(pose.position - target, forward), Is.LessThan(0f));
+                AssertInFrame(pose, target, controls.fieldOfView); AssertSkyVisible(pose, controls.fieldOfView);
+                if (time < 9.5f || time > 12f) continue;
+                Assert.That(DroneTrajectoryAim.TryReference(target, Mathf.Lerp(10f, 50f, 30f / 85f), reference, out var aim), Is.True);
+                var line = Vector3.ProjectOnPlane(aim - target, Vector3.up).normalized;
+                var offset = Vector3.ProjectOnPlane(pose.position - target, Vector3.up);
+                float error = Vector3.Cross(offset, line).magnitude;
+                errorSum += error; worst = Mathf.Max(worst, error); samples++;
+                lateralSum += side * Vector3.Dot(offset, Vector3.Cross(Vector3.up, forward));
+            }
+            TestContext.WriteLine($"Aim-line tracking at {rate} fps, side {side}, wander {wander}: mean error {errorSum/samples:F3} m, worst {worst:F3} m; mean lateral {lateralSum/samples:F3} m");
+            Assert.That(errorSum / samples, Is.LessThan(.65f), "Converge close to the aim-car line in plan view");
+            Assert.That(worst, Is.LessThan(1f));
+            Assert.That(lateralSum / samples, Is.LessThan(-.1f), "Aiming into the turn naturally places the drone on its outside");
+        } finally { Object.DestroyImmediate(lap); }
+    }
+
+    [TestCase(1f)] [TestCase(-1f)]
+    public void HorizontalAimCanTurnBeyondTheFormerFramingLimit(float side)
+    {
+        var lap = ScriptableObject.CreateInstance<RecordedLap>();
+        try {
+            lap.frequency = 20f; lap.lapTime = 6f; lap.samples = new List<Sample>();
+            for (int i = 0; i <= 120; i++) {
+                float angle = i / 20f * 60f / 15f;
+                lap.samples.Add(new Sample { position = new Vector3(side * 15f * (1f - Mathf.Cos(angle)), 0f, 15f * Mathf.Sin(angle)), speed = 60f });
+            }
+            var controls = new DroneCameraSettings { closeOffset = new Vector3(0f, 1.8f, -14.4f),
+                wideOffset = new Vector3(0f, 3.5f, -14.4f), driftStrength = 0f };
+            var reference = new DroneReferenceSample { Lap = lap, Speed = 60f };
+            var state = new DroneCameraState(11);
+            var pose = state.Update(Vector3.zero, Vector3.forward, 0f, controls, reference);
+            var origin = Vector3.up * 2f;
+            pose = state.ApplyClearance(pose, origin, Vector3.Distance(pose.position, origin), 0f);
+            Assert.That(DroneTrajectoryAim.TryReference(Vector3.zero, Mathf.Lerp(10f, 50f, 60f / 85f), reference, out var aim), Is.True);
+            var desired = Vector3.ProjectOnPlane(aim - pose.position, Vector3.up);
+            var actual = Vector3.ProjectOnPlane(pose.rotation * Vector3.forward, Vector3.up);
+            float deflection = Vector3.Angle(actual, Vector3.ProjectOnPlane(-pose.position, Vector3.up));
+            TestContext.WriteLine($"Unrestricted horizontal aim {side}: deflection from car {deflection:F2} degrees, error {Vector3.Angle(desired, actual):F3} degrees");
+            Assert.That(deflection, Is.GreaterThan(28f), "The camera must be able to turn beyond the old horizontal clamp");
+            Assert.That(Vector3.Angle(desired, actual), Is.LessThan(.1f));
+            Assert.That(pose.position.z, Is.LessThan(0f));
+            AssertSkyVisible(pose, controls.fieldOfView);
+        } finally { Object.DestroyImmediate(lap); }
+    }
+
+    [TestCase(1f, 8f)] [TestCase(-1f, 8f)]
+    [TestCase(1f, 14.4f)] [TestCase(-1f, 14.4f)]
+    public void TightCornerAimCanBeCentredWithMoreLateralRoomWhileTheCarStaysVisible(float side, float distance)
+    {
+        var lap = ScriptableObject.CreateInstance<RecordedLap>();
+        try {
+            lap.frequency = 20f; lap.lapTime = 10f; lap.samples = new List<Sample>();
+            for (int i = 0; i <= 200; i++) {
+                float angle = i / 20f * 45f / 20f;
+                lap.samples.Add(new Sample { position = new Vector3(side * 20f * (1f - Mathf.Cos(angle)), 0f, 20f * Mathf.Sin(angle)), speed = 45f });
+            }
+            var controls = new DroneCameraSettings { closeOffset = new Vector3(0f, 1.8f, -distance),
+                wideOffset = new Vector3(0f, 3.5f, -distance), driftStrength = 0f };
+            var reference = new DroneReferenceSample { Lap = lap, Time = 0f, Position = Vector3.zero, Speed = 45f };
+            var state = new DroneCameraState(11);
+            var pose = state.Update(Vector3.zero, Vector3.forward, 0f, controls, reference);
+            var origin = Vector3.up * 2f;
+            pose = state.ApplyClearance(pose, origin, Vector3.Distance(pose.position, origin), 0f);
+            Assert.That(DroneTrajectoryAim.TryReference(Vector3.zero, Mathf.Lerp(10f, 50f, 45f / 85f), reference, out var aim), Is.True);
+            float error = Vector3.Angle(aim - pose.position, pose.rotation * Vector3.forward);
+            TestContext.WriteLine($"Tight turn {side}, range {distance}: aim error {error:F3} degrees, lateral {pose.position.x:F3} m");
+            Assert.That(error, Is.LessThan(1f), "The real trajectory point must be centred, even on a paused view");
+            Assert.That(-side * pose.position.x, Is.InRange(3f, 6.01f), "Use the additional room on the outside of the bend");
+            Assert.That(pose.position.z, Is.LessThan(-2.5f), "Retain a rear view");
+            Assert.That(pose.position.magnitude, Is.InRange(5f, 15.01f));
+            AssertInFrame(pose, Vector3.zero, controls.fieldOfView);
+            AssertSkyVisible(pose, controls.fieldOfView);
+        } finally { Object.DestroyImmediate(lap); }
+    }
+
+    [TestCase(30, 1f)] [TestCase(30, -1f)]
+    [TestCase(60, 1f)] [TestCase(60, -1f)]
+    [TestCase(120, 1f)] [TestCase(120, -1f)]
+    public void RenderedAimCatchesAChangedTrackTargetWithinTwoTenthsOfASecond(int rate, float side)
+    {
+        var straight = ScriptableObject.CreateInstance<RecordedLap>();
+        var bend = ScriptableObject.CreateInstance<RecordedLap>();
+        try {
+            foreach (var lap in new[] { straight, bend }) {
+                lap.frequency = 10f; lap.lapTime = 20f; lap.samples = new List<Sample>();
+                for (int i = 0; i <= 200; i++) lap.samples.Add(new Sample {
+                    position = new Vector3(lap == bend ? side * i * .3f : 0f, 0f, i), speed = 10f });
+            }
+            var controls = new DroneCameraSettings { closeOffset = new Vector3(0f, 1.8f, -8f),
+                wideOffset = new Vector3(0f, 3.5f, -8f), driftStrength = 0f };
+            var state = new DroneCameraState(11);
+            var reference = new DroneReferenceSample { Lap = straight, Time = 0f, Position = Vector3.zero, Speed = 10f };
+            var origin = Vector3.up * 2f; Pose pose = default;
+            for (int i = 0; i < rate; i++) {
+                pose = state.Update(Vector3.zero, Vector3.forward, 1f / rate, controls, reference);
+                pose = state.ApplyClearance(pose, origin, Vector3.Distance(pose.position, origin), 1f / rate);
+            }
+            reference.Lap = bend;
+            for (int i = 0; i < rate / 5; i++) {
+                pose = state.Update(Vector3.zero, Vector3.forward, 1f / rate, controls, reference);
+                pose = state.ApplyClearance(pose, origin, Vector3.Distance(pose.position, origin), 1f / rate);
+                AssertInFrame(pose, Vector3.zero, controls.fieldOfView);
+            }
+            Assert.That(DroneTrajectoryAim.TryReference(Vector3.zero, 10f, reference, out var aim), Is.True);
+            float error = Vector3.Angle(Vector3.ProjectOnPlane(aim - pose.position, Vector3.up),
+                Vector3.ProjectOnPlane(pose.rotation * Vector3.forward, Vector3.up));
+            TestContext.WriteLine($"Aim target response at {rate} fps, side {side}: {error:F3} degrees after 0.2 s");
+            Assert.That(error, Is.LessThan(1.5f), "An obsolete intermediate pan must not delay the final gimbal");
+        } finally { Object.DestroyImmediate(straight); Object.DestroyImmediate(bend); }
+    }
+
+    [TestCase(1f)] [TestCase(-1f)]
+    public void AimFollowsTheUpcomingCornerWithoutASecondSlowPan(float side)
+    {
+        var lap = ScriptableObject.CreateInstance<RecordedLap>();
+        try {
+            lap.frequency = 10f; lap.lapTime = 20f; lap.samples = new List<Sample>();
+            for (int i = 0; i <= 200; i++) lap.samples.Add(new Sample { position = CornerPosition(i / 10f, side), speed = 30f });
+            var state = new DroneCameraState(11);
+            var calm = new DroneCameraSettings { driftStrength = 0f };
+            state.Update(Vector3.zero, Vector3.forward, 0f, calm);
+            float worst = 0f;
+            for (int i = 1; i <= 12 * 60; i++) {
+                float time = i / 60f; var target = CornerPosition(time, side);
+                var forward = Quaternion.Euler(0f, side * Mathf.Max(0f, time - 8f) / 3f * Mathf.Rad2Deg, 0f) * Vector3.forward;
+                var reference = new DroneReferenceSample { Lap = lap, Time = time, Position = target, Speed = 30f };
+                var pose = state.Update(target, forward, 1f / 60f, calm, reference);
+                var origin = target + Vector3.up * 2f;
+                pose = state.ApplyClearance(pose, origin, Vector3.Distance(pose.position, origin), 1f / 60f);
+                AssertInFrame(pose, target, calm.fieldOfView);
+                Assert.That(DroneTrajectoryAim.TryReference(target, Mathf.Lerp(10f, 50f, 30f / 85f), reference, out var aim), Is.True);
+                if (time > 8f && time < 11f) {
+                    var desired = Vector3.ProjectOnPlane(aim - pose.position, Vector3.up);
+                    var actual = Vector3.ProjectOnPlane(pose.rotation * Vector3.forward, Vector3.up);
+                    worst = Mathf.Max(worst, Vector3.Angle(desired, actual));
                 }
             }
-            TestContext.WriteLine($"Corner {side}: preview shift two seconds before turn-in {earlyAnticipation:F3} m, pre-entry {anticipation:F3} m, mean lateral {lateralSum/samples:F3} m, outside {(float)outside/samples:P1}, fallback lateral {fallbackSum/samples:F3} m");
-            Assert.That(earlyAnticipation, Is.LessThan(-.25f), "Move outside well before turn-in using the longer corner preview");
-            Assert.That(anticipation, Is.LessThan(-.5f), "Make a substantial outside shift before turn-in (previously about 0.30 m)");
-            Assert.That(lateralSum / samples, Is.LessThan(-.05f), "Retain an outside view through the bend");
-            Assert.That((float)outside / samples, Is.GreaterThan(.8f));
-            Assert.That(Mathf.Abs(lateralSum / samples), Is.LessThan(1.25f), "Corner anticipation must retain the centre preference");
-            Assert.That(Mathf.Abs(fallbackSum / samples), Is.LessThan(1.25f));
-        }
-        finally { Object.DestroyImmediate(lap); }
+            TestContext.WriteLine($"Corner aim {side}: worst horizontal error {worst:F3} degrees");
+            Assert.That(worst, Is.LessThan(3f), "Track the upcoming bend while retaining the car framing limit");
+        } finally { Object.DestroyImmediate(lap); }
+    }
+
+    [TestCase(1f)] [TestCase(-1f)]
+    public void PausedEntryAndSeekImmediatelyAimAlongTheLoadedTrack(float side)
+    {
+        var lap = ScriptableObject.CreateInstance<RecordedLap>();
+        try {
+            lap.frequency = 10f; lap.lapTime = 20f; lap.samples = new List<Sample>();
+            for (int i = 0; i <= 200; i++) lap.samples.Add(new Sample { position = CornerPosition(i / 10f, side), speed = 30f });
+            var state = new DroneCameraState(11);
+            foreach (float time in new[] { 9f, 11f }) {
+                state.Reset();
+                var target = CornerPosition(time, side);
+                var forward = Quaternion.Euler(0f, side * (time - 8f) / 3f * Mathf.Rad2Deg, 0f) * Vector3.forward;
+                var reference = new DroneReferenceSample { Lap = lap, Time = time, Position = target, Speed = 30f };
+                var pose = state.Update(target, forward, 0f, settings, reference);
+                var origin = target + Vector3.up * 2f;
+                pose = state.ApplyClearance(pose, origin, Vector3.Distance(pose.position, origin), 0f);
+                Assert.That(DroneTrajectoryAim.TryReference(target, Mathf.Lerp(10f, 50f, 30f / 85f), reference, out var aim), Is.True);
+                Assert.That(Vector3.Angle(Vector3.ProjectOnPlane(aim - pose.position, Vector3.up),
+                    Vector3.ProjectOnPlane(pose.rotation * Vector3.forward, Vector3.up)), Is.LessThan(1f));
+                AssertInFrame(pose, target, settings.fieldOfView);
+                var paused = state.Update(target, forward, 0f, settings, reference);
+                paused = state.ApplyClearance(paused, origin, Vector3.Distance(paused.position, origin), 0f);
+                Assert.That(Quaternion.Angle(pose.rotation, paused.rotation), Is.LessThan(.001f));
+            }
+        } finally { Object.DestroyImmediate(lap); }
+    }
+
+    [TestCase(float.NaN)] [TestCase(float.PositiveInfinity)]
+    public void InvalidReferenceSpeedFallsBackSafelyOnEntry(float speed)
+    {
+        var lap = ScriptableObject.CreateInstance<RecordedLap>();
+        try {
+            lap.frequency = 1f; lap.lapTime = 1f;
+            lap.samples = new List<Sample> { new Sample(), new Sample { position = Vector3.forward * 10f } };
+            var state = new DroneCameraState(11);
+            var pose = state.Update(Vector3.zero, Vector3.forward, 0f, settings,
+                new DroneReferenceSample { Lap = lap, Speed = speed });
+            pose = state.ApplyClearance(pose, Vector3.up * 2f, 10f, 0f);
+            AssertInFrame(pose, Vector3.zero, settings.fieldOfView);
+        } finally { Object.DestroyImmediate(lap); }
     }
 
     static Vector3 CornerPosition(float time, float side)

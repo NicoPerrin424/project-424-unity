@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Cinemachine;
 using Perrinn424.CameraSystem;
+using Perrinn424.AutopilotSystem;
 using UnityEngine;
 using VehiclePhysics;
 using Object = UnityEngine.Object;
@@ -15,6 +16,7 @@ namespace Perrinn.Drive424
         struct Director { public SilverstoneBroadcastDirector Value;public Transform Target;public Func<float> Clock; }
         struct Shot { public CinemachineVirtualCameraBase Camera; public Transform LookAt, Follow; }
         readonly CameraController controller;
+        readonly Func<Vector3, DroneReferenceSample> originalDroneReference, replayDroneReference;
         readonly VPCameraController rig;
         readonly Transform owner, originalTarget;
         readonly VPCameraTarget originalConfig;
@@ -60,6 +62,10 @@ namespace Perrinn.Drive424
                 throw new ArgumentException("Driving camera rig unavailable.");
             rig = controller.tvCameraSystem.GetComponent<VPCameraController>();
             if (!rig || !rig.target) throw new ArgumentException("Driving camera target unavailable.");
+            originalDroneReference = controller.DroneReferenceProvider;
+            var pilot = owner.GetComponentInChildren<Autopilot>(true);
+            var reference = new Drive424DroneReference(() => pilot ? pilot.recordedLap : null);
+            replayDroneReference = reference.Sample;
             originalTarget = rig.target;
             originalConfig = originalTarget.GetComponentInParent<VPCameraTarget>();
             if (!originalConfig || !originalConfig.transform.IsChildOf(owner)) {
@@ -153,6 +159,7 @@ namespace Perrinn.Drive424
         {
             if (!Active || !target) return false;
             Drive424CarVisibility.PrepareView(owner, target);
+            controller.DroneReferenceProvider = replayDroneReference;
             if (!replayOutput) { replayOutput=controller.mainCamera.gameObject.AddComponent<Drive424ReplayCameraOutput>();replayOutput.Bind(controller,owner); }
             replayOutput.Followed=target;
             foreach(var director in directors)if(director.Value)director.Value.EvaluationClock=()=>Time.unscaledTime;
@@ -183,6 +190,8 @@ namespace Perrinn.Drive424
         }
         public void ReleaseVehicle()
         {
+            if (controller && controller.DroneReferenceProvider == replayDroneReference)
+                controller.DroneReferenceProvider = originalDroneReference;
             Drive424CarVisibility.ReleaseView(owner);
             if (replayPhysics) { replayPhysics.enabled = false; Object.DestroyImmediate(replayPhysics); }
             if (proxy) proxy.transform.SetParent(null, true);
@@ -211,6 +220,8 @@ namespace Perrinn.Drive424
         public void Dispose()
         {
             if (disposed) return; disposed = true;
+            if (controller && controller.DroneReferenceProvider == replayDroneReference)
+                controller.DroneReferenceProvider = originalDroneReference;
             Drive424CarVisibility.ReleaseView(owner);
             if (bound) {
                 if (controller) controller.SetMode(CameraController.Mode.Driver);

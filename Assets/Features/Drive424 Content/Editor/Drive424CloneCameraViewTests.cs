@@ -4,6 +4,8 @@ using NUnit.Framework;
 using Cinemachine;
 using EdyCommonTools;
 using Perrinn424.CameraSystem;
+using Perrinn424.AutopilotSystem;
+using System.Collections.Generic;
 using Perrinn.Drive424;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -54,6 +56,83 @@ public sealed class Drive424CloneCameraViewTests
             Object.DestroyImmediate(Clone); Object.DestroyImmediate(staging);
         }
     }
+    [Test] public void NormalDroneUsesTheLoadedBenchmarkWhenAutopilotHasNoLiveSample()
+    {
+        using var fixture = new Fixture();
+        var lap = ScriptableObject.CreateInstance<RecordedLap>();
+        var control = ScriptableObject.CreateInstance<RecordedLap>();
+        var pilot = fixture.Source.GetComponentInChildren<Autopilot>(true);
+        var previous = pilot.recordedLap;
+        try {
+            var pivot = fixture.Config.lookAtPoint.position;
+            var forward = Vector3.ProjectOnPlane(fixture.Config.transform.forward, Vector3.up).normalized;
+            var right = Vector3.Cross(Vector3.up, forward);
+            foreach (var recording in new[] { lap, control }) {
+                recording.frequency = 10f; recording.lapTime = 20f; recording.samples = new List<Sample>();
+                for (int i = 0; i <= 200; i++) recording.samples.Add(new Sample {
+                    position = pivot + forward * i + right * (recording == lap ? .3f : -.3f) * i, speed = 30f });
+            }
+            lap.timingBenchmark = true; lap.controlRecording = control; pilot.recordedLap = lap;
+            Assert.That(pilot.IsOn, Is.False);
+            Assert.That(pilot.ReferenceSample.speed, Is.EqualTo(0f));
+            Assert.That(fixture.Controller.DroneReferenceProvider, Is.Null);
+            fixture.Controller.SetMode(CameraController.Mode.Drone);
+            fixture.Rig.driver.SetTargetConfig(fixture.Config);
+            fixture.Rig.driver.Update(fixture.Controller.mainCamera.transform, fixture.Source.transform, 0f);
+            var actual = Vector3.ProjectOnPlane(fixture.Controller.mainCamera.transform.forward, Vector3.up);
+            Assert.That(Vector3.Angle(actual, forward + right * .3f), Is.LessThan(1f),
+                "The rendered drone must use the current benchmark geometry, without depending on Autopilot's live sample or control-recording clock");
+            Assert.That(pilot.IsOn, Is.False);
+            Assert.That(pilot.isActiveAndEnabled, Is.False);
+        } finally { pilot.recordedLap = previous; Object.DestroyImmediate(lap); Object.DestroyImmediate(control); }
+    }
+
+    [Test] public void ReplayDroneProjectsTheSelectedCarOntoTheLoadedTrackAndRestoresItsBinding()
+    {
+        using var fixture = new Fixture();
+        var lap = ScriptableObject.CreateInstance<RecordedLap>();
+        lap.frequency = 10f; lap.lapTime = 19.9f; lap.samples = new List<Sample>();
+        for (int i = 0; i < 200; i++) lap.samples.Add(new Sample {
+            position = new Vector3(i * i * .01f, 0f, i), speed = 30f });
+        var pilot = fixture.Source.GetComponentInChildren<Autopilot>(true);
+        var previous = pilot.recordedLap; pilot.recordedLap = lap;
+        Func<Vector3, DroneReferenceSample> original = _ => default;
+        fixture.Controller.DroneReferenceProvider = original;
+        try {
+            using (var view = new Drive424CloneCameraView(fixture.Controller, fixture.Source.transform)) {
+                Assert.That(fixture.Clone.GetComponentInChildren<Autopilot>(), Is.Null);
+                foreach (int index in new[] { 50, 150, 20 }) {
+                    fixture.Clone.transform.position = lap[index].position;
+                    view.FollowVehicle(fixture.Clone.transform);
+                    var reference = fixture.Controller.DroneReferenceProvider(fixture.Clone.transform.position);
+                    Assert.That(reference.Lap, Is.SameAs(lap));
+                    Assert.That(reference.Time, Is.EqualTo(index / 10f).Within(.001f));
+                    Assert.That(DroneTrajectoryAim.TryReference(fixture.Clone.transform.position, 15f, reference, out var ahead), Is.True);
+                    Assert.That(ahead.z, Is.GreaterThan(fixture.Clone.transform.position.z));
+                }
+                int calls = 0;
+                var binding = fixture.Controller.DroneReferenceProvider;
+                fixture.Controller.DroneReferenceProvider = target => { calls++; return binding(target); };
+                fixture.Controller.SetMode(CameraController.Mode.Drone);
+                Assert.That(fixture.Rig.driver, Is.InstanceOf<SharedOrbitCameraMode>());
+                fixture.Rig.driver.SetTargetConfig(fixture.Rig.target.GetComponent<VPCameraTarget>());
+                fixture.Rig.driver.Update(fixture.Controller.mainCamera.transform, fixture.Clone.transform, 1f / 60f);
+                Assert.That(calls, Is.EqualTo(1), "The actual shared Drone camera must consume the replay binding");
+                fixture.Controller.DroneReferenceProvider = binding;
+                Assert.That(binding(Vector3.one * 10000f).Lap, Is.Null, "Off-track views must not reuse a stale projection");
+                pilot.recordedLap = null;
+                Assert.That(binding(fixture.Clone.transform.position).Lap, Is.Null);
+                pilot.recordedLap = lap;
+                Assert.That(binding(fixture.Clone.transform.position).Lap, Is.SameAs(lap));
+                view.ReleaseVehicle();
+                Assert.That(fixture.Controller.DroneReferenceProvider, Is.SameAs(original));
+                view.FollowVehicle(fixture.Clone.transform);
+            }
+            Assert.That(fixture.Controller.DroneReferenceProvider, Is.SameAs(original));
+            Assert.That(pilot.isActiveAndEnabled, Is.False, "Reference access must not enable the held driving car");
+        } finally { pilot.recordedLap = previous; Object.DestroyImmediate(lap); }
+    }
+
     [TestCase(true)] [TestCase(false)] public void CameraModesFollowCloneAndRestoreTargetsWithoutAddingActorsOrChangingSource(bool targetCarRoot)
     {
         using var fixture = new Fixture(targetCarRoot);
