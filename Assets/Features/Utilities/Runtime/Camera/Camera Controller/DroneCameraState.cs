@@ -6,7 +6,7 @@ namespace Perrinn424.CameraSystem
     [Serializable]
     public sealed class DroneCameraSettings
     {
-        public Vector3 closeOffset = new Vector3(1.25f, 1.2f, -5f);
+        public Vector3 closeOffset = new Vector3(0f, 1.8f, -5.15f);
         public Vector3 wideOffset = new Vector3(3.5f, 3.5f, -14f);
         // Retained for existing scene serialization; shots no longer run on cycles.
         [HideInInspector] public float shotPeriod = 28f;
@@ -26,17 +26,16 @@ namespace Perrinn424.CameraSystem
         float nearHeight, farHeight, heightNearRadius, altitudeVelocity, anticipatedRadius;
         readonly DroneTrajectoryAim trajectory = new DroneTrajectoryAim();
         float aimCone, horizontalAimCone, lookDistance = 8f;
-        float signedAimDistance, aimDistanceVelocity, cornerBias, cornerBiasVelocity;
+        float aimDistance, aimDistanceVelocity, cornerBias, cornerBiasVelocity;
         Vector3 aimOffset, aimOffsetVelocity;
         DroneReferenceSample currentReference;
         Vector3 renderAnchor, anchorVelocity, renderOffset, offsetVelocity;
         float renderYaw, renderPitch, yawVelocity, pitchVelocity, framingYaw, framingYawVelocity;
         float renderRoll, rollVelocity;
         bool renderInitialized;
-        float rearAngle, contextSlope, shotRemaining, frontDebt, rightDebt;
+        float contextSlope, shotRemaining;
         float fromAngle, toAngle, fromRadius, toRadius, fromLift, toLift;
         float transitionTime, transitionSeconds;
-        bool crossing;
 
         public DroneCameraState(int? seed = null)
         {
@@ -61,7 +60,7 @@ namespace Perrinn424.CameraSystem
                 * Mathf.Max(.5f, aspect)) * .35f; // Margin for bank and fast tracking.
             currentReference = reference;
             driftStrength = Mathf.Clamp(settings.driftStrength, 0f, 2f);
-            nearHeight = Mathf.Clamp(settings.closeOffset.y, 1.2f, 1.8f);
+            nearHeight = Mathf.Clamp(settings.closeOffset.y, 1.8f, 2.2f);
             farHeight = Mathf.Clamp(settings.wideOffset.y, nearHeight, 4f);
             heightNearRadius = Mathf.Min(CloseRadius(settings), 13f);
             var displacement = target - previousTarget;
@@ -73,23 +72,21 @@ namespace Perrinn424.CameraSystem
                 heading = Vector3.ProjectOnPlane(forward, Vector3.up).normalized;
                 if (heading.sqrMagnitude < .001f) heading = Vector3.forward;
                 velocity = Vector3.zero;
-                frontDebt = rightDebt = cornerBias = cornerBiasVelocity = 0f;
-                rearAngle = Mathf.Clamp(Mathf.Atan2(Mathf.Abs(settings.closeOffset.x), Mathf.Abs(settings.closeOffset.z)) * Mathf.Rad2Deg, 6f, 15f);
-                fromAngle = toAngle = 180f - rearAngle * (settings.closeOffset.x < 0f ? -1f : 1f);
+                cornerBias = cornerBiasVelocity = 0f;
+                fromAngle = toAngle = 180f;
                 fromRadius = toRadius = CloseRadius(settings);
                 fromLift = toLift = 0f;
                 drift = driftFrom = Vector3.zero;
                 hoverActivity = 1f; hoverVelocity = 0f;
                 ChooseDrift();
                 transitionTime = transitionSeconds = 1f;
-                crossing = false;
                 var entryOffset = ShotOffset(0f);
                 anticipatedRadius = Vector3.ProjectOnPlane(entryOffset, Vector3.up).magnitude;
                 aircraft = target + Quaternion.LookRotation(heading) * entryOffset;
-                ChooseShot(settings, true);
+                ChooseShot(settings);
                 aim = target;
                 aimOffset = aimOffsetVelocity = Vector3.zero;
-                signedAimDistance = aimDistanceVelocity = 0f;
+                aimDistance = aimDistanceVelocity = 0f;
                 lookDistance = 8f;
                 trajectory.Reset(target, forward);
                 initialized = true;
@@ -107,12 +104,9 @@ namespace Perrinn424.CameraSystem
                     heading = Vector3.RotateTowards(heading, travel.normalized, 45f * Mathf.Deg2Rad * dt, 0f);
                 trajectory.Observe(target, velocity, dt);
                 AnticipateCorner(target, travel.magnitude, dt);
-                var previousOffset = (renderInitialized ? renderAnchor + renderOffset : aircraft) - previousTarget;
-                frontDebt = Mathf.Clamp(frontDebt + dt * (.10f - (Vector3.Dot(previousOffset, heading) > 0f ? 1f : 0f)), -30f, 30f);
-                rightDebt = Mathf.Clamp(rightDebt + dt * (.5f - (Vector3.Dot(previousOffset, Vector3.Cross(Vector3.up, heading)) > 0f ? 1f : 0f)), -30f, 30f);
                 shotRemaining -= dt;
                 // At most one next-shot decision per frame, without a catch-up loop.
-                if (shotRemaining <= 0f) ChooseShot(settings, false);
+                if (shotRemaining <= 0f) ChooseShot(settings);
                 transitionTime = Mathf.Min(transitionTime + dt, transitionSeconds);
                 // The pilot stays active while the car is parked. Smoothly
                 // strengthen and quicken hover wander as the car slows.
@@ -131,7 +125,7 @@ namespace Perrinn424.CameraSystem
                 var turn = Quaternion.LookRotation(heading) * Quaternion.Inverse(Quaternion.LookRotation(oldHeading));
                 aircraft = target + Vector3.Lerp(turn * (aircraft - previousTarget), offset, Blend(dt, 1.2f));
                 aircraft = target + Vector3.ClampMagnitude(aircraft - target, 15f);
-                aircraft.y = Mathf.Max(aircraft.y, target.y + 1f);
+                aircraft.y = Mathf.Max(aircraft.y, target.y + nearHeight);
                 lookDistance = Mathf.Lerp(8f, 40f, Mathf.InverseLerp(0f, 85f, travel.magnitude));
             }
             else
@@ -180,16 +174,15 @@ namespace Perrinn424.CameraSystem
             // Bound the rendered shot as well as the intended offsets: flight
             // lag and obstruction handling must not crowd or lose the car.
             var planar = Vector3.ProjectOnPlane(position - target, Vector3.up);
-            float side = SideWeight(planar);
             // Small planning reserve for the final smooth tracking response.
             float minimum = 5.02f;
-            float radius = Mathf.Clamp(planar.magnitude, minimum, Mathf.Lerp(14.4f, 5.5f, side));
+            float radius = Mathf.Clamp(planar.magnitude, minimum, 14.4f);
             var direction = planar.sqrMagnitude > .000001f ? planar.normalized : -heading;
             position.x = target.x + direction.x * radius;
             position.z = target.z + direction.z * radius;
             var right = Vector3.Cross(Vector3.up, heading);
             float lateral = Vector3.Dot(position - target, right);
-            position += right * (Mathf.Clamp(lateral, -6f, 6f) - lateral);
+            position += right * (Mathf.Clamp(lateral, -2.5f, 2.5f) - lateral);
             planar = Vector3.ProjectOnPlane(position - target, Vector3.up);
             float along = Vector3.Dot(planar, heading);
             lateral = Vector3.Dot(planar, right);
@@ -240,13 +233,10 @@ namespace Perrinn424.CameraSystem
             var position = renderAnchor + renderOffset;
             if (dt > 0f)
             {
-                // Slide one signed distance along the trajectory rather than
-                // cross-fading distant world points around a side-view switch.
-                float longitudinal = Vector3.Dot(Vector3.ProjectOnPlane(renderOffset, Vector3.up).normalized, heading);
-                float wantedDistance = -lookDistance * longitudinal * longitudinal * longitudinal;
-                signedAimDistance = Mathf.SmoothDamp(signedAimDistance, wantedDistance,
+                // Rear tracking always looks ahead along the same trajectory.
+                aimDistance = Mathf.SmoothDamp(aimDistance, lookDistance,
                     ref aimDistanceVelocity, .9f, 10f, dt);
-                var pathOffset = trajectory.Point(signedAimDistance, currentReference) - target;
+                var pathOffset = trajectory.Point(aimDistance, currentReference) - target;
                 aimOffset = Vector3.SmoothDamp(aimOffset, pathOffset, ref aimOffsetVelocity, .45f, 30f, dt);
                 aim = renderAnchor + aimOffset;
             }
@@ -260,7 +250,7 @@ namespace Perrinn424.CameraSystem
             else if (dt > 0f)
                 framingYaw = Mathf.SmoothDampAngle(framingYaw, wantedYaw, ref framingYawVelocity, .55f, 18f, dt);
             // Ease the framing pan separately so flight tracking stays responsive
-            // while the look target passes through the car's trajectory point.
+            // while the look target moves along the car's trajectory.
             direction = carFrame * (Quaternion.Euler(-Mathf.Asin(Mathf.Clamp(localDirection.y, -1f, 1f)) * Mathf.Rad2Deg,
                 framingYaw, 0f) * Vector3.forward);
             float horizontalAim = Vector3.ProjectOnPlane(direction, Vector3.up).magnitude;
@@ -287,7 +277,7 @@ namespace Perrinn424.CameraSystem
         {
             // Two bounded samples of the same loaded reference/prediction used
             // for aim. No track-authored route or additional recording load.
-            float distance = Mathf.Clamp(speed * 2.2f, 16f, 150f);
+            float distance = Mathf.Clamp(speed * 4.4f, 32f, 300f);
             if (!DroneTrajectoryAim.TryReference(target, distance * .25f, currentReference, out var near)
                 || !DroneTrajectoryAim.TryReference(target, distance, currentReference, out var far))
             {
@@ -307,30 +297,30 @@ namespace Perrinn424.CameraSystem
             var frame = Quaternion.LookRotation(heading);
             var local = Quaternion.Inverse(frame) * (position - target);
             float radius = Vector3.ProjectOnPlane(local, Vector3.up).magnitude;
-            float weight = .9f * Mathf.Abs(cornerBias) * (1f - SideWeight(position - target));
-            float outside = Mathf.Sign(cornerBias) * Mathf.Min(4f, radius * .48f);
+            // Double the corner correction while leaving straight-line wander alone.
+            float weight = Mathf.Abs(cornerBias);
+            float outside = Mathf.Sign(cornerBias) * Mathf.Min(1.25f, radius * .15f);
             local.x = Mathf.Lerp(local.x, outside, weight);
             return target + frame * local;
         }
 
-        void ChooseShot(DroneCameraSettings settings, bool first)
+        void ChooseShot(DroneCameraSettings settings)
         {
             fromAngle = Mathf.Repeat(Mathf.Lerp(fromAngle, toAngle, Transition(transitionTime / transitionSeconds)) + 180f, 360f) - 180f;
             fromRadius = toRadius;
             fromLift = toLift;
-            bool front = !first && random.NextDouble() < Mathf.Clamp01(.10f + frontDebt / 18f);
-            bool right = random.NextDouble() < Mathf.Clamp(.5f + rightDebt / 20f, .05f, .95f);
-            float angle = front ? Range(3f, 12f) : Range(6f, rearAngle);
-            float bearing = front ? (right ? angle : -angle) : 180f + (right ? -angle : angle);
+            // A symmetric centre-weighted choice allows occasional small
+            // left/right views without orbiting around the car.
+            float side = Range(-1f, 1f);
+            float bearing = 180f + 8f * side * side * side;
             toAngle = fromAngle + Mathf.DeltaAngle(fromAngle, bearing);
-            crossing = (Mathf.Cos(fromAngle * Mathf.Deg2Rad) > 0f) != front;
             float close = CloseRadius(settings);
             float wide = Mathf.Clamp(Vector3.ProjectOnPlane(settings.wideOffset, Vector3.up).magnitude, close, 14.4f);
             // Slightly favour closer holds, while retaining the whole range.
             toRadius = Mathf.Lerp(close, wide, Mathf.Pow(Range(0f, 1f), 1.5f));
             toLift = Range(-.05f, .05f);
             transitionTime = 0f;
-            transitionSeconds = crossing ? Range(4.5f, 5.5f) : Range(4f, 8f);
+            transitionSeconds = Range(4f, 8f);
             shotRemaining = transitionSeconds + Range(8f, 18f);
         }
 
@@ -339,14 +329,13 @@ namespace Perrinn424.CameraSystem
             float phase = transitionTime / transitionSeconds;
             float blend = Transition(phase);
             float angle = Mathf.Lerp(fromAngle, toAngle, blend) * Mathf.Deg2Rad;
-            float corridor = crossing ? SideCorridor(phase) : 0f;
             var direction = new Vector3(Mathf.Sin(angle), 0f, Mathf.Cos(angle));
             float radius = Mathf.Lerp(fromRadius, toRadius, blend);
             // Speed opens the wider views without excluding close shots.
             radius = Mathf.Clamp(radius + speedRoom * 2f * Mathf.InverseLerp(5f, 14.4f, radius), 5f, 14.4f);
-            var offset = direction * Mathf.Lerp(radius, 5.5f, corridor);
-            float wander = driftStrength * Mathf.Lerp(1f, 1.7f, hoverActivity) * Mathf.Lerp(1f, .25f, corridor);
-            offset.x = Mathf.Clamp(SoftenLateralLimit(offset.x) + drift.x * wander, -5.8f, 5.8f);
+            var offset = direction * radius;
+            float wander = driftStrength * Mathf.Lerp(1f, 1.7f, hoverActivity);
+            offset.x = Mathf.Clamp(offset.x + drift.x * wander, -2.5f, 2.5f);
             offset.z += drift.z * wander;
             offset.y = HeightAt(Vector3.ProjectOnPlane(offset, Vector3.up).magnitude);
             return offset;
@@ -358,14 +347,14 @@ namespace Perrinn424.CameraSystem
                 Transition(Mathf.InverseLerp(heightNearRadius, 14.4f, distance)));
             float lift = Mathf.Lerp(fromLift, toLift, Transition(transitionTime / transitionSeconds));
             float wander = drift.y * driftStrength * Mathf.Lerp(1f, 1.3f, hoverActivity) * Mathf.Lerp(.25f, 1f, Mathf.InverseLerp(6f, 14f, distance));
-            float height = Mathf.Clamp(baseHeight + lift + wander, 1f, farHeight);
-            return Mathf.Min(height, distance * contextSlope * .94f);
+            float height = Mathf.Clamp(baseHeight + lift + wander, nearHeight, farHeight);
+            return Mathf.Min(height, Mathf.Max(nearHeight, distance * contextSlope * .94f));
         }
 
         void ChooseDrift()
         {
             driftFrom = drift;
-            driftTo = new Vector3(DriftRange(-.7f, .7f), DriftRange(-.16f, .16f), DriftRange(-1f, 1f));
+            driftTo = new Vector3(DriftRange(-.35f, .35f), DriftRange(-.16f, .16f), DriftRange(-1f, 1f));
             driftElapsed = 0f;
             driftSeconds = DriftRange(4f, 8f);
         }
@@ -384,29 +373,6 @@ namespace Perrinn424.CameraSystem
             Vector3.ProjectOnPlane(settings.closeOffset, Vector3.up).magnitude, 5f, 14.4f);
 
         float Range(float minimum, float maximum) => Mathf.Lerp(minimum, maximum, (float)random.NextDouble());
-
-        float SideWeight(Vector3 offset)
-        {
-            var planar = Vector3.ProjectOnPlane(offset, Vector3.up).normalized;
-            float longitudinal = Mathf.Abs(Vector3.Dot(planar, heading));
-            // Tuck early enough for the rendered offset filter to settle
-            // before a quick pass reaches the side of the car.
-            return Transition(Mathf.InverseLerp(.92f, .55f, longitudinal));
-        }
-
-        // Ease the tuck and departure over more of the manoeuvre. The
-        // middle still uses the tight corridor, without a held broadside shot.
-        static float SideCorridor(float phase) => Transition(phase / .32f) * Transition((1f - phase) / .32f);
-
-        static float SoftenLateralLimit(float value)
-        {
-            // A rounded shoulder avoids the sudden sideways deceleration of
-            // hitting a hard clamp as the aircraft swings past the car.
-            float magnitude = Mathf.Abs(value);
-            if (magnitude <= 4f) return value;
-            float t = Mathf.Clamp01((magnitude - 4f) * .5f);
-            return Mathf.Sign(value) * (4f + 2f * t - t * t);
-        }
 
         static float Transition(float phase)
         {

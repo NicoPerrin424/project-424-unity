@@ -15,7 +15,8 @@ public sealed class DroneCameraTests
         var pose = state.Update(Vector3.zero, Quaternion.Euler(0f, 0f, 80f) * Vector3.forward, 0f, settings);
         Assert.That(Vector3.Distance(pose.position, settings.closeOffset), Is.LessThan(.001f));
         Assert.That(Vector3.Dot(pose.rotation * Vector3.right, Vector3.up), Is.EqualTo(0f).Within(.001f));
-        Assert.That(Vector3.Distance(pose.rotation * Vector3.forward, -pose.position.normalized), Is.LessThan(.00001f));
+        AssertInFrame(pose, Vector3.zero, settings.fieldOfView);
+        AssertSkyVisible(pose, settings.fieldOfView);
     }
 
     [Test]
@@ -36,8 +37,8 @@ public sealed class DroneCameraTests
                 else repeated += Vector3.Distance(a.position, window[secondIndex - 84]);
             }
         }
-        Assert.That(difference / (168 * 60), Is.GreaterThan(3f));
-        Assert.That(repeated / 84f, Is.GreaterThan(3f), "The former 84-second route must not repeat");
+        Assert.That(difference / (168 * 60), Is.GreaterThan(2f));
+        Assert.That(repeated / 84f, Is.GreaterThan(2f), "The former 84-second route must not repeat");
     }
 
     [Test]
@@ -48,15 +49,17 @@ public sealed class DroneCameraTests
         fast.Update(Vector3.zero, Vector3.forward, 0f, settings);
         Pose slowPose = default, fastPose = default;
         var target = Vector3.zero;
+        float slowRange = 0f, fastRange = 0f;
         for (int i = 1; i <= 600; i++)
         {
             target = Vector3.forward * (85f * i / 60f);
             slowPose = slow.Update(Vector3.forward * (10f * i / 60f), Vector3.forward, 1f / 60f, settings);
             fastPose = fast.Update(target, Vector3.forward, 1f / 60f, settings);
+            slowRange += Vector3.ProjectOnPlane(slowPose.position - Vector3.forward * (10f * i / 60f), Vector3.up).magnitude;
+            fastRange += Vector3.ProjectOnPlane(fastPose.position - target, Vector3.up).magnitude;
             AssertInFrame(fastPose, target, settings.fieldOfView);
         }
-        Assert.That((fastPose.position - target).magnitude,
-            Is.GreaterThan((slowPose.position - Vector3.forward * 100f).magnitude));
+        Assert.That(fastRange, Is.GreaterThan(slowRange));
         Assert.That(Vector3.Distance(fastPose.position, target), Is.LessThanOrEqualTo(16f));
     }
 
@@ -198,48 +201,35 @@ public sealed class DroneCameraTests
         Assert.That(Mathf.Abs(local.x), Is.LessThan(halfHeight * (16f / 9f) * .85f), $"{context} Horizontal: offset {pose.position-target}, local {local}, rotation {pose.rotation.eulerAngles}");
     }
 
-    [TestCase(0f, 11)] [TestCase(85f, 29)]
-    public void RandomShotsBalanceRearFrontAndSidesWithoutDwellingBroadside(float speed, int seed)
+    [TestCase(0f, 11)] [TestCase(45f, 12345)] [TestCase(85f, 29)]
+    public void DroneAlwaysStaysBehindAndUsuallyNearTheCentreLine(float speed, int seed)
     {
         var state = new DroneCameraState(seed);
         state.Update(Vector3.zero, Vector3.forward, 0f, settings);
-        int right = 0, front = 0, rearShot = 0, frontShot = 0, sideShot = 0, measured = 0;
-        int sideRun = 0, longestSideRun = 0, frontRun = 0, longestFrontRun = 0;
-        int warmup = 60 * 30;
-        for (int i = 1; i <= 1260 * 30; i++)
-        {
+        int centred = 0, left = 0, right = 0;
+        const int frames = 1260 * 30;
+        float lowest = float.PositiveInfinity, highest = 0f;
+        for (int i = 1; i <= frames; i++) {
             var target = Vector3.forward * (speed * i / 30f);
             var pose = state.Update(target, Vector3.forward, 1f / 30f, settings);
             var origin = target + Vector3.up * 2f;
-            pose = state.ApplyClearance(pose, origin, Vector3.Distance(pose.position, origin), 1f / 30f);
-            AssertInFrame(pose, target, settings.fieldOfView);
-            if (i <= warmup) continue; // Observe twenty minutes after a one-minute warmup.
-            measured++;
-            if (pose.position.x > target.x) right++;
-            if (pose.position.z > target.z) front++;
+            pose = state.ApplyClearance(pose, origin, i % 900 < 90 ? 5f : Vector3.Distance(pose.position, origin), 1f / 30f);
             var offset = pose.position - target;
-            float horizontal = Vector3.ProjectOnPlane(offset, Vector3.up).magnitude;
-            float longitudinal = offset.z / horizontal;
-            // Rear/front three-quarter shots stay within 40 degrees of the
-            // car's longitudinal axis. Only brief transitions may be broadside.
-            if (longitudinal < -Mathf.Cos(40f * Mathf.Deg2Rad)) rearShot++;
-            bool ahead = longitudinal > Mathf.Cos(40f * Mathf.Deg2Rad);
-            if (ahead) frontShot++;
-            frontRun = ahead ? frontRun + 1 : 0;
-            longestFrontRun = Mathf.Max(longestFrontRun, frontRun);
-            bool broadside = Mathf.Abs(longitudinal) < .5f;
-            if (broadside) sideShot++;
-            sideRun = broadside ? sideRun + 1 : 0;
-            longestSideRun = Mathf.Max(longestSideRun, sideRun);
+            Assert.That(offset.z, Is.LessThan(-4f), "Never visit the front or pass alongside");
+            Assert.That(Mathf.Abs(offset.x), Is.LessThanOrEqualTo(2.51f));
+            Assert.That(offset.y, Is.InRange(1.79f, 3.51f));
+            lowest = Mathf.Min(lowest, offset.y); highest = Mathf.Max(highest, offset.y);
+            if (Mathf.Abs(offset.x) < 1.25f) centred++;
+            if (offset.x < -.15f) left++;
+            if (offset.x > .15f) right++;
+            AssertInFrame(pose, target, settings.fieldOfView);
+            AssertSkyVisible(pose, settings.fieldOfView);
         }
-        TestContext.WriteLine($"Drone shots at {speed:0} m/s: right {(float)right / measured:P1}, front {(float)front / measured:P1}, rear framing {(float)rearShot / measured:P1}, broadside {(float)sideShot / measured:P1}; longest side {longestSideRun / 30f:0.0}s, front hold {longestFrontRun / 30f:0.0}s");
-        Assert.That((float)right / measured, Is.InRange(.45f, .55f));
-        Assert.That((float)front / measured, Is.InRange(.07f, .13f));
-        Assert.That((float)rearShot / measured, Is.GreaterThan(.80f), "Most footage should read as a rear tracking shot");
-        Assert.That((float)frontShot / measured, Is.GreaterThan(.05f), "Front visits need a sustained usable shot");
-        Assert.That((float)sideShot / measured, Is.LessThan(.09f), "Broadside is a short transition, never a held shot");
-        Assert.That(longestSideRun / 30f, Is.LessThan(4f));
-        Assert.That(longestFrontRun / 30f, Is.GreaterThan(8f));
+        TestContext.WriteLine($"Speed {speed}: centred {(float)centred/frames:P1}, height {lowest:F2}–{highest:F2} m");
+        Assert.That((float)centred / frames, Is.GreaterThan(.8f));
+        Assert.That(left, Is.GreaterThan(frames * .1f));
+        Assert.That(right, Is.GreaterThan(frames * .1f));
+        Assert.That(highest, Is.GreaterThan(3.1f), "Keep the existing high views");
     }
 
     [TestCase(25f)] [TestCase(42f)] [TestCase(65f)]
@@ -258,16 +248,17 @@ public sealed class DroneCameraTests
             float available = i % 600 < 300 ? 5f : Vector3.Distance(pose.position, origin);
             pose = state.ApplyClearance(pose, origin, available, 1f / 60f);
             AssertSkyVisible(pose, lens);
-            float horizontal = Vector3.ProjectOnPlane(pose.position, Vector3.up).magnitude;
-            Assert.That(pose.position.y, Is.LessThanOrEqualTo(horizontal * .25f + .2f),
-                "Getting close must bring the camera down, allowing a small smooth response lag");
+            Assert.That(pose.position.y, Is.InRange(2.19f, 4.01f));
+            if (i % 600 >= 180 && i % 600 < 300)
+                Assert.That(pose.position.y, Is.LessThanOrEqualTo(2.21f),
+                    "A settled obstruction-limited shot must return to the raised height floor");
             Assert.That(Vector3.Distance(pose.position, previous.position), Is.LessThan(.4f));
             previous = pose;
         }
     }
 
     [Test]
-    public void LowCloseDefaultsKeepTrackContextThroughCornersBrakingAndFrontPasses()
+    public void RaisedCloseDefaultsKeepTrackContextThroughCornersAndBraking()
     {
         var state = new DroneCameraState(12345);
         state.Update(Vector3.zero, Vector3.forward, 0f, settings);
@@ -295,13 +286,13 @@ public sealed class DroneCameraTests
     }
 
     [Test]
-    public void FarFramingUsesTheTopOfTheHeightWindowAndCloseFramingStaysLow()
+    public void FarFramingKeepsItsHeightAndCloseFramingUsesTheRaisedFloor()
     {
         var close = SettledPose(new Vector3(1.25f, 1.2f, -5f));
         var far = SettledPose(new Vector3(3.5f, 1.2f, -14f));
-        Assert.That(close.position.y, Is.InRange(1.1f, 1.5f));
+        Assert.That(close.position.y, Is.InRange(1.79f, 1.9f));
         Assert.That(far.position.y, Is.InRange(3.3f, 3.7f));
-        Assert.That(far.position.y - close.position.y, Is.GreaterThan(1.5f));
+        Assert.That(far.position.y - close.position.y, Is.GreaterThan(1.3f));
     }
 
     Pose SettledPose(Vector3 offset)
@@ -398,11 +389,11 @@ public sealed class DroneCameraTests
     }
 
     [Test]
-    public void RearViewsLookAheadAndFrontViewsLookBackWhileTheCarStaysOffCentre()
+    public void RearViewsLookAheadWhileTheCarStaysInFrame()
     {
         var state = new DroneCameraState(29);
         state.Update(Vector3.zero, Vector3.forward, 0f, settings);
-        int rear = 0, front = 0, offCentre = 0;
+        int rear = 0, offCentre = 0;
         for (int i = 1; i <= 180 * 30; i++)
         {
             var target = Vector3.forward * (50f * i / 30f);
@@ -413,15 +404,11 @@ public sealed class DroneCameraTests
             if (offset.z < -.8f) {
                 rear++; Assert.That((pose.rotation * Vector3.forward).z, Is.GreaterThan(0f));
             }
-            if (offset.z > .8f) {
-                front++; Assert.That((pose.rotation * Vector3.forward).z, Is.LessThan(0f));
-            }
             var car = Quaternion.Inverse(pose.rotation) * (target - pose.position).normalized;
             if (Mathf.Abs(car.x) + Mathf.Abs(car.y) > .01f) offCentre++;
             AssertInFrame(pose, target, settings.fieldOfView);
         }
         Assert.That(rear, Is.GreaterThan(1000));
-        Assert.That(front, Is.GreaterThan(150));
         Assert.That(offCentre, Is.GreaterThan(4000));
     }
 
@@ -470,15 +457,15 @@ public sealed class DroneCameraTests
             position.y = 2f * Mathf.Sin(time * .1f);
             var pose = state.Update(position, direction, 1f / rate, authored);
             var origin = position + Vector3.up * 2f;
-            // Include near obstructions through complete rear/front cycles.
+            // Include near obstructions through repeated rear framing changes.
             float available = i % (rate * 12) < rate * 3 ? 2f : Vector3.Distance(pose.position, origin);
             pose = state.ApplyClearance(pose, origin, available, 1f / rate);
             float distance = Vector3.Distance(pose.position, position);
             Assert.That(distance, Is.InRange(4f, 16f));
             var planar = Vector3.ProjectOnPlane(pose.position - position, Vector3.up);
+            Assert.That(Vector3.Dot(planar, direction), Is.LessThan(0f), "Stay behind through bends and obstruction corrections");
             float longitudinal = Mathf.Abs(Vector3.Dot(planar.normalized, direction));
-            // A longitudinal view can already be tucking inward for a side
-            // pass. Only count settled distance and bearing as a held shot.
+            // Count settled distance and bearing as a held shot.
             float radialSpeed = (planar.magnitude - previousRadius) * rate;
             previousRadius = planar.magnitude;
             float bearing = Mathf.Atan2(Vector3.Dot(planar, Vector3.Cross(Vector3.up, direction)), Vector3.Dot(planar, direction)) * Mathf.Rad2Deg;
@@ -487,17 +474,15 @@ public sealed class DroneCameraTests
             normalViewSeconds = longitudinal > .85f && Mathf.Abs(radialSpeed) < .75f && angularSpeed < 3f ? normalViewSeconds + 1f / rate : 0f;
             if (normalViewSeconds > 1.5f) {
                 heldSamples++;
-                Assert.That(planar.magnitude, Is.GreaterThanOrEqualTo(4f), "Held rear/front views regain their larger standoff after a smooth side transition");
+                Assert.That(planar.magnitude, Is.GreaterThanOrEqualTo(4f), "Held rear views retain their standoff");
             }
-            if (longitudinal < .2f)
-                Assert.That(planar.magnitude, Is.LessThanOrEqualTo(6.5f), $"Side passes use the narrow corridor: time {time:F3}s, radial speed {radialSpeed:F3} m/s, longitudinal {longitudinal:F3}");
             AssertInFrame(pose, position, authored.fieldOfView, $"At {time:F3}s");
             AssertSkyVisible(pose, authored.fieldOfView);
             widest = Mathf.Max(widest, distance);
         }
-        Assert.That(heldSamples, Is.GreaterThan(rate * 5), "Measure sustained rear/front holds as well as moving passes");
+        Assert.That(heldSamples, Is.GreaterThan(rate * 5), "Measure sustained rear holds as well as framing changes");
         // The longer distribution test also checks visits beyond 13 m.
-        Assert.That(widest, Is.GreaterThan(12f), "Keep some framing variation alongside the new close views");
+        Assert.That(widest, Is.GreaterThan(9f), "Keep some framing variation alongside the new close views");
     }
 
     [TestCase(30)] [TestCase(120)]
@@ -518,7 +503,7 @@ public sealed class DroneCameraTests
         }
     }
     [Test]
-    public void HeldShotsAndPassesKeepAGentleFlightPace()
+    public void HeldShotsAndReframingKeepAGentleFlightPace()
     {
         var state = new DroneCameraState(12345);
         var pose = state.Update(Vector3.zero, Vector3.forward, 0f, settings);
@@ -539,9 +524,9 @@ public sealed class DroneCameraTests
             previousVelocity = velocity; pose = next;
         }
         TestContext.WriteLine($"Flight pace: {maxSpeed:F3} m/s, acceleration {maxAcceleration:F3} m/s2, pan {maxPan:F3} deg/s");
-        Assert.That(maxSpeed, Is.LessThan(7f), "Passes must glide rather than sprint across the car");
+        Assert.That(maxSpeed, Is.LessThan(7f), "Framing changes must glide");
         Assert.That(maxAcceleration, Is.LessThan(40f), "Do not abruptly stop or reverse at a framing boundary");
-        Assert.That(maxPan, Is.LessThan(110f), "Keep the pass readable through the gimbal turn");
+        Assert.That(maxPan, Is.LessThan(110f), "Keep reframing readable through the gimbal turn");
     }
 
     [Test]
@@ -568,46 +553,8 @@ public sealed class DroneCameraTests
         Assert.That((float)wideCount / count, Is.GreaterThan(.01f), "Keep occasional wide views in the expanded distance range");
     }
 
-    [TestCase(30)] [TestCase(120)]
-    public void AimHandoversEaseAcrossBothDirectionsOfAPass(int rate)
-    {
-        var state = new DroneCameraState(12345);
-        state.Update(Vector3.zero, Vector3.forward, 0f, settings);
-        float previousYaw = 0f, previousRate = 0f, maxRate = 0f, maxAcceleration = 0f;
-        for (int i = 1; i <= 45 * rate; i++) {
-            float time = (float)i / rate;
-            var target = Vector3.forward * (85f * time);
-            state.Update(target, Vector3.forward, 1f / rate, settings);
-            float phase = Mathf.Clamp01((time - 10f) / 5f);
-            if (time > 25f) phase = 1f - Mathf.Clamp01((time - 25f) / 5f);
-            float ease = phase * phase * phase * (phase * (6f * phase - 15f) + 10f);
-            float angle = Mathf.Lerp(180f, 0f, ease) * Mathf.Deg2Rad;
-            var offset = new Vector3(Mathf.Sin(angle) * 5.5f, 1.2f, Mathf.Cos(angle) * 5.5f);
-            var origin = target + Vector3.up * 2f;
-            var pose = state.ApplyClearance(new Pose(target + offset, Quaternion.identity), origin, offset.magnitude + 2f, 1f / rate);
-            var carFrame = Quaternion.LookRotation(target - pose.position, Vector3.up);
-            var local = Quaternion.Inverse(carFrame) * (pose.rotation * Vector3.forward);
-            float yaw = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
-            // Measure a 100 ms window to avoid amplifying world-position
-            // float quantisation into a spurious acceleration at 120 fps.
-            if (i % (rate / 10) == 0) {
-                float yawRate = Mathf.DeltaAngle(previousYaw, yaw) * 10f;
-                if (time > 8f) {
-                    maxRate = Mathf.Max(maxRate, Mathf.Abs(yawRate));
-                    maxAcceleration = Mathf.Max(maxAcceleration, Mathf.Abs(yawRate - previousRate) * 10f);
-                }
-                previousYaw = yaw; previousRate = yawRate;
-            }
-            AssertInFrame(pose, target, settings.fieldOfView);
-            AssertSkyVisible(pose, settings.fieldOfView);
-        }
-        TestContext.WriteLine($"Aim handover at {rate} fps: deflection rate {maxRate:F3} deg/s, acceleration {maxAcceleration:F3} deg/s2");
-        Assert.That(maxRate, Is.LessThan(25f), "Look-target changes should ease through the car instead of whipping across it");
-        Assert.That(maxAcceleration, Is.LessThan(140f), "Avoid a sudden start or stop in the aiming handover");
-    }
-
     [TestCase(1f)] [TestCase(-1f)]
-    public void LoadedPathPrepositionsOutsideBeforeLeftAndRightCorners(float side)
+    public void LoadedPathAccentuatesOutsideCornerFramingInBothDirections(float side)
     {
         var lap = ScriptableObject.CreateInstance<RecordedLap>();
         try {
@@ -618,7 +565,7 @@ public sealed class DroneCameraTests
             var calm = new DroneCameraSettings { driftStrength = 0f };
             preview.Update(Vector3.zero, Vector3.forward, 0f, calm);
             reactive.Update(Vector3.zero, Vector3.forward, 0f, calm);
-            float anticipation = 0f, lateralSum = 0f, fallbackSum = 0f; int outside = 0, samples = 0;
+            float anticipation = 0f, earlyAnticipation = 0f, lateralSum = 0f, fallbackSum = 0f; int outside = 0, samples = 0;
             for (int i = 1; i <= 13 * 60; i++) {
                 float time = i / 60f; var target = CornerPosition(time, side);
                 float angle = Mathf.Max(0f, time - 8f) / 3f;
@@ -629,6 +576,7 @@ public sealed class DroneCameraTests
                 var origin = target + Vector3.up * 2f;
                 a = preview.ApplyClearance(a, origin, Vector3.Distance(a.position, origin), 1f / 60f);
                 c = reactive.ApplyClearance(c, origin, Vector3.Distance(c.position, origin), 1f / 60f);
+                if (i == 6 * 60) earlyAnticipation = side * (a.position.x - c.position.x);
                 if (i == 8 * 60 - 1) anticipation = side * (a.position.x - c.position.x);
                 float lateral = side * Vector3.Dot(a.position - target, Vector3.Cross(Vector3.up, forward));
                 Assert.That(Mathf.Abs(lateral), Is.LessThan(6.5f));
@@ -639,11 +587,13 @@ public sealed class DroneCameraTests
                     fallbackSum += side * Vector3.Dot(c.position - target, Vector3.Cross(Vector3.up, forward));
                 }
             }
-            TestContext.WriteLine($"Corner {side}: pre-entry preview shift {anticipation:F3} m, mean lateral {lateralSum/samples:F3} m, outside {(float)outside/samples:P1}, fallback lateral {fallbackSum/samples:F3} m");
-            Assert.That(anticipation, Is.LessThan(-.1f), "Begin moving outside while the car is still on the approach straight");
-            Assert.That(lateralSum / samples, Is.LessThan(-1.7f), "Favour a modest outside view through the bend");
-            Assert.That((float)outside / samples, Is.GreaterThan(.7f));
-            Assert.That(fallbackSum / samples, Is.LessThan(-.3f), "Prediction should also favour outside once an unrecorded turn develops");
+            TestContext.WriteLine($"Corner {side}: preview shift two seconds before turn-in {earlyAnticipation:F3} m, pre-entry {anticipation:F3} m, mean lateral {lateralSum/samples:F3} m, outside {(float)outside/samples:P1}, fallback lateral {fallbackSum/samples:F3} m");
+            Assert.That(earlyAnticipation, Is.LessThan(-.25f), "Move outside well before turn-in using the longer corner preview");
+            Assert.That(anticipation, Is.LessThan(-.5f), "Make a substantial outside shift before turn-in (previously about 0.30 m)");
+            Assert.That(lateralSum / samples, Is.LessThan(-.05f), "Retain an outside view through the bend");
+            Assert.That((float)outside / samples, Is.GreaterThan(.8f));
+            Assert.That(Mathf.Abs(lateralSum / samples), Is.LessThan(1.25f), "Corner anticipation must retain the centre preference");
+            Assert.That(Mathf.Abs(fallbackSum / samples), Is.LessThan(1.25f));
         }
         finally { Object.DestroyImmediate(lap); }
     }
@@ -661,26 +611,29 @@ public sealed class DroneCameraTests
         var state = new DroneCameraState(11);
         state.Update(Vector3.zero, Vector3.forward, 0f, settings);
         float previousRoll = 0f, bankSum = 0f; int samples = 0;
-        Pose pose = default; var origin = Vector3.up * 2f;
+        Pose pose = default; var target = Vector3.zero;
         for (int i = 1; i <= 18 * rate; i++) {
             float time = (float)i / rate;
-            state.Update(Vector3.zero, Vector3.forward, 1f / rate, settings);
-            var offset = Quaternion.Euler(0f, side * 12f * Mathf.Min(time, 8f), 0f) * settings.closeOffset;
-            pose = state.ApplyClearance(new Pose(offset, Quaternion.identity), origin, Vector3.Distance(offset, origin), 1f / rate);
+            var forward = Quaternion.Euler(0f, side * 12f * Mathf.Min(time, 8f), 0f) * Vector3.forward;
+            target += forward * (30f / rate);
+            pose = state.Update(target, forward, 1f / rate, settings);
+            var origin = target + Vector3.up * 2f;
+            pose = state.ApplyClearance(pose, origin, Vector3.Distance(pose.position, origin), 1f / rate);
             float roll = ViewRoll(pose);
             Assert.That(Mathf.Abs(roll), Is.LessThanOrEqualTo(5.01f));
             Assert.That(Mathf.Abs(roll - previousRoll), Is.LessThan(6.1f / rate));
             if (time >= 4f && time <= 7f) { bankSum += -side * roll; samples++; }
-            AssertInFrame(pose, Vector3.zero, settings.fieldOfView); AssertSkyVisible(pose, settings.fieldOfView);
+            AssertInFrame(pose, target, settings.fieldOfView); AssertSkyVisible(pose, settings.fieldOfView);
             previousRoll = roll;
         }
         TestContext.WriteLine($"Bank at {rate} fps, turn {side}: mean {bankSum/samples:F3} degrees, settled {ViewRoll(pose):F3}");
         Assert.That(bankSum / samples, Is.GreaterThan(.9f));
         Assert.That(Mathf.Abs(ViewRoll(pose)), Is.LessThan(.15f));
-        var paused = state.ApplyClearance(pose, origin, Vector3.Distance(pose.position, origin), 0f);
+        var finalOrigin = target + Vector3.up * 2f;
+        var paused = state.ApplyClearance(pose, finalOrigin, Vector3.Distance(pose.position, finalOrigin), 0f);
         Assert.That(Quaternion.Angle(paused.rotation, pose.rotation), Is.LessThan(.001f));
         state.Reset(); var reset = state.Update(Vector3.zero, Vector3.forward, 0f, settings);
-        reset = state.ApplyClearance(reset, origin, Vector3.Distance(reset.position, origin), 0f);
+        reset = state.ApplyClearance(reset, Vector3.up * 2f, Vector3.Distance(reset.position, Vector3.up * 2f), 0f);
         Assert.That(Mathf.Abs(ViewRoll(reset)), Is.LessThan(.001f));
     }
 
@@ -688,20 +641,19 @@ public sealed class DroneCameraTests
         Vector3.Dot(pose.rotation * Vector3.up, Vector3.up)) * Mathf.Rad2Deg;
 
     [TestCase(30)] [TestCase(120)]
-    public void ParkedCarKeepsHoveringAndMakesRepeatedFrontBackVisits(int rate)
+    public void ParkedCarKeepsHoveringBehindTheCar(int rate)
     {
         var state = new DroneCameraState(12345);
         var pose = state.Update(Vector3.zero, Vector3.forward, 0f, settings);
         var origin = Vector3.up * 2f;
         pose = state.ApplyClearance(pose, origin, Vector3.Distance(pose.position, origin), 0f);
-        int frontVisits = 0, rearReturns = 0, end = -1, windows = 0, activeWindows = 0;
+        int windows = 0, activeWindows = 0;
         float travel = 0f;
         for (int i = 1; i <= 480 * rate; i++) {
             var next = state.Update(Vector3.zero, Vector3.forward, 1f / rate, settings);
             next = state.ApplyClearance(next, origin, Vector3.Distance(next.position, origin), 1f / rate);
             float along = Vector3.ProjectOnPlane(next.position, Vector3.up).normalized.z;
-            if (along > .8f && end == -1) { frontVisits++; end = 1; }
-            if (along < -.8f && end == 1) { rearReturns++; end = -1; }
+            Assert.That(along, Is.LessThan(-.9f));
             if (i > 12 * rate) {
                 travel += Vector3.Distance(next.position, pose.position);
                 if (i % (3 * rate) == 0) {
@@ -713,9 +665,7 @@ public sealed class DroneCameraTests
             AssertSkyVisible(next, settings.fieldOfView);
             pose = next;
         }
-        TestContext.WriteLine($"Parked at {rate} fps: {frontVisits} front visits, {rearReturns} returns, active hover {(float)activeWindows/windows:P1}");
-        Assert.That(frontVisits, Is.GreaterThanOrEqualTo(2));
-        Assert.That(rearReturns, Is.GreaterThanOrEqualTo(2));
+        TestContext.WriteLine($"Parked at {rate} fps: active hover {(float)activeWindows/windows:P1}");
         Assert.That((float)activeWindows / windows, Is.GreaterThan(.75f), "Keep visible low-frequency flight through held views of a parked car");
         var paused = state.Update(Vector3.zero, Vector3.forward, 0f, settings);
         paused = state.ApplyClearance(paused, origin, Vector3.Distance(paused.position, origin), 0f);
