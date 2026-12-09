@@ -192,6 +192,8 @@ public class Drive424KeyboardTests
             System.Net.IPEndPoint remote = null;
             var down = listener.Receive(ref remote); var up = listener.Receive(ref remote);
             Assert.That(down[40], Is.EqualTo(1)); Assert.That(up[40], Is.EqualTo(0));
+            Assert.That(BitConverter.ToDouble(down, 41), Is.InRange((Drive424PairClient.Now - 2) * 1000, Drive424PairClient.Now * 1000 + 2),
+                "Relay timestamps use the OS performance counter shared with the launcher.");
             Assert.That(BitConverter.ToDouble(up, 41) - BitConverter.ToDouble(down, 41), Is.EqualTo(duration).Within(2),
                 "Physical tap/hold timing must survive a rendered-frame stall.");
             type.GetMethod("Update", flags).Invoke(bridge, null);

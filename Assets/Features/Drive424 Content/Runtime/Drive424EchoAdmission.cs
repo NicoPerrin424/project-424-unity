@@ -10,8 +10,10 @@ namespace Perrinn.Drive424
     {
         public int version, port;
         public string accountUid, trackId, host, ticket, key;
-        public long expiresAt;
-        public bool Valid => expiresAt > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        public long expiresAt, serverTime;
+        Drive424ServerClock clock;
+        public long Now => (clock ?? (clock = new Drive424ServerClock(serverTime))).Now;
+        public bool Valid => expiresAt > Now;
         public static Drive424EchoAdmission Parse(byte[] bytes, string owner, string track)
         {
             if (bytes == null || bytes.Length > 4096) throw new InvalidDataException("Invalid clone test admission.");
@@ -19,7 +21,7 @@ namespace Perrinn.Drive424
             IPAddress address;
             if (data == null || data.version != 1 || string.IsNullOrEmpty(owner) || data.accountUid != owner || data.trackId != track
                 || data.port != 42486 || !IPAddress.TryParse(data.host, out address) || address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork
-                || !data.Valid || data.expiresAt > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 600000
+                || !data.Valid || data.expiresAt > data.Now + 600000
                 || Convert.FromBase64String(data.key ?? "").Length != 32 || Convert.FromBase64String(data.ticket ?? "").Length > 768
                 || Convert.FromBase64String(data.ticket).Length < 40) throw new InvalidDataException("Invalid clone test admission.");
             return data;

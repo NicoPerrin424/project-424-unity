@@ -6,6 +6,7 @@ import socket
 import struct
 import threading
 import time
+from local_clock import milliseconds
 
 
 class GameRadio:
@@ -50,9 +51,9 @@ class GameRadio:
             if address[0] != '127.0.0.1' or len(packet) != self.PACKET.size:
                 continue
             magic, key, sequence, state, at = self.PACKET.unpack(packet)
-            if magic != b'D4R1' or not hmac.compare_digest(key, self.key) or state > 2:
+            if magic != b'D4R2' or not hmac.compare_digest(key, self.key) or state > 2:
                 continue
-            if not abs(time.time() * 1000 - at) < 1500:
+            if not abs(milliseconds() - at) < 1500:
                 continue
             with self.lock:
                 if sequence <= self.sequence:
@@ -84,7 +85,7 @@ class GameRadio:
             self.armed = True
             self.events.clear()
             self.neutral = self.state == 0
-            return {'version': 1, 'session': self.session}
+            return {'version': 2, 'session': self.session, 'monotonicMs': milliseconds()}
 
     def disable(self):
         with self.lock:
@@ -98,18 +99,18 @@ class GameRadio:
         with self.lock:
             while True:
                 if session != self.session:
-                    return {'version': 1, 'session': session, 'ended': True, 'events': []}
+                    return {'version': 2, 'session': session, 'ended': True, 'events': []}
                 if (self.closed or not self.armed or not alive() or cancelled()
                         or time.monotonic() >= self.until or time.monotonic() - self.last_seen > 1.5):
                     self.armed = False
                     self.events.clear()
-                    return {'version': 1, 'session': self.session, 'ended': True, 'events': []}
+                    return {'version': 2, 'session': self.session, 'ended': True, 'events': []}
                 if self.events:
                     events = list(self.events)
                     self.events.clear()
-                    return {'version': 1, 'session': self.session, 'events': events}
+                    return {'version': 2, 'session': self.session, 'events': events}
                 if time.monotonic() >= deadline:
-                    return {'version': 1, 'session': self.session, 'events': []}
+                    return {'version': 2, 'session': self.session, 'events': []}
                 self.lock.wait(.1)
 
     def close(self):

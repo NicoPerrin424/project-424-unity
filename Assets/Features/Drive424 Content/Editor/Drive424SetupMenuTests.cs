@@ -127,7 +127,8 @@ namespace Perrinn.Drive424.EditorTools
                         Call(view,"Build","driving");
                         plus=panel.GetComponentsInChildren<Button>().Single(b=>b.name=="Increase Hydraulic brake balance");
                         Assert.That(File.Exists(Path.Combine(directory,"request.json")),Is.False,"Menu adjustments must never save automatically");
-                        string json="{\"version\":1,\"accountUid\":\"driver\",\"sessionId\":\""+new string('a',32)+"\",\"expiresAt\":"+(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+60000)+"}";
+                        long started=(long)(Perrinn.Drive424.Drive424PairClient.Now*1000);
+                string json="{\"version\":1,\"accountUid\":\"driver\",\"sessionId\":\""+new string('a',32)+"\",\"startedMonotonicMs\":"+started+",\"expiresMonotonicMs\":"+(started+28800000)+"}";
                         string context=Path.Combine(directory,"context.json");File.WriteAllText(context,json);
                         Drive424SetupMailbox.Attach(car.gameObject,context,Drive424Competition.Hash(json),"driver");
                         var mailbox=car.GetComponent<Drive424SetupMailbox>();

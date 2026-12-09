@@ -63,6 +63,22 @@ class LauncherUpdateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             launcher_version.launcher_id(self.root, 'macos', self.marker)
 
+    def test_packaged_connection_imports_in_an_isolated_python_process(self):
+        import shutil
+        tool = Path(__file__).resolve().parent
+        package = self.root/'Connection'
+        package.mkdir()
+        for name in launcher_version.SOURCES:
+            shutil.copy2(tool/name, package/name)
+        completed = subprocess.run([sys.executable, '-I', '-c',
+            'import sys; sys.path.insert(0, sys.argv[1]); import serve, game_radio, setup_mailbox', str(package)],
+            capture_output=True, text=True, timeout=15)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        first = launcher_version.launcher_id(package, 'windows', self.marker)
+        helper = package/'local_clock.py'
+        helper.write_text(helper.read_text()+'\n# Changed clock implementation\n')
+        self.assertNotEqual(first, launcher_version.launcher_id(package, 'windows', self.marker))
+
     def test_version_probe_has_no_approval_and_shutdown_requires_owned_idle_approval(self):
         confirms = []
         server = Connection(self.root, data=self.root / 'Data', confirm=lambda *_: confirms.append(True) or True, port=0)

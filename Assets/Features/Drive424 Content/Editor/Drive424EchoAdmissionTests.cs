@@ -12,7 +12,7 @@ public class Drive424EchoAdmissionTests
     public void AdmissionRequiresMatchingOwnerCircuitAndLiveExpiry()
     {
         var value = new Drive424EchoAdmission { version = 1, accountUid = "admin", trackId = "le-mans", host = "34.89.1.2", port = 42486,
-            expiresAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 60000,
+            serverTime = 1700000000000, expiresAt = 1700000060000,
             ticket = Convert.ToBase64String(new byte[100]), key = Convert.ToBase64String(new byte[32]) };
         var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(value));
         Assert.That(Drive424EchoAdmission.Parse(bytes, "admin", "le-mans").Valid, Is.True);

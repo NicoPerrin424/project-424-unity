@@ -6,7 +6,7 @@ namespace Perrinn.Drive424
     // One bounded save request for the already paired browser. No credentials or remote URLs enter Unity.
     public sealed class Drive424SetupMailbox : MonoBehaviour
     {
-        [Serializable] sealed class Context {public int version;public string accountUid,sessionId;public long expiresAt;}
+        [Serializable] sealed class Context {public int version;public string accountUid,sessionId;public long startedMonotonicMs,expiresMonotonicMs;}
         [Serializable] sealed class Request {public int version=1;public string accountUid,sessionId,id,colourId;public Drive424UserSetupData carSetup;}
         [Serializable] sealed class Result {public string id,state,error;}
         Context context;string directory,id;float nextRead,requestedAt;int saves;
@@ -20,13 +20,15 @@ namespace Perrinn.Drive424
             if(Drive424Competition.Hash(json)!=hash)throw new InvalidDataException("Setup connection verification failed.");
             var value=JsonUtility.FromJson<Context>(json);
             if(value==null||value.version!=1||value.accountUid!=owner||string.IsNullOrEmpty(value.sessionId)
-                ||value.expiresAt<=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())throw new InvalidDataException("Setup connection expired.");
+                ||value.startedMonotonicMs<=0||value.startedMonotonicMs>(long)(Drive424PairClient.Now*1000)+1000
+                ||value.expiresMonotonicMs-value.startedMonotonicMs!=28800000
+                ||value.expiresMonotonicMs<=(long)(Drive424PairClient.Now*1000))throw new InvalidDataException("Setup connection expired.");
             var bridge=car.AddComponent<Drive424SetupMailbox>();bridge.context=value;bridge.directory=Path.GetDirectoryName(path);
         }
         public void ClearStatus(){if(!Pending)Status=null;}
         public void Save(Drive424UserSetupData data,string colour) {
             if(Pending)return;
-            if(context==null||context.expiresAt<=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()){Status="Reconnect Drive 424 before saving.";return;}
+            if(context==null||context.expiresMonotonicMs<=(long)(Drive424PairClient.Now*1000)){Status="Reconnect Drive 424 before saving.";return;}
             if(saves>=32){Status="Reconnect Drive 424 before saving again.";return;}
             try {
                 data.Validate();if(Array.IndexOf(Drive424AppearanceData.ColourIds,colour)<0)throw new InvalidDataException("Unsupported car colour.");
@@ -41,7 +43,7 @@ namespace Perrinn.Drive424
         void Update() {
             ReadDefaults();
             if(!Pending||Time.unscaledTime<nextRead)return;nextRead=Time.unscaledTime+1;
-            if(context.expiresAt<=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()){id=null;Status="Save not confirmed. Reconnect Drive 424.";return;}
+            if(context.expiresMonotonicMs<=(long)(Drive424PairClient.Now*1000)){id=null;Status="Save not confirmed. Reconnect Drive 424.";return;}
             if(Time.unscaledTime-requestedAt>10)Status="Waiting for Drive 424 browser connection.";
             try {
                 string file=Path.Combine(directory,"result.json");if(!File.Exists(file)||new FileInfo(file).Length>1024)return;
@@ -53,7 +55,7 @@ namespace Perrinn.Drive424
         }
         float nextDefaultRead;
         void ReadDefaults() {
-            if(context==null || defaultUpdates>=64 || Time.unscaledTime<nextDefaultRead || context.expiresAt<=DateTimeOffset.UtcNow.ToUnixTimeMilliseconds())return;
+            if(context==null || defaultUpdates>=64 || Time.unscaledTime<nextDefaultRead || context.expiresMonotonicMs<=(long)(Drive424PairClient.Now*1000))return;
             nextDefaultRead=Time.unscaledTime+1;
             try {
                 string file=Path.Combine(directory,"defaults.json");

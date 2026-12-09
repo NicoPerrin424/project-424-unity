@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import secrets
 import time
+from local_clock import milliseconds
 from driver_appearance import read_queued_car_setup, COLOURS
 from lap_package import open_regular
 from setup_defaults import validate_defaults
@@ -15,17 +16,17 @@ class SetupMailbox:
         self.directory.mkdir(exist_ok=True);self.directory.chmod(0o700)
         self.stamp = None;self.cached = None
         self.owner = owner;self.session = secrets.token_hex(16);self.seen = set()
-        self.expires = int(time.time()*1000)+28800000
+        self.started = milliseconds(); self.expires = self.started+28800000
         self.default_updates = 0; self.default_revision = None
         for name in ('context.json','request.json','result.json','defaults.json'):
             (self.directory/name).unlink(missing_ok=True)
-        value = dict(version=1, accountUid=owner, sessionId=self.session, expiresAt=self.expires)
+        value = dict(version=1, accountUid=owner, sessionId=self.session, startedMonotonicMs=self.started, expiresMonotonicMs=self.expires)
         raw = json.dumps(value,separators=(',', ':')).encode()
         path = self.directory/'context.json';path.write_bytes(raw);path.chmod(0o600)
         self.arguments = ['-drive424SetupMailbox',str(path),'-drive424SetupMailboxSha256',hashlib.sha256(raw).hexdigest()]
 
     def defaults(self, value):
-        if int(time.time()*1000) >= self.expires:raise ValueError('Setup connection expired.')
+        if milliseconds() >= self.expires:raise ValueError('Setup connection expired.')
         checked = validate_defaults(value)
         if checked['revision'] == self.default_revision:return
         if self.default_updates >= 64:raise ValueError('PERRINN defaults connection limit reached.')
@@ -36,7 +37,7 @@ class SetupMailbox:
         self.default_revision = checked['revision'];self.default_updates += 1
 
     def read(self):
-        if int(time.time()*1000)>=self.expires:return None
+        if milliseconds()>=self.expires:return None
         path = self.directory/'request.json'
         if not path.exists():return None
         try:

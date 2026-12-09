@@ -45,7 +45,7 @@ namespace Perrinn.Drive424
             try
             {
                 bridge.packet = new byte[49];
-                Array.Copy(new byte[] { 68, 52, 82, 49 }, bridge.packet, 4);
+                Array.Copy(new byte[] { 68, 52, 82, 50 }, bridge.packet, 4);
                 for (int i = 0; i < 32; i++) bridge.packet[4 + i] = Convert.ToByte(key.Substring(i * 2, 2), 16);
                 bridge.socket = new UdpClient();
                 bridge.socket.Connect(IPAddress.Loopback, number);
@@ -87,7 +87,7 @@ namespace Perrinn.Drive424
             if (held)
             {
                 pressTime = inputEvent.time;
-                pressAt = UtcMilliseconds() + (pressTime - InputState.currentTime) * 1000;
+                pressAt = MonotonicMilliseconds() + (pressTime - InputState.currentTime) * 1000;
             }
             if (!focused || overflow || waitingForNeutral) return;
             // Preserve physical edges and their interval when rendering stalls.
@@ -140,7 +140,7 @@ namespace Perrinn.Drive424
             if (state != previous || Time.realtimeSinceStartup >= next) Send(state);
         }
 
-        static double UtcMilliseconds() => (DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
+        static double MonotonicMilliseconds() => Drive424PairClient.Now * 1000;
 
         void Send(int state, double? eventAt = null)
         {
@@ -150,7 +150,7 @@ namespace Perrinn.Drive424
             {
                 Buffer.BlockCopy(BitConverter.GetBytes(++sequence), 0, packet, 36, 4);
                 packet[40] = (byte)state;
-                double at = eventAt ?? UtcMilliseconds();
+                double at = eventAt ?? MonotonicMilliseconds();
                 Buffer.BlockCopy(BitConverter.GetBytes(at), 0, packet, 41, 8);
                 socket.Send(packet, packet.Length);
                 sent++; previous = state; next = Time.realtimeSinceStartup + .25f;

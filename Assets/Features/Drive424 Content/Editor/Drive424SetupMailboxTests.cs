@@ -13,7 +13,8 @@ namespace Perrinn.Drive424.EditorTools
             string directory=Path.Combine(Path.GetTempPath(),"drive424-mailbox-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(directory);
             var root=new GameObject("Setup mailbox test");root.SetActive(false);
             try {
-                string json="{\"version\":1,\"accountUid\":\"driver\",\"sessionId\":\""+new string('a',32)+"\",\"expiresAt\":"+(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()+60000)+"}";
+                long started=(long)(Perrinn.Drive424.Drive424PairClient.Now*1000);
+                string json="{\"version\":1,\"accountUid\":\"driver\",\"sessionId\":\""+new string('a',32)+"\",\"startedMonotonicMs\":"+started+",\"expiresMonotonicMs\":"+(started+28800000)+"}";
                 string context=Path.Combine(directory,"context.json");File.WriteAllText(context,json);
                 Assert.Throws<InvalidDataException>(()=>Drive424SetupMailbox.Attach(root,context,"wrong","driver"));
                 Assert.Throws<InvalidDataException>(()=>Drive424SetupMailbox.Attach(root,context,Drive424Competition.Hash(json),"other"));

@@ -15,13 +15,13 @@ MAX_RAW = 2 * 1024 * 1024
 MAX_PACKED = 256 * 1024
 
 
-def validate(value, owner, platform, track, build, now=None):
-    now = time.time() * 1000 if now is None else now
-    if (not isinstance(value, dict) or set(value) != {'version', 'id', 'token', 'accountUid', 'platform', 'track', 'buildNumber', 'expiresAt'}
+def validate(value, owner, platform, track, build):
+    now = value.get('serverTime') if isinstance(value, dict) else None
+    if (not isinstance(value, dict) or set(value) != {'version', 'id', 'token', 'accountUid', 'platform', 'track', 'buildNumber', 'expiresAt', 'serverTime'}
             or type(value.get('version')) is not int or value.get('version') != 1 or not isinstance(owner,str) or not owner or value.get('accountUid') != owner or value.get('platform') != platform
             or value.get('track') != track or value.get('buildNumber') != build
             or not isinstance(value.get('id'),str) or not isinstance(value.get('token'),str) or not re.fullmatch('[a-f0-9]{32}', value.get('id', '')) or not re.fullmatch('[a-f0-9]{64}', value.get('token', ''))
-            or type(value.get('expiresAt')) is not int or not now < value['expiresAt'] <= now + 14405000):
+            or type(now) not in (int,float) or not math.isfinite(now) or now <= 0 or type(value.get('expiresAt')) is not int or not now < value['expiresAt'] <= now + 14405000):
         raise ValueError('Invalid diagnostics permission.')
     return dict(value)
 
@@ -69,6 +69,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 class DiagnosticUpload:
     def __init__(self, root, permission, owner, platform, track, build):
         self.permission = validate(permission, owner, platform, track, build)
+        self.until = time.monotonic() + (self.permission['expiresAt'] - self.permission['serverTime']) / 1000
         self.root = Path(root)
         self.report = self.root / 'diagnostics-transfer.jsonl'
         self.ready = self.root / 'diagnostics-transfer.ready'
@@ -122,7 +123,7 @@ class DiagnosticUpload:
         # At most 7,200 local marker checks, two report revisions and four HTTPS
         # attempts over four hours. No directory scans or persistent retry queue.
         for check in range(7200):
-            if self.closed.is_set() or time.time() * 1000 >= self.permission['expiresAt']:break
+            if self.closed.is_set() or time.monotonic() >= self.until:break
             final = self.process.poll() is not None
             try:
                 snapshot = self.snapshot(final)
@@ -130,7 +131,7 @@ class DiagnosticUpload:
                     revision, data = snapshot
                     self.revision = revision
                     ok, status = self.send(revision, data)
-                    if not ok and status in (409, 503) and not self.closed.wait(2) and time.time() * 1000 < self.permission['expiresAt']:
+                    if not ok and status in (409, 503) and not self.closed.wait(2) and time.monotonic() < self.until:
                         ok, _ = self.send(revision, data)
                     self.state = 'stored' if ok else 'unavailable'
             except (OSError, ValueError, TypeError, KeyError):self.state = 'unavailable'

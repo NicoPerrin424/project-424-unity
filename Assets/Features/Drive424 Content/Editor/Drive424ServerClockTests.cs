@@ -32,4 +32,13 @@ public sealed class Drive424ServerClockTests
             Assert.That(admission.Valid, Is.True);
         }
     }
+    [Test] public void EchoUsesTheServerSampleInsteadOfTheDeviceCalendar()
+    {
+        foreach(long server in new long[]{1700000000000,1900000000000}) {
+            var value=new Drive424EchoAdmission {version=1,accountUid="driver",trackId="silverstone",host="34.153.161.55",port=42486,
+                serverTime=server,expiresAt=server+60000,key=System.Convert.ToBase64String(new byte[32]),ticket=System.Convert.ToBase64String(new byte[40])};
+            var bytes=System.Text.Encoding.UTF8.GetBytes(UnityEngine.JsonUtility.ToJson(value));
+            Assert.That(Drive424EchoAdmission.Parse(bytes,"driver","silverstone").Valid,Is.True);
+        }
+    }
 }

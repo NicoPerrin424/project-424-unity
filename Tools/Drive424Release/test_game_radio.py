@@ -4,6 +4,8 @@ import socket
 import threading
 import time
 import unittest
+from unittest.mock import patch
+from local_clock import milliseconds
 from game_radio import GameRadio
 
 
@@ -14,7 +16,7 @@ class GameRadioTests(unittest.TestCase):
     def send(self,state,key=None,sequence=None,at=None):
         self.sequence+=1
         value=self.sequence if sequence is None else sequence
-        self.sender.sendto(GameRadio.PACKET.pack(b'D4R1',key or self.radio.key,value,state,at or time.time()*1000),('127.0.0.1',self.radio.port))
+        self.sender.sendto(GameRadio.PACKET.pack(b'D4R2',key or self.radio.key,value,state,at or milliseconds()),('127.0.0.1',self.radio.port))
         if key is None and sequence is None and at is None:
             until=time.monotonic()+1
             while self.radio.sequence<value and time.monotonic()<until and not self.radio.closed:
@@ -33,7 +35,7 @@ class GameRadioTests(unittest.TestCase):
         self.assertEqual([e['state'] for e in self.radio.wait(session,lambda:True)['events']],[0,1])
     def test_bad_key_stale_packet_and_replayed_sequence_are_ignored(self):
         self.send(0);self.radio.enable();before=self.radio.sequence
-        self.send(1,key=b'x'*32);self.send(1,at=time.time()*1000-3000);self.send(1,sequence=before)
+        self.send(1,key=b'x'*32);self.send(1,at=milliseconds()-3000);self.send(1,sequence=before)
         self.send(0)
         self.assertEqual(self.radio.state,0);self.assertEqual(list(self.radio.events),[])
     def test_missing_heartbeat_process_loss_cancel_and_expiry_end_without_reopening(self):
@@ -52,6 +54,15 @@ class GameRadioTests(unittest.TestCase):
     def test_new_explicit_enable_invalidates_old_wait_without_disabling_new_session(self):
         self.send(0);old=self.radio.enable()['session'];new=self.radio.enable()['session']
         self.assertNotEqual(old,new);self.assertTrue(self.radio.wait(old,lambda:True)['ended']);self.assertTrue(self.radio.armed)
+
+    def test_computer_calendar_changes_do_not_reject_current_packets(self):
+        self.send(0)
+        sample=self.radio.enable()
+        self.assertEqual(sample['version'],2)
+        self.assertLessEqual(abs(sample['monotonicMs']-milliseconds()),100)
+        with patch('time.time',return_value=-86400000):self.send(1)
+        with patch('time.time',return_value=864000000000):self.send(0)
+        self.assertEqual([e['state'] for e in self.radio.wait(sample['session'],lambda:True)['events']],[1,0])
 
 
 if __name__=='__main__':unittest.main()

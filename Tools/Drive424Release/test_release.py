@@ -78,6 +78,7 @@ class CircuitTests(unittest.TestCase):
     def test_game_radio_requires_origin_account_approval_and_the_owned_running_player(self):
         import socket,time
         from game_radio import GameRadio
+        from local_clock import milliseconds
         server=Connection(self.root,data=self.root/'RadioData',confirm=lambda *_:True,port=0)
         server.game_radio_api=True
         class Player:
@@ -85,7 +86,7 @@ class CircuitTests(unittest.TestCase):
             def poll(self):return 0 if self.ended else None
         player=Player();server.app=player;server.game_radio=GameRadio('alice')
         sender=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
-        sender.sendto(GameRadio.PACKET.pack(b'D4R1',server.game_radio.key,1,0,time.time()*1000),('127.0.0.1',server.game_radio.port))
+        sender.sendto(GameRadio.PACKET.pack(b'D4R2',server.game_radio.key,1,0,milliseconds()),('127.0.0.1',server.game_radio.port))
         deadline=time.monotonic()+1
         while server.game_radio.sequence<1 and time.monotonic()<deadline:time.sleep(.002)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
@@ -101,7 +102,7 @@ class CircuitTests(unittest.TestCase):
             self.assertEqual(call('radio',{'op':'enable','accountUid':'alice'})[0],401)
             self.assertEqual(call('radio',{'op':'enable','accountUid':'alice'},origin='https://attacker.example')[0],403)
             status,pair=call('approve',{});self.assertEqual(status,200);token=pair['token']
-            self.assertEqual(pair['gameRadioProtocol'],1)
+            self.assertEqual(pair['gameRadioProtocol'],2)
             self.assertEqual(call('radio',{'op':'enable','accountUid':'bob'},token)[0],400)
             self.assertEqual(call('radio',{'op':'enable','accountUid':'alice','extra':True},token)[0],400)
             status,enabled=call('radio',{'op':'enable','accountUid':'alice'},token);self.assertEqual(status,200)
@@ -219,7 +220,7 @@ class CircuitTests(unittest.TestCase):
             self.assertEqual(call('approve', key, site='https://www.perrinn.com' if origin != 'https://www.perrinn.com' else 'https://perrinn.com')[0], 403)
             self.assertEqual(call('approve', {})[0], 200)
             self.assertEqual(prompts[-1], (origin, False))
-            with patch('browser_approval.time.time', return_value=server.browser_approval.path.stat().st_mtime + LIFETIME):
+            with patch.object(server.browser_approval, 'clock', (server.browser_approval.clock[0], lambda: int(saved.split()[3]))):
                 self.assertEqual(call('approve', key)[0], 403)
 
         with run() as (server, call):

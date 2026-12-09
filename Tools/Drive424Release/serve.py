@@ -143,8 +143,7 @@ class Connection(ThreadingHTTPServer):
             decision = self.confirm(handler,origin,True) if digest is not None else self.confirm(handler,origin)
             if not decision or handler.cancelled():return 403,'Connection was not approved.'
             if decision == 'remembered' and digest is not None:
-                self.browser_approval.remember(digest)
-                remembered = True
+                remembered = self.browser_approval.remember(digest)
         self.updater.cancel()
         if self.game_radio:self.game_radio.disable()
         self.goodwood_owner=None
@@ -360,6 +359,8 @@ class Connection(ThreadingHTTPServer):
         elapsed_ms=int((time.monotonic()-received_at)*1000)+1
         if pair is not None:pair=dict(pair,serverTime=pair['serverTime']+elapsed_ms)
         if replay_access is not None:replay_access=dict(replay_access,serverTime=replay_access['serverTime']+elapsed_ms)
+        if isinstance(diagnostics,dict) and type(diagnostics.get('serverTime')) in (int,float):
+            diagnostics=dict(diagnostics,serverTime=diagnostics['serverTime']+elapsed_ms)
         try:
             if pair is not None:handoff=PairHandoff(pair,owner,track)
             if replay_access is not None:replay_handoff=ReplayHandoff(replay_access,owner,track)
@@ -510,7 +511,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path=='/api/approve':
                     status,error=server.approve(self,origin,body)
                     if error:return self.respond(status,{'error':error},origin)
-                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'launchClockProtocol':1,'processStatusProtocol':1,'sessionRecoveryProtocol':1 if server.session_api and server.session_recovery_api else 0,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'lapAutoPostProtocol':1,'liveLapPostingProtocol':1,'gameRadioProtocol':1 if server.game_radio_api else 0,'diagnosticUploadProtocol':1 if server.diagnostics_api else 0,'setupMenuProtocol':1 if server.setup_menu_api and server.car_setup_api else 0,'carSetupProtocol':server.car_setup_api if server.car_setup_api and server.appearance_api and server.recording_session_api else 0,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'recordingReplayProtocol':1 if getattr(server,'recording_replay_api',False) else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'autopilotPermissionProtocol':1 if server.session_api or server.pair_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
+                    result={'token':server.token,'platform':server.platform,'releaseId':server.store.config['id'],'contentProtocol':1 if server.updater.available else 0,'launcherProtocol':2,'launchClockProtocol':1,'processStatusProtocol':1,'sessionRecoveryProtocol':1 if server.session_api and server.session_recovery_api else 0,'lapProtocol':1,'lapPostingProtocol':1,'lapHistoryProtocol':1,'lapAutoPostProtocol':1,'liveLapPostingProtocol':1,'gameRadioProtocol':2 if server.game_radio_api else 0,'diagnosticUploadProtocol':2 if server.diagnostics_api else 0,'setupMenuProtocol':1 if server.setup_menu_api and server.car_setup_api else 0,'carSetupProtocol':server.car_setup_api if server.car_setup_api and server.appearance_api and server.recording_session_api else 0,'appearanceProtocol':1 if server.appearance_api and server.recording_session_api else 0,'recordingReplayProtocol':1 if getattr(server,'recording_replay_api',False) else 0,'pairProtocol':1 if server.pair_api else 0,'sessionProtocol':1 if server.session_api else 0,'autopilotPermissionProtocol':1 if server.session_api or server.pair_api else 0,'trafficIdentityProtocol':1 if server.pair_api else 0,'pairAppearanceProtocol':1 if server.pair_appearance_api else 0,'referenceProtocol':1 if server.reference_api else 0,'referenceFallbackProtocol':1 if server.reference_fallback_api else 0,'referenceBenchmarkProtocol':1 if server.reference_benchmark_api else 0,
                         'releases':{track:store.config['id'] for track,store in server.stores.items()}}
                 elif url.path in ('/api/radio','/api/radio-wait'):
                     radio=server.game_radio

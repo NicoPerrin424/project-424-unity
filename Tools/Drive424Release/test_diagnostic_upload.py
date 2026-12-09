@@ -11,7 +11,7 @@ from diagnostic_upload import DiagnosticUpload, MAX_RAW, URL, pack, validate
 
 class DiagnosticsTests(unittest.TestCase):
     def grant(self):
-        return dict(version=1,id='a'*32,token='b'*64,accountUid='alice',platform='windows',track='spa-francorchamps',buildNumber=24,expiresAt=int(time.time()*1000)+100000)
+        return dict(version=1,id='a'*32,token='b'*64,accountUid='alice',platform='windows',track='spa-francorchamps',buildNumber=24,serverTime=int(time.time()*1000),expiresAt=int(time.time()*1000)+100000)
 
     def raw(self):
         return (json.dumps(dict(type='metadata',format='drive424-vr-input-v1',capture='startup',message='private',graphicsVersion='Direct3D 11.0 [level 11.1]'))+'\n'+
@@ -58,5 +58,16 @@ class DiagnosticsTests(unittest.TestCase):
                     self.assertNotIn('Firebase',repr(request.headers));return Response()
             with patch('urllib.request.build_opener',return_value=Opener()):self.assertEqual(uploader.send(1,pack(self.raw())),(True,200))
             self.assertEqual(uploader.attempts,1)
+
+    def test_local_calendar_skew_cannot_reject_permission_or_extend_upload_lifetime(self):
+        grant=self.grant();grant['serverTime']+=.5
+        with tempfile.TemporaryDirectory() as directory, patch('time.time',return_value=-86400000):
+            uploader=DiagnosticUpload(directory,grant,'alice','windows','spa-francorchamps',24)
+            self.assertLessEqual(uploader.until-time.monotonic(),100.001)
+            uploader.process=type('Player',(),{'poll':lambda _:None})()
+            with patch('time.monotonic',return_value=uploader.until+1), patch.object(uploader,'snapshot') as snapshot:
+                uploader._run()
+                snapshot.assert_not_called()
+            self.assertIsNone(uploader.permission)
 
 if __name__=='__main__':unittest.main()
