@@ -31,6 +31,10 @@ NOTE: Don't copy the repository folder to an existing Unity project. The simulat
 
 ### Checkout and release workflow
 
+**Commit / publish** validates, commits and pushes the agreed source changes to GitHub. **Release / deploy** also builds, validates, packages/signs and delivers/activates Drive 424 for all users (unless a different audience/environment is explicit). The release baseline is all current committed and published work on refreshed primary `master`, across all chats, with required companion app components. See [the standing instructions](AGENTS.md) and [shared release authority](https://github.com/PERRINN/client-web/blob/master/AGENTS.md#releases).
+
+Record baseline commit IDs and effective input hashes. Verify prepared workspaces, snapshots and the packaged players against the complete baseline; refreshing only selected feature scripts can leave other published code out. Reuse caches/artifacts only when their relevant inputs still match. Refresh upstream before final activation, incorporate newly published release-relevant work and verify the live installer/catalog identities. Preserve uncommitted drafts; report a blocked or partial release explicitly rather than silently shipping older code.
+
 Keep the main checkout on `master`. Each parallel chat/work stream uses its own worktree based on current `master`:
 
 ```sh
