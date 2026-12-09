@@ -44,7 +44,7 @@ def main(arguments=None):
         return True
     if arguments == ['--forget-browser'] and sys.platform == 'darwin':
         BrowserApproval(Path.home() / 'Library/Application Support/PERRINN/Drive424').forget()
-        subprocess.run(['/usr/bin/osascript', '-e', 'display alert "Drive 424" message "Drive 424 will ask for approval the next time you connect."'], check=True, timeout=45)
+        subprocess.run(['/usr/bin/osascript', '-e', 'display alert "Drive 424" message "Remembered browser permission removed."'], check=True, timeout=45)
         return True
     if arguments == ['--forget-browser'] and sys.platform == 'win32':
         from ctypes import windll
@@ -53,7 +53,7 @@ def main(arguments=None):
         except OSError:
             windll.user32.MessageBoxW(None, 'Couldn’t forget the browser. Try again.', 'Drive 424', 16)
             return False
-        windll.user32.MessageBoxW(None, 'Drive 424 will ask for approval the next time you connect.', 'Drive 424', 0)
+        windll.user32.MessageBoxW(None, 'Remembered browser permission removed.', 'Drive 424', 0)
         return True
     if arguments not in ([], [START_URL]):
         raise ValueError('Unsupported Drive 424 link.')

@@ -17,8 +17,7 @@ import threading
 import time
 from urllib.parse import parse_qs,urlsplit
 from release_store import ReleaseStore,CHUNK
-from native_consent import ORIGINS, command as consent_command
-from browser_approval import BrowserApproval, ORIGINS as REMEMBER_ORIGINS, fingerprint
+from browser_approval import BrowserApproval, ORIGINS, fingerprint
 from native_window import foreground
 from launcher_version import launcher_id
 from content_selection import ContentSelection, MAX_SELECTION
@@ -39,7 +38,7 @@ from lap_package import LapValidationError, recording as lap_recording, package 
 class Connection(ThreadingHTTPServer):
     daemon_threads=True
     allow_reuse_address=True
-    def __init__(self,root,*,data=None,confirm=None,port=42485):
+    def __init__(self,root,*,data=None,port=42485):
         self.root=Path(root)
         self.platform='windows' if sys.platform=='win32' else 'macos'
         default_data=Path(os.environ['LOCALAPPDATA'])/'PERRINN/Drive424' if self.platform=='windows' else Path.home()/'Library/Application Support/PERRINN/Drive424'
@@ -101,7 +100,6 @@ class Connection(ThreadingHTTPServer):
         self.goodwood_owner=None
         self.manual_update_approved=False
         self.installer_secret=None
-        self.confirm=confirm or self.native_confirm
         super().__init__(('127.0.0.1',port),Handler)
 
     def server_bind(self):
@@ -116,35 +114,26 @@ class Connection(ThreadingHTTPServer):
         if self.game_radio:self.game_radio.close()
         super().server_close()
 
-    def native_confirm(self,handler,origin,remember_browser=False):
-        args=consent_command(origin,simulation='drive424' if len(self.stores)>1 else 'nordschleife',
-                             launcher_update=self.updater.available or remember_browser,remember_browser=remember_browser)
-        process=subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
-        self.pending=process
-        try:
-            self.wait(handler,process,40)
-            output,_=process.communicate(timeout=2)
-            if process.returncode != 0:return False
-            if remember_browser and output.strip()==b'remembered':return 'remembered'
-            return output.strip()==b'approved'
-        finally:self.stop(process);self.pending=None
-
     def approve(self,handler,origin,body):
+        # POST approval keeps the existing explicit app-button request shape.
+        # Background recovery may reuse a valid remembered grant, never create one.
+        if origin not in ORIGINS or not isinstance(body, dict) or set(body) - {'resumeOnly', 'browserKey'}:
+            raise ValueError('Invalid approval request.')
+        if 'resumeOnly' in body and body['resumeOnly'] is not True:
+            raise ValueError('Invalid approval request.')
+        explicit = body.get('resumeOnly') is not True
         digest = None
-        if body:
-            if set(body) != {'browserKey'} or not self.can_remember(origin):
-                raise ValueError('Invalid approval request.')
-            digest = fingerprint(origin,body['browserKey'])
+        if 'browserKey' in body:
+            if not self.can_remember(origin):raise ValueError('Invalid approval request.')
+            digest = fingerprint(origin, body['browserKey'])
         remembered = digest is not None and self.browser_approval.accepts(digest)
-        if not remembered:
+        if not remembered and not explicit:return 403,'Use a Drive 424 action to connect.'
+        if explicit:
             now = time.monotonic()
             self.approvals = [stamp for stamp in self.approvals if now-stamp < 60]
             if len(self.approvals) >= 3:return 429,'Wait a minute before connecting again.'
             self.approvals.append(now)
-            decision = self.confirm(handler,origin,True) if digest is not None else self.confirm(handler,origin)
-            if not decision or handler.cancelled():return 403,'Connection was not approved.'
-            if decision == 'remembered' and digest is not None:
-                remembered = self.browser_approval.remember(digest)
+        if handler.cancelled():return 403,'Connection was cancelled.'
         self.updater.cancel()
         if self.game_radio:self.game_radio.disable()
         self.goodwood_owner=None
@@ -152,7 +141,7 @@ class Connection(ThreadingHTTPServer):
         self.laps.cache_key = None
         for reference in self.references.values():reference.selected = False
         self.approved_browser = digest if remembered else None
-        self.manual_update_approved = digest is None
+        self.manual_update_approved = explicit
         self.process_watch = None
         self.lap_watch = None
         self.origin = origin
@@ -161,7 +150,7 @@ class Connection(ThreadingHTTPServer):
         return 200,None
 
     def can_remember(self,origin):
-        return self.platform in ('windows', 'macos') and origin in REMEMBER_ORIGINS
+        return self.platform in ('windows', 'macos') and origin in ORIGINS
 
     def running(self):return self.app is not None and self.app.poll() is None
 

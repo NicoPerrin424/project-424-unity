@@ -95,7 +95,7 @@ def main():
                 while data:=source.read(1024*1024):digest.update(data)
     (connection/'launcher-id.txt').write_text(digest.hexdigest()+'\n')
     from serve import Connection
-    server = Connection(connection, data=output / 'validation-data', confirm=lambda *_: False, port=0)
+    server = Connection(connection, data=output / 'validation-data', port=0)
     try:
         if any(not server.base_compatible(track) for track in server.stores):
             raise ValueError('The selected base is incompatible with the packaged circuits.')

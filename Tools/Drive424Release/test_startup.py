@@ -131,7 +131,7 @@ class StartupTests(unittest.TestCase):
     def test_mac_setup_requires_a_compatible_base_before_registering_startup(self):
         with tempfile.TemporaryDirectory() as folder:
             project = Path(folder); tool = project / 'Tools/Drive424Release'; tool.mkdir(parents=True)
-            for name in ('serve.py','start_connection.py','release_store.py','native_consent.py','native_window.py','release.json'):
+            for name in ('serve.py','start_connection.py','release_store.py','native_window.py','release.json'):
                 (tool / name).write_text('# fixture')
             player = project / 'Builds/Drive424/Nordschleife/Player'; player.mkdir(parents=True)
             marker = player / 'content-api.json'

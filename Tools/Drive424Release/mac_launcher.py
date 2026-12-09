@@ -137,7 +137,7 @@ def main(arguments=None):
     app = Path(sys.executable).resolve().parents[2]
     if arguments == ['--forget-browser']:
         BrowserApproval(Path.home() / 'Library/Application Support/PERRINN/Drive424').forget()
-        run(['/usr/bin/osascript', '-e', 'display alert "Drive 424" message "Drive 424 will ask for approval the next time you connect."'])
+        run(['/usr/bin/osascript', '-e', 'display alert "Drive 424" message "Remembered browser permission removed."'])
     elif arguments == ['--install-update']:
         if app != installed_app().resolve():raise ValueError('Use the installed launcher to verify updates.')
         install_update(app, install)
@@ -145,7 +145,7 @@ def main(arguments=None):
         import http.client
         import threading
         with tempfile.TemporaryDirectory(prefix='drive424-self-check-') as data:
-            server=Connection(app/'Contents/Resources/Connection',data=Path(data),confirm=lambda *_:False,port=0)
+            server=Connection(app/'Contents/Resources/Connection',data=Path(data),port=0)
             thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
             try:
                 if not server.launcher_id or any(not server.base_compatible(track) for track in server.stores):
@@ -157,6 +157,17 @@ def main(arguments=None):
                     if response.status!=204 or response.getheader('X-Drive424-Version')!=server.launcher_id:
                         raise RuntimeError('Packaged version probe failed.')
                 finally:client.close()
+                # Exercise the actual frozen authorization path with isolated data.
+                # No native dialog, download, player or cloud action is permitted here.
+                for body, expected in (({}, 200), ({'resumeOnly': True}, 403)):
+                    client=http.client.HTTPConnection('127.0.0.1',server.server_address[1],timeout=3)
+                    try:
+                        client.request('POST','/api/approve',body=json.dumps(body),
+                            headers={'Origin':'https://www.perrinn.com','Content-Type':'application/json'})
+                        response=client.getresponse();reply=json.loads(response.read())
+                        if response.status!=expected or expected==200 and not reply.get('token'):
+                            raise RuntimeError('Packaged app-action authorization failed.')
+                    finally:client.close()
             finally:server.shutdown();server.server_close();thread.join(timeout=3)
     elif arguments == ['--serve']:
         server = Connection(app / 'Contents/Resources/Connection')

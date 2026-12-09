@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 from release_store import ReleaseStore, CHUNK
@@ -51,7 +52,7 @@ class CircuitTests(unittest.TestCase):
         from unittest.mock import Mock
         from setup_defaults import NUMBERS
         from setup_mailbox import SetupMailbox
-        server=Connection(self.root,data=self.root/'DefaultsApi',confirm=lambda *_:True,port=0)
+        server=Connection(self.root,data=self.root/'DefaultsApi',port=0)
         server.token='synthetic';server.origin='http://localhost:4200';server.expires=10**20;server.car_setup_api=8
         player=Mock();player.poll.return_value=None;server.app=player
         server.setup_mailbox=SetupMailbox(server.store.root,'alice')
@@ -79,7 +80,7 @@ class CircuitTests(unittest.TestCase):
         import socket,time
         from game_radio import GameRadio
         from local_clock import milliseconds
-        server=Connection(self.root,data=self.root/'RadioData',confirm=lambda *_:True,port=0)
+        server=Connection(self.root,data=self.root/'RadioData',port=0)
         server.game_radio_api=True
         class Player:
             ended=False
@@ -118,7 +119,7 @@ class CircuitTests(unittest.TestCase):
             sender.close();server.shutdown();server.server_close();thread.join(timeout=3)
 
     def test_paired_api_denies_untrusted_origins_credentials_and_unknown_actions(self):
-        server=Connection(self.root,data=self.root/'ApiData',confirm=lambda *_:True,port=0)
+        server=Connection(self.root,data=self.root/'ApiData',port=0)
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         def call(path,body=b'{}',token=None,origin='http://localhost:4200',kind='application/json'):
             connection=http.client.HTTPConnection('127.0.0.1',server.server_address[1],timeout=5)
@@ -132,12 +133,12 @@ class CircuitTests(unittest.TestCase):
         try:
             self.assertEqual(call('approve',origin='https://attacker.example')[0],403)
             self.assertEqual(call('status')[0],401)
-            status,pair=call('approve');self.assertEqual(status,200);token=pair['token']
+            status,pair=call('approve',b'{}');self.assertEqual(status,200);token=pair['token']
             self.assertEqual(pair['pairAppearanceProtocol'],0)
             self.assertNotIn('pairTimingCaptureProtocol',pair)
             self.assertNotIn('liveTimingCaptureProtocol',pair)
             server.pair_appearance_api=True
-            status,updated=call('approve');self.assertEqual(status,200);token=updated['token']
+            status,updated=call('approve',b'{}');self.assertEqual(status,200);token=updated['token']
             self.assertEqual(updated['pairAppearanceProtocol'],1)
             self.assertEqual(call('status',token=token)[0],200)
             self.assertEqual(call('status',token=token,origin='https://www.perrinn.com')[0],401)
@@ -147,89 +148,68 @@ class CircuitTests(unittest.TestCase):
             server.expires=0;self.assertEqual(call('status',token=token)[0],401)
         finally:server.shutdown();server.server_close();thread.join(timeout=3)
 
-    def test_remembered_browser_reconnects_until_expiry_or_revocation(self):
-        from browser_approval import ORIGINS
+    def test_buttons_authorize_without_native_dialogs_and_background_cannot_grant(self):
+        from types import SimpleNamespace
+        handler = SimpleNamespace(cancelled=lambda: False)
+        server = Connection(self.root, data=self.store.root, port=0)
+        self.addCleanup(server.server_close)
+        server.platform = 'macos'
+        with patch('serve.subprocess.Popen') as process:
+            self.assertEqual(server.approve(handler, 'https://perrinn.com', {'resumeOnly': True})[0], 403)
+            for invalid in (1, 'true', None):
+                with self.assertRaises(ValueError):
+                    server.approve(handler, 'https://perrinn.com', {'resumeOnly': invalid})
+            with self.assertRaises(ValueError):
+                server.approve(handler, 'https://attacker.example', {})
+            with self.assertRaises(ValueError):
+                server.approve(handler, 'https://perrinn.com', {'extra': True})
+            self.assertEqual(server.approve(handler, 'https://perrinn.com', {})[0], 200)
+            token = server.token
+            self.assertTrue(server.manual_update_approved)
+            self.assertGreater(server.expires, time.monotonic())
+            self.assertLessEqual(server.expires, time.monotonic() + 1200)
+            self.assertEqual(server.approve(handler, 'https://perrinn.com', {'resumeOnly': True})[0], 403)
+            self.assertEqual(server.token, token)
+            self.assertEqual(server.approve(handler, 'https://perrinn.com', {})[0], 200)
+            self.assertNotEqual(server.token, token)
+            self.assertEqual(server.approve(handler, 'https://perrinn.com', {})[0], 200)
+            self.assertEqual(server.approve(handler, 'https://perrinn.com', {})[0], 429)
+            process.assert_not_called()
+        self.assertFalse(server.browser_approval.path.exists())
+
+    def test_existing_remembered_permission_keeps_expiry_and_revocation(self):
+        from browser_approval import fingerprint, LIFETIME, ORIGINS
+        from types import SimpleNamespace
+        handler = SimpleNamespace(cancelled=lambda: False)
         for platform in ('windows', 'macos'):
-            for origin in sorted(ORIGINS):
+            for origin in ORIGINS:
                 with self.subTest(platform=platform, origin=origin):
-                    self.store.root.joinpath('browser-approval').unlink(missing_ok=True)
-                    self.check_remembered_browser(platform, origin)
-
-    def check_remembered_browser(self, platform, origin):
-        from browser_approval import LIFETIME
-        from contextlib import contextmanager
-
-        key = {'browserKey': 'a' * 64}
-        prompts = []
-        decisions = iter(['remembered', False, True, False, 'remembered', False])
-
-        def confirm(_handler, requested_origin, remember=False):
-            prompts.append((requested_origin, remember))
-            return next(decisions)
-
-        @contextmanager
-        def run():
-            server = Connection(self.root, data=self.store.root, confirm=confirm, port=0)
-            server.platform = platform
-            thread = threading.Thread(target=server.serve_forever, daemon=True)
-            thread.start()
-
-            def call(path, body=None, token=None, site=origin):
-                connection = http.client.HTTPConnection('127.0.0.1', server.server_address[1], timeout=5)
-                try:
-                    headers = {'Origin': site, 'Content-Type': 'application/json'}
-                    if token:
-                        headers['Authorization'] = 'Bearer ' + token
-                    method = 'OPTIONS' if body is None else 'POST'
-                    connection.request(method, '/api/' + path, json.dumps(body) if body is not None else None, headers)
-                    response = connection.getresponse()
-                    return response.status, response.headers if body is None else json.loads(response.read())
-                finally:
-                    connection.close()
-
-            try:
-                yield server, call
-            finally:
-                server.shutdown()
-                server.server_close()
-                thread.join(timeout=3)
-
-        with run() as (server, call):
-            self.assertEqual(call('approve')[1]['X-Drive424-Remember-Browser'], '1')
-            self.assertEqual(call('approve', key, site='http://localhost:4201')[0], 403)
-            self.assertEqual(call('approve', {'browserKey': 'invalid'})[0], 400)
-            status, initial = call('approve', key)
-            self.assertEqual(status, 200)
-            self.assertNotIn(key['browserKey'], server.browser_approval.path.read_text())
-
-        with run() as (server, call):
-            status, resumed = call('approve', key)
-            self.assertEqual(status, 200)
-            self.assertNotEqual(resumed['token'], initial['token'])
-            self.assertEqual(prompts, [(origin, True)])
-            token = resumed['token']
-            saved = server.browser_approval.path.read_bytes()
-            self.assertEqual(call('approve', key)[0], 200)
-            self.assertEqual(server.browser_approval.path.read_bytes(), saved)
-            self.assertEqual(call('status', {}, token)[0], 401)
-            status, fresh = call('approve', key)
-            self.assertEqual(status, 200)
-            token = fresh['token']
-            self.assertEqual(call('status', {}, token)[0], 200)
-            self.assertEqual(call('action', {'action': 'prepare-update'}, token)[0], 403)
-            self.assertEqual(call('approve', key, site='https://www.perrinn.com' if origin != 'https://www.perrinn.com' else 'https://perrinn.com')[0], 403)
-            self.assertEqual(call('approve', {})[0], 200)
-            self.assertEqual(prompts[-1], (origin, False))
-            with patch.object(server.browser_approval, 'clock', (server.browser_approval.clock[0], lambda: int(saved.split()[3]))):
-                self.assertEqual(call('approve', key)[0], 403)
-
-        with run() as (server, call):
-            new_key = {'browserKey': 'b' * 64}
-            status, approval = call('approve', new_key)
-            self.assertEqual(status, 200)
-            server.browser_approval.forget()
-            self.assertEqual(call('status', {}, approval['token'])[0], 401)
-            self.assertEqual(call('approve', new_key)[0], 403)
+                    server = Connection(self.root, data=self.store.root, port=0)
+                    try:
+                        server.platform = platform
+                        elapsed = [1000]
+                        server.browser_approval.clock = ('a'*32, lambda: elapsed[0])
+                        key = {'browserKey': 'a'*64}
+                        server.browser_approval.remember(fingerprint(origin, key['browserKey']))
+                        saved = server.browser_approval.path.read_bytes()
+                        self.assertEqual(server.approve(handler, origin, dict(key, resumeOnly=True))[0], 200)
+                        self.assertFalse(server.manual_update_approved)
+                        self.assertEqual(server.browser_approval.path.read_bytes(), saved)
+                        elapsed[0] += LIFETIME * 1000
+                        self.assertFalse(server.browser_approval.accepts(server.approved_browser))
+                        self.assertEqual(server.approve(handler, origin, dict(key, resumeOnly=True))[0], 403)
+                        self.assertEqual(server.approve(handler, origin, key)[0], 200)
+                        self.assertIsNone(server.approved_browser)
+                        self.assertEqual(server.browser_approval.path.read_bytes(), saved)
+                        elapsed[0] = 1000
+                        self.assertEqual(server.approve(handler, origin, key)[0], 200)
+                        server.browser_approval.forget()
+                        self.assertFalse(server.browser_approval.accepts(server.approved_browser))
+                        self.assertEqual(server.approve(handler, origin, dict(key, resumeOnly=True))[0], 403)
+                        cancelled = SimpleNamespace(cancelled=lambda: True)
+                        self.assertEqual(server.approve(cancelled, origin, {})[0], 403)
+                    finally:
+                        server.server_close()
 
 
 class SettingsMigrationTests(unittest.TestCase):
@@ -307,7 +287,7 @@ class SettingsMigrationTests(unittest.TestCase):
 
     def test_install_response_preserves_base_compatibility_and_rejects_old_bases(self):
         config,raw=self.updated();(self.root/'release.json').write_bytes(config.read_bytes())
-        server=Connection(self.root,data=self.root/'ApiSettings',confirm=lambda *_:True,port=0)
+        server=Connection(self.root,data=self.root/'ApiSettings',port=0)
         for index,data in [(0,b'{}'),(2,raw)]:server.store.receive(index,0,data)
         server.store.receive(1,0,self.bytes[:CHUNK]);server.store.receive(1,CHUNK,self.bytes[CHUNK:])
         server.base_compatible=lambda *_:False
@@ -327,7 +307,7 @@ class SettingsMigrationTests(unittest.TestCase):
 
     def test_base_api_and_assembly_are_verified_without_launching_a_process(self):
         config,raw=self.updated();(self.root/'release.json').write_bytes(config.read_bytes())
-        server=Connection(self.root,data=self.root/'BaseData',confirm=lambda *_:True,port=0)
+        server=Connection(self.root,data=self.root/'BaseData',port=0)
         try:
             server.player=self.root/'Player/Drive424.app/Contents/MacOS/Drive424'
             assembly=server.player.parents[1]/'Resources/Data/Managed/Assembly-CSharp.dll';assembly.parent.mkdir(parents=True)
@@ -356,7 +336,7 @@ class StopAndWindowsTests(unittest.TestCase):
 
     def test_stop_is_authenticated_and_cannot_supply_a_pid_or_launch_while_running(self):
         from unittest.mock import Mock
-        server=Connection(self.root,data=self.root/'StopApi',confirm=lambda *_:True,port=0)
+        server=Connection(self.root,data=self.root/'StopApi',port=0)
         server.token='synthetic';server.origin='http://localhost:4200';server.expires=10**20
         owned=Mock();owned.poll.return_value=None;server.app=owned
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
@@ -377,7 +357,7 @@ class StopAndWindowsTests(unittest.TestCase):
 
     def test_process_status_survives_file_errors_and_menu_exit_without_granting_other_access(self):
         from unittest.mock import Mock
-        server=Connection(self.root,data=self.root/'ProcessApi',confirm=lambda *_:True,port=0)
+        server=Connection(self.root,data=self.root/'ProcessApi',port=0)
         server.token='synthetic';server.origin='http://localhost:4200';server.expires=10**20
         owned=Mock();owned.poll.return_value=None;server.app=owned;server.active_track='silverstone'
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
@@ -410,7 +390,7 @@ class StopAndWindowsTests(unittest.TestCase):
     def test_drive_process_watch_outlives_commands_but_cannot_read_files_or_stop_a_process(self):
         from unittest.mock import Mock
         import time
-        server=Connection(self.root,data=self.root/'WatchApi',confirm=lambda *_:True,port=0)
+        server=Connection(self.root,data=self.root/'WatchApi',port=0)
         server.token='synthetic';server.origin='http://localhost:4200';server.expires=10**20
         owned=Mock();owned.poll.return_value=None;server.app=owned;server.active_track='silverstone'
         server.drive_until=time.monotonic()+28800;server.issue_process_watch()
@@ -463,25 +443,7 @@ class NativeHelperTests(unittest.TestCase):
     setUp = CircuitTests.setUp
     tearDown = CircuitTests.tearDown
 
-    def test_confirmation_keeps_fixed_nordschleife_prompt_and_rejects_test_app(self):
-        from native_consent import command, ORIGINS
-        with patch('native_consent.sys.platform', 'darwin'):
-            args = command('https://www.perrinn.com', simulation='nordschleife')
-            self.assertIn('Drive 424 Nordschleife', ' '.join(args))
-            self.assertIn('default button "Cancel"', ' '.join(args))
-            with self.assertRaises(ValueError):command('https://www.perrinn.com', simulation='test')
-        self.assertEqual(ORIGINS, frozenset(('https://perrinn.com','https://www.perrinn.com','http://localhost:4200','http://127.0.0.1:4200')))
 
-    def test_mac_remembered_consent_is_explicit_and_defaults_to_cancel(self):
-        from native_consent import command
-        with patch('native_consent.sys.platform', 'darwin'):
-            script = ' '.join(command('http://localhost:4200', remember_browser=True))
-            self.assertIn('buttons {"Cancel", "Allow once", "Remember 30 days"}', script)
-            self.assertIn('default button "Cancel"', script)
-            self.assertIn('giving up after 30', script)
-            self.assertIn('return "remembered"', script)
-            self.assertIn('return "approved"', script)
-            self.assertNotIn('Remember 30 days', ' '.join(command('http://localhost:4200')))
 
     def test_mac_forget_browser_removes_approval_without_starting_connection(self):
         import start_connection
@@ -494,18 +456,6 @@ class NativeHelperTests(unittest.TestCase):
             start.assert_not_called()
         self.assertFalse(approval.path.exists())
 
-    def test_native_confirmation_requires_success_and_exact_approved_output(self):
-        from unittest.mock import Mock
-        server=Connection(self.root,data=self.root/'Consent',port=0)
-        try:
-            for code,output,expected in [(0,b'approved\n',True),(0,b'denied\n',False),(1,b'approved\n',False),(0,b'remembered\n','remembered'),(1,b'remembered\n',False),(0,b'approved remembered\n',False)]:
-                process=Mock(returncode=code)
-                process.poll.return_value=code
-                process.communicate.return_value=(output,b'')
-                with patch('serve.subprocess.Popen',return_value=process):
-                    self.assertEqual(server.native_confirm(Mock(),'http://localhost:4200',True),expected)
-                self.assertIsNone(server.pending)
-        finally:server.server_close()
 
 class WindowsInstallerTests(unittest.TestCase):
     def test_package_verification_rejects_corrupt_and_escaping_files(self):
@@ -558,7 +508,7 @@ class MultiCircuitTests(unittest.TestCase):
     def test_paired_circuit_selection_rejects_foreign_tracks_and_stopping_another_circuit(self):
         from unittest.mock import Mock
         self.silverstone()
-        server=Connection(self.root,data=self.root/'Multi',confirm=lambda *_:True,port=0)
+        server=Connection(self.root,data=self.root/'Multi',port=0)
         server.base_compatible=lambda *_:True
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         def call(path,body,token=None):
@@ -605,7 +555,7 @@ class MultiCircuitTests(unittest.TestCase):
         self.assertEqual(self.store.receipt.read_bytes(),original_receipt)
         self.assertEqual(store.path(1),self.store.path(1))
         self.assertFalse((self.store.root/'installed-silverstone.json').exists())
-        server=Connection(self.root,data=self.store.root,confirm=lambda *_:False,port=0)
+        server=Connection(self.root,data=self.store.root,port=0)
         try:self.assertEqual(set(server.stores),{'nordschleife','silverstone','le-mans'})
         finally:server.server_close()
         from release_store import valid_cloud_object
@@ -633,7 +583,7 @@ class MultiCircuitTests(unittest.TestCase):
         self.assertEqual(self.store.receipt.read_bytes(),original_receipt)
         self.assertEqual(store.path(1),self.store.path(1))
         self.assertFalse((self.store.root/'installed-silverstone.json').exists())
-        server=Connection(self.root,data=self.store.root,confirm=lambda *_:False,port=0)
+        server=Connection(self.root,data=self.store.root,port=0)
         try:self.assertEqual(set(server.stores),{'nordschleife','silverstone','spa-francorchamps'})
         finally:server.server_close()
         from release_store import valid_cloud_object
@@ -651,7 +601,7 @@ class MultiCircuitTests(unittest.TestCase):
             ReleaseStore(config, self.store.root)
         config['previewAdmin'] = True
         store = ReleaseStore(config, self.store.root)
-        server = Connection(self.root, data=self.store.root, confirm=lambda *_:True, port=0)
+        server = Connection(self.root, data=self.store.root, port=0)
         try:
             server.stores['goodwood'] = store
             server.goodwood_owner = 'admin-account'
@@ -702,9 +652,7 @@ class MultiCircuitTests(unittest.TestCase):
         self.assertTrue(valid_cloud_object('v1/catalog.json',name,'macos','silverstone'))
         self.assertFalse(valid_cloud_object('v1/catalog.json',name,'macos','nordschleife'))
         self.assertFalse(valid_cloud_object('v1/catalog.json',name,'windows','silverstone'))
-        with patch('native_consent.sys.platform','darwin'):
-            from native_consent import command
-            self.assertIn('Nordschleife, Silverstone and Le Mans',' '.join(command('http://localhost:4200',simulation='drive424')))
+
 
 
 class WindowsRuntimeDataTests(unittest.TestCase):

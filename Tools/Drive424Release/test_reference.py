@@ -37,7 +37,7 @@ class ReferenceApiTests(unittest.TestCase):
                 'id':'a'*20,'track':'nordschleife','platform':'macos','version':1,
                 'files':{'v1/catalog.json':{'size':2,'sha256':hashlib.sha256(b'{}').hexdigest()}}}
             (root/'release.json').write_text(json.dumps(config))
-            server=Connection(root,data=root/'Data',confirm=lambda *_:True,port=0)
+            server=Connection(root,data=root/'Data',port=0)
             server.store.config['competition']={'id':'a'*64,'setupFingerprint':'b'*64}
             server.token='synthetic';server.origin='http://localhost:4200';server.expires=10**20
             thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()

@@ -80,8 +80,7 @@ class LauncherUpdateTests(unittest.TestCase):
         self.assertNotEqual(first, launcher_version.launcher_id(package, 'windows', self.marker))
 
     def test_version_probe_has_no_approval_and_shutdown_requires_owned_idle_approval(self):
-        confirms = []
-        server = Connection(self.root, data=self.root / 'Data', confirm=lambda *_: confirms.append(True) or True, port=0)
+        server = Connection(self.root, data=self.root / 'Data', port=0)
         server.launcher_id = 'b' * 64
         thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
         def call(method, path, body=None, token=None, origin='https://www.perrinn.com'):
@@ -96,7 +95,6 @@ class LauncherUpdateTests(unittest.TestCase):
         try:
             status, headers, _ = call('OPTIONS', 'approve')
             self.assertEqual(status, 204); self.assertEqual(headers['X-Drive424-Version'], 'b'*64)
-            self.assertEqual(confirms, [])
             self.assertEqual(call('OPTIONS', 'approve', origin='https://attacker.example')[0], 403)
             self.assertEqual(call('POST', 'action', {'action':'prepare-update'})[0], 401)
             pair = call('POST', 'approve', {})[2]; token = pair['token']
@@ -134,7 +132,7 @@ class LauncherUpdateTests(unittest.TestCase):
                     serverTime=int(time.time()*1000),expiresAt=int(time.time()*1000)+60000,
                     indexUrl='https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingIndex',
                     chunkUrl='https://us-central1-perrinn-d5fc1.cloudfunctions.net/getDrive424RecordingChunk')
-        server=Connection(self.root,data=self.root/'ReplayData',confirm=lambda *_:True,port=0)
+        server=Connection(self.root,data=self.root/'ReplayData',port=0)
         server.recording_replay_api=True
         def launch(handler,track,owner,appearance=None,pair=None,replay_access=None):
             if replay_access is not None:validate_replay(replay_access,owner,track)
@@ -210,10 +208,7 @@ class LauncherUpdateTests(unittest.TestCase):
                 self.assertIsNone(request.token)
 
     def test_private_mac_credential_only_retires_an_idle_connection(self):
-        def confirm(*_args):
-            self.fail('The private installer handoff must not open a dialog')
-
-        server = Connection(self.root, data=self.root / 'MacInstaller', confirm=confirm, port=0)
+        server = Connection(self.root, data=self.root / 'MacInstaller', port=0)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         handoff, server.installer_secret = installer_update.publish_mac_handoff(server.store.root)
         thread.start()
@@ -642,8 +637,7 @@ class SignedTransferTests(unittest.TestCase):
                 'track':'nordschleife','platform':'macos','version':1,
                 'files':{'v1/catalog.json':{'size':2,'sha256':hashlib.sha256(b'{}').hexdigest()}}}
         (self.connection/'release.json').write_text(json.dumps(config))
-        confirm = MagicMock(return_value=False)
-        server=Connection(self.connection,data=self.root/'Data',confirm=confirm,port=0)
+        server=Connection(self.connection,data=self.root/'Data',port=0)
         server.platform='windows';server.updater=self.updater
         key = 'a' * 64
         server.browser_approval.remember(fingerprint('https://www.perrinn.com', key))
@@ -660,7 +654,6 @@ class SignedTransferTests(unittest.TestCase):
         try:
             self.assertEqual(call('launcher',self.body)[0],401)
             token=call('approve',{'browserKey':key})[1]['token']
-            confirm.assert_not_called()
             self.assertEqual(call('launcher',self.body,token,origin='https://attacker.example')[0],403)
             self.assertEqual(call('launcher',self.body,token,origin='https://perrinn.com')[0],401)
             server.app=types.SimpleNamespace(poll=lambda:None)

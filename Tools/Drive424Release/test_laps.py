@@ -259,7 +259,7 @@ class LapDiscoveryTests(unittest.TestCase):
                       id='a'*20, track='nordschleife', platform='macos', version=1,
                       files={'v1/catalog.json': {'size': 2, 'sha256': hashlib.sha256(b'{}').hexdigest()}})
         (self.root/'release.json').write_text(json.dumps(config))
-        server = Connection(self.root, data=self.root/'native-data', confirm=lambda *_: True, port=0)
+        server = Connection(self.root, data=self.root/'native-data', port=0)
         server.laps = self.store
         thread = threading.Thread(target=server.serve_forever, daemon=True);thread.start()
         def call(path, body, token=None, origin='http://localhost:4200'):

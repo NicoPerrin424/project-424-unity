@@ -85,7 +85,7 @@ def request(path, body):
     except HTTPError as error:
         with error:
             if path == 'approve' and error.code == 403:
-                raise InstallNotApproved('The update needs approval in the Drive 424 dialog.') from None
+                raise InstallNotApproved('The Drive 424 connection did not authorize the update.') from None
             if error.code == 409:
                 try:
                     reason = json.loads(error.read(1024)).get('error')

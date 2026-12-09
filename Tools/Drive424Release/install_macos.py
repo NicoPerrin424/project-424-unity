@@ -31,7 +31,7 @@ def agent_configuration(app):
 
 
 def check_installation(tool):
-    for name in ('serve.py', 'start_connection.py', 'release_store.py', 'native_consent.py', 'native_window.py', 'release.json'):
+    for name in ('serve.py', 'start_connection.py', 'release_store.py', 'native_window.py', 'release.json'):
         if not (tool / name).is_file():
             raise RuntimeError('Drive 424 connection setup is incomplete.')
     player = tool.parent.parent / 'Builds/Drive424/Nordschleife/Player'
