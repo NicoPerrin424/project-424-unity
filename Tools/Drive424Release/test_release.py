@@ -349,7 +349,8 @@ class StopAndWindowsTests(unittest.TestCase):
         server=Connection(self.root,data=self.root/'Stop',port=0)
         try:
             owned=Mock();owned.poll.return_value=None;server.app=owned
-            server.stop_simulation();owned.terminate.assert_called_once();owned.wait.assert_called_once_with(timeout=3)
+            server.diagnostic_upload=Mock()
+            server.stop_simulation();server.diagnostic_upload.mark_stopping.assert_called_once();owned.terminate.assert_called_once();owned.wait.assert_called_once_with(timeout=3)
             self.assertIsNone(server.app);server.stop_simulation();owned.terminate.assert_called_once()
         finally:server.server_close()
 

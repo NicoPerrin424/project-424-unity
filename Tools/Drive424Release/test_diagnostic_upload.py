@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 from diagnostic_upload import DiagnosticUpload, MAX_RAW, URL, pack, validate
 
 
@@ -70,4 +70,64 @@ class DiagnosticsTests(unittest.TestCase):
                 snapshot.assert_not_called()
             self.assertIsNone(uploader.permission)
 
+
+    def uploader(self, directory):
+        return DiagnosticUpload(directory,self.grant(),'alice','windows','spa-francorchamps',24)
+
+    def run_upload(self, uploader, codes, responses=None):
+        sent=[];uploader.process=Mock();uploader.process.poll.side_effect=codes
+        responses=iter(responses or [(True,200)]*6)
+        def send(revision,data):
+            uploader.attempts+=1;sent.append((revision,[json.loads(line) for line in gzip.decompress(data).decode().splitlines()]))
+            return next(responses)
+        with patch.object(uploader,'send',side_effect=send),patch.object(uploader.closed,'wait',return_value=False):uploader._run()
+        return sent
+
+    def test_early_crash_uploads_safe_summary_without_unity_recorder(self):
+        with tempfile.TemporaryDirectory() as directory:
+            uploader=self.uploader(directory)
+            Path(directory,'player.log').write_text('email=alice@example.com Bearer secret\nCrash!!!\n0x123 UnityPlayer.dll UnityPlayer::Crash() [C:/Users/Alice/private]')
+            sent=self.run_upload(uploader,[-1073741819])
+            self.assertEqual([item[0] for item in sent],[3]);self.assertEqual(sent[0][1][0]['exitCode'],'0xc0000005')
+            self.assertNotIn('Alice',json.dumps(sent));self.assertNotIn('secret',json.dumps(sent));self.assertIsNone(uploader.permission)
+
+    def test_watches_after_second_revision_without_more_normal_requests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            uploader=self.uploader(directory);uploader.revision=2;uploader.attempts=4
+            sent=self.run_upload(uploader,[None,None,-1],[(False,503),(True,200)])
+            self.assertEqual([item[0] for item in sent],[3,3]);self.assertEqual(uploader.attempts,6);self.assertEqual(uploader.state,'stored')
+
+    def test_intentional_stop_clean_exit_and_closed_context_do_not_report_crashes(self):
+        for code,intentional,closed in [(0,False,False),(-15,True,False),(-1,False,True)]:
+            with tempfile.TemporaryDirectory() as directory:
+                uploader=self.uploader(directory)
+                if intentional:uploader.mark_stopping()
+                if closed:uploader.close()
+                self.assertEqual(self.run_upload(uploader,[code]),[])
+
+    def test_crash_attempt_ceiling_and_nonretryable_failure(self):
+        for attempts,status,count in [(4,503,2),(5,503,1),(6,503,0),(4,403,1)]:
+            with tempfile.TemporaryDirectory() as directory:
+                uploader=self.uploader(directory);uploader.attempts=attempts
+                self.assertEqual(len(self.run_upload(uploader,[-1],[(False,status)]*2)),count)
+
+    def test_launch_failure_does_not_read_previous_player_logs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            uploader=self.uploader(directory);Path(directory,'player.log').write_text('Crash!!!\n0x123 UnityPlayer.dll')
+            uploader.launch_failure=True;uploader.failure_code=193
+            with patch.object(uploader.closed,'wait',return_value=False),patch.object(uploader,'send',return_value=(True,200)) as send:uploader._run()
+            revision,data=send.call_args.args;rows=[json.loads(line) for line in gzip.decompress(data).decode().splitlines()]
+            self.assertEqual(revision,3);self.assertEqual(len(rows),1);self.assertEqual(rows[0]['reason'],'launch-failed');self.assertEqual(rows[0]['bytesRead'],0)
+
+    def test_crash_preserves_valid_existing_telemetry_and_crops_to_record_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            uploader=self.uploader(directory);uploader.process=Mock();rows=[]
+            for capture in ('startup','car-setup'):
+                rows.append(dict(type='metadata',format='drive424-vr-input-v1',capture=capture));rows.extend(dict(type='sample',seconds=1) for _ in range(255))
+            raw=('\n'.join(json.dumps(row) for row in rows)+'\n').encode();uploader.report.write_bytes(raw)
+            uploader.ready.write_text(json.dumps(dict(id=uploader.permission['id'],revision=2,size=len(raw),sha256=hashlib.sha256(raw).hexdigest(),complete=True)));uploader.revision=2
+            rows=[json.loads(line) for line in gzip.decompress(uploader.crash_snapshot(-1)).decode().splitlines()]
+            self.assertLessEqual(len(rows),512);self.assertEqual([r['capture'] for r in rows if r['type']=='metadata'],['startup','car-setup']);self.assertTrue(rows[-1]['telemetryTruncated'])
+
 if __name__=='__main__':unittest.main()
+

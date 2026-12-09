@@ -284,6 +284,7 @@ class Connection(ThreadingHTTPServer):
         # The browser never supplies a PID, path or process name.
         if self.running() and (self.active_track or 'nordschleife')!=track:raise ValueError('Another circuit is running.')
         app=self.app
+        if self.diagnostic_upload and app is not None and app.poll() is None:self.diagnostic_upload.mark_stopping()
         self.stop(app)
         if self.game_radio:self.game_radio.close();self.game_radio=None
         self.app=None
@@ -353,6 +354,7 @@ class Connection(ThreadingHTTPServer):
         presentation_arguments=[]
         handoff=None
         replay_handoff=None
+        diagnostic_run=None
         if replay_access is not None:
             if not getattr(self,'recording_replay_api',False):raise ValueError('Update Drive 424 for replay.')
             validate_replay(replay_access,owner,track)
@@ -379,8 +381,11 @@ class Connection(ThreadingHTTPServer):
             if diagnostics is not None and self.diagnostics_api:
                 try:
                     self.diagnostic_upload=DiagnosticUpload(store.root,diagnostics,owner,self.platform,track,build_number(self.stores,self.launcher_id,track))
-                    diagnostic_arguments=self.diagnostic_upload.arguments
+                    diagnostic_run=self.diagnostic_upload
+                    diagnostic_arguments=diagnostic_run.arguments
                 except (ValueError,OSError,TypeError):pass  # Diagnostics never blocks an authorised drive.
+            # A process that dies before its logger starts must not reuse a previous drive's log.
+            (store.root/'player.log').write_bytes(b'')
             with (store.root/'player-output.log').open('wb') as output:
                 self.app=subprocess.Popen([str(self.player),'-drive424Catalog',str(catalog),'-drive424CatalogSha256',expected,
                     '-drive424Track',track,*settings_arguments,*session_arguments,*reference_arguments,*presentation_arguments,*setup_menu_arguments,*diagnostic_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT,env=player_environment)
@@ -400,7 +405,9 @@ class Connection(ThreadingHTTPServer):
                 raise ValueError('The base did not apply the required car settings.')
             if self.reference_fallback_api:
                 self.reference_loaded={'loaded':opened.get('referenceLoaded') is True,'sha256':opened.get('referenceHash')}
-        except Exception:self.stop(self.app);raise
+        except Exception as error:
+            if diagnostic_run:diagnostic_run.launch_failed(getattr(error, 'winerror', None) or getattr(error, 'errno', None))
+            self.stop(self.app);raise
         finally:
             if handoff:handoff.close()
             if replay_handoff:replay_handoff.close()

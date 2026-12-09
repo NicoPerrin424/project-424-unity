@@ -151,5 +151,83 @@
       "graphicsErrors": "number",
       "truncated": "bool"
     }
+  },
+  "crash": {
+    "type": [
+      "crash"
+    ],
+    "format": [
+      "drive424-crash-v1"
+    ],
+    "reason": [
+      "unexpected-exit",
+      "launch-failed"
+    ],
+    "exitCode": "hex",
+    "elapsedSeconds": "number",
+    "bytesRead": "number",
+    "logTruncated": "bool",
+    "technicalTruncated": "bool",
+    "telemetryTruncated": "bool"
+  },
+  "crash-frame": {
+    "type": [
+      "crash-frame"
+    ],
+    "source": [
+      "player",
+      "output"
+    ],
+    "kind": [
+      "access-violation",
+      "out-of-memory",
+      "native-crash",
+      "fatal-error",
+      "graphics-failure",
+      "xr-failure",
+      "loader-failure",
+      "managed-exception",
+      "stack-frame"
+    ],
+    "exception": [
+      "AccessViolationException",
+      "OutOfMemoryException",
+      "NullReferenceException",
+      "InvalidOperationException",
+      "ArgumentException",
+      "ArgumentNullException",
+      "IndexOutOfRangeException",
+      "DllNotFoundException",
+      "EntryPointNotFoundException",
+      "TypeLoadException",
+      "MissingMethodException",
+      "NotSupportedException",
+      "IOException",
+      "FileNotFoundException",
+      "BadImageFormatException",
+      "StackOverflowException"
+    ],
+    "module": [
+      "UnityPlayer",
+      "GameAssembly",
+      "Drive424",
+      "mono-2.0-bdwgc",
+      "openxr_loader",
+      "UnityOpenXR",
+      "vrclient_x64",
+      "nvwgf2umx",
+      "nvldumdx",
+      "nvoglv64",
+      "d3d11",
+      "d3d12",
+      "dxgi",
+      "ntdll",
+      "KERNELBASE",
+      "KERNEL32",
+      "other"
+    ],
+    "symbol": "symbol",
+    "address": "hex",
+    "offset": "hex"
   }
 }
