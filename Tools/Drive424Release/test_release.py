@@ -411,8 +411,8 @@ class StopAndWindowsTests(unittest.TestCase):
         server=Connection(self.root,data=self.root/'WatchApi',confirm=lambda *_:True,port=0)
         server.token='synthetic';server.origin='http://localhost:4200';server.expires=10**20
         owned=Mock();owned.poll.return_value=None;server.app=owned;server.active_track='silverstone'
-        server.drive_expires_at=int(time.time()*1000)+28800000;server.issue_process_watch()
-        watch=server.process_watch['token'];expiry=server.drive_expires_at
+        server.drive_until=time.monotonic()+28800;server.issue_process_watch()
+        watch=server.process_watch['token'];expiry=server.drive_until
         thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
         def call(path,body,token=watch):
             connection=http.client.HTTPConnection('127.0.0.1',server.server_address[1],timeout=5)
@@ -426,7 +426,10 @@ class StopAndWindowsTests(unittest.TestCase):
             with patch.object(server.store,'status',side_effect=OSError('Unreadable content')):
                 status,result=call('process',{})
                 self.assertEqual(status,200);self.assertEqual(result['runningTrack'],'silverstone')
-                self.assertEqual(result['processWatch']['expiresAt'],expiry)
+                self.assertGreater(result['processWatch']['remainingMs'],0);self.assertLessEqual(result['processWatch']['remainingMs'],28800000)
+                for wall in (time.time()-86400,time.time()+86400):
+                    with patch('serve.time.time',return_value=wall):
+                        self.assertEqual(call('process',{})[0],200)
                 self.assertEqual(call('status',{})[0],401)
                 self.assertEqual(call('action',{'action':'stop'})[0],401)
                 self.assertEqual(call('setup',{'op':'read','accountUid':'driver'})[0],401)

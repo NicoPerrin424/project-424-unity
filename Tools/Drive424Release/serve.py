@@ -91,7 +91,7 @@ class Connection(ThreadingHTTPServer):
         self.reference_loaded=None
         try:self.launcher_id=launcher_id(self.root,self.platform,marker)
         except (OSError,ValueError):self.launcher_id=None
-        self.process_watch=None;self.drive_expires_at=0;self.lap_watch=None
+        self.process_watch=None;self.drive_until=0;self.lap_watch=None
         self.process_lock=threading.Lock()
         self.defaults_lock=threading.Lock();self.setup_lock=threading.Lock();self.lock=threading.Lock();self.closing=threading.Event()
         self.token=None;self.origin=None;self.expires=0;self.approvals=[];self.app=None;self.pending=None;self.get_slots=threading.BoundedSemaphore(2);self.base_stamp=None
@@ -166,16 +166,14 @@ class Connection(ThreadingHTTPServer):
     def running(self):return self.app is not None and self.app.poll() is None
 
     def issue_process_watch(self):
-        now = int(time.time()*1000)
-        if self.drive_expires_at > now and self.process_watch is None:
+        now = time.monotonic()
+        if self.drive_until > now and self.process_watch is None:
             self.process_watch = {'version': 1, 'token': secrets.token_urlsafe(32),
-                'origin': self.origin, 'expiresAt': self.drive_expires_at,
-                'until': time.monotonic() + (self.drive_expires_at-now)/1000}
+                'origin': self.origin, 'until': self.drive_until}
 
     def accepts_process_watch(self, origin, authorization):
         watch = self.process_watch
         return (watch is not None and watch['origin'] == origin and time.monotonic() < watch['until']
-                and int(time.time()*1000) < watch['expiresAt']
                 and hmac.compare_digest(authorization, 'Bearer '+watch['token']))
 
     def process_status(self):
@@ -189,8 +187,9 @@ class Connection(ThreadingHTTPServer):
         if running and mailbox:
             try:result['setupSavePending']=mailbox.read() is not None
             except (OSError,ValueError,TypeError,KeyError):result['setupSavePending']=False
-        if self.process_watch is not None and int(time.time()*1000) < self.process_watch['expiresAt']:
-            result['processWatch'] = {key:self.process_watch[key] for key in ('version','token','expiresAt')}
+        if self.process_watch is not None and time.monotonic() < self.process_watch['until']:
+            result['processWatch'] = {key:self.process_watch[key] for key in ('version','token')}
+            result['processWatch']['remainingMs'] = max(1, int((self.process_watch['until']-time.monotonic())*1000))
         return result
     def issue_lap_watch(self, owner):
         drive = self.recording_drive
@@ -386,7 +385,7 @@ class Connection(ThreadingHTTPServer):
                     '-drive424Track',track,*settings_arguments,*session_arguments,*reference_arguments,*presentation_arguments,*setup_menu_arguments,*diagnostic_arguments,'-drive424DataPath',str(store.root/'Player'),'-drive424Result',str(result),'-logFile',str(store.root/'player.log')],stdout=output,stderr=subprocess.STDOUT,env=player_environment)
             if self.diagnostic_upload:self.diagnostic_upload.start(self.app)
             self.active_track=track;self.active_store=store
-            self.drive_expires_at=int(time.time()*1000)+max(0,min(28800000,pair['expiresAt']-pair['serverTime'] if pair else 28800000))
+            self.drive_until=time.monotonic()+max(0,min(28800000,pair['expiresAt']-pair['serverTime'] if pair else 28800000))/1000
             self.process_watch=None;self.issue_process_watch()
             self.pending=self.app
             self.wait(handler,self.app,180,until=result)
