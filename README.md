@@ -51,6 +51,8 @@ After successful deployment and live verification, retain needed evidence outsid
 
 ### Live Editor previews
 
+Every agent and sub-agent must follow the [mandatory testing safeguards](AGENTS.md#mandatory-testing-safeguards): verify in the background and isolate synthetic test data from real users. Making the primary preview available does not authorize opening it, bringing it to the foreground or interrupting the user's current application.
+
 The user tests every chat’s work in one place: the Unity Editor open on the primary `/Users/nicolasperrin/Documents/GitHub/project-424-unity` checkout. This includes provisional, unfinished, experimental and staged work. Do not send the user to a disposable/worktree Editor, standalone/provisional page or alternate viewer. Accompanying web work is reviewed in the primary `client-web` app at `http://localhost:4200/` through its ordinary routes. Use worktrees for isolated editing; synchronize the first working checkpoint as soon as it is reviewable, then each meaningful working increment, without waiting for the full task or release checks. Keep broken experiments isolated until a working checkpoint is available.
 
 Before each synchronization, re-read the affected primary files, preserve a recoverable copy of their current contents and record the task’s last synchronized version. Apply only the task’s incremental changes against that version; reconcile newer primary edits rather than copying stale whole files over them. Serialize writes to shared paths with their owning chats. If overlapping work cannot be reconciled safely, keep that checkpoint isolated and report the specific blocker promptly. Preserve other tasks’ work and the shared Git index; do not stage, commit, reset, clean or switch the primary branch for previews.
@@ -61,7 +63,7 @@ Verify import/compilation and the affected scene or tool in the primary Editor w
 
 ### Temporary test and build projects
 
-Keep only the main `project-424-unity` checkout in Unity Hub. Launch every disposable test, diagnostic or build copy directly with the Editor executable and include `-forgetProjectPath` on every invocation, including agent-only interactive diagnostics and retries. This prevents Unity from saving the copy in launcher/Hub history; `-batchmode` alone does not express this requirement. Do not add temporary copies through Hub or pass `-useHub`/`-hubIPC` to their launches. `Tools/Drive424Release/build.py` includes the history-suppression flag automatically. Existing history entries still need to be removed separately; removing an entry does not delete the project files.
+Keep only the main `project-424-unity` checkout in Unity Hub. Launch every disposable test, diagnostic or build copy directly with the Editor executable and include `-forgetProjectPath` on every invocation, including retries. This prevents Unity from saving the copy in launcher/Hub history; `-batchmode` alone does not express this requirement. Do not add temporary copies through Hub or pass `-useHub`/`-hubIPC` to their launches. `Tools/Drive424Release/build.py` includes the history-suppression flag automatically. Existing history entries still need to be removed separately; removing an entry does not delete the project files.
 
 Unity documents the option in its [test command-line reference](https://docs.unity.cn/Packages/com.unity.test-framework@1.1/manual/reference-command-line.html#forgetprojectpath).
 
