@@ -5,6 +5,8 @@
 # PERRINN 424 Simulation
 Simulation of the PERRINN 424 electric hypercar in Unity using Vehicle Physics Pro.
 
+Start with the shared [contribution guide](https://perrinn.com/CONTRIBUTING.md) to explore contribution areas or hand an agreed task to your agent. Its project map and discovery gap review distinguish available workflows from access, licensing and integration work still needed. Follow this repository’s current setup and safeguards for execution.
+
 [More information on 424 Simulation](https://discover.perrinn.com/424/424-unity-simulation)
 
 ## Videos
