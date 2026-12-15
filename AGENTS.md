@@ -40,6 +40,10 @@ User corrections, unexpected or unwanted designs, bugs and failed approaches are
 
 ## Cloud asset retention
 
+Build mesh inspection follows the primary client-web Build README **Shared viewer pipeline** contract, including unsolved FEA and the existing load-case toggle. Reuse that authority rather than introducing another display path. Before producing, publishing or displaying FEA meshes, re-read its **Speed-first fixed-recipe execution** red-element rule: all known bad FEA elements must be marked red with the actual criterion, value, threshold and element identity, across supported representations and quality metrics. Verify actual rendering/probes; a summary-only count is incomplete when locations are recoverable. Keep occluded/internal and unavailable locations explicit without inventing witnesses; preserve geometry, processing pauses and separate solve acceptance.
+
+Build 424 mesh inspection and builder handoffs follow the canonical client-web `data-model.md` Build Storage contract: bucket-selected meshes only, including the web development preview, with each independently verified mesh published immediately rather than waiting for other parts or analysis stages. Local staging is not an alternative viewer source. Re-read that primary contract before affected work; this rule changes neither Unity runtime asset delivery nor engineering/processing/security approvals.
+
 Before cloud asset/release work, re-read [Latest asset storage](https://github.com/PERRINN/client-web/blob/master/PERRINN_PHILOSOPHY.md#latest-asset-storage) and its [owning retention contract](https://github.com/PERRINN/client-web/blob/master/data-model.md#cloud-asset-retention) in the primary client-web checkout, including from older worktrees. Keep the latest verified dependencies and automate bounded cleanup after publication. Drive release cleanup now retains only current selectors and their dependencies under the client-web release contract; preserve user recordings, backups, evidence, recovery and required approvals.
 
 ## Shared rules first
