@@ -1,5 +1,7 @@
 # Unity project agent instructions
 
+**Publish and deploy as we learn.** Follow the primary client-web [PERRINN philosophy](https://github.com/PERRINN/client-web/blob/master/PERRINN_PHILOSOPHY.md#publish-and-deploy-as-we-learn). Share and verify working increments during development through the normal authorized delivery path. Keep engineering qualification separate from inspection. Re-read the principle before delivery, including from older worktrees.
+
 ## Mandatory testing safeguards
 
 These safeguards apply to every agent and sub-agent in every chat, worktree, delegated task, diagnostic, automated test, build and release. Re-read the primary checkout’s `AGENTS.md` before testing, carry these constraints into delegated tasks and inspect the tools/scripts that launch tests. Nested guidance and routine task approval must preserve these safeguards.
