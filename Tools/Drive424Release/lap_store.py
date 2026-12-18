@@ -114,7 +114,7 @@ class LapStore:
     def history(self, owner, competitions, cancelled=lambda: False, *, drive=None):
         return self.discover(owner, competitions, self.days(), cancelled, history=True, drive=drive)
 
-    def discover(self, owner, competitions, dates, cancelled, *, history, drive=None):
+    def discover(self, owner, competitions, dates, cancelled, *, history, drive=None, diagnostics=False):
         account_uid(owner)
         result = {'date': dates[0], 'available': history or bool(competitions), 'complete': True,
                   'checked': 0, 'rows' if history else 'candidates': []}
@@ -131,13 +131,14 @@ class LapStore:
                     folders.append((date, directory, stamp.st_mtime_ns, stamp.st_ctime_ns))
         except (OSError, ValueError):
             return dict(result, complete=False, error='Recording directory is unavailable.')
-        key = (dates, owner, tuple(sorted(competitions.items())), tuple(folders), drive)
+        key = (dates, owner, tuple(sorted(competitions.items())), tuple(folders), drive, diagnostics)
         cached = self.history_cache if history else (self.cache_key, self.cached)
         if cached and cached[0] == key:return cached[1]
         deadline = self.clock() + 10
         rows = {}
         drive_best = None
         drive_latest = None
+        completed = []
         def fastest(lap):return lap['lapTime'], lap['lapId']
         visited = 0
         try:
@@ -163,6 +164,7 @@ class LapStore:
                             if row:
                                 rows.setdefault(row['trackId'], []).append(row)
                                 if drive and drive == (data.get('sessionId'), row['trackId'], data.get('releaseId')):
+                                    if diagnostics:completed.append(row)
                                     if drive_latest is None or (row['timeStamp'], row['lapId']) > (drive_latest['timeStamp'], drive_latest['lapId']):
                                         drive_latest = row
                                     if not row['reason'] and (drive_best is None or fastest(row) < fastest(drive_best)):
@@ -184,6 +186,8 @@ class LapStore:
                 result['rows'].extend(best + latest)
             else:
                 result['candidates'].append(min(laps, key=fastest))
+        if diagnostics:
+            result['completed'] = sorted(completed, key=lambda row: (row['timeStamp'], row['lapId']))
         if drive and result['complete']:
             result['driveBest'] = drive_best
             result['driveLatest'] = drive_latest

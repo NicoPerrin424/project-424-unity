@@ -40,6 +40,57 @@ class LapDiscoveryTests(unittest.TestCase):
         metadata.write_text(json.dumps(data))
         return metadata
 
+    def test_diagnostic_scan_captures_exact_drive_before_history_limit(self):
+        from diagnostic_upload import DiagnosticUpload
+        from unittest.mock import Mock, patch
+        import time
+        for number in range(20):self.lap(number, validSectors=[True, False, True])
+        self.lap(21, sessionId='f'*32)
+        self.lap(22, accountUid='another')
+        self.lap(23, releaseId='b'*20)
+        self.lap(24, completed=False)
+        self.lap(25, autopilotUsed=True)
+        context = dict(sessionId='c'*32, accountUid='driver', trackId='nordschleife',
+                       releaseId='d'*20, competition={'id':'a'*64})
+        worker = DiagnosticUpload.__new__(DiagnosticUpload)
+        worker.closed = threading.Event()
+        worker.until = time.monotonic()+60
+        worker.process = Mock()
+        worker.process.poll.return_value = 0
+        worker._send_laps = Mock(return_value=True)
+        with patch('lap_store.LapStore', return_value=self.store):
+            worker._watch_laps(context, self.root, dict(accountUid='driver', track='nordschleife'))
+        payload = worker._send_laps.call_args.args[1]
+        self.assertEqual(len(payload['rows']),21)
+        self.assertEqual(payload['rows'][0]['reason'],'Sector 2 invalid')
+        self.assertEqual(payload['rows'][-1]['reason'],'Autopilot used')
+        self.assertEqual(set(payload['rows'][0]),{'lapId','timeStamp','lapTime','reason'})
+        self.assertTrue(payload['complete'])
+
+    def test_diagnostic_batches_skip_idle_scans_and_send_only_changes(self):
+        from diagnostic_upload import DiagnosticUpload
+        from unittest.mock import Mock, patch
+        import time
+        worker = DiagnosticUpload.__new__(DiagnosticUpload)
+        worker.closed = Mock()
+        worker.closed.is_set.return_value = worker.closed.wait.return_value = False
+        worker.until = time.monotonic()+60
+        worker.process = Mock()
+        worker._send_laps = Mock(return_value=True)
+        context = dict(sessionId='c'*32, accountUid='driver', trackId='nordschleife',
+                       releaseId='d'*20, competition={'id':'a'*64})
+        row = dict(lapId='1'*32, reason='', timeStamp=1794038400, lapTime=310)
+        store = Mock()
+        scans = [[], [row], [row], [row, dict(row,lapId='2'*32)], [row, dict(row,lapId='2'*32)]]
+        store.discover.side_effect = [dict(complete=True,completed=rows) for rows in scans]
+        worker.process.poll.side_effect = lambda:0 if store.discover.call_count >= 4 else None
+        with patch('lap_store.LapStore', return_value=store):
+            worker._watch_laps(context, self.root, dict(accountUid='driver', track='nordschleife'))
+        payloads = [call.args[1] for call in worker._send_laps.call_args_list]
+        self.assertEqual([len(p['rows']) for p in payloads], [1,1,0])
+        self.assertEqual(payloads[1]['rows'][0]['lapId'], '2'*32)
+        self.assertTrue(payloads[-1]['final'])
+
     def test_afternoon_reopen_finds_morning_best_without_reading_csv(self):
         self.lap(1, lapTime=405)
         self.lap(2, lapTime=400)

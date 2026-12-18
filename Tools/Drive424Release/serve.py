@@ -409,7 +409,10 @@ class Connection(ThreadingHTTPServer):
             launch_stage='reference-check'
             if self.reference_fallback_api:
                 self.reference_loaded={'loaded':opened.get('referenceLoaded') is True,'sha256':opened.get('referenceHash')}
-            if diagnostic_run:diagnostic_run.launch_succeeded()
+            if diagnostic_run:
+                diagnostic_run.launch_succeeded()
+                try:diagnostic_run.watch_laps(context, self.laps.root)
+                except (AttributeError, RuntimeError, OSError):pass
         except Exception as error:
             if diagnostic_run:diagnostic_run.launch_failed(launch_failure(error, launch_stage))
             self.stop(self.app);raise

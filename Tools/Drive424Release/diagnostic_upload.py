@@ -121,6 +121,61 @@ class DiagnosticUpload:
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
+    def watch_laps(self, context, root):
+        # Separate worker and cache so slow or offline support cannot block driving or crash capture.
+        if context and self.permission and not self.closed.is_set():
+            threading.Thread(target=self._watch_laps, args=(context, root, self.permission), daemon=True).start()
+
+    def _watch_laps(self, context, root, grant):
+        from lap_store import LapStore
+        store = LapStore(root)
+        track = grant['track']
+        if context['accountUid'] != grant['accountUid'] or context['trackId'] != track:return
+        scope = (context['sessionId'], track, context['releaseId'])
+        competitions = {track:context['competition']['id']} if context.get('competition') else {}
+        delivered = {}
+        previous, sequence, failures = None, 0, 0
+        def cancelled():return self.closed.is_set() or time.monotonic() >= self.until
+        for _ in range(121):
+            if cancelled() or sequence >= 128:return
+            final = self.process.poll() is not None
+            try:
+                history = store.discover(grant['accountUid'], competitions, store.days(), cancelled,
+                                         history=True, drive=scope, diagnostics=True)
+                completed = history.get('completed', [])
+                rows = [{key:lap[key] for key in ('lapId', 'timeStamp', 'lapTime', 'reason')} for lap in completed[:100]]
+                state = dict(source='launcher', rows=rows, complete=history['complete'],
+                             truncated=len(completed)>100, final=final)
+                if not cancelled() and state != previous and (final or rows or not history['complete']):
+                    # One batch per changed scan. Keep unacknowledged rows for the next change or exit.
+                    changed = [row for row in rows if delivered.get(row['lapId']) != row]
+                    sequence += 1
+                    if self._send_laps(grant, dict(state, rows=changed, sequence=sequence)):
+                        delivered.update((row['lapId'], row) for row in changed)
+                        previous, failures = state, 0
+                    else:
+                        failures += 1
+                        if failures >= 2:
+                            previous, failures = state, 0
+            except (OSError, ValueError, TypeError, KeyError):pass
+            if final:return
+            for _ in range(60):
+                if self.closed.wait(2):return
+                if self.process.poll() is not None:break
+
+    def _send_laps(self, grant, body):
+        request = urllib.request.Request('https://us-central1-perrinn-d5fc1.cloudfunctions.net/uploadDrive424LapDiagnostics',
+            data=json.dumps(body, separators=(',', ':')).encode(), method='POST', headers={
+                'Authorization': 'Drive424-Diagnostics ' + grant['id'] + '.' + grant['token'],
+                'Content-Type': 'application/json'})
+        try:
+            with urllib.request.build_opener(NoRedirect()).open(request, timeout=10) as response:
+                return response.status == 200
+        except urllib.error.HTTPError as error:
+            error.close()
+            return False
+        except OSError:return False
+
     def mark_stopping(self):
         self.intentional.set()
 
