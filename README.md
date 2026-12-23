@@ -11,6 +11,19 @@ Start with the shared [contribution guide](https://perrinn.com/CONTRIBUTING.md) 
 
 [More information on 424 Simulation](https://discover.perrinn.com/424/424-unity-simulation)
 
+## Software licensing
+
+**Open for learning. Open for collaboration. Licensed for commercial use.**
+
+Our [shared licensing strategy](https://github.com/PERRINN/client-web/blob/master/CONTRIBUTING.md#software-licensing-strategy) follows the [PERRINN principles](https://github.com/PERRINN/client-web/blob/master/PERRINN_PHILOSOPHY.md#software-licensing). For software we have the right to license, we plan a source-available model with two routes.
+
+- **Non-commercial use** would let people study, run, modify and share the software free of charge for personal projects, education and non-commercial research.
+- **Commercial use**, including internal engineering and simulation, would require a separate written agreement with PERRINN Limited.
+
+We want contributors to retain copyright in their original work and give PERRINN Limited permission to improve, share and commercially license it through a contributor agreement.
+
+**What applies today.** This strategy introduces no new licence or contributor agreement. Existing terms still apply. Public access alone grants no commercial rights. The [Vehicle Physics Pro licence](Assets/Vehicle%20Physics%20Pro/LICENSE.txt) limits this edition to the PERRINN 424 project and prohibits commercial use. The [Nordschleife licence](Assets/Locations/Nordschleife/LICENSING.txt) also prohibits commercial use of the track data and graphics.
+
 ## Videos
 
 A couple of laps in Nordschleife:
